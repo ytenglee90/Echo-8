@@ -1,6 +1,6 @@
 import {goToAssistantChat} from './assistant-settings.ts';
 import { fulfillGoalVerification, fulfillSemanticDecomposition, fulfillMainAgentDelegation } from './semantic-model-fixture.ts';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { CanvasControlPlan } from '../../src/protocols/canvas-control.ts';
 import { parseProject, serializeProject } from '../../src/plugins/import-export/codec.ts';
 import { ApplicationKernel } from '../../src/core/kernel.ts';
@@ -23,6 +23,18 @@ const plan: CanvasControlPlan = { version: 1, actions: [
   { type: 'create-connection', ref: 'quote', from: 'hero', to: 'chapter', line: 'dashed', label: '引用' },
   { type: 'create-connection', ref: 'order', from: 'people', to: 'chapter', line: 'solid', label: '展开' },
 ] };
+
+async function submitAndWaitForStatus(assistant: Locator, prompt: string, expected: string) {
+  const input = assistant.locator('.ai-composer textarea');
+  await input.click();
+  await expect(input).toBeFocused();
+  await input.fill(prompt);
+  await expect(input).toHaveValue(prompt);
+  await expect(assistant.getByRole('button', { name: /^(?:发送给模型|执行本地指令)$/u })).toBeEnabled();
+  await input.press('Enter');
+  await expect(assistant.getByRole('status')).toContainText(expected);
+  await expect(input).toHaveValue('');
+}
 
 function expectBoundContentTools(value: unknown): void {
   // Native content submission supplies prose only, without canvas mutation arguments.
@@ -1470,9 +1482,7 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     const send = async (prompt: string, expected: string) => {
-      await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.locator('.ai-composer textarea').press('Enter');
-      await expect(ai.getByRole('status')).toContainText(expected);
+      await submitAndWaitForStatus(ai, prompt, expected);
       await expect(ai.getByLabel('本轮 Token 用量').last()).toHaveText('本轮 Token：输入 0 · 输出 0');
       expect(calls).toBe(0);
     };
@@ -1506,11 +1516,7 @@ export function canvasControlScenarios(url: string): void {
     });
     await configure(page, url, 'openai', undefined, 'direct');
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
-    const send = async (prompt: string, expected: string) => {
-      await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.locator('.ai-composer textarea').press('Enter');
-      await expect(ai.getByRole('status')).toContainText(expected);
-    };
+    const send = (prompt: string, expected: string) => submitAndWaitForStatus(ai, prompt, expected);
     await send('新建一个叫草稿目标的节点', '已直接完成 1 项');
     await send('新建一个叫「草稿目标中」的节点', '已直接完成 1 项');
     await send('写入到草稿目标中', '没有找到可原样写入的完整草稿');
