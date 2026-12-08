@@ -1,4 +1,7 @@
 import type { LocalModelAsset, LocalModelAssetData } from '../protocols/network.ts';
+import {NetworkAdmissionQueue} from './network-admission.ts';
+import {NetworkRequestNotSentError} from '../services/network-request-error.ts';
+import {waitForPromise} from '../services/async-control.ts';
 
 export type AINetworkKind = 'generate' | 'embed' | 'model' | 'sync';
 
@@ -93,6 +96,8 @@ const LOCAL_MODEL_ASSETS: Record<LocalModelAsset, LocalModelAssetDefinition> = {
     allowedFinalOrigins: ['https://huggingface.co'],
     allowedFinalHostSuffixes: ['hf.co'],
   },
+  ...localEmbeddingAssets('bge-large-zh-v1.5', 'a48549b3259a6165364f226599cd91f39923d5d5', 320),
+  ...localEmbeddingAssets('bge-small-en-v1.5', 'ea104dacec62c0de699686887e3f920caeb4f3e3', 34),
   'onnxruntime-web.wasm-runtime': {
     url: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.29.0/dist/ort.wasm.min.mjs',
     maxBytes: 128 * 1024,
@@ -111,6 +116,18 @@ const LOCAL_MODEL_ASSETS: Record<LocalModelAsset, LocalModelAssetDefinition> = {
     allowedFinalOrigins: ['https://cdn.jsdelivr.net'],
   },
 };
+
+function localEmbeddingAssets(model: 'bge-large-zh-v1.5' | 'bge-small-en-v1.5', revision: string, maxMiB: number) {
+  return Object.fromEntries(([
+    ['model', 'onnx/model_quantized.onnx', maxMiB * 1024 * 1024],
+    ['tokenizer', 'tokenizer.json', 2 * 1024 * 1024],
+    ['tokenizer-config', 'tokenizer_config.json', 256 * 1024],
+  ] as const).map(([suffix, path, maxBytes]) => [`${model}.${suffix}`, {
+    url: `https://huggingface.co/Xenova/${model}/resolve/${revision}/${path}`, maxBytes,
+    allowedFinalOrigins: ['https://huggingface.co', 'https://cdn-lfs.huggingface.co', 'https://cas-bridge.xethub.hf.co'],
+    allowedFinalHostSuffixes: ['hf.co'],
+  }])) as unknown as Record<`${typeof model}.${'model' | 'tokenizer' | 'tokenizer-config'}`, LocalModelAssetDefinition>;
+}
 
 const ALLOWED_HEADERS = new Set([
   'accept',
@@ -131,10 +148,12 @@ export class NetworkAccessService {
   private readonly approvedOrigins = new Map<string, Set<string>>();
   private readonly recentRequests = new Map<string, number[]>();
   private readonly activeRequests = new Map<string, Set<AbortController>>();
+  private readonly generationQueue:NetworkAdmissionQueue;
 
   constructor(options: NetworkAccessOptions = {}) {
     this.fetcher = options.fetcher ?? ((input, init) => globalThis.fetch(input, init));
     this.now = options.now ?? Date.now;
+    this.generationQueue=new NetworkAdmissionQueue(this.now);
     this.policies = {
       generate: mergePolicy(DEFAULT_POLICIES.generate, options.policies?.generate),
       embed: mergePolicy(DEFAULT_POLICIES.embed, options.policies?.embed),
@@ -151,11 +170,14 @@ export class NetworkAccessService {
     }
     if (origins.size === 0) this.approvedOrigins.delete(owner);
     else this.approvedOrigins.set(owner, origins);
+    this.generationQueue.refresh(owner+':generate',this.policies.generate);
     return [...origins].sort();
   }
+  admission(owner:string){return this.generationQueue.snapshot(owner+':generate',this.policies.generate);}
 
   clearOwner(owner: string): void {
     this.approvedOrigins.delete(owner);
+    this.generationQueue.clearOwner(owner);
     for (const key of [...this.recentRequests.keys()]) {
       if (key.startsWith(`${owner}:`)) this.recentRequests.delete(key);
     }
@@ -171,6 +193,7 @@ export class NetworkAccessService {
     kind: AINetworkKind,
     input: RequestInfo | URL,
     init: RequestInit = {},
+    guard?:import('../protocols/network.ts').NetworkDispatchGuard,
   ): Promise<Response> {
     const url = requestUrl(input);
     validateEndpoint(url);
@@ -182,12 +205,14 @@ export class NetworkAccessService {
     const requestInit = kind === 'sync'
       ? validateSyncRequestInit(init, policy.maxRequestBytes)
       : validateRequestInit(init, policy.maxRequestBytes);
+    if(guard&&(guard.version!==1||typeof guard.beforeSend!=='function'))throw new Error('网络发送前检查版本无效');
+    if(kind==='generate')return this.queuedGeneration(owner,url,requestInit,init.signal??undefined,guard);
     this.admitRate(owner, kind, policy);
 
     const key = `${owner}:${kind}`;
     const active = this.activeRequests.get(key) ?? new Set<AbortController>();
     if (active.size >= policy.maxConcurrent) {
-      const label = kind === 'generate' ? '生成' : kind === 'embed' ? '语义检索' :
+      const label = kind === 'embed' ? '语义检索' :
         kind === 'sync' ? '云同步' : '下载';
       throw new Error(`网络请求过多：${label}最多同时进行 ${policy.maxConcurrent} 个`);
     }
@@ -231,6 +256,29 @@ export class NetworkAccessService {
       if (controller.signal.aborted) throw controller.signal.reason ?? new DOMException('Aborted', 'AbortError');
       throw error;
     });
+  }
+
+  limits(kind:AINetworkKind):Readonly<AINetworkPolicy>{return {...this.policies[kind]};}
+
+  private async queuedGeneration(owner:string,url:URL,init:RequestInit,signal?:AbortSignal,guard?:import('../protocols/network.ts').NetworkDispatchGuard):Promise<Response>{
+    const policy=this.policies.generate,key=owner+':generate',controller=new AbortController();
+    const controllers=this.activeRequests.get(key)??new Set<AbortController>();controllers.add(controller);this.activeRequests.set(key,controllers);
+    const abort=()=>controller.abort(signal?.reason);signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+    const started=this.now();let permit:(()=>void)|undefined,timer:ReturnType<typeof setTimeout>|undefined,released=false,sent=false;
+    const release=()=>{if(released)return;released=true;if(timer)clearTimeout(timer);signal?.removeEventListener('abort',abort);controller.signal.removeEventListener('abort',release);controllers.delete(controller);if(this.activeRequests.get(key)===controllers&&!controllers.size)this.activeRequests.delete(key);permit?.();};
+    try{
+      permit=await this.generationQueue.acquire(key,policy,controller.signal,()=>{if(!this.approvedOrigins.get(owner)?.has(url.origin))throw new Error('网络地址授权已撤销：'+url.origin);});
+      controller.signal.throwIfAborted();
+      if(!this.approvedOrigins.get(owner)?.has(url.origin))throw new Error('网络地址授权已撤销：'+url.origin);
+      controller.signal.addEventListener('abort',release,{once:true});
+      timer=setTimeout(()=>controller.abort(new DOMException('AI network request timed out','TimeoutError')),Math.max(1,policy.timeoutMs-(this.now()-started)));
+      if(guard)await waitForPromise(guard.beforeSend(),controller.signal);
+      controller.signal.throwIfAborted();if(!this.approvedOrigins.get(owner)?.has(url.origin))throw new Error('网络地址授权已撤销：'+url.origin);
+      sent=true;const response=await this.fetcher(url.toString(),{...init,signal:controller.signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+      if(!response.ok||!response.body){release();return response;}
+      (timer as ReturnType<typeof setTimeout>&{unref?:()=>void}).unref?.();
+      return wrapResponseBody(response,release);
+    }catch(error){release();const reason=controller.signal.aborted?controller.signal.reason??new DOMException('Aborted','AbortError'):error;if(!sent)throw new NetworkRequestNotSentError(reason);throw reason;}
   }
 
   /**

@@ -290,7 +290,7 @@ async function searchBM25(
   signal?: AbortSignal,
 ): Promise<AIContextSearchContribution> {
   const terms = normalizeTerms([...(input.terms ?? []), ...(input.expandedTerms ?? [])]);
-  const sourceFilter = input.sourceIds?.length ? new Set(input.sourceIds) : undefined;
+  const sourceFilter = input.sourceIds === undefined ? undefined : new Set(input.sourceIds);
   const candidateKeys = collectCandidateKeys(index, terms);
   const candidateChunks: RuntimeChunk[] = [];
   let totalChunks = 0;

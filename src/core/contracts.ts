@@ -10,6 +10,7 @@ import type {
 } from '../protocols/commands.ts';
 import type { KnownCapabilityType, KnownQueryType } from '../protocols/messages.ts';
 import type { SettingsPageContributionV1 } from '../protocols/settings.ts';
+import type { CommandOperationLogV1, OperationStagePolicyV1 } from '../protocols/operation-log.ts';
 
 export type {
   DomainSnapshot,
@@ -64,10 +65,14 @@ export interface CommandOutcome<TResult = unknown> {
 
 export interface CommandRegistration<TPayload = unknown, TResult = unknown> {
   type: string;
+  /** V1: schedule owned preparation, then commit on a fresh serial turn. No durable writes here. */
+  prepare?:{version:1;run:(payload:TPayload,envelope:MessageEnvelope<TPayload>)=>Promise<unknown>};
+  operationLog?: CommandOperationLogV1;
   validate?: (payload: unknown) => payload is TPayload;
   handle: (
     payload: TPayload,
     envelope: MessageEnvelope<TPayload>,
+    prepared?:unknown,
   ) => Promise<CommandOutcome<TResult>> | CommandOutcome<TResult>;
 }
 
@@ -238,6 +243,7 @@ export interface PluginManifest {
   shortcuts: string[];
   themes: string[];
   workerJobs: string[];
+  operationLog?: OperationStagePolicyV1;
 }
 
 export type PluginDocumentData = Record<string, Record<string, unknown>>;
@@ -369,8 +375,9 @@ export interface PluginContext {
     ): Promise<TResult>;
   };
   readonly network: {
+    admission():import('../protocols/network.ts').NetworkAdmissionSnapshot;
     configureOrigins(endpoints: Array<string | URL>): string[];
-    fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+    fetch(input: RequestInfo | URL, init?: RequestInit,guard?:import('../protocols/network.ts').NetworkDispatchGuard): Promise<Response>;
     embed(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
     sync(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
     downloadLocalModelAsset(asset: LocalModelAsset, signal?: AbortSignal): Promise<LocalModelAssetData>;
@@ -382,6 +389,8 @@ export interface PluginContext {
   };
 }
 
+/** Shared task admission ceiling; consumers must not advertise a larger executable duration. */
+export const MAX_TASK_TIMEOUT_MS=60*60_000;
 export interface TaskOptions<TResult> {
   id?: string;
   category: string;
@@ -399,7 +408,7 @@ export interface TaskOptions<TResult> {
   run: (
     signal: AbortSignal,
     report: (progress: number) => void,
-    control: { waitIfPaused(): Promise<void> },
+    control: { waitIfPaused(): Promise<void>; /** Version-1 inherited-lineage ingress. Never use from formal handlers. */ dispatch?: CommandDispatcher; /** V2 starts a bounded background work unit, retaining task causation and correlation without recursive command-depth accumulation. */ commands?:{version:2;dispatch:CommandDispatcher} },
   ) => Promise<TResult>;
 }
 

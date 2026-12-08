@@ -16,6 +16,43 @@ import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import { isTitleConnection } from '../src/protocols/connections.ts';
 import { parseTranscriptMessages } from '../src/plugins/ai-assistant/transcript-presentation.ts';
 
+test('named incoming labels and new title connections preserve existing body lines and undo independently',async()=>{
+  const kernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),createConnectionsPlugin(),createCanvasControlPlugin()]);await kernel.start();
+  try{
+    const create=(title:string)=>kernel.router.dispatch<{id:string}>('node.create',{title,body:'保留原文🧭',x:0,y:0},'core.test');
+    const a=await create('未命名节点'),b=await create('周明瑞');
+    await kernel.router.dispatch('connection.create',{from:{nodeId:a.id,side:'right'},to:{nodeId:b.id,side:'left'}},'core.test');
+    const graph=()=>kernel.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');let serial=0;
+    const run=async(prompt:string)=>{
+      const input={preparationId:'edge-report:'+ ++serial,sessionId:'edge-report',prompt};
+      const result=await kernel.capabilities.request<{handled:boolean;text:string}>('canvasControl.localPlan@1',input);assert.equal(result.handled,true,prompt);
+      await kernel.router.dispatch('canvasControl.offer@1',{...input,text:result.text,complete:true},'core.test');
+      return kernel.router.ask<CanvasControlState>('canvasControl.state@1',undefined,'core.test');
+    };
+    const apply=async()=>{const state=await kernel.router.ask<CanvasControlState>('canvasControl.state@1',undefined,'core.test');await kernel.router.dispatch('canvasControl.apply@1',{id:state.reviews.at(-1)!.id},'core.test');};
+    const original=(await graph()).connections[0]!;
+    await run('周明瑞的连线添加文本，你好');await apply();
+    assert.equal((await graph()).connections.find(edge=>edge.id===original.id)?.label,'你好');
+    await kernel.router.dispatch('selection.set',{ids:[original.id]},'core.test');
+    await run('给选中的连接线添加文本，再见');await apply();
+    assert.equal((await graph()).connections.find(edge=>edge.id===original.id)?.label,'再见');
+    await kernel.router.dispatch('history.undo',undefined,'core.test');
+    const before=(await graph()).connections[0]!;
+    const planned=await run('未命名节点连接到周明瑞的标题');
+    assert.deepEqual(planned.reviews.at(-1)?.actions.map(action=>action.type),['create-connection']);await apply();
+    const both=(await graph()).connections;assert.equal(both.length,2);assert.deepEqual(both.find(edge=>edge.id===before.id),before);
+    assert.equal(both.filter(edge=>isTitleConnection(edge)).length,1);
+    await run('周明瑞的连线添加文本，不能猜');
+    assert.equal((await graph()).connections.length,2);assert.deepEqual((await graph()).connections,both);
+    await kernel.router.dispatch('history.undo',undefined,'core.test');
+    assert.deepEqual((await graph()).connections,[before]);
+    const c=await create('另一节点');await kernel.router.dispatch('connection.create',{from:{nodeId:a.id,side:'right'},to:{nodeId:c.id,side:'left'}},'core.test');
+    const batch=await run('未命名节点分别指向周明瑞和另一节点，用虚线');
+    assert.deepEqual(batch.reviews.at(-1)?.actions.map(action=>action.type),['create-connection','create-connection']);await apply();
+    assert.equal((await graph()).connections.length,4);assert.deepEqual((await graph()).connections.find(edge=>edge.id===before.id),before);
+  }finally{for(const id of ['canvas-control','connections','selection','text-node'])await kernel.plugins.stop(id);}
+});
+
 test('natural operation catalog covers every content task without treating quoted actions as instructions', () => {
   const cases = [
     ['润色主角', 'polish'], ['把主角里写旧伤的那段扩写到300字', 'expand'], ['再短一点', 'shorten'],

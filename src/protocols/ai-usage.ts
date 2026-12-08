@@ -1,7 +1,7 @@
 import type { AITokenUsage } from './ai.ts';
 
 export type AIInputCategory = 'baseRules' | 'operationProtocol' | 'history' | 'references' | 'objectDirectory' | 'tools' | 'userRequest' | 'taskState';
-export type AIUsagePurpose = 'answer' | 'plan' | 'tool-roundtrip' | 'format-correction' | 'continuation' | 'memory-extraction' | 'compatibility-retry' | 'retry' | 'repeat';
+export type AIUsagePurpose = 'answer' | 'plan' | 'tool-roundtrip' | 'format-correction' | 'continuation' | 'memory-extraction' | 'context-compaction' | 'goal-verification' | 'compatibility-retry' | 'retry' | 'repeat';
 /** Local accounting metadata. Never part of the model's request body. */
 export interface AIUsageContext {
   taskId: string;

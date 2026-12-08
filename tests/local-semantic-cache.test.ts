@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { LOCAL_SEMANTIC_MODELS, isLocalSemanticModelId, type LocalSemanticModelId } from '../src/protocols/local-semantic.ts';
 
 import {
   decodeLocalSemanticCache,
@@ -78,4 +79,17 @@ test('Base and legacy Small use independent cache identities', () => {
   assert.throws(() => decodeLocalSemanticCache({ text: base.text }), /版本不兼容/u);
   assert.throws(() => decodeLocalSemanticCache({ modelId: 'base', text: small.text }), /版本不兼容/u);
   assert.deepEqual(decodeLocalSemanticCache({ modelId: 'base', text: base.text }).sources, []);
+});
+
+test('every supported model keeps its own vector space and rejects another model cache', () => {
+  const ids = Object.keys(LOCAL_SEMANTIC_MODELS) as LocalSemanticModelId[];
+  assert.equal(ids.length, 4);
+  for (const id of ids) {
+    assert.ok(isLocalSemanticModelId(id));
+    const encoded = encodeLocalSemanticCache({ modelId: id, sources: [] });
+    assert.deepEqual(decodeLocalSemanticCache({ modelId: id, text: encoded.text }).sources, []);
+    for (const other of ids.filter(other => other !== id)) assert.throws(() => decodeLocalSemanticCache({ modelId: other, text: encoded.text }), /版本不兼容/u);
+  }
+  assert.equal(isLocalSemanticModelId('constructor'), false);
+  assert.equal(isLocalSemanticModelId('__proto__'), false);
 });

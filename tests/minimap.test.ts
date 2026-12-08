@@ -13,6 +13,12 @@ import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
 import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import type { CollaborationGraph } from '../src/protocols/ai-collaboration.ts';
+import type { CanvasOverviewEntityV2 } from '../src/protocols/canvas.ts';
+import { readCanvasOverview } from '../src/services/canvas-overview.ts';
 
 test('minimap visibility is workspace-only, retained on restart and removes all owned contributions on stop', async () => {
   const provider = { manifest: defineManifest('navigation-fixture', '导航环境', {
@@ -108,4 +114,73 @@ test('group overview geometry is owner-projected, color-preserving and removable
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(invalidations, 0, 'text-only history must not redraw the overview');
   unsubscribe();
+});
+
+test('assistant capsules join legacy group overviews and retain owner colors, history and lifecycle', async t => {
+  const kernel = new ApplicationKernel([textNodePlugin, createSelectionPlugin(), createConnectionsPlugin(),
+    createGroupsPlugin(), createCanvasControlPlugin(), createAIAssistantPlugin()]);
+  await kernel.start();
+  t.after(async () => {
+    for (const plugin of kernel.plugins.list().reverse()) if (plugin.status === 'active') await kernel.plugins.stop(plugin.id);
+  });
+  const ids: string[] = [];
+  for (const x of [100, 600]) ids.push((await kernel.router.dispatch<{ id: string }>('node.create',
+    { title: `资料${x}`, body: 'PRIVATE-BODY-MUST-NOT-APPEAR', x, y: 100 }, 'core.test')).id);
+  await kernel.router.dispatch('selection.set', { ids }, 'core.test');
+  const group = await kernel.router.dispatch<{ id: string }>('group.create', undefined, 'core.test');
+  const graph = await kernel.router.dispatch<CollaborationGraph>('ai.collaboration.plan@1', {
+    version: 1, expectedRevision: 0, concurrency: 1, tasks: [{ ref: 'a', name: '胶囊助手',
+      instruction: 'PRIVATE-INSTRUCTION-MUST-NOT-APPEAR', upstreamRefs: [], inputNodeIds: [], memorySourceIds: [],
+      outputTitles: ['成果'], autoPublish: true, agentOptions: { version: 1, mode: 'auto', skillIds: [] } }],
+  }, 'core.test');
+  const card = { ...graph.cards[0], color: '#4f83c1' };
+  await kernel.router.dispatch('ai.collaboration.save@1', { expectedRevision: graph.revision, card }, 'core.test');
+  const request = { nodes: await kernel.capabilities.request<ContentSummary[]>('content.summaries@1') };
+  const read = () => readCanvasOverview(kernel.capabilities, request);
+  const snapshot = kernel.store.snapshot().document;
+  const entities = await read();
+  assert.ok(entities.some(entity => entity.id === group.id && entity.kind === 'group'));
+  assert.deepEqual(entities.find(entity => entity.id === card.id), { id: card.id, kind: 'assistant', shape: 'capsule',
+    label: '胶囊助手', color: '#4f83c1', x: card.x, y: card.y, width: 300, height: 96 });
+  assert.deepEqual(kernel.store.snapshot().document, snapshot, 'overview reads remain pure');
+  assert.doesNotMatch(JSON.stringify(entities), /PRIVATE-/u);
+  assert.ok((await kernel.capabilities.requestAll<CanvasOverviewEntity[]>('canvas.overview@1', request)).flat().every(entity => entity.kind === 'group'));
+  await kernel.router.dispatch('ai.collaboration.move@1', { cardId: card.id, x: -1200, y: 500 }, 'core.test');
+  assert.equal((await read()).find(entity => entity.id === card.id)?.x, -1200);
+  await kernel.router.dispatch('history.undo', undefined, 'core.test');
+  assert.equal((await read()).find(entity => entity.id === card.id)?.x, card.x);
+  await kernel.router.dispatch('history.redo', undefined, 'core.test');
+  assert.equal((await read()).find(entity => entity.id === card.id)?.x, -1200);
+  const saved = await parseProject(await serializeProject(await kernel.router.ask<ProjectSource>('system.project.source', undefined, 'core.test')));
+  await kernel.router.dispatch('system.document.replace', saved, 'core.test');
+  assert.equal((await read()).find(entity => entity.id === card.id)?.color, '#4f83c1');
+  await kernel.plugins.stop('ai-assistant');
+  assert.deepEqual((await read()).map(entity => entity.kind), ['group']);
+  assert.equal(kernel.resources.count('ai-assistant'), 0);
+  await kernel.plugins.start('ai-assistant');
+  assert.ok((await read()).some(entity => entity.id === card.id));
+  await new Promise(resolve => setTimeout(resolve, 15));
+  let invalidations = 0;
+  const stop = kernel.router.subscribeSignal('core.test', 'canvas.overview.invalidated', () => { invalidations++; });
+  await kernel.router.dispatch('content.applyDelta', { nodeId: ids[0], start: 0, deleteCount: 0, insert: '正文' }, 'core.test');
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.equal(invalidations, 0);
+  await kernel.router.dispatch('ai.collaboration.move@1', { cardId: card.id, x: 900, y: 600 }, 'core.test');
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.ok(invalidations > 0);
+  stop();
+});
+
+test('overview readers merge every provider and prefer V2 without duplicating V1 IDs', async () => {
+  const kernel = new ApplicationKernel([]);
+  const legacy: CanvasOverviewEntity = { id: 'g', kind: 'group', x: 0, y: 0, width: 100, height: 100 };
+  kernel.capabilities.register('legacy-owner', { key: 'canvas.overview@1', invoke: () => [legacy] });
+  kernel.capabilities.register('modern-owner', { key: 'canvas.overview@2', invoke: (): CanvasOverviewEntityV2[] => [
+    { ...legacy, color: '#aabbcc' }, { id: 'a', kind: 'assistant', shape: 'capsule', label: '助手', color: '#ffffff', x: 200, y: 0, width: 300, height: 96 },
+  ] });
+  const entities = await readCanvasOverview(kernel.capabilities, { nodes: [] });
+  assert.equal(entities.length, 2);
+  assert.equal(entities[0].color, '#aabbcc');
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(readCanvasOverview(kernel.capabilities, { nodes: [] }, controller.signal), { name: 'AbortError' });
 });

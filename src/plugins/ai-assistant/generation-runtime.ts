@@ -1,4 +1,4 @@
-import { createId, isRecord, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
+import { createId, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
 import { runCreationBatches } from './creation-batches.ts';
 import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2, type OperationStageUpdate, type OperationStageUpdateV2, type OperationStatus } from '../../protocols/operation-log.ts';
 import type {
@@ -20,19 +20,29 @@ import { collectFullSourceSummary } from './full-source-summary.ts';
 import { stripOperationCommands } from './command-parser.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import { buildGenerateRequest } from './generation-request.ts';
+import { scopeAssistantContext } from './assistant-access.ts';
 import { planWorkspaceWithModel } from './workspace-model-planner.ts';
+import { runMainCanvasAgent } from './main-agent-planner.ts';
 import { buildBoundCanvasWritePlan } from './bound-canvas-write.ts';
 import { executeMemorySearchToolCalls } from './memory-search-tool.ts';
+import { runReadOnlyAgent } from './agent-utility-tools.ts';
+import { createAgentBudget } from './agent-mode.ts';
+import { switchAgentToJSON } from './agent-context.ts';
 import { initialCanvasAgentState, runCanvasAgentLoop } from './canvas-agent-tools.ts';
 import { canvasTurnId, rememberTurnAssembly, turnAssembly } from './turn-route.ts';
 import { prepareAIContext } from './context-preparation.ts';
+import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
+import { roleCapabilities } from './role-access.ts';
 import { canvasReceiptReply, readCanvasReceipt } from './canvas-recovery.ts';
 import { requestsCanvasTextGeneration } from './canvas-execution-policy.ts';
-import { compoundGenerateRequest, readCompoundOutput } from './compound-turn.ts';
+import { compoundGenerateRequest } from './compound-turn.ts';
+import { runContentWorkflowTool, runTextWorkflowTool } from './agent-content-tools.ts';
+import { jsonWorkflowValue, runLocalAgentTool, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
 import { revalidatePreparedSources } from './context-source-reader.ts';
 import { operationCreatesWriteback, operationLabel } from './operations.ts';
 import { textCompositionSteps } from './text-composition.ts';
 import { nativeConversation } from './request-evidence.ts';
+import type { AIConversationRuntime } from './conversation-runtime.ts';
 import { isAbortError, isCanvasRevisionConflict, isCapabilityUnavailable } from './runtime-errors.ts';
 import { workspaceReply } from './workspace-reply.ts';
 import { bindWorkspaceLanguage } from './workspace-language-runtime.ts';
@@ -46,6 +56,7 @@ import {
 type GenerationState = AIAssistantState['generationRuntimeBySession'][string];
 
 export interface AIGenerationRuntimeOptions {
+  conversation?: AIConversationRuntime;
   archiveSession?(sessionId: string, signal: AbortSignal, report: (progress: number) => void, waitIfPaused: () => Promise<void>): Promise<void>;
   planPersonalTurn?(prompt: string, sessionId: string): import('./personal-preferences.ts').PersonalTurn | undefined | Promise<import('./personal-preferences.ts').PersonalTurn | undefined>;
   observeAppliedPreference?(prompt: string, sessionId: string, preparationId: string, reviewId: string): Promise<void>;
@@ -75,6 +86,8 @@ export async function consumeAIGenerationStream(
 ): Promise<AIGenerateResult> {
   let text = '';
   let reasoning = '';
+  let providerReasoning = '';
+  let providerContinuation: AIGenerateResult['providerContinuation'];
   let sequence = 0;
   let usage: AIGenerateResult['usage'];
   let finishReason: AIGenerateResult['finishReason'];
@@ -84,11 +97,12 @@ export async function consumeAIGenerationStream(
     if (event.type === 'complete') {
       if (event.usage) usage = event.usage;
       finishReason = event.finishReason;
+      if (event.providerContinuation) providerContinuation = event.providerContinuation;
       continue;
     }
     if (event.type === 'tool-call') {
       const existing = toolCalls.get(event.index) ?? { arguments: '' };
-      if (toolCalls.size >= 4 && !toolCalls.has(event.index)) throw new Error('单步工具调用超过四项');
+      if (toolCalls.size >= 16 && !toolCalls.has(event.index)) throw new Error('单步工具记录超过16项，未执行任何调用');
       if (existing.arguments.length + (event.argumentsDelta?.length ?? 0) > 128_000) throw new Error('模型工具参数超过长度限制，请缩小任务');
       toolCalls.set(event.index, {
         id: event.id ?? existing.id,
@@ -101,6 +115,8 @@ export async function consumeAIGenerationStream(
     const channel = event.channel ?? 'answer';
     let visibleDelta = event.delta;
     if (channel === 'reasoning') {
+      if (providerReasoning.length + event.delta.length > 100_000) throw new Error('平台推理续轮状态超过长度限制');
+      providerReasoning += event.delta;
       const remaining = Math.max(0, MAX_REASONING_DISPLAY_CHARACTERS - reasoning.length);
       visibleDelta = event.delta.slice(0, remaining);
       reasoning += visibleDelta;
@@ -122,6 +138,7 @@ export async function consumeAIGenerationStream(
   const normalizedReasoning = reasoning.trim();
   return {
     text: normalized,
+    ...(providerContinuation ? { providerContinuation } : providerReasoning ? { providerContinuation: { version: 1, reasoningContent: providerReasoning } } : {}),
     ...(text.trim() && normalizedReasoning && normalizedReasoning !== normalized
       ? { reasoning: normalizedReasoning }
       : {}),
@@ -150,13 +167,18 @@ function normalizeAIGenerateResult(result: AIGenerateResult): AIGenerateResult {
 }
 
 export function registerAIGenerationRuntime(
-  context: PluginContext,
+  baseContext: PluginContext,
   options: AIGenerationRuntimeOptions,
 ): void {
-  context.events.subscribe<{ preparationId: string }>('ai.generation.requested', (message) => {
+  baseContext.events.subscribe<{ preparationId: string }>('ai.generation.requested', (message) => {
     const initialPreparation = options.preparations.get(message.payload.preparationId);
     if (!initialPreparation) return;
     let prepared = initialPreparation;
+    const context = scopeAssistantContext(baseContext, { sessionId: prepared.sessionId, scope: prepared.accessScope,
+      memorySourceIds: prepared.selectedMemorySourceIds, explicitSourceIds: prepared.sources
+        .filter(source => source.reason === 'explicit-reference' || source.reason === 'recent-conversation' || source.reason === 'conversation-readback').map(source => source.sourceId) });
+    const taskBudget = createAgentBudget(prepared);
+    turnAssembly(prepared).agentBudget = taskBudget;
     if (prepared.review) context.signals.emit(OPERATION_LOG_STAGE, { id: prepared.id, phase: 'ai-context-review', state: 'completed' } satisfies OperationStageUpdate);
     const activityId = createId('ai-answer');
     const logAnswer = (state: OperationStatus, outputCharacters?: number) => context.signals.emit(OPERATION_LOG_STAGE_V2, {
@@ -188,11 +210,13 @@ export function registerAIGenerationRuntime(
     const requestUsages: Array<AIGenerateResult['usage']> = [];
     let replayedCanvasReceipt = false;
     let recoveredDirectPlanId: string | undefined;
+    let conversationStarted = false;
     const rebuild = async (signal: AbortSignal, stale: boolean) => {
       const session = options.readSessions()[prepared.sessionId];
       if (!session || !prepared.replayRequest) throw new Error('原请求已失效，请重新发送任务');
       const fresh = await prepareAIContext(context, session, options.readMemoryIndexes(), prepared.replayRequest, signal, () => undefined,
-        undefined, undefined, undefined, undefined, await options.planPersonalTurn?.(prepared.prompt, session.id), prepared.selectionAtSend);
+        undefined, undefined, undefined, collaborationConversation(prepared.agentOptions,roleCapabilities(context,prepared.agentOptions,prepared.sessionId).length>0,prepared.prompt,prepared.providerProfileId) ? collaborationManagerRoute(prepared.prompt) : undefined,
+        collaborationConversation(prepared.agentOptions,roleCapabilities(context,prepared.agentOptions,prepared.sessionId).length>0,prepared.prompt,prepared.providerProfileId) ? undefined : await options.planPersonalTurn?.(prepared.prompt, session.id), prepared.selectionAtSend);
       if (fresh.review) throw new Error(fresh.review.message);
       const refreshed: PreparedGeneration = {
         ...fresh,
@@ -200,6 +224,7 @@ export function registerAIGenerationRuntime(
         replayRequest: prepared.replayRequest,
         selectionAtSend: prepared.selectionAtSend,
         usageTaskId: prepared.usageTaskId,
+        agentOptions: prepared.agentOptions,
         transcriptRevisionAfterUser: prepared.transcriptRevisionAfterUser,
         followupAction: prepared.followupAction,
         appliedItemsMessage: prepared.followupAction === 'repeat' ? undefined : prepared.appliedItemsMessage,
@@ -209,8 +234,11 @@ export function registerAIGenerationRuntime(
       };
       const priorAssembly = turnAssembly(prepared);
       const freshAssembly = turnAssembly(fresh);
-      rememberTurnAssembly(refreshed, { ...freshAssembly, ownerId: fresh.id, refreshed: stale,
+      rememberTurnAssembly(refreshed, { ...freshAssembly, ownerId: fresh.id, refreshed: stale, agentBudget: taskBudget, agentRun: priorAssembly.agentRun,
+        taskDispatch:priorAssembly.taskDispatch,collaborationInputs:priorAssembly.collaborationInputs,collaborationRetries:priorAssembly.collaborationRetries,
+        persistAgentCheckpoint: priorAssembly.persistAgentCheckpoint, restoredAgentCheckpoint: priorAssembly.restoredAgentCheckpoint,
         ...(priorAssembly.workspacePlanId ? { workspacePlanId: priorAssembly.workspacePlanId,
+          workflowIncomplete: priorAssembly.workflowIncomplete,
           route: { ...freshAssembly.route, workspaceSteps: priorAssembly.route.workspaceSteps } } : {}),
       });
       prepared = refreshed;
@@ -225,6 +253,7 @@ export function registerAIGenerationRuntime(
           signal.throwIfAborted();
           if (receipt?.status === 'waiting' && retryAssembly.workspacePlanId) receipt = await context.commands.dispatch('workspace.plan.resume@1', { id: receipt.id, apply: [] });
           if (receipt) {
+            if (receipt.status !== 'completed' && receipt.status !== 'waiting') retryAssembly.workflowIncomplete = true;
             replayedCanvasReceipt = true;
             const text = await workspaceReply(context, workspaceSteps, receipt, signal);
             return { text, provider: 'local', model: '本地工作区动作', usage: { inputTokens: 0, outputTokens: 0 } };
@@ -261,16 +290,21 @@ export function registerAIGenerationRuntime(
       timeoutMs: 5 * 60_000,
       estimatedCost: 4,
       run: (signal, report, control) => runWithRecovery(signal, async function executePreparedTurn(): Promise<AIGenerateResult> {
+        turnAssembly(prepared).taskDispatch=control?.dispatch;
+        const localTool = <T>(name: string, execute: () => Promise<T>) => runLocalAgentTool(context, prepared, name, signal, execute);
         report(0.1);
-        if (prepared.localMemoryDirective) return { text: '已确认并记入当前对话。', provider: 'local', model: '正式记忆', usage: { inputTokens: 0, outputTokens: 0 } };
+        if (!conversationStarted && options.conversation) {
+          await options.conversation.start(prepared, signal); conversationStarted = true;
+        }
+        if (prepared.localMemoryDirective) return localTool('confirm_conversation_memory', async () => ({ text: '已确认并记入当前对话。', provider: 'local', model: '正式记忆', usage: { inputTokens: 0, outputTokens: 0 } }));
         const assembly = turnAssembly(prepared);
         const { route } = assembly;
-        const parseWithModel = async (allowComposition = false): Promise<AIGenerateResult> => {
+        const parseWorkspaceWithModel = async (allowComposition = false): Promise<AIGenerateResult> => {
           const parsed = await planWorkspaceWithModel(context, prepared, signal, plan => {
             assembly.workspacePlanId = plan.id;
             assembly.route = { ...assembly.route, workspaceSteps: plan.steps };
-          }, allowComposition);
-          if (!parsed.composition) { assembly.localReply = parsed.text; return parsed; }
+          }, allowComposition, options.conversation ? (name, status, message) => options.conversation!.receipt(prepared, name, status, message, undefined, true) : undefined, Boolean(options.conversation));
+          if (!parsed.composition) { assembly.localReply = parsed.text; assembly.workflowIncomplete = parsed.incomplete; return parsed; }
           requestUsages.push(parsed.usage);
           const session = options.readSessions()[prepared.sessionId];
           if (!session) throw new Error('当前会话已关闭，正文工作流未执行。');
@@ -284,7 +318,7 @@ export function registerAIGenerationRuntime(
             creationText: undefined, compound: undefined, fieldTask: undefined, restructureTask: undefined, semanticFallback: false,
           }, undefined, prepared.selectionAtSend);
           prepared = { ...prior, ...fresh };
-          rememberTurnAssembly(prepared, { ...turnAssembly(fresh), ownerId: canvasTurnId(prior) });
+          rememberTurnAssembly(prepared, { ...turnAssembly(fresh), ownerId: canvasTurnId(prior), agentBudget: taskBudget, agentRun: assembly.agentRun });
           options.preparations.set(prepared.id, prepared);
           if (turnAssembly(prepared).clarify) {
             const text = turnAssembly(prepared).clarify!;
@@ -293,34 +327,56 @@ export function registerAIGenerationRuntime(
           }
           return executePreparedTurn();
         };
+        const parseWithModel = async (allowComposition = false): Promise<AIGenerateResult> => {
+          const usages: AIGenerateResult['usage'][] = [];
+          let workflowUsage: AIGenerateResult['usage'];
+          const result = await runMainCanvasAgent(context, prepared, options.readPromptTemplates(), async request => {
+            const generated = await context.capabilities.request<AIGenerateResult>('ai.generate@1', {
+              ...request, inspection: { sessionId: prepared.sessionId, userTurn: prepared.userTurn ?? 1 },
+            }, signal);
+            usages.push(generated.usage); return generated;
+          }, (calls, budget) => executeMemorySearchToolCalls(context, prepared, options.readMemoryIndexes(), calls, signal, budget), signal,
+          async () => { const result = await parseWorkspaceWithModel(allowComposition); workflowUsage = result.usage; return result; }, options.conversation ? (name, status, message) =>
+            options.conversation!.receipt(prepared, name, status, message, undefined, true) : undefined);
+          return { ...result, usage: aggregateTokenUsage([...usages, workflowUsage]) ?? result.usage };
+        };
         if (route.compositionCandidate && !route.textComposition) return parseWithModel(true);
         if (assembly.personalTurn?.update) {
           signal.throwIfAborted();
-          await context.commands.dispatch('ai.personal.update@1', assembly.personalTurn.update);
+          await localTool('update_personal_preferences', () => context.commands.dispatch('ai.personal.update@1', assembly.personalTurn!.update!));
         }
         if (route.revisePending) {
+          return localTool('revise_pending_canvas_plan', async () => {
           signal.throwIfAborted();
-          const result = await context.commands.dispatch('canvasControl.revisePending@1', { sessionId: prepared.sessionId, change: route.revisePending });
+          const result = await context.commands.dispatch('canvasControl.revisePending@1', { sessionId: prepared.sessionId, change: route.revisePending! });
           return { text: result.message, provider: 'local', model: '画布预览', usage: { inputTokens: 0, outputTokens: 0 } };
+          });
         }
-        if (assembly.localReply) return { text: assembly.localReply, provider: 'local', model: '画布回执', usage: { inputTokens: 0, outputTokens: 0 } };
+        if (assembly.localReply) {
+          return localTool('read_prepared_local_result', async () => {
+          await revalidatePreparedSources(context, prepared.sources, { signal });
+          return { text: assembly.localReply!, provider: 'local', model: '本地结果', usage: { inputTokens: 0, outputTokens: 0 } };
+          });
+        }
         if (route.archiveSession) {
+          return localTool('archive_conversation', async () => {
           if (!options.archiveSession) throw new Error('当前对话存档功能尚未启用。');
           await options.archiveSession(prepared.sessionId, signal, report, control.waitIfPaused);
           return { text: '当前对话原文与索引已保存到本地存档。', provider: 'local', model: '对话存档', usage: { inputTokens: 0, outputTokens: 0 } };
+          });
         }
         const clarification = assembly.clarify ?? route.clarification;
         if (clarification) {
           if (!route.clarification && assembly.fallbackToModel) {
-            const result = await parseWithModel();
-            assembly.localReply = result.text; return result;
+            return parseWithModel();
           }
-          return { text: clarification, provider: 'local', model: '任务澄清', usage: { inputTokens: 0, outputTokens: 0 } };
+          return localTool('request_task_clarification', async () => ({ text: clarification, provider: 'local', model: '任务澄清', usage: { inputTokens: 0, outputTokens: 0 } }));
         }
         if (route.workspaceSteps) {
+          return localTool('execute_bound_workspace_plan', async () => {
           signal.throwIfAborted();
           const { revision } = await context.queries.ask<{ revision: number }>('system.document.revision');
-          const steps = await bindWorkspaceLanguage(context, route.workspaceSteps, prepared.selectionAtSend, signal);
+          const steps = await bindWorkspaceLanguage(context, route.workspaceSteps!, prepared.selectionAtSend, signal);
           signal.throwIfAborted();
           const lastZoom = steps.findLast(step => ['viewport.set', 'viewport.focusEntity', 'viewport.scale'].includes(step.action) &&
             (step.arguments?.zoom !== undefined || step.action === 'viewport.scale'))?.arguments?.zoom;
@@ -328,25 +384,31 @@ export function registerAIGenerationRuntime(
             version: 1, id: canvasTurnId(prepared), steps, constraints: { documentRevision: revision },
             ...(typeof lastZoom === 'number' ? { verify: [{ action: 'viewport.read', field: ['zoom'], equals: lastZoom }] } : {}),
           });
-          assembly.localReply = await workspaceReply(context, route.workspaceSteps, receipt, signal);
+          assembly.localReply = await workspaceReply(context, route.workspaceSteps!, receipt, signal);
           return { text: assembly.localReply, provider: 'local', model: '本地工作区动作', usage: { inputTokens: 0, outputTokens: 0 } };
+          });
         }
         if (route.native) {
+          return localTool('execute_bound_canvas_command', async () => {
           signal.throwIfAborted();
           const result = await context.commands.dispatch('canvasControl.native@1', {
             preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: assembly.personalTurn?.instruction ?? prepared.prompt,
             selectedIds: assembly.nativeSelection, sourceIds: assembly.localSourceIds,
           });
           return { text: result.message, provider: 'local', model: '确定性操作', usage: { inputTokens: 0, outputTokens: 0 } };
+          });
         }
         if (route.applyItems) {
+          return localTool('apply_canvas_review_items', async () => {
           signal.throwIfAborted();
-          await context.commands.dispatch('canvasControl.applyItems@2', { sessionId: prepared.sessionId, items: route.applyItems });
-          prepared.appliedItemsMessage = `已应用第 ${route.applyItems.join('、')} 项，可一次撤销。核对结果见画布控制。`;
+          await context.commands.dispatch('canvasControl.applyItems@2', { sessionId: prepared.sessionId, items: route.applyItems! });
+          prepared.appliedItemsMessage = `已应用第 ${route.applyItems!.join('、')} 项，可一次撤销。核对结果见画布控制。`;
           return { text: prepared.appliedItemsMessage,
             provider: 'local', model: '选择应用', usage: { inputTokens: 0, outputTokens: 0 } };
+          });
         }
         if (assembly.fixedPlan) {
+          return localTool('submit_bound_canvas_plan', async () => {
           const sources = prepared.sources.filter(source => source.reason === 'explicit-reference');
           await revalidatePreparedSources(context, sources, { signal });
           if (!await initialCanvasAgentState(context, prepared, signal)) throw new Error('请启用画布控制以核对字段写入目标');
@@ -355,8 +417,10 @@ export function registerAIGenerationRuntime(
           }, signal);
           return { text: plan.text, provider: 'local', model: route.fieldTask?.kind === 'change' ? '字段写入' : '历史原文恢复',
             usage: { inputTokens: 0, outputTokens: 0 } };
+          });
         }
         if (route.category === 'operation' && !route.compositionCandidate && !assembly.compoundTargets && (!route.semanticFallback || Boolean(assembly.localInstructions?.length))) {
+          const localResult = await localTool('execute_local_canvas_plan', async () => {
           const instructions = assembly.localInstructions ?? (assembly.workspaceLocalPrompt ? [assembly.workspaceLocalPrompt] : undefined);
           if (prepared.selectionAtSend && /选中|选区/u.test(instructions?.join(' ') ?? prepared.prompt)) {
             const current = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
@@ -385,10 +449,12 @@ export function registerAIGenerationRuntime(
             return { text: local.text, provider: 'local', model: '确定性操作', usage: { inputTokens: 0, outputTokens: 0 } };
           }
           if (instructions) throw new Error('本地画布操作能力不可用，请启用 AI 画布控制插件。');
+          return undefined;
+          });
+          if (localResult) return localResult;
         }
         if (prepared.operation === 'canvas-control' && !requestsCanvasTextGeneration(route) && !prepared.writebackTarget) {
-          const result = await parseWithModel();
-          assembly.localReply = result.text; return result;
+          return parseWithModel();
         }
         const interpretSearch = route.interpretedSearch;
         let request: AIGenerateRequest = assembly.compoundTargets && route.compound ?
@@ -411,12 +477,15 @@ export function registerAIGenerationRuntime(
           return parseWithModel(route.compositionCandidate);
         }
         if (assembly.textDraft && assembly.boundCanvasWrite?.kind === 'create') {
+          return localTool('submit_existing_conversation_body', async () => {
           await revalidatePreparedSources(context, prepared.sources, { signal,
             allowUnchangedRangeRevisionAdvanceFor: new Set(prepared.sources.filter(source => source.kind === 'conversation').map(source => source.sourceId)) });
-          const plan = buildBoundCanvasWritePlan(assembly.boundCanvasWrite, JSON.stringify({ texts: [assembly.textDraft] }));
+          const plan = buildBoundCanvasWritePlan(assembly.boundCanvasWrite!, JSON.stringify({ texts: [assembly.textDraft] }));
           return { text: JSON.stringify(plan), provider: 'local', model: '对话正文写入', usage: aggregateTokenUsage(requestUsages) ?? { inputTokens: 0, outputTokens: 0 } };
+          });
         }
         if (route.draft) {
+          return localTool('submit_verbatim_conversation_draft', async () => {
           const draft = assembly.canvasDraftBound ? prepared.sources.filter(source => source.reason === 'recent-conversation' && source.complete === true)
             .flatMap(source => nativeConversation(source.text, prepared.prompt, true, true, true))
             .findLast(message => message.role === 'assistant')?.content : undefined;
@@ -429,6 +498,7 @@ export function registerAIGenerationRuntime(
           });
           const plan = buildBoundCanvasWritePlan(assembly.boundCanvasWrite, JSON.stringify({ text: draft }));
           return { text: JSON.stringify(plan), provider: 'local', model: '原文写入', usage: { inputTokens: 0, outputTokens: 0 } };
+          });
         }
         if (request.usageContext) {
           request.usageContext.taskId = prepared.usageTaskId!;
@@ -438,15 +508,20 @@ export function registerAIGenerationRuntime(
           ...active, usageContext: { ...active.usageContext!, taskId: prepared.usageTaskId!, sessionId: prepared.sessionId, purpose },
         });
         let emittedSequence = 0;
-        const recordUsage = (completed: AIGenerateResult, activeRequest: AIGenerateRequest) => requestUsages.push(withTokenUsageEstimates(
+        const recordUsage = (completed: AIGenerateResult, activeRequest: AIGenerateRequest) => {
+          const usage = withTokenUsageEstimates(
           completed.usage,
-          3 + activeRequest.messages.reduce((total, message) => total + 4 + estimateAITokens(message.content) + (message.toolCalls ? estimateAITokens(JSON.stringify(message.toolCalls)) : 0), 0) + (activeRequest.tools ? estimateAITokens(JSON.stringify(activeRequest.tools)) : 0),
+          3 + activeRequest.messages.reduce((total, message) => total + 4 + estimateAITokens(message.content) + (message.toolCalls ? estimateAITokens(JSON.stringify(message.toolCalls)) : 0) + estimateAITokens(message.providerContinuation?.reasoningContent ?? ''), 0) + (activeRequest.tools ? estimateAITokens(JSON.stringify(activeRequest.tools)) : 0),
           estimateAITokens(completed.text + (completed.reasoning ?? '') + (completed.toolCalls ? JSON.stringify(completed.toolCalls) : '')),
-        ));
+          );
+          requestUsages.push(usage); taskBudget.account(usage); taskBudget.assertActive(signal);
+        };
         const generateOnce = async (activeRequest: AIGenerateRequest, visible = true): Promise<AIGenerateResult> => {
-          if (prepared.operation === 'canvas-control' && ((!assembly.boundCanvasWrite && !assembly.compoundTargets) || activeRequest.canvasAgentTransport || activeRequest.tools?.length)) {
+          if (prepared.operation === 'canvas-control' && ((!assembly.boundCanvasWrite && !assembly.compoundTargets) || activeRequest.canvasAgentTransport ||
+            activeRequest.tools?.some(tool => !['submit_generated_content', 'submit_compound_content'].includes(tool.function.name)))) {
             throw new Error('画布操作只允许本地执行；云端仅可生成已绑定范围的正文。');
           }
+          taskBudget.admit(estimateAITokens(JSON.stringify(activeRequest.messages)) + estimateAITokens(JSON.stringify(activeRequest.tools ?? [])), activeRequest.maxOutputTokens, signal);
           const inspectedRequest = { ...activeRequest, inspection: { sessionId: prepared.sessionId, userTurn: prepared.userTurn ?? options.readSessions()[prepared.sessionId]?.turns ?? 1 } };
           const responseId = createId('ai-response');
           const requestedAt = performance.now();
@@ -528,119 +603,50 @@ export function registerAIGenerationRuntime(
           try {
             return await generateOnce(activeRequest);
           } catch (error) {
-            const rejectedToolRound = activeRequest.canvasAgentTransport === 'native' && activeRequest.messages.some(message => message.role === 'tool') &&
+            const rejectedToolRound = activeRequest.agentToolTransport !== 'json' && activeRequest.messages.some(message => message.role === 'tool') &&
               error instanceof Error && /HTTP\s+422\b/u.test(error.message);
             if (!activeRequest.tools?.length || (!rejectedToolRound && !isToolRequestCompatibilityError(error))) throw error;
             context.diagnostics.warn('当前模型连接不接受原生工具，正在使用兼容方式', error);
             context.signals.emit('ai.status', {
               state: 'generating',
-              message: activeRequest.canvasAgentTransport ? '当前连接正在切换画布工具兼容模式' : '当前连接不支持按需记忆工具，已继续使用常规检索',
+              message: '当前连接正在切换工具兼容模式',
               sessionId: prepared.sessionId,
               preparationId: prepared.id,
             } satisfies AIStatusSignal);
-            if (activeRequest.canvasAgentTransport) {
-              activeRequest.canvasAgentTransport = 'json';
-              activeRequest.tools = undefined;
-              activeRequest.responseSchema = undefined;
-              activeRequest.messages = activeRequest.messages.map(message => {
-                if (message.role === 'tool') return { role: 'user' as const, content: `画布工具返回（${message.toolCallId}）：\n${message.content}` };
-                if (!message.toolCalls?.length) return message;
-                return { role: 'assistant' as const, content: [message.content, JSON.stringify({ canvas_tool_calls: message.toolCalls })].filter(Boolean).join('\n') };
-              });
-              activeRequest.messages.push({ role: 'system', content: '当前连接使用 canvas_tool 结构化信封调用画布工具。请先查询再提交计划。普通聊天仍可直接回答。' });
-              return generateOnce(forPurpose(activeRequest, 'compatibility-retry'));
-            }
-            return generateOnce(forPurpose({ ...activeRequest, tools: undefined }, 'compatibility-retry'));
+            switchAgentToJSON(activeRequest);
+            return generateOnce(forPurpose(activeRequest, 'compatibility-retry'));
           }
         };
 
+        if (options.conversation && !prepared.fullSummary) request = await options.conversation.compact(prepared, request, signal,
+          active => runTextWorkflowTool(context, prepared, active, current => generateOnce(current, false), signal, 'submit_conversation_checkpoint', true));
         if (prepared.fullSummary) {
           request = await collectFullSourceSummary(context, prepared, request, signal,
             stage => generateOnce(forPurpose(stage, 'answer'), false), report);
         }
-        let result = assembly.compoundTargets ? await generateOnce(request, false) : await generateWithToolFallback(request);
-        if (assembly.compoundTargets) {
-          if (result.finishReason === 'length' || result.toolCalls?.length) throw new Error('正文结果未完整生成，组合计划尚未应用。');
-          const texts = readCompoundOutput(result.text, assembly.compoundTargets.length);
-          await revalidatePreparedSources(context, prepared.sources, { signal, allowUnchangedRangeRevisionAdvanceFor: new Set(prepared.sources
-            .filter(source => source.kind === 'conversation').map(source => source.sourceId)) });
-          const completed = await context.capabilities.request<{ text: string }>('canvasControl.completeCompound@1', {
-            preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt, texts,
-          }, signal);
-          return { ...result, text: completed.text, reasoning: undefined, usage: aggregateTokenUsage(requestUsages) };
+        if (assembly.compoundTargets || assembly.boundCanvasWrite || interpretSearch) {
+          const result = await runContentWorkflowTool(context, prepared, request, active => generateWithToolFallback(active), signal,
+            options.conversation ? (name, status, message) => options.conversation!.receipt(prepared, name, status, message, undefined, true) : undefined);
+          return { ...result, usage: aggregateTokenUsage(requestUsages) };
         }
-        if (assembly.boundCanvasWrite) {
-          if (result.finishReason === 'length') throw new Error('卡片正文超过单次输出上限，请缩短要求后重试');
-          if (result.toolCalls?.length) throw new Error('模型没有返回符合本轮写入范围的正文，请重试');
-          const plan = buildBoundCanvasWritePlan(assembly.boundCanvasWrite, result.text);
-          try {
-            await revalidatePreparedSources(context, prepared.sources, {
-              signal, allowUnchangedRangeRevisionAdvanceFor: new Set(prepared.sources
-                .filter(source => source.kind === 'conversation').map(source => source.sourceId)),
-            });
-          } catch (error) {
-            signal.throwIfAborted();
-            throw new Error('写入前核对资料失败，请重新准备本轮资料后重试。', { cause: error });
-          }
-          return { ...result, text: JSON.stringify(plan), reasoning: undefined, usage: aggregateTokenUsage(requestUsages) };
-        }
-        if (interpretSearch) {
-          let raw: unknown;
-          try { raw = JSON.parse(result.text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/iu, '$1')); }
-          catch { throw new Error('模型没有返回可用的筛选条件，请试着提供一个关键词。'); }
-          if (!isRecord(raw) || !Array.isArray(raw.terms) || typeof raw.ungrouped !== 'boolean') throw new Error('模型没有返回可用的筛选条件，请试着提供一个关键词。');
-          const local = await context.capabilities.request<{ text: string }>('canvasControl.searchPlan@1', {
-            preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt, terms: raw.terms, ungrouped: raw.ungrouped,
-          }, signal);
-          return { ...result, text: local.text, reasoning: undefined, usage: aggregateTokenUsage(requestUsages) };
-        }
+        let result: AIGenerateResult;
         if (request.canvasAgentTransport) {
-          const agent = await runCanvasAgentLoop(context, prepared, request, result,
+          const agent = await runCanvasAgentLoop(context, prepared, request, undefined,
             active => generateWithToolFallback(active),
-            calls => executeMemorySearchToolCalls(context, prepared, options.readMemoryIndexes(), calls, signal), signal);
+            (calls, budget) => executeMemorySearchToolCalls(context, prepared, options.readMemoryIndexes(), calls, signal, budget), signal,
+            options.conversation ? (name, status, message) => options.conversation!.receipt(prepared, name, status, message, undefined, true) : undefined, true);
           result = agent.result;
+          request = agent.request ?? request;
           if (agent.canvasPlan) {
             prepared.operation = 'canvas-control';
             return { ...result, usage: aggregateTokenUsage(requestUsages) };
           }
           if (assembly.destinationId || assembly.fields || assembly.restructure) throw new Error('本轮还没有生成可验证的正文计划，请缩小处理范围。');
-        } else if (result.toolCalls?.length) {
-          context.signals.emit('ai.status', {
-            state: 'generating',
-            message: '正在按需查询已保存的本地记忆',
-            sessionId: prepared.sessionId,
-            preparationId: prepared.id,
-          } satisfies AIStatusSignal);
-          const execution = await executeMemorySearchToolCalls(
-            context,
-            prepared,
-            options.readMemoryIndexes(),
-            result.toolCalls,
-            signal,
-          );
-          if (execution.executed === 0) {
-            throw new Error('模型请求的本地记忆检索未通过当前范围或参数校验；请直接说明现有资料不足。');
-          }
-          const followUp: AIGenerateRequest = {
-            ...request,
-            tools: undefined,
-            messages: [
-              ...request.messages,
-              {
-                role: 'assistant',
-                content: result.text,
-                toolCalls: result.toolCalls,
-              },
-              ...execution.messages,
-            ],
-          };
-          result = {
-            ...(await generateOnce(forPurpose(followUp, 'tool-roundtrip'))),
-            memorySearchUsed: true,
-          };
-          if (result.toolCalls?.length) {
-            throw new Error('模型重复请求本地工具；已拒绝继续调用，请重新提问或直接使用当前记忆范围。');
-          }
+        } else {
+          const agent = await runReadOnlyAgent(context, prepared, request, undefined, active => generateWithToolFallback(active),
+            (calls, budget) => executeMemorySearchToolCalls(context, prepared, options.readMemoryIndexes(), calls, signal, budget), signal,
+            options.conversation ? (name, status, message) => options.conversation!.receipt(prepared, name, status, message, undefined, true) : undefined, true);
+          result = agent.result; request = agent.request;
         }
         for (let continuation = 0;
           continuation < MAX_AUTOMATIC_CONTINUATIONS && result.finishReason === 'length';
@@ -652,9 +658,10 @@ export function registerAIGenerationRuntime(
             sessionId: prepared.sessionId,
             preparationId: prepared.id,
           } satisfies AIStatusSignal);
-          const continued = await generateOnce(forPurpose(continuationRequest(request, result.text), 'continuation'));
+          const continued = await runTextWorkflowTool(context, prepared, forPurpose(continuationRequest(request, result.text), 'continuation'), generateWithToolFallback, signal, 'submit_answer_continuation', true);
           result = mergeContinuedGeneration(result, continued);
         }
+        if (prepared.memoryTopicRecall) await revalidatePreparedSources(context, prepared.sources, { signal });
         if (assembly.conversationDraft && result.finishReason !== 'length') {
           const { firstSentence, maxCharacters } = assembly.conversationDraft;
           const joinDraft = (text: string) => {
@@ -667,7 +674,7 @@ export function registerAIGenerationRuntime(
             const correction: AIGenerateRequest = { ...request, messages: [...request.messages.slice(0, -1), {
               role: 'system', content: `请直接给出精简正文，最终长度上限 ${maxCharacters} 字符。${firstSentence ? `应用另行拼接长度 ${Array.from(firstSentence).length} 字符的首句，请为它留出空间。` : ''}`,
             }, request.messages.at(-1)!] };
-            result = await generateOnce(forPurpose(correction, 'format-correction'));
+            result = await runTextWorkflowTool(context, prepared, forPurpose(correction, 'format-correction'), generateWithToolFallback, signal, 'submit_revised_draft', true);
             text = joinDraft(result.text);
             if (Array.from(text).length > maxCharacters) throw new Error('生成的草稿仍超过本轮字数上限，请减少保留内容或调整篇幅。');
           }
@@ -691,11 +698,15 @@ export function registerAIGenerationRuntime(
               detail: { step: 'validate', route: 'model', reason: 'invalid-plan' } } satisfies OperationStageUpdateV2);
             if (request.messages.length > 62) throw error;
             context.signals.emit('ai.status', { state: 'generating', message: '正在修正画布操作计划格式', sessionId: prepared.sessionId, preparationId: prepared.id } satisfies AIStatusSignal);
-            result = await generateOnce(forPurpose({ ...request, temperature: 0.1, tools: undefined, messages: [
+            const corrected = await runWorkflowTool(context, prepared, forPurpose({ ...request, temperature: 0.1, tools: undefined, messages: [
               ...request.messages, { role: 'assistant', content: result.text },
               { role: 'user', content: `计划校验未通过：${error instanceof Error ? error.message : '格式错误'}。${creationRequested ? '按原请求返回创建动作，使用应用确认的能力。' : '请仅修正数据格式。'}保留本次要求与已有对象 ID，不增加权限或无关操作。根对象必须有数字 version 和 actions 数组；保留原计划版本，普通操作可用 1，局部 edit 必须用 2，actions 中每项有 type。只输出完整 JSON，不要输出书籍文件、节点清单、Markdown 说明或代码脚本。` },
-            ] }, 'format-correction'));
-            if (result.finishReason !== 'length') validatePlan(result.text);
+            ] }, 'format-correction'), generateWithToolFallback, signal, {
+              managedGeneration: true, legacy: jsonWorkflowValue,
+              tool: workflowTool('submit_canvas_plan_repair', '修正已准入计划的数据格式，不增加动作权限或更换目标。', { type: 'object', required: ['version', 'actions'], properties: { version: { enum: [1, 2] }, actions: { type: 'array', maxItems: 100, items: { type: 'object' } } } }),
+              execute: value => { const text = JSON.stringify(value); validatePlan(text); return text; },
+            });
+            result = { ...corrected.response, text: corrected.value };
           }
         }
         return { ...result, usage: aggregateTokenUsage(requestUsages) };
@@ -713,6 +724,7 @@ export function registerAIGenerationRuntime(
             preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt,
             text: result.text, complete: result.finishReason !== 'length',
           });
+          await options.conversation?.receipt(prepared, 'propose_canvas_plan', 'pending', '已准备画布修改计划，等待实际应用', offer.directPlanId, result.provider !== 'local');
           result = { ...result, text: offer.message + (assembly.route.compound?.deferred ? '\n其余步骤已暂缓，可以之后再发送。' : ''), reasoning: undefined };
           if (assembly.route.textComposition && assembly.boundCanvasWrite?.kind === 'create') {
             const task = assembly.route.textComposition;
@@ -724,15 +736,18 @@ export function registerAIGenerationRuntime(
           directPlanId = offer.directPlanId;
         }
         if (options.tasks.get(prepared.sessionId) !== task) { logAnswer('cancelled'); return; }
-        const recorded = await context.commands.dispatch('ai.generation.record', {
+        const recorded = await (assembly.taskDispatch??context.commands.dispatch)('ai.generation.record', {
           preparationId: prepared.id,
-          ...result,
+          text: result.text, provider: result.provider, model: result.model,
+          reasoning: result.reasoning, usage: result.usage, finishReason: result.finishReason,
         });
         if (options.tasks.get(prepared.sessionId) !== task) { logAnswer('cancelled'); return; }
         options.tasks.delete(prepared.sessionId);
         const completedSession = options.readSessions()[prepared.sessionId];
         prepared.transcriptRevisionAfterAssistant = completedSession?.transcriptRevision;
-        const directResult = directPlanId ? await context.commands.dispatch('canvasControl.generate@1', { id: directPlanId }) : undefined;
+        const directResult = directPlanId ? await (assembly.taskDispatch??context.commands.dispatch)('canvasControl.generate@1', { id: directPlanId }) : undefined;
+        if (directResult) await options.conversation?.receipt(prepared, 'canvasControl.generate@1', 'applied', '已收到画布所有者的实际执行回执', directPlanId);
+        await options.conversation?.finish(prepared, turnAssembly(prepared).workflowIncomplete ? 'interrupted' : 'completed');
         if (directPlanId && !replayedCanvasReceipt) {
           void options.observeAppliedPreference?.(prepared.prompt, prepared.sessionId, canvasTurnId(prepared), directPlanId)
             .catch(error => context.diagnostics.warn('记录偏好候选失败', error));
@@ -775,10 +790,11 @@ export function registerAIGenerationRuntime(
           }).catch((error) => context.diagnostics.warn('自动提炼 AI 记忆候选失败', error));
         }
       },
-      (error) => {
+      async (error) => {
         if (options.tasks.get(prepared.sessionId) !== task) { logAnswer('cancelled'); return; }
         logAnswer(generationFailure(error));
         if (options.tasks.get(prepared.sessionId) === task) options.tasks.delete(prepared.sessionId);
+        await options.conversation?.finish(prepared, isAbortError(error) ? 'interrupted' : 'failed');
         if (isAbortError(error)) {
           options.stateBySession.delete(prepared.sessionId);
           context.signals.emit('ai.state.invalidated');

@@ -77,17 +77,7 @@ export function registerAIEventRuntime(
     if (message.payload.archiveNodeId) {
       const memory = options.readMemoryIndexes()[message.payload.archiveNodeId];
       if (memory) options.scheduleMemoryFileExport(memory);
-      for (const assistant of options.readAssistantInstances()
-        .filter((item) => item.sessionId === message.payload.sessionId)) {
-        const sourceIds = [...new Set([
-          message.payload.archiveNodeId,
-          ...(assistant.memorySourceIds ?? []),
-        ])];
-        void context.commands.dispatch('ai.assistant.setMemories', {
-          assistantId: assistant.id,
-          sourceIds,
-        }).catch((error) => context.diagnostics.warn('关联当前 AI 记忆失败', error));
-      }
+      // Own memories are admitted by session ownership. Saving must not mutate grants or cancel its own generation.
     }
     void options.scheduleConversationAutosave(message.payload.sessionId).catch((error) => {
       context.diagnostics.warn('继续安排 AI 对话自动保存失败', error);

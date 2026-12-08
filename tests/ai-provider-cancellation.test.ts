@@ -2,8 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { createAIProviderPlugin } from '../src/plugins/ai-provider/model.ts';
-import { fetchWithInitialRetry } from '../src/plugins/ai-provider/provider-transport.ts';
-import type { AIGenerateRequest, AIGenerateStream } from '../src/protocols/ai.ts';
+import { fetchWithInitialRetry, readCompletionEvents } from '../src/plugins/ai-provider/provider-transport.ts';
+import type { AIGenerateRequest, AIGenerateStream, AIGenerateStreamEvent } from '../src/protocols/ai.ts';
+import {NetworkRequestNotSentError} from '../src/services/network-request-error.ts';
+
+test('transport cancellation preserves local proof that the queued request was never sent',async()=>{
+ const controller=new AbortController(),proof=new NetworkRequestNotSentError(new DOMException('cancelled in queue','AbortError'));let calls=0;
+ await assert.rejects(fetchWithInitialRetry(async()=>{calls++;controller.abort();throw proof;},'https://cancel-model.test',{},controller.signal),error=>error===proof);assert.equal(calls,1);
+});
 
 const request: AIGenerateRequest = {
   messages: [{ role: 'user', content: '取消测试' }], temperature: 0.2, maxOutputTokens: 512,
@@ -17,6 +23,13 @@ async function provider() {
   }, 'core.test');
   return kernel;
 }
+
+for(const capability of ['ai.generate@1','ai.generate.stream@1'])for(const failure of ['http','network'] as const)test(`${capability} workflow transport never retries an uncertain ${failure} request`,async()=>{
+ const kernel=await provider(),originalFetch=globalThis.fetch;let calls=0;
+ globalThis.fetch=(async(_url,init)=>{calls++;assert.doesNotMatch(String(init?.body),/transportPolicy|maxAttempts/);if(failure==='network')throw new TypeError('connection reset');return new Response('upstream timed out',{status:504});}) as typeof fetch;
+ try{await assert.rejects(kernel.capabilities.request(capability,{...request,transportPolicy:{version:1,maxAttempts:1}}));assert.equal(calls,1);}
+ finally{globalThis.fetch=originalFetch;await kernel.plugins.stop('ai-provider');}
+});
 
 for (const capability of ['ai.generate@1', 'ai.generate.stream@1']) test(`${capability} aborts the actual fetch while awaiting model headers without retrying`, async () => {
   const kernel = await provider();
@@ -83,4 +96,13 @@ test('an already cancelled retry never sends a new model request', async () => {
   await assert.rejects(fetchWithInitialRetry(async () => { calls++; return new Response('{}'); },
     'https://cancel-model.test', {}, controller.signal), { name: 'AbortError' });
   assert.equal(calls, 0);
+});
+
+test('a clean EOF without a terminal marker cannot submit even syntactically complete streamed tool arguments',async()=>{
+  const chunk=JSON.stringify({choices:[{delta:{tool_calls:[{index:0,id:'partial',function:{name:'propose_canvas_plan',arguments:'{"plan":{"version":1,"actions":[]}}'}}]}}]});
+  let released=false;const events:AIGenerateStreamEvent[]=[];
+  await assert.rejects(async()=>{for await(const event of readCompletionEvents(new Response(`data: ${chunk}\n\n`,{headers:{'content-type':'text/event-stream'}}),()=>{released=true;},'openai'))events.push(event);},/工具调用流中断/u);
+  assert.equal(released,true);assert.equal(events.some(event=>event.type==='complete'),false);
+  const answer=[];for await(const event of readCompletionEvents(new Response('data: {"choices":[{"delta":{"content":"已收到的回答片段"}}]}\n\n',{headers:{'content-type':'text/event-stream'}}),()=>{},'openai'))answer.push(event);
+  assert.equal(answer.at(-1)?.type,'complete');assert.equal((answer.at(-1) as {finishReason?:string}).finishReason,'length');
 });

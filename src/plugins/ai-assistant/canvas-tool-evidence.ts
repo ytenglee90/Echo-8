@@ -1,5 +1,5 @@
 import type { AIGenerateRequest, AIPreparedContext } from '../../protocols/ai.ts';
-import type { CanvasAgentQueryResult, CanvasAgentReadResult } from '../../protocols/canvas-agent.ts';
+import type { CanvasAgentQueryResultV2, CanvasAgentReadResult } from '../../protocols/canvas-agent.ts';
 import { agentDirectory, DIRECTORY_FIELDS, projectCanvasObjects, readCanvasDirectory, type CanvasRequestScope } from './canvas-request-scope.ts';
 
 type Reference = { source: number } | { previousCall: string };
@@ -18,7 +18,7 @@ export function canvasToolEvidence(initial: AIGenerateRequest, prepared: AIPrepa
       ? [{ id: source.sourceId, revision: source.revision, start: source.start, text: source.text, reference: { source: index + 1 } }]
       : []);
 
-  function query(result: CanvasAgentQueryResult, mode: unknown, callId: string) {
+  function query(result: CanvasAgentQueryResultV2, mode: unknown, callId: string) {
     const raw = agentDirectory(result);
     const queryScope = scope && mode === 'relations' ? new Set([...scope, 'links', 'groups'] as const) : scope;
     const directory = queryScope ? projectCanvasObjects(raw, queryScope) : raw;
@@ -38,7 +38,8 @@ export function canvasToolEvidence(initial: AIGenerateRequest, prepared: AIPrepa
       })]];
     }));
     const { total, nextCursor, selectedIds, recentIds, createdIds, pendingTask, available, tasks } = result;
-    const metadata = { total, nextCursor, selectedIds, recentIds, createdIds, pendingTask, available };
+    const metadata = { total, nextCursor, selectedIds, recentIds, createdIds, pendingTask, available,
+      ...(!scope || scope.has('body') ? { matches: result.matches } : {}) };
     const recentPlans = tasks?.plans.slice(-1).map(({ goal, status, actionCount, targets }) => ({
       goal: goal === prepared.prompt || initial.messages.some(message => message.role === 'user' && message.content === goal)
         ? '见用户原话' : goal.slice(0, 320), status, actionCount, targets: targets.map(target => target.id),
@@ -87,5 +88,14 @@ export function canvasToolEvidence(initial: AIGenerateRequest, prepared: AIPrepa
     } };
   }
 
-  return { query, read };
+  function replace(id: string, oldText: string, newText: string, revision: number) {
+    const candidates = new Map<number, number>();
+    for (const range of ranges.filter(range=>range.id===id && range.revision===revision)) {
+      let offset = range.text.indexOf(oldText);
+      while(offset>=0){candidates.set(range.start+offset,oldText.length);offset=range.text.indexOf(oldText,offset+1);}
+    }
+    if(candidates.size!==1)throw new Error('原文锚点未在已读取范围内唯一匹配，请补读范围或提供更长的原句；尚未修改');
+    return {version:2 as const,actions:[{type:'update-node' as const,id,edit:{start:[...candidates.keys()][0]!,deleteCount:oldText.length,insert:newText,expectedRevision:revision}}]};
+  }
+  return { query, read, replace };
 }

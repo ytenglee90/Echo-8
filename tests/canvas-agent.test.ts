@@ -23,6 +23,20 @@ import { classifyAITurn, rememberTurnAssembly } from '../src/plugins/ai-assistan
 import { shortestCanvasPath } from '../src/plugins/canvas-control/structured-operations.ts';
 import { cardRestructureTask, validateCardRestructurePlan } from '../src/plugins/ai-assistant/card-restructure.ts';
 
+test('a node-only search is partial and relations discovers its incoming labelled edge with real identity',async()=>{
+  const h=await harness();
+  try{
+    const a=await h.create('未命名节点','原文甲'),b=await h.create('周明瑞','原文乙');
+    await h.kernel.router.dispatch('connection.create',{from:{nodeId:a.id,side:'right'},to:{nodeId:b.id,side:'left'}},'core.test');
+    const found=await h.query({mode:'search',query:'周明瑞'});assert.equal(found.nodes.length,1);assert.equal(found.connections.length,0);
+    const related=await h.query({mode:'relations',ids:[b.id]});assert.equal(related.connections.length,1);assert.equal(related.connections[0]?.from,a.id);assert.equal(related.connections[0]?.to,b.id);
+    const staged=await h.submit({version:1,actions:[{type:'update-connection',id:related.connections[0]!.id,label:'你好'}]});
+    await h.kernel.router.dispatch('canvasControl.offer@1',{...h.input,text:staged.text,complete:true},'core.test');
+    await h.kernel.router.dispatch('canvasControl.apply@1',{id:(await h.state()).reviews.at(-1)!.id},'core.test');
+    const graph=await h.kernel.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');assert.equal(graph.connections[0]?.label,'你好');assert.equal(graph.connections.length,1);
+  }finally{for(const id of ['canvas-control','connections','groups','selection','text-node'])await h.kernel.plugins.stop(id);}
+});
+
 async function harness() {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createSelectionPlugin(), createGroupsPlugin(), createConnectionsPlugin(), createCanvasControlPlugin()]);
   await kernel.start();
@@ -42,6 +56,25 @@ function tool(name: string, args: unknown): AIGenerateResult {
   return { text: '', provider: 'test', model: 'test', finishReason: 'tool-calls', toolCalls: [{ id: 'call:' + name, name, arguments: JSON.stringify(args) }] };
 }
 const initial: AIGenerateRequest = { messages: [{ role: 'user', content: '完善人物并关联新场景' }], canvasAgentTransport: 'native', tools: CANVAS_AGENT_TOOLS, maxOutputTokens: 4000, temperature: 0.2 };
+
+test('nine useful tool rounds can reach a real plan while unchanged evidence stops an idle loop', async () => {
+  const h = await harness();
+  const nodes: Array<{ id: string }> = [];
+  for (let i = 0; i < 9; i++) nodes.push(await h.create('需要核对的对象' + i));
+  let rounds = 0;
+  const result = await runCanvasAgentLoop(h.context, prepared(h.input), initial, tool('query_canvas', { mode: 'search', query: '需要核对的对象0' }), async () => {
+    rounds++;
+    return rounds < 9 ? tool('query_canvas', { mode: 'search', query: '需要核对的对象' + rounds }) :
+      tool('propose_canvas_plan', { plan: { version: 1, actions: [{ type: 'update-node', id: nodes[0]!.id, x: 55 }] } });
+  }, async () => ({ messages: [], executed: 0 }), new AbortController().signal);
+  assert.equal(rounds, 9); assert.equal(result.canvasPlan, true);
+  let repeats = 0;
+  await assert.rejects(runCanvasAgentLoop(h.context, prepared(h.input), initial, tool('query_canvas', { mode: 'state' }), async () => {
+    repeats++; return tool('query_canvas', { mode: 'state' });
+  }, async () => ({ messages: [], executed: 0 }), new AbortController().signal), /连续两轮没有提供新证据/u);
+  assert.equal(repeats, 2);
+  await h.kernel.plugins.stop('canvas-control');
+});
 
 test('discussion denies unsolicited write tool calls in native and JSON modes', async () => {
   const h = await harness();

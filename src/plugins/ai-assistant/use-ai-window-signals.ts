@@ -39,6 +39,7 @@ export function useAIWindowSignals({
   const [prepared, setPrepared] = useState<AIPreparedContext>();
   const [status, setStatus] = useState<AIStatusSignal>({ state: 'idle', message: '输入要求后发送' });
   const [streamingResponse, setStreamingResponse] = useState<AIStreamingResponseState>();
+  const streamingTask = useRef<{ sessionId?: string; preparationId: string } | undefined>(undefined);
   const [stateVersion, setStateVersion] = useState(0);
   const [catalogVersion, setCatalogVersion] = useState(0);
   const [transcriptVersion, setTranscriptVersion] = useState(0);
@@ -47,14 +48,17 @@ export function useAIWindowSignals({
   const [referenceDropReady, setReferenceDropReady] = useState(false);
   const [composerPreviewHeight, setComposerPreviewHeight] = useState<number>();
   const [focusToken, setFocusToken] = useState(0);
+  const statusRevision=useRef(0);
+  const captureGenerationRuntime=useCallback(()=>statusRevision.current,[]);
   const referenceDropRef = useRef(onReferenceDrop);
 
   useEffect(() => {
     referenceDropRef.current = onReferenceDrop;
   }, [onReferenceDrop]);
 
-  const restoreGenerationRuntime = useCallback((runtime?: GenerationRuntime, sessionId?: string) => {
-    if (!runtime) return;
+  const restoreGenerationRuntime = useCallback((runtime?: GenerationRuntime, sessionId?: string, expectedRevision?:number) => {
+    if(expectedRevision!==undefined&&expectedRevision!==statusRevision.current)return;
+    if (!runtime) { streamingTask.current = undefined; setStreamingResponse(undefined); return; }
     setStatus({
       state: runtime.state,
       message: runtime.message,
@@ -62,6 +66,7 @@ export function useAIWindowSignals({
       ...(runtime.preparationId ? { preparationId: runtime.preparationId } : {}),
     });
     if (runtime.state === 'generating' && runtime.preparationId) {
+      streamingTask.current = { sessionId, preparationId: runtime.preparationId };
       setPrepared(undefined);
       setStreamingResponse({
         preparationId: runtime.preparationId,
@@ -69,7 +74,8 @@ export function useAIWindowSignals({
         text: runtime.text,
         reasoning: runtime.reasoning,
       });
-    } else if (runtime.state === 'preparing') {
+    } else {
+      streamingTask.current = undefined;
       setStreamingResponse(undefined);
     }
   }, []);
@@ -106,12 +112,15 @@ export function useAIWindowSignals({
       (message: MessageEnvelope<AIStatusSignal>) => {
         const activeSessionId = activeSessionIdRef.current;
         if (message.payload.sessionId && message.payload.sessionId !== activeSessionId) return;
+        statusRevision.current++;
         setStatus(message.payload);
         if (message.payload.state === 'generating' && message.payload.preparationId) {
+          streamingTask.current = { sessionId: activeSessionId, preparationId: message.payload.preparationId };
           cancelPendingDeltas();
           setPrepared(undefined);
           setStreamingResponse({ preparationId: message.payload.preparationId, sequence: 0, text: '', reasoning: '' });
-        } else if (message.payload.state === 'complete' || message.payload.state === 'idle') {
+        } else if (message.payload.state !== 'generating') {
+          streamingTask.current = undefined;
           cancelPendingDeltas();
           setStreamingResponse(undefined);
           if (message.payload.state === 'idle') setPrepared(undefined);
@@ -121,7 +130,9 @@ export function useAIWindowSignals({
     const removeGenerationDelta = client.subscribeSignal<AIGenerationDeltaSignal>(
       'ai.generation.delta',
       (message) => {
-        if (message.payload.sessionId !== activeSessionIdRef.current) return;
+        if (message.payload.sessionId !== activeSessionIdRef.current ||
+          message.payload.preparationId !== streamingTask.current?.preparationId ||
+          message.payload.sessionId !== streamingTask.current?.sessionId) return;
         pendingDeltas.push(message.payload);
         scheduleDeltaFlush();
       },
@@ -197,6 +208,7 @@ export function useAIWindowSignals({
     setPrepared,
     status,
     streamingResponse,
+    captureGenerationRuntime,
     restoreGenerationRuntime,
     stateVersion,
     catalogVersion,

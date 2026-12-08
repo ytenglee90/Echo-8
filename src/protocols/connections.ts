@@ -1,6 +1,9 @@
 import type { EventDeclaration, PatchOperation } from './state.ts';
 import type { CanvasContextRequest } from './canvas.ts';
 import type { MessageContract as CapabilityContract } from './messages.ts';
+import type {ConnectionLoopControl} from './connection-control.ts';
+import {assistantConnectionMeaningV1} from './assistant-connection-contract.ts';
+export {isConnectionLoopControl,connectionExecutionControl,type ConnectionLoopControl} from './connection-control.ts';
 
 export const MAX_CONNECTION_LABEL_LENGTH = 200;
 export const DEFAULT_CONNECTION_LABEL_WIDTH = 180;
@@ -18,7 +21,7 @@ export interface ConnectionEndpoint {
   nodeId: string;
   side: ConnectionSide;
   /** Endpoint schema v3 adds groups; v2 added junctions. Omission retains a text-node endpoint. */
-  kind?: 'junction' | 'group';
+  kind?: 'junction' | 'group' | 'assistant';
 }
 
 export interface ConnectionJunction {
@@ -43,6 +46,15 @@ type ConnectionTargetAtContract = CapabilityContract<ConnectionTargetAtRequest, 
 /** Geometry-only target projection. Supplying node geometry permits synchronous frame previews. */
 export interface ConnectionTargetsRequest { nodes?: ConnectionNodeGeometry[]; excludedIds?: string[]; membership?: import('./groups.ts').GroupDropTargetRequest }
 export interface ConnectionTarget extends ConnectionNodeGeometry { kind: 'group' }
+/** V2 adds external assistant ports without writing assistant endpoints into connection records. */
+export interface ConnectionTargetV2 extends ConnectionNodeGeometry { kind: 'group' | 'assistant' }
+export type ConnectionDelegatePlan = import('./selection.ts').EntityDeletePlan & { handled: boolean; id?: string };
+export type ConnectionLabelDelegatePlan = ConnectionDelegatePlan & { revision?: number };
+/** Read-only owner projections share the standard connection renderer and editing commands. */
+export interface ConnectionProjection { connections: ConnectionRecord[] }
+export type ConnectionResizeDelegatePlan = ConnectionLabelDelegatePlan & { width?: number; height?: number };
+export interface ConnectionPathRequest { from: { x: number; y: number; side?: ConnectionSide }; to: { x: number; y: number; side?: ConnectionSide }; zoom: number }
+export interface ConnectionPathSnapshot { path: string; shaftPath: string; arrowPath: string; midpoint: { x: number; y: number }; bounds: { x: number; y: number; width: number; height: number }; regions: Array<{ x: number; y: number; width: number; height: number }> }
 type ConnectionTargetsContract = CapabilityContract<ConnectionTargetsRequest | undefined, ConnectionTarget[]>;
 type ConnectionDetachContract = CapabilityContract<{ ids: string[] }, import('./selection.ts').EntityDeletePlan>;
 
@@ -81,6 +93,7 @@ export function isConnectionTitleOrigin(value: unknown): value is ConnectionTitl
 }
 
 export interface ConnectionRecord {
+  control?:ConnectionLoopControl;
   /** Schema v5 / dataVersion 10: selected title departure side and its original relative ordering. */
   titleOrigin?: ConnectionTitleOrigin;
   id: string;
@@ -102,6 +115,9 @@ export interface ConnectionRecord {
 }
 
 export function isTitleConnection(connection: Pick<ConnectionRecord, 'from' | 'to' | 'titleRoute'>): boolean {
+  // A restored historical patch may retain an old line flag; assistant object rules still apply.
+  const assistant=assistantConnectionLineV2(connection.from,connection.to);
+  if(assistant)return assistant==='dashed';
   return connection.titleRoute === true ||
     (connection.from.kind === undefined && connection.from.side === 'title') ||
     (connection.to.kind === undefined && connection.to.side === 'title');
@@ -148,6 +164,11 @@ export interface ConnectionResizeLabelRequest {
 
 declare module './commands.ts' {
   interface ApplicationCommandMap {
+    'connection.setLoopBottom@1':CommandContract<{id:string;expectedRevision:number;bottomY:number},{revision:number}>;
+    'connection.setLoopLane@2':CommandContract<{id:string;expectedRevision:number;laneY:number},{revision:number}>;
+    'connection.properties.open@1':CommandContract<{id:string}>;
+    'connection.properties.close@1':CommandContract;
+    'connection.setControl@1':CommandContract<{id:string;expectedRevision:number;control:ConnectionLoopControl|null},{revision:number}>;
     'connection.toolbarToggle@1': CommandContract<{ kind: 'body' | 'title' | 'junction' | 'disconnect' }, { id?: string; ids?: string[]; removed?: number }>;
     'connection.addJunctionBatch@1': CommandContract<ConnectionAddJunctionBatchRequest, { ids: string[] }>;
     'connection.addJunctionForEdges@1': CommandContract<ConnectionAddJunctionEdgesRequest, { ids: string[] }>;
@@ -161,6 +182,8 @@ declare module './commands.ts' {
     'connection.nudgeJunction': CommandContract<{ id: string; dx: number; dy: number }, { revision: number }>;
     'connection.removeSelectedJunctions': CommandContract<undefined, { removed: number }>;
     'connection.create': CommandContract<{
+      control?:ConnectionLoopControl;
+      titleRoute?:boolean;
       titleOrigin?: ConnectionTitleOrigin;
       from: ConnectionEndpoint;
       to: ConnectionEndpoint;
@@ -180,11 +203,21 @@ declare module './commands.ts' {
   }
 }
 
+declare module './messages.ts' {interface ApplicationQueryMap {'connection.properties@1':MessageContract<undefined,ConnectionRecord|undefined>}}
+
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
+    'connections.creationControl@1':MessageContract<{from:ConnectionEndpoint;to:ConnectionEndpoint},ConnectionLoopControl|undefined>;
     'connections.graph@1': MessageContract<undefined, ConnectionGraphSnapshot>;
+    'connections.displayGraph@1': MessageContract<undefined, ConnectionGraphSnapshot>;
+    'connections.projection@1': MessageContract<undefined, ConnectionProjection>;
+    'connections.resizeLabelPlan@1': CapabilityContract<ConnectionResizeLabelRequest, ConnectionResizeDelegatePlan>;
     'connections.targetAt@1': ConnectionTargetAtContract;
     'connections.targets@1': ConnectionTargetsContract;
+    'connections.targets@2': CapabilityContract<ConnectionTargetsRequest | undefined, ConnectionTargetV2[]>;
+    'connections.delegatePlan@1': CapabilityContract<{ from: ConnectionEndpoint; to: ConnectionEndpoint }, ConnectionDelegatePlan>;
+    'connections.labelPlan@1': CapabilityContract<ConnectionSetLabelRequest, ConnectionLabelDelegatePlan>;
+    'connections.path@1': CapabilityContract<ConnectionPathRequest, ConnectionPathSnapshot>;
     'connections.detachPlan@1': ConnectionDetachContract;
   }
 }
@@ -215,6 +248,7 @@ function clampLabelDimension(value: unknown, fallback: number, minimum: number, 
 }
 
 export interface ConnectionDraft {
+  control?:ConnectionLoopControl;
   titleStartSide?: 'left' | 'right';
   titleOrigin?: ConnectionTitleOrigin;
   /** In-place preview of an existing edge; cleared only after its replacement revision is projected. */
@@ -228,6 +262,8 @@ export interface ConnectionDraft {
 }
 
 export interface ConnectionNodeGeometry {
+  /** Owner-projected hint for the next manually drawn output connection. Never persisted with geometry. */
+  creationControl?:ConnectionLoopControl;
   id: string;
   x: number;
   y: number;
@@ -277,6 +313,7 @@ export function connectionTitlePortHit(node: ConnectionNodeGeometry, pointer: { 
     Math.min(Math.abs(pointer.x - node.x), Math.abs(pointer.x - node.x - node.width)) <= 24;
 }
 export function connectionTargetSide(node: ConnectionNodeGeometry, pointer: { x: number; y: number }, titleRoute = false, source?: ConnectionNodeGeometry): ConnectionSide {
+  if(node.kind==='assistant')return pointer.x<node.x+node.width/2?'left':'right';
   if (connectionUsesTextBoxRegions(source, node)) return pointer.y < node.y + node.height / 2 ? 'title' : pointer.x < node.x + node.width / 2 ? 'left' : 'right';
   return titleRoute || connectionTitlePortHit(node, pointer) ? 'title' : pointer.x < node.x + node.width / 2 ? 'left' : 'right';
 }
@@ -297,6 +334,16 @@ export interface ConnectionMutationPlan {
   events?: EventDeclaration[];
 }
 
+/** Standard records, including endpoints created by content plans in the same transaction. */
+export interface ConnectionBindingChanges { changes:Array<{before?:ConnectionRecord;after?:ConnectionRecord}> }
+
+declare module './messages.ts' {
+  interface ApplicationCapabilityMap {
+    'connections.bindingChangesPlan@1': CapabilityContract<ConnectionBindingChanges,import('./selection.ts').EntityDeletePlan>;
+    'connections.deletePlan@1': CapabilityContract<{connections:Array<{id:string;expectedRevision:number}>},import('./selection.ts').EntityDeletePlan>;
+  }
+}
+
 /**
  * Ordinary left/right connection sides are derived from the nodes' current
  * horizontal centres. The explicit title endpoint is handled separately and
@@ -315,6 +362,42 @@ export function resolveConnectionEndpoints(
   };
 }
 
+/** Assistant ports are semantic: left receives, right produces, independently of drag origin. */
+export function normalizeAssistantConnectionDirection<T extends {from:ConnectionEndpoint;to:ConnectionEndpoint}>(request:T):T {
+  const source = request.from.kind === 'assistant', target = request.to.kind === 'assistant';
+  if (!source && !target) return request;
+  const sourceInput = request.from.side !== 'right', targetInput = request.to.side !== 'right';
+  if (source && target && sourceInput === targetInput) throw new Error('助手之间请连接一个输出端口和一个输入端口');
+  return source ? sourceInput ? {...request,from:request.to,to:request.from} : request
+    : targetInput ? request : {...request,from:request.to,to:request.from};
+}
+
+export function connectionReturnsToUpstream(request:{from:ConnectionEndpoint;to:ConnectionEndpoint},records:ReadonlyArray<Pick<ConnectionRecord,'from'|'to'|'control'|'titleRoute'>>):boolean{
+  if(request.from.kind!=='assistant'||request.to.kind!=='assistant'||request.from.nodeId===request.to.nodeId)return false;
+  const parents=new Map<string,string[]>();
+  for(const edge of records)if(!edge.control&&!edge.titleRoute&&[edge.from,edge.to].every(end=>end.kind==='assistant'||end.kind==='junction'))parents.set(edge.to.nodeId,[...parents.get(edge.to.nodeId)??[],edge.from.nodeId]);
+  const seen=new Set([request.from.nodeId]),queue=[request.from.nodeId];
+  for(let index=0;index<queue.length;index++)for(const parent of parents.get(queue[index]!)??[])if(!seen.has(parent)){if(parent===request.to.nodeId)return true;seen.add(parent);queue.push(parent);}
+  return false;
+}
+
+/** Assistant link rules v2: only assistant tasks use solid links; material and displays use dashed links.
+ * Routing segments are retained as legacy geometry and never retype an unrelated junction network. */
+export function assistantConnectionLineV2(from:ConnectionEndpoint,to:ConnectionEndpoint):'solid'|'dashed'|undefined {
+  if(from.kind!=='assistant'&&to.kind!=='assistant'||from.kind==='junction'||to.kind==='junction')return undefined;
+  return from.kind==='assistant'&&to.kind==='assistant'?'solid':'dashed';
+}
+export function normalizeAssistantConnectionV2<T extends {from:ConnectionEndpoint;to:ConnectionEndpoint;titleRoute?:boolean;titleOrigin?:ConnectionTitleOrigin}>(request:T):T {
+  const line=assistantConnectionLineV2(request.from,request.to);if(!line)return request;
+  const oriented=normalizeAssistantConnectionDirection(request),dashed=line==='dashed';
+  const result={...oriented,titleRoute:dashed,
+    from:{...oriented.from,side:oriented.from.kind==='assistant'?'right' as const:!oriented.from.kind?'title' as const:oriented.from.side},
+    to:{...oriented.to,side:oriented.to.kind==='assistant'?'left' as const:!oriented.to.kind?'title' as const:oriented.to.side}};
+  delete result.titleOrigin;
+  assistantConnectionMeaningV1({...result,relation:dashed?'insert':'flow',control:(request as T&{control?:ConnectionLoopControl}).control});
+  return JSON.stringify(result)===JSON.stringify(request)?request:result;
+}
+
 export function resolveConnectionRecordEndpoints(
   connection: Pick<ConnectionRecord, 'from' | 'to' | 'titleRoute'>,
   fromNode: ConnectionNodeGeometry,
@@ -323,9 +406,9 @@ export function resolveConnectionRecordEndpoints(
   const automatic = resolveConnectionEndpoints(fromNode, toNode);
   const title = isTitleConnection(connection);
   return {
-    from: connection.from.kind ? { ...automatic.from, kind: connection.from.kind }
+    from: connection.from.kind ? { ...automatic.from, kind: connection.from.kind, ...(connection.from.kind==='assistant'?{side:'right' as const}:{}) }
       : { ...automatic.from, side: title ? 'title' : automatic.from.side },
-    to: connection.to.kind ? { ...automatic.to, kind: connection.to.kind }
+    to: connection.to.kind ? { ...automatic.to, kind: connection.to.kind, ...(connection.to.kind==='assistant'?{side:'left' as const}:{}) }
       : { ...automatic.to, side: title ? 'title' : automatic.to.side },
   };
 }
@@ -370,5 +453,11 @@ export function connectionHorizontalSides(connection: Pick<ConnectionRecord, 'fr
     sides.from.side = manualTitle ?? (sides.from.side === 'right' ? 'left' : 'right');
     sides.to.side = sides.from.side;
   }
+  if (endpoints.from.kind === 'assistant') sides.from.side = 'right';
+  if (endpoints.to.kind === 'assistant') sides.to.side = 'left';
   return sides;
 }
+
+/** Logical relationships contracted through connection-owned routing vertices. Geometry never chooses direction. */
+export interface ConnectionLogicalGraph {version:1;links:Array<{id:string;from:ConnectionEndpoint;to:ConnectionEndpoint;relation:'flow'|'insert';segments:string[]}>}
+declare module './messages.ts' {interface ApplicationCapabilityMap {'connections.logicalGraph@1':MessageContract<undefined,ConnectionLogicalGraph>}}

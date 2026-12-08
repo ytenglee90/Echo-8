@@ -1,4 +1,6 @@
 import { createId, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
+import { advanceConversationState } from './conversation-state.ts';
+import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
 import type {
   AIGenerateRequest,
   AIGenerateResult,
@@ -97,16 +99,25 @@ export function registerAIMemoryCandidateRuntime(
             throw new Error('提炼期间对话发生变化，请稍后重试');
           }
           report(0.25);
-          const generated = await context.capabilities.request<AIGenerateResult>('ai.generate@1', {
+          const candidateTool = await runWorkflowTool(context, { id: createId('candidate-tool'), sessionId: session.id,
+            prompt: '从当前授权的用户原文提炼待确认记忆候选', operation: 'extract', sources: [], totalCharacters: length,
+            estimatedTokens: 0, createdAt: Date.now(), expiresAt: Date.now() + 60_000 }, {
             providerId: assistant.providerProfileId,
             temperature: 0,
             maxOutputTokens: 1_200,
             messages: buildCandidateExtractionMessages(evidence.text ?? ''),
             usageContext: { taskId: usageTaskId, sessionId: session.id, purpose: 'memory-extraction' },
             inspection: { sessionId: session.id, userTurn: Math.max(1, session.turns - (session.turns % 2 === 0 ? 1 : 0)) },
-          } satisfies AIGenerateRequest, signal);
+          } satisfies AIGenerateRequest, request => context.capabilities.request<AIGenerateResult>('ai.generate@1', request, signal), signal, {
+            reportStatus: false,
+            tool: workflowTool('submit_memory_candidates', '提交带用户原句证据的待确认候选，不改变原文、索引或已确认记忆。', { type: 'object', required: ['candidates'],
+              properties: { candidates: { type: 'array', maxItems: MAX_CANDIDATES_PER_EXTRACTION, items: { type: 'object' } } } }),
+            legacy: response => { try { return jsonWorkflowValue(response); } catch { return { candidates: [] }; } },
+            execute: value => parseMemoryCandidateResponse(JSON.stringify(value), evidence.text ?? ''),
+          });
+          const generated = candidateTool.response;
           report(0.85);
-          const candidates = parseMemoryCandidateResponse(generated.text, evidence.text ?? '');
+          const candidates = candidateTool.value;
           processed.add(extractionKey);
           report(1);
           return {
@@ -232,6 +243,7 @@ export function registerAIMemoryCandidateRuntime(
       const now = Date.now();
       const nextSession: AISessionRecord = {
         ...session,
+        continuity: advanceConversationState(session, expectedRevision, append.revision),
         transcriptRevision: append.revision,
         transcriptLength: append.length,
         transcriptEntries: append.entries,

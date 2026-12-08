@@ -30,7 +30,15 @@ export type AIOperation =
 export type AIContextMode = 'automatic' | 'explicit-only';
 export type AIContextIntent = 'conversation' | 'memory-recall' | 'analysis';
 
+/** v1: application-bound identity and exact saved-original grants; an empty list grants no other assistant's memory. */
+export interface AIAssistantAccessScope {
+  version: 1;
+  sessionId: string;
+  memorySourceIds: string[];
+}
+
 export interface AIContextSource {
+  assistantOrigin?: import('./content.ts').AssistantContentOrigin;
   sourceId: string;
   provider: string;
   kind: string;
@@ -50,6 +58,12 @@ export interface AIContextReadRequest {
   sourceId: string;
   start: number;
   length: number;
+}
+
+export interface AIContextAccessContribution {
+  handled: boolean;
+  sourceId: string;
+  assistantOrigin?: import('./content.ts').AssistantContentOrigin;
 }
 
 export interface AIContextReadContribution {
@@ -124,7 +138,7 @@ export interface AIPreparedSource {
   length: number;
   text: string;
   estimatedTokens?: number;
-  reason: 'explicit-reference' | 'recent-conversation' | 'conversation-memory' | 'keyword-match';
+  reason: 'explicit-reference' | 'recent-conversation' | 'conversation-memory' | 'conversation-readback' | 'keyword-match';
   /** Describes the structural boundary used to keep evidence readable instead of slicing blindly. */
   boundary?:
     | 'conversation-turn'
@@ -144,6 +158,10 @@ export interface AIInlineReference {
 }
 
 export interface AIPreparedContext {
+  accessScope?: AIAssistantAccessScope;
+  agentOptions?: import('./ai-agent.ts').AIAgentOptions;
+  conversationReadback?: { version: 1; scannedCharacters: number; sourceLength: number; complete: boolean };
+  stableMemoryOrientation?: string;
   localMemoryDirective?: string;
   outputNodeTitle?: string;
   fullSummary?: { sources: AIContextSource[]; characters: number; chunkSize: number };
@@ -181,6 +199,7 @@ export interface AIPreparedContext {
   memoryConflicts?: AIMemoryConflict[];
   memoryIssues?: AIMemoryIssue[];
   memoryRetrieval?: AIMemoryRetrievalReport;
+  memoryTopicRecall?: { version: 1; topic: string; subject?: string; originals: number; originalsRead: number; relevantEntries: number; evidenceEntries: number; complete: boolean };
   review?: {
     reason: 'unresolved-memory-conflict' | 'memory-state-change' | 'full-source-summary';
     message: string;
@@ -238,11 +257,21 @@ export interface AIChatMessage {
   toolCallId?: string;
   /** Present only on the assistant message that requested local tools. */
   toolCalls?: AIChatToolCall[];
+  /** Provider-owned request-local continuation state; never a memory evidence field. */
+  providerContinuation?: import('./ai-conversation.ts').AIProviderContinuation;
 }
 
 export interface AIGenerateRequest {
+  /** Host-only guard rechecks a queued call after network admission. Never sent to providers. */
+  dispatchGuard?:import('./network.ts').NetworkDispatchGuard;
+  /** Local transport policy v1. Workflow admission owns retries; never sent to the model. */
+  transportPolicy?: {version:1;maxAttempts:1};
+  /** Local window metadata used by the assistant's compactor; never serialized to providers. */
+  conversationWindow?: import('./ai-conversation.ts').AIConversationRequestWindow;
   /** Local orchestration hint; omitted from provider request bodies. */
   canvasAgentTransport?: 'native' | 'json';
+  /** Request-local general tool transport; never forwarded as a provider parameter. */
+  agentToolTransport?: 'native' | 'json';
   usageContext?: import('./ai-usage.ts').AIUsageContext;
   /** Optional JSON Schema, enabled only by providers advertising support. */
   responseSchema?: Record<string, unknown>;
@@ -265,6 +294,7 @@ export type AIFinishReason = 'stop' | 'length' | 'content-filter' | 'tool-calls'
 export interface AITokenUsage { inputTokens?: number; outputTokens?: number; inputEstimated?: boolean; outputEstimated?: boolean; reasoningTokens?: number; cachedInputTokens?: number; cacheMissInputTokens?: number }
 
 export interface AIGenerateResult {
+  providerContinuation?: import('./ai-conversation.ts').AIProviderContinuation;
   text: string;
   /** Optional provider-returned reasoning. It is displayed separately and is not treated as answer evidence. */
   reasoning?: string;
@@ -293,6 +323,7 @@ export type AIGenerateStreamEvent =
       type: 'complete';
       usage?: AITokenUsage;
       finishReason?: AIFinishReason;
+      providerContinuation?: import('./ai-conversation.ts').AIProviderContinuation;
     };
 
 /**
@@ -355,6 +386,8 @@ export interface AIProviderInfo {
 }
 
 export interface AIProviderOption {
+  /** Hash of non-secret transport/model configuration. Credentials and labels are excluded. */
+  configurationFingerprint?:string;
   canvasToolCallingSupported?: boolean;
   structuredOutputSupported?: boolean;
   id: string;
@@ -431,6 +464,8 @@ export interface AIMemoryIndexRecord {
   sourceId: string;
   title: string;
   schemaVersion?: 2;
+  /** Rebuildable claim extraction semantics; absent means the original directive-only indexer. */
+  indexerVersion?: 2;
   indexNodeId?: string;
   hubNodeId?: string;
   connectionIds?: string[];
@@ -512,6 +547,8 @@ export interface AIMemoryCatalogSnapshot {
 export type AIMemoryIndexDraft = Omit<AIMemoryIndexRecord, 'sessionId' | 'sourceId' | 'title'>;
 
 export interface AISessionRecord {
+  /** Optional versioned extension; absence is the legacy session representation. */
+  continuity?: import('./ai-conversation.ts').AIConversationState;
   id: string;
   title: string;
   /** Legacy canvases may still point at the old live text-node transcript. New conversations use plugin-owned chunks. */

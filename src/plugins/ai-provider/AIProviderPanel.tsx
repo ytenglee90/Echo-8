@@ -293,6 +293,15 @@ export function AIProviderPanel({ client }: { client: ViewClient }) {
               <span>允许 AI 按需查询已保存记忆</span>
             </label>
             <label className="ai-field">
+              <span>DeepSeek 官方接口思考模式</span>
+              <select value={draft.reasoningMode ?? 'auto'} onChange={event => setDraft({ ...draft,
+                reasoningMode: event.target.value as AIProviderProfileDraft['reasoningMode'] })}>
+                <option value="auto">兼容默认设置</option>
+                <option value="enabled">开启思考（可能增加耗时与用量）</option>
+                <option value="disabled">关闭思考</option>
+              </select>
+            </label>
+            <label className="ai-field">
               <span>认证方式</span>
               <select value={draft.authentication} onChange={(event) => setDraft({
                 ...draft, authentication: event.target.value as AIProviderProfileDraft['authentication'],
@@ -344,6 +353,7 @@ function profileDraft(profile: AIProviderProfileState): AIProviderProfileDraft {
     authentication: profile.authentication,
     apiStyle: profile.apiStyle,
     memoryToolEnabled: profile.memoryToolEnabled === true,
+    reasoningMode: profile.reasoningMode ?? 'auto',
     secretPersistence: profile.secretPersistence ?? 'personal-local',
   };
 }

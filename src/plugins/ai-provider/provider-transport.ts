@@ -1,4 +1,5 @@
 import { isRecord } from '../../core/contracts.ts';
+import {AssistantFault} from '../../protocols/assistant-fault.ts';
 import type {
   AIGenerateRequest,
   AIGenerateResult,
@@ -8,6 +9,7 @@ import type {
 } from '../../protocols/ai.ts';
 import type { AIProviderPreferences, AIProviderProfile } from './types.ts';
 import { abortableDelay, assertNotAborted } from '../../services/async-control.ts';
+import {networkRequestWasNotSent} from '../../services/network-request-error.ts';
 import { EmbeddedReasoningStream } from './reasoning-stream.ts';
 import { tokenCount } from '../../services/ai-token-usage.ts';
 
@@ -17,16 +19,18 @@ const MAX_AI_SSE_EVENT_CHARACTERS = 2 * 1024 * 1024;
 
 export function validateGenerateRequest(input: AIGenerateRequest): void {
   if (!input || !Array.isArray(input.messages) || input.messages.length < 1 || input.messages.length > 64 ||
+    (input.dispatchGuard!==undefined&&(!isRecord(input.dispatchGuard)||input.dispatchGuard.version!==1||typeof input.dispatchGuard.beforeSend!=='function')) ||
+    (input.transportPolicy !== undefined && (!isRecord(input.transportPolicy) || input.transportPolicy.version !== 1 || input.transportPolicy.maxAttempts !== 1 || Object.keys(input.transportPolicy).some(key=>!['version','maxAttempts'].includes(key)))) ||
     (input.responseSchema !== undefined && (!isRecord(input.responseSchema) || JSON.stringify(input.responseSchema).length > 24_000)) ||
     (input.usageContext !== undefined && (!isRecord(input.usageContext) || typeof input.usageContext.taskId !== 'string' || input.usageContext.taskId.length > 200 || typeof input.usageContext.sessionId !== 'string' || input.usageContext.sessionId.length > 200 ||
-      !['answer', 'plan', 'tool-roundtrip', 'format-correction', 'continuation', 'memory-extraction', 'compatibility-retry', 'retry', 'repeat'].includes(input.usageContext.purpose) ||
+      !['answer', 'plan', 'tool-roundtrip', 'format-correction', 'continuation', 'memory-extraction', 'context-compaction', 'goal-verification', 'compatibility-retry', 'retry', 'repeat'].includes(input.usageContext.purpose) ||
       (input.usageContext.outputKind !== undefined && !['answer', 'plan', 'memory'].includes(input.usageContext.outputKind)) ||
       (input.usageContext.inputBreakdown !== undefined && (!isRecord(input.usageContext.inputBreakdown) || Object.entries(input.usageContext.inputBreakdown).some(([key, value]) => !['baseRules', 'operationProtocol', 'history', 'references', 'objectDirectory', 'tools', 'userRequest', 'taskState'].includes(key) || tokenCount(value) === undefined))))) ||
     input.messages.some((message) => !isValidChatMessage(message)) ||
     (input.providerId !== undefined && (typeof input.providerId !== 'string' || input.providerId.length > 200)) ||
-    (input.inspection !== undefined && (!isRecord(input.inspection) || typeof input.inspection.sessionId !== 'string' || input.inspection.sessionId.length > 200 || !Number.isSafeInteger(input.inspection.userTurn) || input.inspection.userTurn < 1)) ||
+    (input.inspection !== undefined && (!isRecord(input.inspection) || typeof input.inspection.sessionId !== 'string' || input.inspection.sessionId.length > 200 || !Number.isSafeInteger(input.inspection.userTurn) || (input.inspection.workflow?input.inspection.userTurn!==0||!isRecord(input.inspection.workflow)||input.inspection.workflow.version!==1||['runId','cardId','attempt','requestId'].some(key=>typeof input.inspection!.workflow![key as 'runId']!=='string'||input.inspection!.workflow![key as 'runId']!.length>200):input.inspection.userTurn<1))) ||
     (input.webSearch !== undefined && typeof input.webSearch !== 'boolean') ||
-    (input.tools !== undefined && (!Array.isArray(input.tools) || input.tools.length > 4 ||
+    (input.tools !== undefined && (!Array.isArray(input.tools) || input.tools.length > 16 ||
       input.tools.some((tool) => !isValidToolDefinition(tool)))) ||
     !Number.isFinite(input.temperature) || input.temperature < 0 || input.temperature > 2 ||
     !Number.isInteger(input.maxOutputTokens) || input.maxOutputTokens < 64 || input.maxOutputTokens > 16_384) {
@@ -37,6 +41,9 @@ export function validateGenerateRequest(input: AIGenerateRequest): void {
 function isValidChatMessage(value: unknown): value is AIGenerateRequest['messages'][number] {
   if (!isRecord(value) || !['system', 'user', 'assistant', 'tool'].includes(String(value.role)) ||
     typeof value.content !== 'string' || value.content.length > 200_000) return false;
+  if (value.providerContinuation !== undefined && (value.role !== 'assistant' || !isRecord(value.providerContinuation) ||
+    value.providerContinuation.version !== 1 || typeof value.providerContinuation.reasoningContent !== 'string' ||
+    value.providerContinuation.reasoningContent.length > 100_000)) return false;
   const toolCallId = value.toolCallId;
   if (toolCallId !== undefined && (typeof toolCallId !== 'string' || toolCallId.length < 1 || toolCallId.length > 240)) {
     return false;
@@ -45,7 +52,7 @@ function isValidChatMessage(value: unknown): value is AIGenerateRequest['message
   if (value.role !== 'tool' && toolCallId !== undefined) return false;
   if (value.toolCalls === undefined) return true;
   return value.role === 'assistant' && Array.isArray(value.toolCalls) && value.toolCalls.length > 0 &&
-    value.toolCalls.length <= 4 && value.toolCalls.every(isValidToolCall);
+    value.toolCalls.length <= 16 && value.toolCalls.every(isValidToolCall);
 }
 
 function isValidToolCall(value: unknown): value is AIChatToolCall {
@@ -91,6 +98,12 @@ export function buildProviderRequest(
       .filter((message) => message.role === 'system')
       .map((message) => message.content)
       .join('\n\n');
+    const contents = input.messages.filter(message => message.role !== 'system' && message.content.trim())
+      .map(message => ({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }] }));
+    // App correction rounds can end with assistant + system. Gemini no longer
+    // accepts model prefills; keep both intact and request the next decision.
+    if (contents.at(-1)?.role === 'model') contents.push({ role: 'user', parts: [{ text: '请根据本轮系统指令和实际工具结果，继续完成用户的原任务。' }] });
+    const legacySampling = /^gemini-(?:1(?:\.|-)|2(?:\.|-)|3(?:\.0)?(?:-|$)|3\.1(?:-|$))/iu.test(profile.model);
     return {
       endpoint: resolveGeminiEndpoint(profile.endpoint, profile.model, stream),
       init: {
@@ -98,14 +111,10 @@ export function buildProviderRequest(
         headers,
         body: JSON.stringify({
           ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-          contents: input.messages
-            .filter((message) => message.role !== 'system')
-            .map((message) => ({
-              role: message.role === 'assistant' ? 'model' : 'user',
-              parts: [{ text: message.content }],
-            })),
+          contents,
+          ...(input.agentToolTransport==='json'&&!input.webSearch?{toolConfig:{functionCallingConfig:{mode:'NONE'}}}:{}),
           generationConfig: {
-            temperature: input.temperature,
+            ...(legacySampling ? { temperature: input.temperature } : {}),
             maxOutputTokens: input.maxOutputTokens,
             ...(input.responseSchema ? { responseMimeType: 'application/json', responseJsonSchema: input.responseSchema } : {}),
           },
@@ -116,7 +125,7 @@ export function buildProviderRequest(
   }
   const endpoint = resolveEndpoint(profile.endpoint);
   const deepSeek = new URL(endpoint).hostname === 'api.deepseek.com';
-  const toolConversation = Boolean(input.tools?.length || input.canvasAgentTransport || input.messages.some(message => message.toolCalls?.length || message.role === 'tool'));
+  const toolConversation = Boolean(input.tools?.length || input.canvasAgentTransport || input.agentToolTransport || input.messages.some(message => message.toolCalls?.length || message.role === 'tool'));
   return {
     endpoint,
     init: {
@@ -127,6 +136,8 @@ export function buildProviderRequest(
         messages: input.messages.map(message => ({
           role: message.role,
           content: message.toolCalls?.length && !message.content ? null : message.content,
+          ...(deepSeek && profile.reasoningMode === 'enabled' && message.role === 'assistant'
+            ? { reasoning_content: message.providerContinuation?.reasoningContent ?? '' } : {}),
           ...(message.toolCalls?.length ? { tool_calls: message.toolCalls.map(call => ({
             id: call.id,
             type: 'function',
@@ -134,7 +145,8 @@ export function buildProviderRequest(
           })) } : {}),
           ...(message.toolCallId ? { tool_call_id: message.toolCallId } : {}),
         })),
-        ...(deepSeek && (toolConversation || input.usageContext?.purpose === 'plan') ? { thinking: { type: 'disabled' } } : {}),
+        ...(deepSeek && (profile.reasoningMode === 'enabled' || profile.reasoningMode === 'disabled' || toolConversation || input.usageContext?.purpose === 'plan')
+          ? { thinking: { type: profile.reasoningMode === 'enabled' ? 'enabled' : 'disabled' } } : {}),
         temperature: input.temperature,
         max_tokens: input.maxOutputTokens,
         ...(input.webSearch && webSearchMode === 'qwen' ? { enable_search: true } : {}),
@@ -201,21 +213,22 @@ export async function fetchWithInitialRetry(
   init: RequestInit,
   signal: AbortSignal,
   onRequest?: (endpoint: string, init: RequestInit) => void,
+  maxAttempts: 1 | 2 = 2,
 ): Promise<Response> {
   let lastError: unknown;
   let requestInit = init;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       assertNotAborted(signal);
       onRequest?.(endpoint, requestInit);
       const response = await fetcher(endpoint, requestInit);
       if (response.ok) return response;
-      if (attempt === 0 && [408, 425, 429, 500, 502, 503, 504].includes(response.status)) {
+      if (attempt + 1 < maxAttempts && [408, 425, 429, 500, 502, 503, 504].includes(response.status)) {
         await abortableDelay(450, signal);
         continue;
       }
       const detail = await describeProviderHttpError(response);
-      if (attempt === 0 && [400, 422].includes(response.status) && /stream_options|include_usage/iu.test(detail) && typeof requestInit.body === 'string') {
+      if (attempt + 1 < maxAttempts && [400, 422].includes(response.status) && /stream_options|include_usage/iu.test(detail) && typeof requestInit.body === 'string') {
         const body: unknown = JSON.parse(requestInit.body);
         if (isRecord(body) && body.stream === true && isRecord(body.stream_options) && body.stream_options.include_usage === true) {
           const compatibleBody = { ...body };
@@ -227,11 +240,12 @@ export async function fetchWithInitialRetry(
       const hint = response.status === 404 && new URL(resolveEndpoint(endpoint)).hostname === 'generativelanguage.googleapis.com'
         ? '；Gemini 模型不可用或不支持此接口，请在“模型设置”选择账号当前可用的模型并保存连接。'
         : '';
-      throw new Error(`${detail}${hint}`);
+      throw new AssistantFault('provider-http-'+response.status,`${detail}${hint}`,response.status===401||response.status===403?'scope-denied':[408,429,500,502,503,504].includes(response.status)?'transient':'invalid-arguments',response.status===401||response.status===403?'stop':[408,429,500,502,503,504].includes(response.status)?'retry-read':'correct-arguments');
     } catch (error) {
+      if(networkRequestWasNotSent(error))throw error;
       assertNotAborted(signal);
       lastError = error;
-      if (attempt === 0 && error instanceof TypeError) {
+      if (attempt + 1 < maxAttempts && error instanceof TypeError) {
         await abortableDelay(450, signal);
         continue;
       }
@@ -239,7 +253,7 @@ export async function fetchWithInitialRetry(
     }
   }
   if (lastError instanceof TypeError) {
-    throw new Error('无法连接模型服务：请检查接口地址、网络，以及平台是否允许浏览器跨域访问');
+    throw new AssistantFault('provider-network-unavailable','无法连接模型服务：请检查接口地址、网络，以及平台是否允许浏览器跨域访问','transient','stop');
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
@@ -304,6 +318,7 @@ export function parseCompletion(payload: unknown): Omit<AIGenerateResult, 'provi
   return {
     text,
     ...(finalized.reasoning ? { reasoning: finalized.reasoning } : {}),
+    ...(typeof message.reasoning_content === 'string' ? { providerContinuation: { version: 1 as const, reasoningContent: message.reasoning_content } } : {}),
     usage,
     ...(finishReason ? { finishReason } : {}),
     ...(toolCalls.length > 0 ? { toolCalls } : {}),
@@ -311,6 +326,9 @@ export function parseCompletion(payload: unknown): Omit<AIGenerateResult, 'provi
 }
 
 export function parseGeminiCompletion(payload: unknown): Omit<AIGenerateResult, 'provider' | 'model'> {
+  const candidate = isRecord(payload) && Array.isArray(payload.candidates)
+    ? payload.candidates.find(isRecord)
+    : undefined;
   const finalized = finalizeReasonedContent(geminiContent(payload));
   const text = finalized.text;
   if (!text) {
@@ -319,9 +337,6 @@ export function parseGeminiCompletion(payload: unknown): Omit<AIGenerateResult, 
   }
   if (text.length > 100_000) throw new Error('模型返回内容超过当前提案上限');
   const usageRecord = isRecord(payload) && isRecord(payload.usageMetadata) ? payload.usageMetadata : undefined;
-  const candidate = isRecord(payload) && Array.isArray(payload.candidates)
-    ? payload.candidates.find(isRecord)
-    : undefined;
   const finishReason = normalizeFinishReason(candidate?.finishReason);
   return {
     text,
@@ -350,7 +365,7 @@ export async function* readCompletionEvents(
           type: 'tool-call', index, id: call.id, name: call.name, argumentsDelta: call.arguments,
         };
       }
-      yield { type: 'complete', usage: parsed.usage, finishReason: parsed.finishReason };
+      yield { type: 'complete', usage: parsed.usage, finishReason: parsed.finishReason, providerContinuation: parsed.providerContinuation };
       return;
     }
     if (!response.body) throw new Error('模型流式响应没有可读取的正文');
@@ -367,6 +382,8 @@ export async function* readCompletionEvents(
     let finishReason: AIFinishReason | undefined;
     let completed = false;
     let responseBytes = 0;
+    let providerReasoning = '';
+    let hasProviderReasoning = false;
     const embeddedReasoning = new EmbeddedReasoningStream();
 
     const parseData = (raw: string): AIGenerateStreamEvent[] => {
@@ -383,6 +400,11 @@ export async function* readCompletionEvents(
         throw new Error('模型流式响应包含无法解析的数据');
       }
       const parsed = parseStreamPayload(payload, apiStyle);
+      if (parsed.providerReasoningDelta !== undefined) {
+        hasProviderReasoning = true;
+        providerReasoning += parsed.providerReasoningDelta;
+        if (providerReasoning.length > 100_000) throw new Error('平台续轮状态超过长度限制');
+      }
       if (parsed.usage) usage = parsed.usage;
       if (parsed.finishReason) finishReason = parsed.finishReason;
       const rawDeltas: AIGenerateStreamEvent[] = [
@@ -464,7 +486,10 @@ export async function* readCompletionEvents(
       reader.releaseLock();
     }
     if (emittedCharacters === 0 && emittedToolFragments === 0) throw new Error('模型返回了空内容');
-    yield { type: 'complete', usage, finishReason };
+    if (!completed && !finishReason && emittedToolFragments > 0) throw new Error('模型工具调用流中断，未收到结束标记，未提交工具');
+    if (!completed && !finishReason) finishReason = 'length';
+    yield { type: 'complete', usage, finishReason,
+      ...(hasProviderReasoning ? { providerContinuation: { version: 1 as const, reasoningContent: providerReasoning } } : {}) };
   } finally {
     release();
   }
@@ -513,6 +538,7 @@ function parseStreamPayload(
 ): {
   answerDelta?: string;
   reasoningDelta?: string;
+  providerReasoningDelta?: string;
   toolCallDeltas?: Array<{
     index: number;
     id?: string;
@@ -545,6 +571,7 @@ function parseStreamPayload(
   return {
     answerDelta,
     reasoningDelta,
+    providerReasoningDelta: typeof deltaRecord?.reasoning_content === 'string' ? deltaRecord.reasoning_content : undefined,
     ...(toolCallDeltas.length > 0 ? { toolCallDeltas } : {}),
     usage,
     finishReason: normalizeFinishReason(choice?.finish_reason),
@@ -563,6 +590,7 @@ function providerErrorMessage(payload: unknown): string | undefined {
 
 function readToolCalls(value: unknown): AIChatToolCall[] {
   if (!Array.isArray(value)) return [];
+  if (value.length > 16) throw new Error('模型单步返回超过16项工具记录，未执行任何调用');
   const calls: AIChatToolCall[] = [];
   for (const item of value) {
     if (!isRecord(item) || typeof item.id !== 'string' || !isRecord(item.function) ||
@@ -570,7 +598,7 @@ function readToolCalls(value: unknown): AIChatToolCall[] {
     const call = { id: item.id, name: item.function.name, arguments: item.function.arguments };
     if (isValidToolCall(call)) calls.push(call);
   }
-  return calls.slice(0, 4);
+  return calls;
 }
 
 function readToolCallDeltas(value: unknown): Array<{
@@ -582,7 +610,8 @@ function readToolCallDeltas(value: unknown): Array<{
   if (!Array.isArray(value)) return [];
   const deltas: Array<{ index: number; id?: string; name?: string; argumentsDelta?: string }> = [];
   for (const item of value) {
-    if (!isRecord(item) || !Number.isInteger(item.index) || Number(item.index) < 0 || Number(item.index) >= 4) continue;
+    if (!isRecord(item) || !Number.isInteger(item.index) || Number(item.index) < 0) continue;
+    if (Number(item.index) >= 16) throw new Error('模型单步返回超过16项工具记录，未执行任何调用');
     const fn = isRecord(item.function) ? item.function : undefined;
     const id = typeof item.id === 'string' && item.id.length <= 240 ? item.id : undefined;
     const name = typeof fn?.name === 'string' && fn.name.length <= 120 ? fn.name : undefined;
@@ -641,6 +670,7 @@ function normalizeFinishReason(value: unknown): AIFinishReason | undefined {
 function geminiContent(payload: unknown): { text: string; reasoning: string } {
   if (!isRecord(payload) || !Array.isArray(payload.candidates)) return { text: '', reasoning: '' };
   const candidate = payload.candidates.find(isRecord);
+  if(candidate?.finishReason==='MALFORMED_FUNCTION_CALL')throw new Error('模型工具调用格式无效（MALFORMED_FUNCTION_CALL），未执行工具；请明确重试');
   if (!candidate || !isRecord(candidate.content) || !Array.isArray(candidate.content.parts)) {
     return { text: '', reasoning: '' };
   }

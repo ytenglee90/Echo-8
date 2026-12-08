@@ -1,5 +1,5 @@
 import type { CanvasControlPurpose } from '../protocols/canvas-control.ts';
-import { extendedCanvasOperation, naturalColor, naturalTargetFilter, NATURAL_QUOTED_NAME, type ExtendedCanvasOperation } from './natural-canvas-rules.ts';
+import { connectionLabelOperation, extendedCanvasOperation, naturalColor, naturalTargetFilter, NATURAL_QUOTED_NAME, type ExtendedCanvasOperation } from './natural-canvas-rules.ts';
 import { palettePresetIntent } from './palette-preset-intent.ts';
 import { connectionColorIntent } from './connection-color-intent.ts';
 import type { PalettePresetId } from '../protocols/appearance.ts';
@@ -178,12 +178,12 @@ export function canvasIntentText(prompt: string): string {
 }
 
 const previewClause = /(?:^|[，,；;。])\s*(?:先(?:别|不要|不)(?:执行|应用|动(?:手|它们)?)(?=$|[，,；;。！？!?])|先(?:给我)?(看(?:看)?(?:一下)?(?:方案|预览)|预览)|(?:只(?:给我)?|给我)看(?:看)?(?:一下)?(?:方案|预览))/u;
-const readOnlyClause = /(?:^|[，,；;。])\s*(?:只(?:是)?(?:想)?(?:看(?!看?(?:一下)?(?:方案|预览))|问|讨论|聊)|(?:先)?(?:别|不要|不用|暂不)(?:(?:修改|改动|改)(?:画布)?(?=$|[，,；;。！？!?])|动(?:这|那|选中)|操作画布)|不改(?=$|[，,；;。！？!?]))/u;
+const readOnlyClause = /(?:^|[，,；;。！？!?])\s*(?:只(?:是)?(?:想)?(?:看(?!看?(?:一下)?(?:方案|预览))|问|讨论|聊|讲建议|回答)|(?:先)?(?:别|不要|不用|暂不)(?:(?:修改|改动|改|写入)(?:画布)?(?=$|[，,；;。！？!?])|动(?:这|那|选中)|操作画布)|不改(?=$|[，,；;。！？!?])|不写入(?=$|[，,；;。！？!?]))/u;
 const preserveColor = /^(?:不用|不必|不要|别)\s*(?:改(?:颜色|色)|动颜色)\s*[，,；;]\s*(?:只(?:要|需)?|仅(?:需)?)\s*(.+)$/u;
 
 export function canvasRequestDisposition(prompt: string): 'normal' | 'preview' | 'read-only' {
   const masked = canvasIntentText(prompt).replace(new RegExp(NATURAL_QUOTED_NAME, 'gu'), '□');
-  if (readOnlyClause.test(masked) || /(?:^|[，,；;。])\s*(?:先别动|不要动)(?=[。！？!?]*$)/u.test(masked)) return 'read-only';
+  if (readOnlyClause.test(masked.replace(/(^|[，,；;。！？!?])\s*(?:现在|这次|本轮|接下来|之后|以后)\s*(?=只|别|不要|不用|不改|不写入)/gu,'$1')) || /(?:^|[，,；;。])\s*(?:先别动|不要动)(?=[。！？!?]*$)/u.test(masked)) return 'read-only';
   return previewClause.test(masked) ? 'preview' : 'normal';
 }
 
@@ -319,6 +319,8 @@ export function naturalCanvasOperation(prompt: string): NaturalCanvasOperation |
     if (action?.kind === 'arrange' || action?.kind === 'move' || action?.kind === 'place-relative') return action;
     return undefined;
   }
+  const label = connectionLabelOperation(command.replace(/[。！!]$/u, '').trim());
+  if (label) return label;
   const masked = command.replace(literals, match => '□'.repeat(match.length));
   const separators = [...masked.matchAll(/[，,；;。]\s*(?:再把|再将|然后把|然后将|再从|然后从|然后|再)|\s*(?:然后|接着|并且|并)\s*(?=把|将|从|改成|改为|换成|切成|向|往|连到)/gu)];
   if (separators.length && separators.length < 8) {
@@ -348,6 +350,10 @@ export function naturalCanvasOperation(prompt: string): NaturalCanvasOperation |
 function parseCanvasOperation(command: string): NaturalCanvasOperation | undefined {
   const text = command.replace(/[。！？!?]$/u, '').trim();
   let match: RegExpExecArray | null;
+  if ((match = /^(?:(?:群组|分组|编组)\s*((?:所有|全部)(?:的)?(?:节点|卡片)|(?:当前)?选中(?:的)?(?:节点|卡片))|(?:把|将)?\s*((?:所有|全部)(?:的)?(?:节点|卡片)|(?:当前)?选中(?:的)?(?:节点|卡片))\s*(?:群组|分组|编组))$/u.exec(text))) {
+    const scope = match[1] ?? match[2]!;
+    return { kind: 'group', names: [/选中/u.test(scope) ? '选中的节点' : '所有节点'] };
+  }
   if (/^(?:如果|假如|假设|要是|先别|先不要|不要|别|不用|暂不|如何|怎么|怎样|解释|分析|总结|对比|比较)/u.test(text)) return undefined;
   const switchPresentation = /^切换\s*(.+?)\s*(?:为|成)\s*(文本框|文字框|卡片|文字节点)$/u.exec(text);
   if (switchPresentation) return { kind: 'presentation', names: names(switchPresentation[1]!),
@@ -479,6 +485,9 @@ function parseCanvasOperation(command: string): NaturalCanvasOperation | undefin
   if (/^(?:把|将)?(?:这组|这一组|刚才那组|选中的群组)(?:拆开|散开|解散)$/u.test(text)) {
     return { kind: 'ungroup', names: [/刚才/u.test(text) ? '刚才那组' : '这组'] };
   }
+  if ((match = /^(?:解除|解散)\s*((?:群组|分组|组)(?:\s*[0-9一二两三四五六七八九十百零〇]+)?|[「『“"][^」』”"]+[」』”"])$/u.exec(text))) {
+    return ungroupTarget(/^(?:群组|分组|组)$/u.test(match[1]!) ? '' : match[1]!);
+  }
   if ((match = /^(?:解组|取消(?:分组|群组))\s*(.*)$/u.exec(text))) return ungroupTarget(match[1]!);
   if ((match = /^取消\s*(.+?)\s*(?:的)?(?:分组|群组)$/u.exec(text))) return ungroupTarget(match[1]!);
   if ((match = /^(?:把|将)?\s*(.+?)\s*(?:解组|取消群组|取消分组)$/u.exec(text))) return ungroupTarget(match[1]!);
@@ -487,12 +496,19 @@ function parseCanvasOperation(command: string): NaturalCanvasOperation | undefin
     const targets = naturalTargetFilter(match[1]!) ? [match[1]!] : names(match[1]!);
     if (targets.length > 1 || naturalTargetFilter(match[1]!) || /^(?:选中(?:的)?(?:节点|卡片)?|选区|它们|这几个|这两个)$/u.test(targets[0] ?? '')) return { kind: 'group', names: targets };
   }
-  if ((match = /^(?:把|将)?(.+?)(?:也)?(?:加入|加进)(?:去)?\s*(.*)$/u.exec(text))) return { kind: 'group-add', names: names(match[1]!), title: /^(?:群组|分组|组)$/u.test(match[2]!.trim()) ? undefined : name(match[2]!) || undefined };
+  if ((match = /^(?:把|将)?(.+?)(?:也)?(?:加入|加进|添加到|添加进)(?:去)?\s*(.*)$/u.exec(text))) return { kind: 'group-add', names: names(match[1]!), title: /^(?:群组|分组|组)$/u.test(match[2]!.trim()) ? undefined : name(match[2]!) || undefined };
   if ((match = /^(?:(?:把|将)?(.+?))?(?:归到|放到|移入|收进|放进)\s*(.+?组)(?:里|内|中)?$/u.exec(text))) return { kind: 'group-add', names: match[1] ? names(match[1]) : ['它们'], title: name(match[2]!) };
-  if ((match = /^(?:把|将)?(.+?)(?:移出|移除出)\s*(.*)$/u.exec(text))) return { kind: 'group-remove', names: [name(match[1]!)], title: name(match[2]!) || undefined };
+  if ((match = /^(?:把|将)?(.+?)(?:移出|移除出|踢出)\s*(.*)$/u.exec(text))) return { kind: 'group-remove', names: names(match[1]!), title: /^(?:群组|分组|组)$/u.test(match[2]!.trim()) ? undefined : name(match[2]!) || undefined };
   if ((match = /^(?:把|将)?(.+?)(?:改组名为|重命名为)\s*(.+)$/u.exec(text))) return { kind: 'group-rename', names: [name(match[1]!)], title: name(match[2]!) };
   if ((match = /^(?:把|将)(.+?)的(.{0,12}?)从\s*[「“"]?([^「」“”"，,]+?)[」”"]?\s*改(?:成|为)\s*[「“"]?([^「」“”"]+?)[」”"]?$/u.exec(text))) return { kind: 'replace', names: [name(match[1]!)], old: match[3]!.trim(), text: match[4]!.trim() };
-  if ((match = /^(?:在|给)(.+?)(?:的?正文)?(?:末尾|结尾|最后)\s*(?:追加|加上|补上|加一句|补一句)[：:\s]*([\s\S]+)$/u.exec(command))) return { kind: 'append', names: [name(match[1]!)], text: name(match[2]!.replace(/([」”"])[。！!]$/u, '$1')) };
+  if ((match = /^(?:在|给)(.+?)(?:的?正文)?(?:末尾|结尾|最后)\s*(?:追加|加上|补上|加一句|补一句)[：:\s]*([\s\S]+)$/u.exec(command))) {
+    const raw = match[2]!.trim();
+    const quoted = /^(?:(一行|一句|一段)\s*)?[“「"]([^“”「」"]*)[”」"](?:[，,]\s*(?:保留原文|其他文字不变))?[。！!]?$/u.exec(raw);
+    // Quoted body and instruction suffix are separate operands. Ambiguous prose is left to the Agent.
+    if (quoted) return { kind: 'append', names: [name(match[1]!)], text: (quoted[1] === '一行' || quoted[1] === '一段' ? '\n' : '') + quoted[2]! };
+    if (/[“「"]|保留原文|不要改|不修改|别改/u.test(raw)) return undefined;
+    return { kind: 'append', names: [name(match[1]!)], text: name(raw) };
+  }
   if ((match = /^找出\s*(?:(.+?)(?:里|内|中)(?:的)?)?\s*((?:没(?:有)?连线的?)?(?:空白)?(?:没(?:有)?连线的?)?)节点$/u.exec(text)) && match[2]) return { kind: 'filter', names: match[1] ? [name(match[1])] : [], empty: match[2].includes('空白'), disconnected: match[2].includes('连线') };
   if ((match = /^(?:(?:把|将)?(.+?))?(?:向|往|移到|移向)([右左上下])(?:边|侧|面|方)?(?:挪|移动|移)?\s*(一点|点|\d+(?:\.\d+)?)?\s*(?:像素|px)?$/u.exec(text))) {
     const direction = match[2];

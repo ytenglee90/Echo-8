@@ -21,7 +21,7 @@ export class AIUsageLedger {
     let task = this.tasks.get(identity.taskId);
     if (!task) { task = { totals: emptyUsageTotals(), attempts: [], omitted: 0 }; this.tasks.set(identity.taskId, task); }
     const inputEstimate = 3 + request.messages.reduce((sum, message) => sum + 4 + estimateAITokens(message.content) +
-      (message.toolCalls ? estimateAITokens(JSON.stringify(message.toolCalls)) : 0), 0) +
+      (message.toolCalls ? estimateAITokens(JSON.stringify(message.toolCalls)) : 0) + estimateAITokens(message.providerContinuation?.reasoningContent ?? ''), 0) +
       (request.tools ? estimateAITokens(JSON.stringify(request.tools)) : 0) + (request.responseSchema ? estimateAITokens(JSON.stringify(request.responseSchema)) : 0);
     const inputBreakdown = { ...identity.inputBreakdown };
     if (!request.tools) delete inputBreakdown.tools;

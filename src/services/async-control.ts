@@ -12,14 +12,16 @@ export function yieldToMainThread(): Promise<void> {
 
 /** Cancel a caller's wait without cancelling work shared with other callers. */
 export async function waitForPromise<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  assertNotAborted(signal);
   if (!signal) return promise;
   let abort!: () => void;
   const cancelled = new Promise<never>((_, reject) => {
     abort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
-    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
   });
-  try { return await Promise.race([promise, cancelled]); }
+  // Observe shared work even when cancellation already won, so a later rejection
+  // is handled without cancelling that work for its other consumers.
+  try { return await Promise.race([cancelled, promise]); }
   finally { signal.removeEventListener('abort', abort); }
 }
 

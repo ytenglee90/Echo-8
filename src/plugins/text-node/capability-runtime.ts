@@ -17,27 +17,28 @@ import type {
   ClipboardInstantiateInput,
   ClipboardInstantiatePlan,
 } from '../../protocols/clipboard.ts';
-import type {
-  ContentAppendPlanRequest,
-  ContentCatalogDelta,
-  ContentCatalogRequest,
-  ContentClonePlanRequest,
-  ContentCreatePlanRequest,
-  ContentDeltaPlanRequest,
-  ContentMetricsRequest,
-  ContentMetricsSnapshot,
-  ContentMetricsSnapshotV2,
-  ContentMetricsSnapshotV3,
-  ContentMovePlan,
-  ContentMovePlanRequest,
-  ContentMutationPlan,
-  ContentPlacementPlanRequest,
-  ContentRenamePlan,
-  ContentRenamePlanRequest,
-  ContentStorageInfo,
-  ContentStorageInfoRequest,
-  ContentSummariesRequest,
-  ContentSummary,
+import {
+  isAssistantContentOrigin,
+  type ContentAppendPlanRequest,
+  type ContentCatalogDelta,
+  type ContentCatalogRequest,
+  type ContentClonePlanRequest,
+  type ContentCreatePlanRequest,
+  type ContentDeltaPlanRequest,
+  type ContentMetricsRequest,
+  type ContentMetricsSnapshot,
+  type ContentMetricsSnapshotV2,
+  type ContentMetricsSnapshotV3,
+  type ContentMovePlan,
+  type ContentMovePlanRequest,
+  type ContentMutationPlan,
+  type ContentPlacementPlanRequest,
+  type ContentRenamePlan,
+  type ContentRenamePlanRequest,
+  type ContentStorageInfo,
+  type ContentStorageInfoRequest,
+  type ContentSummariesRequest,
+  type ContentSummary,
 } from '../../protocols/content.ts';
 import type {
   ContentAnchorTransformPlan,
@@ -442,6 +443,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           throw new Error('content.createPlan request is invalid');
         }
         const created = buildCreateTransaction({
+          assistantOrigin: input.assistantOrigin,
           title: input.title,
           body: input.body,
           x: input.x,
@@ -640,6 +642,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
     context.capabilities.provide<ContentAppendPlanRequest, ContentMutationPlan>({
       key: 'content.appendPlan@1',
       invoke: async (input) => {
+        if (input?.assistantOrigin !== undefined && !isAssistantContentOrigin(input.assistantOrigin)) throw new Error('助手成果归属格式无效');
         if (!input || typeof input.nodeId !== 'string' || typeof input.text !== 'string' ||
           !Number.isInteger(input.expectedRevision) || input.text.length > MAX_DOCUMENT_LENGTH) {
           throw new Error('content.appendPlan request is invalid');
@@ -667,7 +670,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           insertLength: input.text.length,
         });
         const nextContent = mutation.content;
-        const nextNode = { ...node, revision: node.revision + 1, updatedAt: Date.now() };
+        const nextNode = { ...node, ...(input.assistantOrigin ? { assistantOrigin: input.assistantOrigin } : {}), revision: node.revision + 1, updatedAt: Date.now() };
         return {
           nodeId: node.id,
           revision: nextContent.revision,
@@ -711,6 +714,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
     context.capabilities.provide<ContentDeltaPlanRequest, ContentMutationPlan>({
       key: 'content.deltaPlan@1',
       invoke: async (input) => {
+        if (input?.assistantOrigin !== undefined && !isAssistantContentOrigin(input.assistantOrigin)) throw new Error('助手成果归属格式无效');
         if (!input || typeof input.nodeId !== 'string' || typeof input.insert !== 'string' ||
           !Number.isInteger(input.start) || !Number.isInteger(input.deleteCount) ||
           !Number.isInteger(input.expectedRevision)) {
@@ -741,7 +745,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           deleteCount: input.deleteCount,
           insertLength: input.insert.length,
         });
-        const nextNode = { ...node, revision: node.revision + 1, updatedAt: Date.now() };
+        const nextNode = { ...node, ...(input.assistantOrigin ? { assistantOrigin: input.assistantOrigin } : {}), revision: node.revision + 1, updatedAt: Date.now() };
         return {
           nodeId: node.id,
           revision: mutation.content.revision,
@@ -782,6 +786,13 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
       },
     });
 
+    context.capabilities.provide({ key: 'context.access@1', invoke: (input: { sourceIds: string[] }) => {
+      if (!Array.isArray(input?.sourceIds) || input.sourceIds.length > 100 || input.sourceIds.some(id => typeof id !== 'string')) throw new Error('来源权限查询范围无效');
+      return input.sourceIds.map(sourceId => {
+        const node = context.store.readValue<TextNodeRecord>(NODE_NAMESPACE, sourceId);
+        return { handled: Boolean(node), sourceId, ...(node?.assistantOrigin ? { assistantOrigin: node.assistantOrigin } : {}) };
+      });
+    } });
     context.capabilities.provide<undefined, AIContextCatalogContribution>({
       key: 'context.catalog@1',
       invoke: () => ({

@@ -21,7 +21,7 @@ import { snapDraggedBounds, snapResizedBounds } from './alignment.ts';
 
 interface SnapEntity extends WorldBounds {
   id: string;
-  kind: 'text-node' | 'group' | 'connection-junction';
+  kind: 'text-node' | 'group' | 'connection-junction' | 'assistant';
   contains?: string[];
 }
 
@@ -44,7 +44,7 @@ export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDef
         'node.arrangeSelectedGrid.vertical',
       ],
       events: ['plugin.lifecycle.changed', 'layout.settings.changed@1'],
-      signals: ['content.catalog.invalidated', 'groups.invalidated', 'connections.invalidated', 'canvas.snap.preview'],
+      signals: ['content.catalog.invalidated', 'groups.invalidated', 'connections.invalidated', 'selection.entities.invalidated@1', 'canvas.snap.preview'],
       ui: ['smart-layout.arrange-grid'],
       actions: [
         'smart-layout.toggle-guides-action', 'smart-layout.toggle-snap-action',
@@ -112,6 +112,7 @@ export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDef
       context.signals.subscribe('content.catalog.invalidated', scheduleRefresh);
       context.signals.subscribe('groups.invalidated', scheduleRefresh);
       context.signals.subscribe('connections.invalidated', scheduleRefresh);
+      context.signals.subscribe('selection.entities.invalidated@1', scheduleRefresh);
       context.events.subscribe('plugin.lifecycle.changed', scheduleRefresh);
       await refreshReferences();
 
@@ -274,7 +275,7 @@ export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDef
 }
 
 function toSnapEntity(entity: SelectableEntity): SnapEntity[] {
-  if (!entity.bounds || (entity.kind !== 'text-node' && entity.kind !== 'group' && entity.kind !== 'connection-junction')) return [];
+  if (!entity.bounds || (entity.kind !== 'text-node' && entity.kind !== 'group' && entity.kind !== 'connection-junction' && entity.kind !== 'assistant')) return [];
   const values = [entity.bounds.x, entity.bounds.y, entity.bounds.width, entity.bounds.height];
   if (!values.every(Number.isFinite)) return [];
   return [{

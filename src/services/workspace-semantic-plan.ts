@@ -3,8 +3,8 @@ import type { WorkspacePlanStep, WorkspaceStepReceipt } from '../protocols/works
 import { NATURAL_QUOTED_NAME } from './natural-canvas-rules.ts';
 
 export interface WorkspaceRequirement { id: string; text: string }
-const START = '(?:把|将|给|让|打开|关闭|开启|关掉|收起|展开|显示|隐藏|进入|退出|切换|切到|换|改|调|设|选|删|移|清|连|断开|取消|恢复|返回|聚焦|定位|找|查|看|列|读|启用|停用|禁用|新建|创建|添加|保存|撤销|重做|缩放|放大|缩小|横排|竖排|排列|请|帮我|顺便|去|到|翻|亮出|弹开|不要|别|否则|如果|若)';
-const SEPARATOR = new RegExp('[，,；;。\\n]+\\s*|(?:然后|接着|随后|最后|并且|同时|顺便|以及|(?<!不)再|并)\\s*(?=' + START + ')', 'u');
+const START = '(?:把|将|给|让|在|打开|关闭|开启|关掉|收起|展开|显示|隐藏|进入|退出|切换|切到|换|改|调|设|选|删|移|清|连|断开|取消|恢复|返回|聚焦|定位|找|查|看|列|读|启用|停用|禁用|新建|创建|添加|保存|撤销|重做|缩放|放大|缩小|横排|竖排|排列|保持|请|帮我|顺便|去|到|翻|亮出|弹开|不要|别|否则|如果|若)';
+const SEPARATOR = new RegExp('[，,；;。\\n]+\\s*|(?:然后|接着|随后|最后|并且|同时|顺便|以及|而且|(?<!不)再|并|和)\\s*(?=' + START + ')', 'u');
 
 /** Keep literal names and coordinate pairs intact; every remaining clause must be accounted for. */
 export function workspaceRequirements(prompt: string): WorkspaceRequirement[] {

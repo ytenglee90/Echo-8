@@ -96,3 +96,23 @@ test('a horizontally overlapping junction faces the actual input/output anchor r
     assert.ok(Math.abs(p.tangent!.x - dx / length) < 1e-9 && Math.abs(p.tangent!.y - dy / length) < 1e-9);
   }
 });
+
+test('assistant flow keeps its ports and arrow direction across crossed layouts and routed junctions',()=>{
+  for(const insertion of [false,true])for(const outgoing of [false,true]){
+    const assistant:ConnectionNodeGeometry={id:'role',x:400,y:0,width:300,height:96,kind:'assistant'},text:ConnectionNodeGeometry={id:'text',x:0,y:300,width:280,height:158};
+    const record={...edge('assistant-flow',outgoing?{nodeId:assistant.id,kind:'assistant' as const,side:'right' as const}:{nodeId:text.id,side:insertion?'title' as const:'right' as const},outgoing?{nodeId:text.id,side:'left' as const}:{nodeId:assistant.id,kind:'assistant' as const,side:'left' as const}),titleRoute:insertion};
+    for(const assistantX of [-500,400,1200]){
+      const nodes=new Map([[assistant.id,{...assistant,x:assistantX}],[text.id,text]]),pair=connectionGraphPoints([record],nodes).get(record.id)!,sides=connectionHorizontalSides(record,nodes.get(record.from.nodeId)!,nodes.get(record.to.nodeId)!);
+      assert.equal(outgoing?pair.from.side:pair.to.side,outgoing?'right':'left');assert.equal(outgoing?sides.from.side:sides.to.side,outgoing?'right':'left');assert.equal(connectionStrokeForEndpoints(record,pair).arrowEnd,'to');
+      const split=splitConnectionsAtJunction([record],{x:200,y:230});nodes.set(split.junction.id,{...split.junction,width:0,height:0,kind:'junction'});const points=connectionGraphPoints(split.connections,nodes);let arrows=0;
+      for(const item of split.connections){const stroke=connectionStrokeForEndpoints(item,points.get(item.id)!);if(stroke.arrowEnd){arrows++;assert.equal(stroke.arrowEnd,'to');assert.notEqual(item.to.kind,'junction');}}
+      assert.equal(arrows,1);const routeEnd=split.connections.find(item=>item.from.kind==='assistant'||item.to.kind==='assistant')!;assert.equal(outgoing?points.get(routeEnd.id)!.from.side:points.get(routeEnd.id)!.to.side,outgoing?'right':'left');
+    }
+  }
+});
+
+test('assistant routing policy follows directed paths and leaves unrelated junction branches on native rules',()=>{
+  const records=[edge('role-to-j',{nodeId:'role',kind:'assistant',side:'right'},{nodeId:'j',kind:'junction',side:'left'}),edge('text-to-j',{nodeId:'source',side:'right'},{nodeId:'j',kind:'junction',side:'left'}),edge('j-to-result',{nodeId:'j',kind:'junction',side:'right'},{nodeId:'result',side:'left'})];
+  const nodes=new Map<string,ConnectionNodeGeometry>([['role',{id:'role',kind:'assistant',x:700,y:0,width:300,height:96}],['source',{id:'source',x:800,y:400,width:240,height:160}],['result',{id:'result',x:0,y:800,width:240,height:160}],['j',{id:'j',kind:'junction',x:500,y:450,width:0,height:0}]]),pairs=connectionGraphPoints(records,nodes);
+  assert.equal(pairs.get('role-to-j')!.assistantFlow,true);assert.equal(pairs.get('j-to-result')!.assistantFlow,true);assert.equal(pairs.get('text-to-j')!.assistantFlow,undefined);assert.equal(connectionStrokeForEndpoints(records[2]!,pairs.get('j-to-result')!).arrowEnd,'to');
+});

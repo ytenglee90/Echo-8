@@ -1,5 +1,6 @@
 import type {
   AIContextMode,
+  AIPreparedContext,
   AIContextSource,
   AIMemoryCandidateRecord,
   AIProposalRecord,
@@ -15,6 +16,11 @@ export const AI_GENERATION_ACTION_TTL_MS = 24 * 60 * 60_000;
 export type AIAssistantView = 'chat' | 'memory' | 'prompt' | 'provider';
 
 export interface AIAssistantInstanceState {
+  /** Derived UI routing hint; tool admission always rechecks the owner's live role metadata. */
+  automationEnabled?: boolean;
+  /** Display names from the selected local skills; the session title remains independent. */
+  skillNames?:string[];
+  agentOptions?: import('../../protocols/ai-agent.ts').AIAgentOptions;
   id: string;
   sessionId: string;
   rect: FloatingPanelRect;
@@ -28,7 +34,7 @@ export interface AIAssistantInstanceState {
   /** Per-assistant workspace setting; it is not written into the portable canvas document. */
   webSearchEnabled?: boolean;
   promptTemplateId?: string;
-  /** Empty means this assistant may automatically retrieve from every enabled memory. */
+  /** Exact saved-original grants. Empty permits only this assistant's own memories. */
   memorySourceIds?: string[];
   /** When enabled, automatic memory and full-text retrieval are excluded from requests. */
   contextMode?: AIContextMode;
@@ -82,6 +88,7 @@ export interface AIGenerationAction {
 }
 
 export interface AIResponseDetail {
+  memoryRecall?: AIPreparedContext['memoryTopicRecall'];
   retrieval?: Omit<import('../../protocols/retrieval.ts').SemanticRetrievalResult, 'contributions'>;
   id: string;
   sessionId: string;

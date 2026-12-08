@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const externalServer = process.env.PLAYWRIGHT_EXTERNAL_SERVER === 'true';
+const port = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
 
 export default defineConfig({
   testDir: './browser-performance',
@@ -11,7 +12,7 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: `http://localhost:${port}`,
     trace: 'retain-on-failure',
   },
   projects: [
@@ -21,11 +22,11 @@ export default defineConfig({
     },
   ],
   webServer: externalServer ? undefined : {
-    command: 'node node_modules/vinext/dist/cli.js dev',
+    command: `node node_modules/vinext/dist/cli.js dev --port ${port}`,
     env: {
       PLAYWRIGHT_TEST: 'true',
     },
-    url: 'http://localhost:3000',
+    url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

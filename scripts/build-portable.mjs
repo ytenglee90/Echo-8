@@ -15,6 +15,9 @@ assertInsideProject(outputRoot);
 
 await build({ configFile: resolve(projectRoot, 'vite.portable.config.ts') });
 let html = await readFile(resolve(stageRoot, 'portable.html'), 'utf8');
+const yamlLicense = await readFile(resolve(projectRoot, 'node_modules/yaml/LICENSE'), 'utf8');
+if (yamlLicense.includes('-->')) throw new Error('YAML license cannot be embedded as an HTML comment');
+html = html.replace('</head>', () => `<!-- Third-party software: yaml (ISC)\n${yamlLicense}\n-->\n</head>`);
 const rulesText = await readFile(resolve(projectRoot, 'public/Echo-8-text-assist-rules.txt'), 'utf8');
 const faviconSvg = await readFile(resolve(projectRoot, 'public/favicon.svg'), 'utf8');
 const faviconDataUrl = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;

@@ -13,6 +13,7 @@ import type { FileDirectoryTarget, FileReadWriteTarget, FileSaveTarget } from '.
 import type { FloatingPanelRect } from '../../protocols/floating.ts';
 import { isAIOperation } from './operations.ts';
 import { tokenCount } from '../../services/ai-token-usage.ts';
+import { isAIAgentOptions } from '../../protocols/ai-agent.ts';
 import {
   AI_COMPOSER_HEIGHT_MAX,
   AI_COMPOSER_HEIGHT_MIN,
@@ -22,6 +23,7 @@ import {
 } from './types.ts';
 
 export interface PreparePayload {
+  agentOptions?: import('../../protocols/ai-agent.ts').AIAgentOptions;
   assistantId?: string;
   sessionId: string;
   prompt: string;
@@ -205,6 +207,7 @@ declare module '../../protocols/commands.ts' {
 
 export function isPreparePayload(payload: unknown): payload is PreparePayload {
   return isRecord(payload) &&
+    (payload.agentOptions === undefined || isAIAgentOptions(payload.agentOptions)) &&
     (payload.assistantId === undefined || typeof payload.assistantId === 'string') &&
     typeof payload.sessionId === 'string' &&
     typeof payload.prompt === 'string' && payload.prompt.trim().length > 0 && payload.prompt.length <= 20_000 &&
@@ -334,6 +337,7 @@ export function isCommitMemoryRequest(payload: unknown): payload is CommitMemory
 
 export function isMemoryIndexDraft(value: unknown): value is AIMemoryIndexDraft {
   return isRecord(value) && Number.isInteger(value.sourceRevision) && Number.isInteger(value.sourceLength) &&
+    (value.indexerVersion === undefined || value.indexerVersion === 2) &&
     typeof value.summary === 'string' && value.summary.length <= 1_000 &&
     Array.isArray(value.keywords) && value.keywords.length <= 32 &&
     value.keywords.every((term) => typeof term === 'string' && term.length <= 64) &&

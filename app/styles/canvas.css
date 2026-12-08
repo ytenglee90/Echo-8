@@ -13,8 +13,8 @@
 .canvas-minimap[data-tone="dark"] { --minimap-background: rgba(24,25,27,.72); --minimap-ink: #f2f2f3; }
 .canvas-minimap .minimap-surface { display: block; width: 100%; touch-action: none; cursor: crosshair; }
 .canvas-minimap .minimap-surface:active { cursor: grabbing; }
-.canvas-minimap :is([data-map-node], [data-map-group]) { cursor: pointer; }
-.canvas-minimap :is([data-map-node], [data-map-group]):focus-visible { outline: 2px solid var(--minimap-ink); outline-offset: 2px; }
+.canvas-minimap :is([data-map-node], [data-map-group], [data-map-assistant]) { cursor: pointer; }
+.canvas-minimap :is([data-map-node], [data-map-group], [data-map-assistant]):focus-visible { outline: 2px solid var(--minimap-ink); outline-offset: 2px; }
 .canvas-minimap .minimap-entity-hit { pointer-events: all; }
 .canvas-minimap .minimap-groups rect { pointer-events: none; }
 .canvas-minimap .minimap-surface:focus { outline: none; }
@@ -301,6 +301,27 @@
 .ui-contribution-root[data-ui-contribution="text-node:text-node.empty-state"] .canvas-empty-state > button { display: inline-flex; align-items: center; gap: 7px; margin-top: 5px; }
 .ui-contribution-root[data-ui-contribution="text-node:text-node.empty-state"] .canvas-empty-state > kbd { color: var(--faint); font-size: 12px; }
 
+/* Shared entity feedback must apply to every canvas contribution. */
+:is(.text-node-card, .canvas-entity-card):is(.selected, :hover)::after {
+  position: absolute;
+  z-index: 1;
+  inset: -2px;
+  box-sizing: border-box;
+  border: 4px solid var(--canvas-selection, var(--selection));
+  border-radius: calc(var(--canvas-node-radius) + 2px);
+  content: '';
+  pointer-events: none;
+}
+
+.text-node-card.overview-selected::after,
+.text-node-card.text-box.overview-selected::after,
+.text-node-card.overview-detail:hover::after,
+.canvas-entity-card:is(.overview-selected, .overview-detail:hover)::after {
+  inset: -5px;
+  border-width: 10px;
+  border-radius: calc(var(--canvas-node-radius) + 5px);
+}
+
 @scope ([data-ui-contribution="text-node:text-node.canvas-layer"]) {
 .text-node-card {
   --canvas-node-radius: 18px;
@@ -382,28 +403,9 @@
   outline: none;
 }
 
-.text-node-card:is(.selected, :hover)::after {
-  position: absolute;
-  z-index: 1;
-  inset: -2px;
-  box-sizing: border-box;
-  border: 4px solid var(--canvas-selection, var(--selection));
-  border-radius: calc(var(--canvas-node-radius) + 2px);
-  content: '';
-  pointer-events: none;
-}
-
 .text-node-card.text-box:is(.selected, :hover)::after {
   inset: -3px;
   border-radius: calc(var(--canvas-node-radius) + 3px);
-}
-
-.text-node-card.overview-selected::after,
-.text-node-card.text-box.overview-selected::after,
-.text-node-card.overview-detail:hover::after {
-  inset: -5px;
-  border-width: 10px;
-  border-radius: calc(var(--canvas-node-radius) + 5px);
 }
 
 .text-node-card.duplicate-origin {
@@ -567,7 +569,8 @@
   );
 }
 
-.connection-layer {
+.connection-layer,
+.connection-loop-handle-layer {
   position: absolute;
   z-index: 6;
   inset: 0;
@@ -594,7 +597,7 @@
 
 @scope ([data-ui-contribution="connections:connections.layer"]) {
   .connection-junction { cursor: move; pointer-events: all; touch-action: none; outline: none; }
-  .connection-junction-hit { fill: transparent; stroke: none; pointer-events: all; }
+  .connection-junction-hit { fill: transparent; stroke: none; stroke-width: 0; pointer-events: all; }
   .connection-junction-dot {
     fill: var(--connection-label-background, var(--canvas-background));
     stroke: var(--connection-junction-color, var(--canvas-line, var(--ink)));
@@ -649,7 +652,7 @@
 .group-label { position: absolute; left: 10px; transform-origin: left top; opacity: 0; pointer-events: none; font-size: 12px; color: var(--ink); }
 .group-label::after { content: ''; position: absolute; top: 100%; left: 0; width: 100%; height: 4px; }
 .group-frame:is(:hover, :focus-within) .group-label, .group-label.editing { opacity: 1; pointer-events: auto; }
-.group-name-badge { min-width: 22px; height: 20px; padding: 0 5px; border: 0; border-radius: 5px; color: var(--ink); background: var(--panel); font: inherit; cursor: text; }
+.group-name-badge { min-width: 22px; max-width: 260px; height: 20px; padding: 0 5px; border: 0; border-radius: 5px; color: var(--ink); background: var(--panel); font: inherit; cursor: text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .group-label form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 230px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .group-label input { width: 160px; min-width: 0; padding: 4px; color: var(--ink); background: var(--control-surface); border: 1px solid var(--border); border-radius: 4px; font: inherit; }
 .group-label .icon-button { width: 24px; min-width: 24px; height: 24px; padding: 0; }
@@ -688,33 +691,11 @@
 .connection-junction-port { opacity: 0; pointer-events: none; cursor: crosshair; outline: none; }
 .connection-junction:is(:hover, :focus-within, .selected) .connection-junction-port { opacity: 1; pointer-events: all; }
 .connection-junction-port circle { fill: var(--canvas-background); stroke: var(--canvas-selection); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.connection-junction-port .connection-junction-port-hit { fill: transparent; stroke: none; }
+.connection-junction-port .connection-junction-port-hit { fill: transparent; stroke: none; stroke-width: 0; }
 .connection-junction-port .connection-junction-port-dot { pointer-events: none; }
 .connection-overlap-hint { pointer-events: none; user-select: none; }
 .connection-overlap-hint rect { fill: var(--connection-label-background, var(--canvas-background)); stroke: var(--canvas-selection-soft); stroke-width: 1; }
 .connection-overlap-hint text { fill: var(--canvas-selection); }
-/* Node hints paint over cards and below the canvas gesture shield. */
-.connection-hover-hint {
-  position: absolute;
-  z-index: 9;
-  box-sizing: border-box;
-  display: grid;
-  gap: 2px;
-  padding: 6px 9px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  font-size: 12px;
-  line-height: 17px;
-  pointer-events: none;
-}
-.connection-hover-hint span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .connection-junction-port path { fill: none; stroke: var(--canvas-selection); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .connection-junction:is(.connection-target, :focus-within) .connection-junction-ring { opacity: 1; }
 .connection-arrow:is(.selected, .hovered, .related-hover),
@@ -751,6 +732,20 @@
   stroke-dasharray: var(--connection-dash-length, 6px) var(--connection-dash-gap, 4px);
   stroke-linecap: butt;
 }
+
+.connection-path[data-loop="true"] {
+  stroke-dasharray: calc(var(--connection-dash-length, 6px) * 2) var(--connection-dash-gap, 4px) calc(var(--connection-dash-gap, 4px) / 2) var(--connection-dash-gap, 4px);
+  stroke-linecap: butt;
+}
+
+.connection-control-dialog form { display: grid; gap: 12px; }
+.connection-control-dialog label { display: grid; gap: 6px; }
+.connection-control-dialog select, .connection-control-dialog input { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.connection-control-dialog form > p { color: var(--muted); font-size: 12px; }
+.connection-loop-height-handle { cursor: ns-resize; pointer-events: all; }
+.connection-loop-height-handle:is(:focus, :focus-visible, :active) { outline: none; box-shadow: none; }
+.connection-loop-height-grip { fill: var(--canvas-selection, var(--selection)); }
+.connection-loop-height-handle:is(:focus, :focus-visible) .connection-loop-height-grip { stroke: var(--canvas-selection, var(--selection)); stroke-width: 2; }
 
 .connection-label-display.title-connection,
 .connection-label-editor.title-connection textarea { border-style: dashed; }

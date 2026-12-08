@@ -44,8 +44,12 @@ function sameEndpoint(left: ConnectionEndpoint, right: ConnectionEndpoint): bool
 
 /** Sharing a point must preserve every original source/target relationship and line type. */
 export function canShareConnectionJunction(records: readonly ConnectionRecord[]): boolean {
-  return records.length > 0 && new Set(records.map(isTitleConnection)).size === 1 &&
+  return records.length > 0 && records.every(edge=>!edge.control) && new Set(records.map(isTitleConnection)).size === 1 &&
     (records.every(edge => sameEndpoint(edge.from, records[0].from)) || records.every(edge => sameEndpoint(edge.to, records[0].to)));
+}
+
+export function assertCanAddConnectionJunction(records:readonly ConnectionRecord[]):void {
+  if(records.some(edge=>edge.control))throw new Error('循环线不支持添加中转点，请拖动高度把手调整');
 }
 
 /** Validate only edited components; legacy unrelated mixed graphs remain readable and removable. */
@@ -62,13 +66,13 @@ export function assertJunctionLineTypes(records: readonly ConnectionRecord[], to
   for (const edge of records) for (const endpoint of [edge.from, edge.to]) if (endpoint.kind === 'junction') parent.set(endpoint.nodeId, endpoint.nodeId);
   for (const edge of records) if (edge.from.kind === 'junction' && edge.to.kind === 'junction') parent.set(find(edge.to.nodeId), find(edge.from.nodeId));
   const roots = touched ? new Set([...touched].map(find)) : undefined;
-  const types = new Map<string, boolean>();
+  const types = new Map<string, string>();
   for (const edge of records) {
     const point = edge.from.kind === 'junction' ? edge.from : edge.to.kind === 'junction' ? edge.to : undefined;
     if (!point) continue;
     const root = find(point.nodeId);
     if (roots && !roots.has(root)) continue;
-    const title = isTitleConnection(edge);
+    const title = edge.control?'loop':isTitleConnection(edge)?'title':'body';
     if (types.has(root) && types.get(root) !== title) throw new Error('虚线与实线不能共用同一个中转点，请分别添加中转点');
     types.set(root, title);
   }
@@ -89,6 +93,7 @@ export function splitConnectionsAtJunction(
   point: { x: number; y: number },
 ): { junction: ConnectionJunction; connections: ConnectionRecord[] } {
   if (records.length === 0 || records.length > MAX_JUNCTION_BATCH) throw new Error('请先选中连接线');
+  assertCanAddConnectionJunction(records);
   if (new Set(records.map(isTitleConnection)).size > 1) throw new Error('虚线与实线不能共用同一个中转点，请分别添加中转点');
   const commonTo = records.every((record) => sameEndpoint(record.to, records[0].to)) &&
     !(records.length === 1 && records[0].from.kind === 'junction' && records[0].to.kind !== 'junction');
@@ -113,6 +118,7 @@ export function splitConnectionsAtJunction(
     labelWidth: first.labelWidth,
     labelHeight: first.labelHeight,
     ...(first.lineColor ? { lineColor: first.lineColor } : {}),
+    ...(first.control?{control:first.control}:{}),
     revision: 1,
     junctionTrunk: true,
     ...(records.some(isTitleConnection) ? { titleRoute: true } : {}),

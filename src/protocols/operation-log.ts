@@ -7,7 +7,21 @@ export const OPERATION_LOG_STAGE_V2 = 'system.operationLog.stage@2';
 export type OperationStatus = 'queued' | 'running' | 'paused' | 'retrying' | 'waiting' | 'completed' |
   'pending' | 'applied' | 'failed' | 'timed-out' | 'cancelled' | 'dismissed' | 'expired';
 
-export type OperationPhase = 'ai-workspace-plan' | 'ai-routing' | 'ai-context-review' | 'ai-model-response' | 'ai-answer' | 'ai-writeback' | 'canvas-targets' | 'canvas-read' | 'canvas-validation' | 'canvas-verification' | 'canvas-plan' | 'canvas-background';
+export const OPERATION_PHASES = ['ai-workspace-plan', 'ai-routing', 'ai-context-review', 'ai-model-response', 'ai-answer', 'ai-writeback', 'canvas-targets', 'canvas-read', 'canvas-validation', 'canvas-verification', 'canvas-plan', 'canvas-background'] as const;
+export type OperationPhase = typeof OPERATION_PHASES[number];
+
+/** Runtime registration metadata; never persisted in documents or history. */
+export interface CommandOperationLogV1 {
+  version: 1;
+  running?: boolean;
+  completed?: boolean;
+}
+
+/** A plugin owns these phases only while its registered resources are active. */
+export interface OperationStagePolicyV1 {
+  version: 1;
+  phases: OperationPhase[];
+}
 
 export interface OperationStageUpdate {
   id: string;

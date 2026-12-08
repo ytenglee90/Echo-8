@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-08",
+  "scope": "Workspace cleanup and portable Codex development bundle; no product behavior, public protocol, book format or deployment change",
+  "checks": {
+    "typecheck": "passed",
+    "lint": "passed",
+    "unit": {
+      "passed": 1381,
+      "failed": 0,
+      "skipped": 0
+    },
+    "portableBuild": {
+      "passed": true,
+      "bytes": 3613473,
+      "sha256": "21ad5471dc043c67d3a21971f1d6d1c3973a60c0d8f77ad879ea07afde4d8458"
+    },
+    "hosted": {
+      "first": {
+        "passed": 393,
+        "failed": 8
+      },
+      "recheck": {
+        "workers": 2,
+        "passed": 9,
+        "failed": 0,
+        "coversAllFirstRunFailures": true
+      },
+      "testServerCleanup": "Test-started servers needed explicit termination after scenarios completed"
+    },
+    "portable": {
+      "first": {
+        "passed": 187,
+        "failed": 2,
+        "skipped": 1
+      },
+      "recheck": {
+        "workers": 2,
+        "passed": 2,
+        "failed": 0,
+        "coversAllFirstRunFailures": true
+      },
+      "skipReason": "Optional delivery book acceptance requires ECHO8_ACCEPTANCE_BOOK"
+    },
+    "migration": {
+      "extraction": "passed",
+      "gitObjectIntegrity": "passed",
+      "rulesIncluded": true,
+      "dependenciesExcluded": true,
+      "privateConfigExcluded": true,
+      "configuredPersonalKeysFoundInSourceOrGit": false
+    }
+  },
+  "sourceIntegrity": {
+    "before": 1499,
+    "missing": [],
+    "changed": [
+      ".gitignore",
+      "docs/DEVELOPMENT.md"
+    ],
+    "unexpected": []
+  },
+  "localHistory": {
+    "files": 4465,
+    "MiB": 182.23,
+    "sha256": "6e49b626e2fd1be7e7a0334016f5dda14c895065b0d6023ab53bb7575f7a31d3",
+    "allEntriesVerified": true
+  }
+}

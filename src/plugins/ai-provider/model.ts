@@ -1,4 +1,5 @@
 import { createId, isRecord, type PluginDefinition } from '../../core/contracts.ts';
+import {providerConfigurationFingerprint} from './configuration-identity.ts';
 import type {
   AIGenerateRequest,
   AIGenerateResult,
@@ -111,7 +112,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
         SEMANTIC_PROVIDER_PERSONAL_QUERY,
         'system.preferences.get',
       ],
-      providesCapabilities: ['ai.generate@1', 'ai.generate.stream@1', 'ai.provider.info@1', 'ai.provider.catalog@1', 'ai.provider.requestTrace@1', 'ai.provider.taskUsage@1'],
+      providesCapabilities: ['ai.provider.admission@1','ai.generate@1', 'ai.generate.stream@1', 'ai.provider.info@1', 'ai.provider.catalog@1', 'ai.provider.requestTrace@1','ai.provider.requestTrace@2', 'ai.provider.taskUsage@1'],
       ui: ['ai-provider.settings', 'ai-provider.semantic-settings'],
       permissions: [
         'store.own.read',
@@ -137,6 +138,10 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
         if (!isRecord(input) || typeof input.sessionId !== 'string' || !Number.isSafeInteger(input.userTurn) || input.userTurn < 1) throw new Error('请求记录标识无效');
         return requestTrace.read(input);
       } });
+      context.capabilities.provide<import('../../protocols/ai-request-inspection.ts').AIWorkflowTraceRequest>({key:'ai.provider.requestTrace@2',invoke:input=>{
+        if(!isRecord(input)||typeof input.sessionId!=='string'||!isRecord(input.workflow)||input.workflow.version!==1||['runId','cardId','attempt'].some(key=>typeof input.workflow[key as 'runId']!=='string'||input.workflow[key as 'runId'].length>200)||['cursor','start'].some(key=>input[key as 'cursor']!==undefined&&(!Number.isSafeInteger(input[key as 'cursor'])||Number(input[key as 'cursor'])<0))||input.length!==undefined&&(!Number.isSafeInteger(input.length)||input.length<1||input.length>8192))throw new Error('流程请求记录范围无效');
+        return requestTrace.readWorkflow(input);
+      }});
       sessionApiKeys.clear();
       lastSemanticConnections = undefined;
       backupWriteTail = Promise.resolve();
@@ -432,13 +437,15 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
           };
         },
       });
+      context.capabilities.provide({key:'ai.provider.admission@1',invoke:()=>context.network.admission()});
       context.capabilities.provide<undefined, AIProviderCatalog>({
         key: 'ai.provider.catalog@1',
-        invoke: () => {
+        invoke: async () => {
           const state = readState();
           return {
             activeId: state.activeProfileId,
-            options: state.profiles.map((profile) => ({
+            options: await Promise.all(state.profiles.map(async (profile) => ({
+              configurationFingerprint:await providerConfigurationFingerprint(profile),
               ...webSearchCatalogFields(profile),
               id: profile.id,
               label: profile.label,
@@ -449,7 +456,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
               toolCallingSupported: profile.apiStyle === 'openai' && profile.memoryToolEnabled === true,
               canvasToolCallingSupported: profile.apiStyle === 'openai',
               structuredOutputSupported: profile.apiStyle === 'gemini',
-            })),
+            }))),
           };
         },
       });
@@ -464,7 +471,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
             throw new Error('AI 模型连接尚未配置');
           }
           const apiKey = sessionApiKeys.get(profile.id) ?? '';
-          const accounting = observeProviderUsage(usageLedger, input, profile.id, profile.model, context.network.fetch);
+          const accounting = observeProviderUsage(usageLedger, input, profile.id, profile.model, (url,init)=>context.network.fetch(url,init,{version:1,beforeSend:async()=>{await input.dispatchGuard?.beforeSend();requestTrace.capture(input.inspection,String(url),init??{},apiKey);}}));
           const controller = new AbortController();
           activeRequests.add(controller);
           const abort = () => controller.abort(signal?.reason);
@@ -477,7 +484,8 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
               request.endpoint,
               { ...request.init, signal: controller.signal },
               controller.signal,
-              (endpoint, init) => requestTrace.capture(input.inspection, endpoint, init, apiKey),
+              undefined,
+              input.transportPolicy?.maxAttempts,
             );
             const payload = await readLimitedJson(response);
             accounting.receivedUsage(providerTokenUsage(payload));
@@ -506,7 +514,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
             throw new Error('AI 模型连接尚未配置');
           }
           const apiKey = sessionApiKeys.get(profile.id) ?? '';
-          const accounting = observeProviderUsage(usageLedger, input, profile.id, profile.model, context.network.fetch);
+          const accounting = observeProviderUsage(usageLedger, input, profile.id, profile.model, (url,init)=>context.network.fetch(url,init,{version:1,beforeSend:async()=>{await input.dispatchGuard?.beforeSend();requestTrace.capture(input.inspection,String(url),init??{},apiKey);}}));
           const controller = new AbortController();
           activeRequests.add(controller);
           const abort = () => controller.abort(signal?.reason);
@@ -523,7 +531,8 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
               request.endpoint,
               { ...request.init, signal: controller.signal },
               controller.signal,
-              (endpoint, init) => requestTrace.capture(input.inspection, endpoint, init, apiKey),
+              undefined,
+              input.transportPolicy?.maxAttempts,
             );
             return {
               provider: profile.id,
@@ -653,6 +662,7 @@ function serializePersonalAIBackup(backup: PersonalAIBackup): string {
       `模型名称：${oneLine(profile.model)}`,
       `模型上下文上限：${profile.contextWindowTokens ?? 16_000}`,
       `允许按需记忆工具：${profile.memoryToolEnabled === true ? '是' : '否'}`,
+      `思考模式：${profile.reasoningMode ?? 'auto'}`,
       `密钥保存：${profile.secretPersistence === 'session-only' ? '仅当前会话' : '本机个人配置'}`,
       `认证方式：${authenticationLabel(profile.authentication)}`,
       `当前平台 KEY：${oneLine(backup.provider.apiKeys[profile.id] ?? '')}`,
@@ -698,6 +708,8 @@ function parsePersonalAIBackup(text: string): PersonalAIBackup {
         model: readBackupLine(body, '模型名称', false),
         contextWindowTokens: parseContextWindowTokens(readBackupLine(body, '模型上下文上限', false)),
         memoryToolEnabled: readBackupLine(body, '允许按需记忆工具', false) === '是',
+        reasoningMode: readBackupLine(body, '思考模式', false) === 'enabled' ? 'enabled'
+          : readBackupLine(body, '思考模式', false) === 'disabled' ? 'disabled' : 'auto',
         secretPersistence: readBackupLine(body, '密钥保存', false) === '仅当前会话'
           ? 'session-only'
           : 'personal-local',
@@ -845,6 +857,7 @@ function isPreferences(value: unknown): value is AIProviderPreferences {
     (value.authentication === 'bearer' || value.authentication === 'api-key' || value.authentication === 'none') &&
     (value.apiStyle === undefined || value.apiStyle === 'openai' || value.apiStyle === 'gemini') &&
     (value.memoryToolEnabled === undefined || typeof value.memoryToolEnabled === 'boolean') &&
+    (value.reasoningMode === undefined || ['auto', 'enabled', 'disabled'].includes(String(value.reasoningMode))) &&
     (value.secretPersistence === undefined || value.secretPersistence === 'personal-local' ||
       value.secretPersistence === 'session-only');
 }
@@ -883,6 +896,7 @@ function validatePreferences(value: AIProviderPreferences): AIProviderPreference
     authentication: value.authentication,
     apiStyle,
     memoryToolEnabled: apiStyle === 'openai' && value.memoryToolEnabled === true,
+    reasoningMode: value.reasoningMode ?? 'auto',
     secretPersistence: value.secretPersistence ?? 'personal-local',
   };
 }

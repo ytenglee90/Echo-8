@@ -81,7 +81,7 @@ export function createGroupsPlugin(
         'selection.read@1',
         'selection.resolve@1',
       ],
-      optionalCapabilities: ['canvas.camera@1', 'canvas.appearance@1', 'canvas.viewport@1', 'layout.snap@1', 'connections.graph@1', 'connections.targets@1', 'connections.detachPlan@1'],
+      optionalCapabilities: ['canvas.camera@1', 'canvas.appearance@1', 'canvas.viewport@1', 'layout.snap@1', 'connections.graph@1', 'connections.targets@1', 'connections.targets@2', 'connections.detachPlan@1'],
       providesCapabilities: [
         'canvasControl.groupsPlan@1', 'canvasControl.groupsPlan@2',
         'canvas.overview@1',
@@ -799,6 +799,7 @@ export function createGroupsPlugin(
         invoke: (input) => {
           const deleted = new Set(Array.isArray(input?.ids) ? input.ids : []);
           const patches: EntityDeletePlan['patches'] = [];
+          const events: NonNullable<EntityDeletePlan['events']> = [];
           for (const group of Object.values(readGroups())) {
             if (deleted.has(group.id)) {
               patches.push({
@@ -808,10 +809,12 @@ export function createGroupsPlugin(
                 key: group.id,
                 schemaOwner: 'groups',
               });
+              events.push({ type: 'group.ungrouped', payload: { id: group.id, memberIds: group.memberIds } });
               continue;
             }
             const memberIds = group.memberIds.filter((id) => !deleted.has(id));
             if (memberIds.length === group.memberIds.length) continue;
+            events.push({ type: 'group.members.changed', payload: { groupId: group.id, added: [], removed: group.memberIds.filter(id => deleted.has(id)) } });
             if (memberIds.length < 2) {
               patches.push({
                 op: 'delete',
@@ -820,6 +823,7 @@ export function createGroupsPlugin(
                 key: group.id,
                 schemaOwner: 'groups',
               });
+              events.push({ type: 'group.ungrouped', payload: { id: group.id, memberIds: group.memberIds } });
             } else {
               patches.push({
                 op: 'set',
@@ -831,7 +835,7 @@ export function createGroupsPlugin(
               });
             }
           }
-          return { patches };
+          return { patches, events };
         },
       });
 

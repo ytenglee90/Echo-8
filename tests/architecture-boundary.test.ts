@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -38,6 +38,41 @@ test('source imports stay together at the file boundary', () => {
   assert.deepEqual(violations, []);
 });
 
+test('source modules declare each static dependency once', () => {
+  const violations: string[] = [];
+  for (const file of sourceFiles(sourceRoot)) {
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const seen = new Set<string>();
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const specifier = statement.moduleSpecifier.text;
+      if (seen.has(specifier)) violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
+      seen.add(specifier);
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test('dependency inspection covers re-exports, dynamic imports and inline type imports', () => {
+  assert.deepEqual(importSpecifiers(`
+    // import { ignored } from './comment.ts';
+    const description = "import('./prose.ts')";
+    import { value } from './static.ts';
+    export { other } from './re-export.ts';
+    const identity = <T>(value: T) => value;
+    const load = () => import('./dynamic.ts');
+    type Context = import('@/src/core/contracts.ts').PluginContext;
+    import legacy = require('./legacy.ts');
+  `), ['./static.ts', './re-export.ts', './dynamic.ts', '@/src/core/contracts.ts', './legacy.ts']);
+  assert.deepEqual(importSpecifiers(`
+    const view = <section>import('./prose.ts')</section>;
+    const load = () => import('./view.tsx');
+  `, 'view.tsx'), ['./view.tsx']);
+  const file = join(pluginRoot, 'ai-assistant', 'model.ts');
+  assert.equal(sourceImportPath(file, '@/src/plugins/connections/model.ts'),
+    sourceImportPath(file, '../connections/model.ts'));
+});
+
 test('feature plugins do not import another feature implementation', () => {
   const violations: string[] = [];
   for (const file of sourceFiles(pluginRoot)) {
@@ -47,10 +82,9 @@ test('feature plugins do not import another feature implementation', () => {
     if (!sourceFeature || ['index.ts', 'manifest.ts', 'stubs.ts'].includes(relativeFile)) continue;
 
     const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source)) {
-      if (!specifier.startsWith('.')) continue;
-      const target = normalize(resolve(dirname(file), specifier));
-      if (!target.startsWith(pluginRoot + sep)) continue;
+    for (const specifier of importSpecifiers(source, file)) {
+      const target = sourceImportPath(file, specifier);
+      if (!target?.startsWith(pluginRoot + sep)) continue;
       const targetRelative = relative(pluginRoot, target);
       if (targetRelative === 'manifest.ts' || targetRelative === 'manifest') continue;
       const targetFeature = targetRelative.split(sep)[0];
@@ -68,7 +102,7 @@ test('feature implementations depend on the public plugin SDK, protocols, UI, an
     const relativeFile = relative(pluginRoot, file);
     if (!relativeFile.includes(sep)) continue;
     const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source)) {
+    for (const specifier of importSpecifiers(source, file)) {
       const coreIndex = specifier.indexOf('/core/');
       if (coreIndex < 0) continue;
       if (specifier.slice(coreIndex + '/core/'.length) !== 'contracts.ts') {
@@ -84,13 +118,19 @@ test('cloud wire contracts do not depend on kernel implementations', () => {
   assert.deepEqual(importSpecifiers(source).filter((specifier) => specifier.includes('/core/')), []);
 });
 
-test('public protocols do not import kernel implementation modules', () => {
+test('public protocols and shared services stay independent of feature implementations', () => {
   const violations: string[] = [];
-  for (const file of sourceFiles(join(sourceRoot, 'protocols'))) {
-    for (const specifier of importSpecifiers(readFileSync(file, 'utf8'))) {
-      const coreIndex = specifier.indexOf('/core/');
-      if (coreIndex >= 0 && specifier.slice(coreIndex + '/core/'.length) !== 'contracts.ts') {
-        violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
+  for (const layer of ['protocols', 'services']) {
+    for (const file of sourceFiles(join(sourceRoot, layer))) {
+      for (const specifier of importSpecifiers(readFileSync(file, 'utf8'), file)) {
+        const target = sourceImportPath(file, specifier);
+        if (!target) continue;
+        const targetLayer = relative(sourceRoot, target).split(sep)[0];
+        if (['plugins', 'shell', 'app', 'ui'].includes(targetLayer) ||
+          targetLayer === 'core' && target !== join(sourceRoot, 'core', 'contracts.ts') ||
+          layer === 'protocols' && targetLayer === 'services') {
+          violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
+        }
       }
     }
   }
@@ -158,7 +198,7 @@ test('headless core has no dependency on shell or feature plugins', () => {
   const violations: string[] = [];
   for (const file of sourceFiles(join(sourceRoot, 'core'))) {
     const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source)) {
+    for (const specifier of importSpecifiers(source, file)) {
       if (specifier.includes('/plugins/') || specifier.includes('/shell/')) {
         violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
       }
@@ -171,7 +211,7 @@ test('headless plugin models do not load React views', () => {
   const violations: string[] = [];
   for (const file of sourceFiles(pluginRoot).filter((path) => path.endsWith(`${sep}model.ts`))) {
     const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source)) {
+    for (const specifier of importSpecifiers(source, file)) {
       if (specifier.endsWith('.tsx')) violations.push(`${relative(pluginRoot, file)} -> ${specifier}`);
     }
   }
@@ -289,11 +329,33 @@ function sourceFiles(root: string): string[] {
   return files;
 }
 
-function importSpecifiers(source: string): string[] {
-  return [
-    ...source.matchAll(/(?:import|export)\s+(?:[^'";]+?\s+from\s+)?['"]([^'"]+)['"]/gu),
-    ...source.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/gu),
-  ].map((match) => match[1]);
+function importSpecifiers(source: string, fileName = 'dependency.ts'): string[] {
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const specifiers: string[] = [];
+  const visit = (node: ts.Node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      specifiers.push(node.moduleSpecifier.text);
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+      specifiers.push(node.arguments[0].text);
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)) {
+      specifiers.push(node.argument.literal.text);
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) &&
+      node.moduleReference.expression && ts.isStringLiteralLike(node.moduleReference.expression)) {
+      specifiers.push(node.moduleReference.expression.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return specifiers;
+}
+
+function sourceImportPath(file: string, specifier: string): string | undefined {
+  if (specifier.startsWith('.')) return resolve(dirname(file), specifier);
+  if (specifier.startsWith('@/')) return resolve(projectRoot, specifier.slice(2));
+  return undefined;
 }
 
 function contributionCommands(source: string, kind: 'action' | 'shortcut'): string[] {

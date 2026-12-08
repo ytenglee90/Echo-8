@@ -1,6 +1,7 @@
 import type { PatchOperation } from './contracts.ts';
 import { assertNotAborted, yieldToMainThread } from '../services/async-control.ts';
 import { canMergePatchEntries, composePatchPairs } from './patch-composition.ts';
+import {cloneHistoryValue,isPlainHistoryValue} from './history-values.ts';
 
 export interface HistoryEntry {
   id: string;
@@ -20,18 +21,40 @@ export interface HistorySnapshot {
 export interface HistoryExportOptions {
   /** Preserve immutable patch values that persistence immediately externalizes. */
   preserveImmutableNamespaces?: ReadonlySet<string>;
+  /** Private checkpoint clone only: preserve equal private subtree aliases, never live references. */
+  shareValues?:boolean;
 }
 
 export class HistoryService {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
   private readonly limit: number;
+  private latestValues=new Map<string,unknown>();
 
   constructor(limit = 2000) {
     this.limit = Math.max(1000, limit);
   }
 
   record(entry: HistoryEntry): void {
+    if(!isPlainHistoryValue(entry)){
+      // Preserve opaque structured-clone graphs and their cross-patch aliases.
+      const copied=structuredClone(entry);this.latestValues.clear();this.recordCloned(copied);return;
+    }
+    const memo=new WeakMap<object,unknown>();
+    const clonePatches=(patches:PatchOperation[])=>patches.map(patch=>{
+      const {value,...header}=patch,target=patch.domain+'\u0000'+patch.namespace+'\u0000'+patch.key;
+      const copied:PatchOperation=structuredClone(header);
+      if(Object.hasOwn(patch,'value'))copied.value=cloneHistoryValue(value,this.latestValues.get(target),memo,true);
+      this.latestValues.delete(target);this.latestValues.set(target,copied.value);
+      if(this.latestValues.size>512)this.latestValues.delete(this.latestValues.keys().next().value!);
+      return copied;
+    });
+    const {forward,inverse,...header}=entry;
+    const cloned:HistoryEntry={...structuredClone(header),inverse:clonePatches(inverse),forward:clonePatches(forward)};
+    this.recordCloned(cloned);
+  }
+
+  private recordCloned(entry:HistoryEntry):void{
     const previous = this.undoStack.at(-1);
     const canMerge = previous && canMergePatchEntries(previous, entry);
 
@@ -46,7 +69,7 @@ export class HistoryService {
         ...previous, ...compacted, timestamp: entry.timestamp, label: entry.label,
       };
     } else {
-      this.undoStack.push(structuredClone(entry));
+      this.undoStack.push(entry);
       if (this.undoStack.length > this.limit) this.undoStack.shift();
     }
     this.redoStack = [];
@@ -60,11 +83,13 @@ export class HistoryService {
   atomic<T>(operation: () => T): T {
     const undo = this.undoStack.slice();
     const redo = this.redoStack.slice();
+    const latestValues=new Map(this.latestValues);
     try {
       return operation();
     } catch (error) {
       this.undoStack = undo;
       this.redoStack = redo;
+      this.latestValues=latestValues;
       throw error;
     }
   }
@@ -99,9 +124,10 @@ export class HistoryService {
   async exportAsync(signal?: AbortSignal, options: HistoryExportOptions = {}): Promise<HistorySnapshot> {
     const undo = captureEntries(this.undoStack);
     const redo = captureEntries(this.redoStack);
+    const values=new WeakMap<object,unknown>();
     const [clonedUndo, clonedRedo] = await Promise.all([
-      cloneCapturedEntries(undo, signal, options),
-      cloneCapturedEntries(redo, signal, options),
+      cloneCapturedEntries(undo, signal, options,values),
+      cloneCapturedEntries(redo, signal, options,values),
     ]);
     return { undo: clonedUndo, redo: clonedRedo };
   }
@@ -110,6 +136,7 @@ export class HistoryService {
     validateHistorySnapshot(snapshot);
     this.undoStack = structuredClone(snapshot?.undo ?? []).slice(-this.limit);
     this.redoStack = structuredClone(snapshot?.redo ?? []).slice(-this.limit);
+    this.latestValues.clear();
   }
 }
 
@@ -134,6 +161,7 @@ async function cloneCapturedEntries(
   entries: CapturedHistoryEntry[],
   signal?: AbortSignal,
   options: HistoryExportOptions = {},
+  values=new WeakMap<object,unknown>(),
 ): Promise<HistoryEntry[]> {
   const result: HistoryEntry[] = [];
   let sliceStarted = now();
@@ -155,7 +183,7 @@ async function cloneCapturedEntries(
         destination.push(
           patch.op === 'set' && options.preserveImmutableNamespaces?.has(patch.namespace)
             ? { ...patch }
-            : structuredClone(patch),
+            : options.shareValues?{...patch,...Object.hasOwn(patch,'value')?{value:cloneHistoryValue(patch.value,undefined,values)}:{}}:structuredClone(patch),
         );
         patchesInSlice += 1;
         if (patchesInSlice >= 128 || now() - sliceStarted >= 8) {

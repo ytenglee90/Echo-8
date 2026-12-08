@@ -23,7 +23,7 @@ export function searchSemanticVectorCache(
   input: AIContextSearchRequest,
   provider: string,
 ): AIContextSearchContribution {
-  const filter = input.sourceIds?.length ? new Set(input.sourceIds) : undefined;
+  const filter = input.sourceIds === undefined ? undefined : new Set(input.sourceIds);
   const hits: AIContextSearchContribution['hits'] = [];
   let scanned = 0;
   for (const chunks of chunksBySource) {

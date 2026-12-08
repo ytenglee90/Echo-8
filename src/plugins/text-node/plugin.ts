@@ -6,14 +6,15 @@ import {
   type RetiredDataScrubRule,
 } from '../../core/contracts.ts';
 import { removeOwnKeysInPlace } from '../../services/retired-data.ts';
-import type {
-  ContentClonePlanRequest,
-  ContentMaterializeCopyRequest,
-  ContentMutationPlan,
-  ContentRenamePlan,
-  ContentSummary,
-  SetNodePresentationRequest,
-  SetNodePresentationResult,
+import {
+  isAssistantContentOrigin,
+  type ContentClonePlanRequest,
+  type ContentMaterializeCopyRequest,
+  type ContentMutationPlan,
+  type ContentRenamePlan,
+  type ContentSummary,
+  type SetNodePresentationRequest,
+  type SetNodePresentationResult,
 } from '../../protocols/content.ts';
 import type {
   ContentAnnotationCloneRequest,
@@ -161,7 +162,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
     queries: ['textNode.count'],
     providesCapabilities: [
       'canvasControl.nodesPlan@1',
-        'canvasControl.nodesPlan@2', 'canvasControl.nodesPlan@3',
+        'canvasControl.nodesPlan@2', 'canvasControl.nodesPlan@3','canvasControl.nodesPlan@4',
       'content.summaries@1',
       'content.catalog@2',
       'content.metrics@1',
@@ -197,7 +198,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       'layout.gridPlan@1',
       'context.catalog@1',
       'context.read@1',
-      'context.search@1',
+      'context.search@1', 'context.access@1',
     ],
     permissions: [
       'store.own.read',
@@ -365,6 +366,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
         id: node.id,
         title: node.title,
         preview,
+        ...(node.assistantOrigin ? { assistantOrigin: node.assistantOrigin } : {}),
         x: node.x,
         y: node.y,
         width: node.width,
@@ -397,6 +399,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
     };
 
     const buildCreateTransaction = (payload: CreateNodePayload, reservedTitles: Iterable<string> = []) => {
+      if (payload.assistantOrigin !== undefined && !isAssistantContentOrigin(payload.assistantOrigin)) throw new Error('助手成果归属格式无效');
       const reservations = Array.isArray(reservedTitles) ? reservedTitles : [...reservedTitles];
       const nodeIndex = readNodeIndex();
       const count = nodeIndex.canvasCount + reservations.length;
@@ -416,6 +419,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
         nodeResizeLimits('card').maxHeight,
       );
       const node: TextNodeRecord = {
+        ...(payload.assistantOrigin ? { assistantOrigin: payload.assistantOrigin } : {}),
         id: nodeId,
         contentId,
         title: resolvedTitle,

@@ -8,7 +8,7 @@ export function createMinimapPlugin(view?: unknown, toggle?: unknown): PluginDef
       namespaces: ['minimap'], namespaceDomains: { minimap: 'workspace' },
       requiresCapabilities: ['content.catalog@2', 'canvas.camera@1', 'canvas.viewport@1'],
       providesCapabilities: ['minimap.state@1'],
-      optionalCapabilities: ['canvas.appearance@1', 'canvas.overview@1'],
+      optionalCapabilities: ['canvas.appearance@1', 'canvas.overview@1', 'canvas.overview@2'],
       commands: ['minimap.toggle', 'minimap.open', 'minimap.close'],
       dispatches: ['canvas.focusEntity', 'selection.set', 'interaction.begin', 'interaction.end'],
       signals: ['canvas.pan.requested', 'canvas.camera.preview', 'canvas.viewport.preview',

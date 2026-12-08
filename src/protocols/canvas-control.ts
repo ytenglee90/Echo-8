@@ -78,8 +78,17 @@ export interface CanvasControlPatchPlan {
   patches: PatchOperation[];
   events?: EventDeclaration[];
   created: Record<string, string>;
+  nodes?:ContentSummary[];
 }
+
+/** A one-shot, owner-authorized operation uses the same canvas application planner as UI plans. */
+export interface CanvasOperationRequest { owner:string;token:string }
+export interface CanvasOperationPreparation { version?:2; plan:CanvasControlPlan; sourceIds:string[]; targets:import('./connections.ts').ConnectionTargetV2[]; label:string;history:boolean;initialLabelSizes?:Record<string,{width:number;height:number}>;connectionControls?:Record<string,import('./connections.ts').ConnectionLoopControl> }
+export interface CanvasOperationReceipt { created:Record<string,string>;nodes:ContentSummary[] }
+export type CanvasOperationParticipantRequest=CanvasOperationRequest&({phase:'prepare'}|{phase:'commit';receipt:CanvasOperationReceipt});
+export interface CanvasOperationParticipant { handled:boolean;preparation?:CanvasOperationPreparation;patches?:PatchOperation[];events?:EventDeclaration[] }
 export interface CanvasControlNodeRequest {
+  assistantOrigin?: import('./content.ts').AssistantContentOrigin;
   actions: ControlNodeAction[];
   expected: ContentSummary[];
 }
@@ -94,6 +103,9 @@ export interface CanvasControlConnectionRequest {
   actions: ControlConnectionAction[];
   expected: ConnectionRecord[];
   nodes: ConnectionNodeGeometry[];
+  /** Owner-supplied migration geometry for newly created labelled edges, keyed by action ref. */
+  initialLabelSizes?:Record<string,{width:number;height:number}>;
+  connectionControls?:Record<string,import('./connections.ts').ConnectionLoopControl>;
 }
 export interface CanvasControlReview {
   nativeLabel?: string;
@@ -118,6 +130,15 @@ export interface CanvasControlState {
   navigation?: { heading: string; items: Array<{ id: string; label: string }>; choice?: boolean };
   background?: { color: string; previous: string };
 }
+
+/** Runtime-only review projection. V1 state and the document/plan formats are unchanged. */
+export interface CanvasControlReviewV2 extends CanvasControlReview {
+  executionStatus: CanvasControlTaskState['plans'][number]['status'] | 'applying' | 'unavailable';
+  expiresAt: number;
+  createdIds: string[];
+  before: Record<string, Omit<ControlNodeFields, 'edit' | 'text' | 'append'> & { textLength: number }>;
+}
+export interface CanvasControlStateV2 extends Omit<CanvasControlState, 'reviews'> { reviews: CanvasControlReviewV2[] }
 declare module './commands.ts' {
   interface ApplicationCommandMap {
     'canvasControl.navigate@1': CommandContract<{ id: string }>;
@@ -131,6 +152,8 @@ declare module './commands.ts' {
     'canvasControl.offerWorkspace@1': CommandContract<CanvasControlAdmission & { plan: import('./workspace-actions.ts').WorkspacePlan; selectedIds: string[]; descriptions: string[] }, { message: string }>;
     'canvasControl.workspacePreview@1': CommandContract<WorkspaceCanvasPreview, { reviewId: string; message: string }>;
     'canvasControl.native@1': CommandContract<CanvasControlNativeRequest, { message: string }>;
+    'canvasControl.execute@1': CommandContract<CanvasOperationRequest,CanvasOperationReceipt>;
+    'canvasControl.execute@2': CommandContract<CanvasOperationRequest,CanvasOperationReceipt>;
     'canvasControl.generate@1': CommandContract<{ id: string }, { message: string }>;
     'canvasControl.apply@1': CommandContract<{ id: string }, { createdIds: string[] }>;
     'canvasControl.applyItems@1': CommandContract<{ id: string; items: number[] } | { sessionId: string; items: number[] }, { createdIds: string[] }>;
@@ -145,6 +168,7 @@ declare module './commands.ts' {
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
     'canvasControl.prepareCompound@1': MessageContract<CanvasCompoundRequest, CanvasCompoundPreparation>;
+    'canvasControl.operationParticipant@1': MessageContract<CanvasOperationParticipantRequest,CanvasOperationParticipant>;
     'canvasControl.completeCompound@1': MessageContract<CanvasControlAdmission & { texts: string[] }, { text: string }>;
     'canvasControl.bindContent@1': MessageContract<CanvasControlAdmission, { ids: string[]; needsChoice: boolean }>;
     'canvasControl.searchPlan@1': MessageContract<CanvasControlAdmission & { terms: string[]; ungrouped: boolean }, { text: string }>;
@@ -158,13 +182,16 @@ declare module './messages.ts' {
     'canvasControl.context@1': MessageContract<CanvasControlAdmission, { instruction: string }>;
     'canvasControl.nodesPlan@1': MessageContract<CanvasControlNodeRequest, CanvasControlNodePlan>;
     'canvasControl.nodesPlan@2': MessageContract<CanvasControlNodeRequest, CanvasControlNodePlan>;
+    'canvasControl.nodesPlan@4': MessageContract<CanvasControlNodeRequest, CanvasControlNodePlan>;
     'canvasControl.nodesPlan@3': MessageContract<CanvasControlNodeRequest, CanvasControlNodePlan>;
     'canvasControl.groupsPlan@1': MessageContract<CanvasControlGroupRequest, CanvasControlGroupPlan>;
     'canvasControl.groupsPlan@2': MessageContract<CanvasControlGroupRequest, CanvasControlGroupPlan>;
     'canvasControl.connectionsPlan@1': MessageContract<CanvasControlConnectionRequest, CanvasControlPatchPlan>;
     'canvasControl.connectionsPlan@2': MessageContract<CanvasControlConnectionRequest, CanvasControlPatchPlan>;
+    'canvasControl.connectionsPlan@3': MessageContract<CanvasControlConnectionRequest, CanvasControlPatchPlan>;
   }
   interface ApplicationQueryMap {
+    'canvasControl.state@2': MessageContract<undefined, CanvasControlStateV2>;
     'canvasControl.state@1': MessageContract<undefined, CanvasControlState>;
     'canvasControl.reviewReceipt@1': MessageContract<{ id: string }, CanvasReviewReceipt | undefined>;
   }

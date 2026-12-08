@@ -10,6 +10,7 @@ export type AppearanceKind =
   | 'node-title'
   | 'text-color'
   | 'group-fill'
+  | 'assistant-fill'
   | 'annotation-marker';
 
 export interface AppearanceEntityRef {

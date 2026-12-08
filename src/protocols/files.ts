@@ -61,6 +61,8 @@ export interface ProjectSource {
 
 export interface DocumentRevisionSnapshot {
   revision: number;
+  /** Runtime-only identity; content revisions may repeat when an older document is opened. */
+  identity?: {version:1;epoch:number};
 }
 
 export interface FileRuntimeState {
@@ -194,6 +196,8 @@ export interface LocalFileTaskResult {
 
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
+    'execution.lease@1': MessageContract<{action:'acquire'|'check'|'release';key:string;id?:string},boolean|{version:1;id:string;scope:'origin'|'process';release:()=>Promise<void>}>;
+    'persistence.barrier@1': MessageContract<undefined,{version:1;mode:'journal'|'session';revision:number}>;
     'file.operationResult@1': MessageContract<{ taskId: string }, LocalFileTaskResult | undefined>;
   }
 }

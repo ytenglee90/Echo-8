@@ -11,6 +11,7 @@ import type { ContentSummary } from '../../protocols/content.ts';
 import { stripOperationCommands } from './command-parser.ts';
 import { expandMemoryClaimRelations } from './memory-claim-graph.ts';
 import { MEMORY_STOP_TERMS, memoryTermOccurrences } from './memory-terms.ts';
+import { conversationMentionRequest } from './conversation-mention-query.ts';
 
 const MEMORY_RETRIEVAL_BATCH_SIZE = 10;
 const MAX_MEMORY_INDEX_CANDIDATES = 50;
@@ -38,7 +39,7 @@ export function matchConversationMemories(
     .replace(/@(node:[a-z0-9:-]+)/giu, ' ');
   const branches = memoryQueryBranches(cleanPrompt);
   const relationshipExpansion = expandMemoryClaimRelations(branches, Object.values(memoryIndexes));
-  const exhaustiveRequested = /(?:全部|所有|完整|全面|综合|彻底|逐一|无遗漏|尽可能全|every|all|complete)/iu.test(cleanPrompt);
+  const exhaustiveRequested = /(?:全部|所有|完整|全面|综合|彻底|逐一|无遗漏|尽可能全|几次|多少次|换过|改过|最开始|最初|首轮|every|all|complete)/iu.test(cleanPrompt);
   const emptyReport = {
     mode: 'batched-index-coverage' as const,
     batchSize: MEMORY_RETRIEVAL_BATCH_SIZE,
@@ -121,7 +122,8 @@ export function matchConversationMemories(
     for (const candidate of selected.values()) {
       for (const branchIndex of candidate.coveredBranches) covered.add(branchIndex);
     }
-    if (!exhaustiveRequested && covered.size >= branches.length) break;
+    // Matching one batch cannot prove that a later batch contains no correction or conflict.
+    // These are bounded index records only; original evidence is still admitted by the context budget.
   }
   const matches = [...selected.values()].sort((left, right) =>
     right.coveredBranches.length - left.coveredBranches.length ||
@@ -162,7 +164,8 @@ function strongestFormalClaimMatch(
     const matchedTerms = branchTerms.filter((term) => claimTerms.has(term));
     if (matchedTerms.length === 0) continue;
     if (!strongest || matchedTerms.length > strongest.matchedTerms.length ||
-      (matchedTerms.length === strongest.matchedTerms.length && claim.kind === 'modify' && strongest.claim.kind !== 'modify')) {
+      (matchedTerms.length === strongest.matchedTerms.length && claim.kind === 'modify' &&
+        (strongest.claim.kind !== 'modify' || (claim.sequence ?? claim.start) > (strongest.claim.sequence ?? strongest.claim.start)))) {
       strongest = { claim, matchedTerms };
     }
   }
@@ -170,6 +173,7 @@ function strongestFormalClaimMatch(
 }
 
 export function memoryQueryBranches(prompt: string): string[][] {
+  prompt = conversationMentionRequest(prompt)?.topic ?? prompt;
   const rawBranches = prompt.split(/(?:[，。、；！？\n]|以及|并且|同时|结合|还有|或者|\band\b)/giu);
   const branches = rawBranches.map((branch) => [...new Set(
     memoryTermOccurrences(branch).map((occurrence) => occurrence.term),

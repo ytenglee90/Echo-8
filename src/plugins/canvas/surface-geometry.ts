@@ -3,6 +3,7 @@ import {
   connectionEndpointPoint,
   connectionTargetSide,
   connectionTextBoxPair,
+  assistantConnectionLineV2,
   resolveConnectionEndpoints,
   type ConnectionDraft,
   type ConnectionEndpoint,
@@ -186,7 +187,8 @@ function nodeGeometry(
 }
 
 export function connectionDraftPayload(session: ConnectionSession): ConnectionDraft {
-  return { from: session.from, to: session.to, pointer: session.pointer, titleStartSide: session.titleStartSide, titleOrigin: session.titleOrigin };
+  const line=session.to?assistantConnectionLineV2(session.from,session.to):undefined;
+  return { from: session.from, to: session.to, pointer: session.pointer, titleStartSide: session.titleStartSide, titleOrigin: session.titleOrigin,...line?{titleRoute:line==='dashed'}:{} };
 }
 
 export function connectionPortPoint(

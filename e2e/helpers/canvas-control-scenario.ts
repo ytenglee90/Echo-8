@@ -1,4 +1,5 @@
-import { fulfillSemanticDecomposition } from './semantic-model-fixture.ts';
+import {goToAssistantChat} from './assistant-settings.ts';
+import { fulfillGoalVerification, fulfillSemanticDecomposition, fulfillMainAgentDelegation } from './semantic-model-fixture.ts';
 import { expect, test, type Page } from '@playwright/test';
 import type { CanvasControlPlan } from '../../src/protocols/canvas-control.ts';
 import { parseProject, serializeProject } from '../../src/plugins/import-export/codec.ts';
@@ -9,6 +10,8 @@ import { createConnectionsPlugin } from '../../src/plugins/connections/model.ts'
 import type { ProjectSource } from '../../src/protocols/files.ts';
 import { installLocalLanguageAssets } from './local-language-assets.ts';
 import { openModelSettings } from './model-settings.ts';
+import { waitForCanvasCommands } from './canvas-ready.ts';
+import {createZip} from '../../src/services/zip-archive.ts';
 
 const LOCAL_MIXED_GRAPH = '创建一张「主角｜林渊」，一张「主角」的文本框，一张「正文｜第001章」，把「主角｜林渊」改成#a83d44，把「主角｜林渊」和「主角」组成一个群组名为「主角组」，「主角｜林渊」虚线连接到「正文｜第001章」，「主角组」连接到「正文｜第001章」';
 
@@ -21,7 +24,530 @@ const plan: CanvasControlPlan = { version: 1, actions: [
   { type: 'create-connection', ref: 'order', from: 'people', to: 'chapter', line: 'solid', label: '展开' },
 ] };
 
+function expectBoundContentTools(value: unknown): void {
+  // Native content submission supplies prose only, without canvas mutation arguments.
+  if (value === undefined) return;
+  expect(Array.isArray(value)).toBe(true);
+  const tools = value as Array<{ function: { name: string; parameters: { additionalProperties?: boolean } } }>;
+  expect(tools).toHaveLength(1);
+  expect(['submit_generated_content', 'submit_compound_content']).toContain(tools[0]!.function.name);
+  expect(tools[0]!.function.parameters.additionalProperties).toBe(false);
+}
+
 export function canvasControlScenarios(url: string): void {
+  test('reported connection labels and new title links keep the original line and use zero model calls',async({page})=>{
+    // Three reviewed plans, selection and undo share one integration test; slow file:// WebKit hosts need the full sequence budget.
+    test.setTimeout(60_000);
+    let calls=0;
+    await page.route('https://canvas-control.test/**',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});calls++;return route.fulfill({status:500});});
+    await seedCanvas(page,url,[{title:'未命名节点',body:'原文甲🧭'},{title:'周明瑞',body:'原文乙🧭'}],true,true);
+    await configure(page,url,'openai',undefined,'review',false);
+    const ai=page.getByRole('region',{name:'AI 助手',exact:true});const input=ai.locator('.ai-composer textarea');const control=page.getByRole('region',{name:'画布控制',exact:true});
+    const body=page.locator('.connection-path:not(.title-connection):not(.draft)');await expect(body).toHaveCount(1);
+    const originalId=await page.locator('.connection-hit-area').getAttribute('data-connection-id');expect(originalId).toBeTruthy();
+    await input.fill('周明瑞的连线添加文本，你好');await input.press('Enter');await control.getByRole('button',{name:'应用整份计划',exact:true}).click();
+    await expect(page.locator('.connection-label-text')).toHaveText('你好');await expect(body).toHaveCount(1);
+    await control.getByRole('button',{name:'关闭画布控制',exact:true}).click();await ai.getByRole('button',{name:'关闭AI 助手'}).click();
+    const originalHit=page.locator(`.connection-hit-area[data-connection-id="${originalId}"]`);
+    await originalHit.focus();await originalHit.press('Enter');await expect(originalHit).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:/^打开 AI 助手/u}).click();
+    await input.fill('给选中的连接线添加文本，你好呀');await input.press('Enter');await control.getByRole('button',{name:'应用整份计划',exact:true}).click();
+    await expect(page.locator('.connection-label-text')).toHaveText('你好呀');await control.getByRole('button',{name:'关闭画布控制',exact:true}).click();
+    const originalPath=await body.getAttribute('d');expect(originalPath).toBeTruthy();
+    await input.fill('未命名节点连接到周明瑞的标题');await input.press('Enter');await expect(control).toContainText('新建');
+    await expect(control.getByRole('region',{name:'画布操作计划',exact:true}).first()).not.toContainText('修改连线');await control.getByRole('button',{name:'应用整份计划',exact:true}).click();
+    await expect(page.locator('.connection-path.title-connection')).toHaveCount(1);await expect(body).toHaveCount(1);
+    await expect(page.locator(`.connection-hit-area[data-connection-id="${originalId}"]`)).toHaveCount(1);await expect(body).toHaveAttribute('d',originalPath!);await expect(page.locator('.connection-label-text')).toHaveText('你好呀');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('输入 0');expect(calls).toBe(0);
+    await control.getByRole('button',{name:'关闭画布控制',exact:true}).click();await ai.getByRole('button',{name:'关闭AI 助手'}).click();await page.getByRole('button',{name:'撤销',exact:true}).click();
+    await expect(page.locator('.connection-path.title-connection')).toHaveCount(0);await expect(body).toHaveCount(1);await expect(page.locator('.connection-label-text')).toHaveText('你好呀');
+    await expect(page.getByRole('article',{name:'文本节点：未命名节点',exact:true})).toContainText('原文甲🧭');await expect(page.getByRole('article',{name:'文本节点：周明瑞',exact:true})).toContainText('原文乙🧭');
+  });
+  test('Gemini app corrections end on a user turn and continue through actual canvas query results',async({page})=>{
+    let calls=0;
+    await page.route('https://generativelanguage.googleapis.com/**',async route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+      calls++;const body=route.request().postDataJSON();
+      if(body.contents.at(-1)?.role!=='user'||!body.contents.at(-1).parts.some((part:{text?:string})=>part.text?.trim()))return route.fulfill({status:400,headers:{'access-control-allow-origin':'*'},json:{error:{message:'Requests ending with a model turn are not supported.'}}});
+      expect(body.generationConfig.temperature).toBeUndefined();
+      if(calls===2){expect(body.contents.some((turn:{role:string})=>turn.role==='model')).toBe(true);expect(body.systemInstruction.parts[0].text).toContain('空目录不能证明整个画布为空');}
+      if(calls===3)expect(JSON.stringify(body.contents)).toContain('connections');
+      const text=calls===1?'没有找到已有连线，需要我查询吗？':calls===2?JSON.stringify({canvas_tool:{name:'query_canvas',arguments:{mode:'all'}}}):'实际查询确认这两张卡之间已有一条连线。';
+      await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{candidates:[{content:{parts:[{text}]},finishReason:'STOP'}],usageMetadata:{promptTokenCount:100,candidatesTokenCount:20}}});
+    });
+    await seedCanvas(page,url,[{title:'未命名节点',body:'原文甲'},{title:'周明瑞',body:'原文乙'}],true,true);await configure(page,url,'gemini','gemini-3.5-flash-lite','direct',false);
+    const ai=page.getByRole('region',{name:'AI 助手',exact:true});await ai.locator('.ai-composer textarea').fill('只问：周明瑞和未命名节点之间有没有连线？');await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(ai).toContainText('实际查询确认这两张卡之间已有一条连线。');await expect(ai).not.toContainText('HTTP 400');expect(calls).toBe(3);
+    await expect(page.locator('.connection-path:not(.title-connection):not(.draft)')).toHaveCount(1);
+  });
+  test('reported editor-area opening and trailing dashed connection stay local with zero tokens and node-only mentions',async({page})=>{
+    let calls=0;
+    await page.route('https://canvas-control.test/**',async route=>{if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});calls++;await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{choices:[{message:{role:'assistant',content:'不应调用模型'},finish_reason:'stop'}]}});});
+    await seedCanvas(page,url,[{title:'周明瑞',body:'正文原句🧭，保持不变。'},{title:'未命名节点',body:'另一张原文。'}],true);
+    await configure(page,url,'openai',undefined,'review',false);
+    const ai=page.getByRole('region',{name:'AI 助手',exact:true});const input=ai.locator('.ai-composer textarea');
+    await input.fill('@');const mentions=page.getByRole('listbox',{name:'引用画布节点'});await expect(mentions.getByRole('option')).toHaveCount(2);
+    await expect(mentions.getByRole('option',{name:/@画布操作|@翻译|@缩写|@记忆/u})).toHaveCount(0);await page.keyboard.press('Escape');
+    await input.fill('打开周明瑞编辑区');await input.press('Enter');await expect(page.locator('.editor-writing-area').first()).toContainText('正文原句🧭，保持不变。');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('输入 0');await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('输出 0');
+    await input.fill('周明瑞连接到未命名节点，虚线');await input.press('Enter');
+    const control=page.getByRole('region',{name:'画布控制',exact:true});await expect(control.getByRole('button',{name:'应用整份计划',exact:true})).toBeVisible();
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('输入 0');await expect(ai.locator('.ai-chat-bubble.assistant').last()).not.toContainText('估算');
+    await control.getByRole('button',{name:'应用整份计划',exact:true}).click();await expect(page.locator('.connection-path.title-connection')).toHaveCount(1);
+    expect(calls).toBe(0);await control.getByRole('button',{name:'关闭画布控制',exact:true}).click();await ai.getByRole('button',{name:'关闭AI 助手'}).click();
+    await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(page.locator('.connection-path.title-connection')).toHaveCount(0);await expect(page.locator('.editor-writing-area').first()).toContainText('正文原句🧭，保持不变。');
+  });
+  test('one user goal survives five-call rejection, prepares a missing-edge repair and reaccepts actual results',async({page})=>{
+    let main=0,audits=0,source='';
+    await page.route('https://canvas-control.test/**',async route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});
+      const body=route.request().postDataJSON();const isAudit=body.messages[0]?.content.startsWith('你只核对原任务是否有遗漏。');
+      const call=(name:string,args:unknown,id='call')=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
+      let calls:unknown[];
+      if(isAudit){
+        audits++;const data=JSON.parse(body.messages[1].content.split('<untrusted-current-canvas>\n')[1].split('\n</untrusted-current-canvas>')[0]);const node=data.state.nodes.find((n:{title:string})=>n.title==='交接记录');
+        if(audits===1)calls=Array.from({length:5},(_,i)=>call('query_canvas',{mode:'all'},'oversized-'+i));
+        else if(audits===2){expect(body.messages.filter((m:{role:string;content:string})=>m.role==='tool'&&m.content.includes('整批均未执行'))).toHaveLength(5);calls=[call('query_canvas',{mode:'all'})];}
+        else if(audits===3)calls=[call('propose_goal_repair',{findings:['缺少来源虚线'],plan:{version:1,actions:[{type:'create-connection',ref:'edge',from:node.id,to:source,line:'dashed',label:'依据'}]}})];
+        else calls=[call('report_goal_acceptance',{status:'complete',checks:[{requirement:'补齐来源虚线',status:'pass',kind:'metadata',evidence:[node.id,source]}]})];
+      }else{
+        main++;
+        if(main===1)calls=[call('query_canvas',{mode:'search',query:'来源'})];
+        else{source=/"id":"([^"]+)"/u.exec(body.messages.at(-1).content)![1]!;calls=[call('propose_canvas_plan',{plan:{version:1,actions:[{type:'create-node',ref:'r',title:'交接记录',text:'验收正文'}]}})];}
+      }
+      await route.fulfill({headers:{'access-control-allow-origin':'*'},json:{choices:[{message:{role:'assistant',content:'',tool_calls:calls},finish_reason:'tool_calls'}],usage:{prompt_tokens:10,completion_tokens:10}}});
+    });
+    await seedCanvas(page,url,[{title:'来源',body:'原文保留🧭'}],true);await configure(page,url,'openai',undefined,'direct',false);
+    const ai=page.getByRole('region',{name:'AI 助手',exact:true});await ai.locator('.ai-composer textarea').fill('新建交接记录，正文写“验收正文”；从新卡到来源建立标签“依据”的虚线。');await ai.locator('.ai-composer textarea').press('Enter');
+    const control=page.getByRole('region',{name:'画布控制',exact:true});await expect(control.getByRole('button',{name:'应用整份计划',exact:true})).toBeVisible();
+    await expect(page.locator('.connection-path.title-connection')).toHaveCount(0);await control.getByRole('button',{name:'应用整份计划',exact:true}).click();
+    await expect(page.locator('.connection-path.title-connection')).toHaveCount(1);await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('逐项通过');
+    expect(main).toBe(2);expect(audits).toBe(4);await expect(ai.locator('.ai-chat-bubble.user')).toHaveCount(1);
+    await control.getByRole('button',{name:'关闭画布控制',exact:true}).click();await ai.getByRole('button',{name:'关闭AI 助手'}).click();await page.getByRole('button',{name:'撤销',exact:true}).click();
+    await expect(page.locator('.connection-path.title-connection')).toHaveCount(0);await expect(page.getByRole('article',{name:'文本节点：交接记录',exact:true})).toHaveCount(1);
+  });
+  test('an unterminated native tool stream cannot create a node and retry commits it exactly once',async({page})=>{
+    let requests=0;
+    await page.route('https://canvas-control.test/**',async route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+      if(await fulfillGoalVerification(route))return;
+      requests++;
+      const data=JSON.stringify({choices:[{delta:{tool_calls:[{index:0,id:'stream-boundary-'+requests,type:'function',function:{name:'submit_generated_content',arguments:JSON.stringify({texts:['完整提交一次。']})}}]}}]});
+      const terminal=requests===1?'':`data: ${JSON.stringify({choices:[{delta:{},finish_reason:'tool_calls'}]})}\n\ndata: [DONE]\n\n`;
+      await route.fulfill({contentType:'text/event-stream',headers:{'access-control-allow-origin':'*'},body:`data: ${data}\n\n${terminal}`});
+    });
+    await configure(page,url,'openai',undefined,'direct');const before=await page.locator('.text-node-card').count();const ai=page.getByRole('region',{name:'AI 助手',exact:true});
+    await ai.locator('.ai-composer textarea').fill('创建一张人物卡，并写一段人物小传');await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(ai).toContainText('工具调用流中断');await expect(page.locator('.text-node-card')).toHaveCount(before);await expect(page.getByRole('article',{name:'文本节点：人物卡',exact:true})).toHaveCount(0);
+    await ai.getByRole('button',{name:'重试上一次发送',exact:true}).click();await expect(page.locator('.text-node-card')).toHaveCount(before+1);await expect(ai.getByRole('button',{name:/^(?:发送给模型|执行本地指令)$/u,exact:true})).toBeVisible();
+    await ai.getByRole('button',{name:'关闭AI 助手'}).click();await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(page.locator('.text-node-card')).toHaveCount(before);
+  });
+  test('workspace native tools load a skill, observe real sizes and open the actual wider card', async ({ page }) => {
+    let rounds = 0;
+    await page.route('https://canvas-control.test/**', async route => {
+      if (await fulfillSemanticDecomposition(route)) return;
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      const body = route.request().postDataJSON();
+      const payload = JSON.parse(body.messages[1].content);
+      expect(JSON.stringify(body)).not.toContain('WORKSPACE-BODY-PRIVATE');
+      const reply = async (value: unknown, native = false) => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { choices: [{ message: native ? value : { role: 'assistant', content: JSON.stringify(value) }, finish_reason: native ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 10 } } });
+      if (!payload.directory) return reply({ actions: ['node.inspect', 'editor.open'], clarification: '' });
+      rounds++;
+      const tool = (name: string, args: unknown) => reply({ role: 'assistant', content: null, tool_calls: [{ id: 'workspace-call-' + rounds, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, true);
+      expect(body.tools.map((item: { function: { name: string } }) => item.function.name)).toContain('observe_workspace');
+      if (rounds === 1) return tool('load_skill', { id: 'canvas-workflow' });
+      expect(body.messages.at(-1).role).toBe('tool');
+      if (rounds === 2) {
+        expect(body.messages.at(-1).content).toContain('保留用户整句要求');
+        const cards = payload.directory.nodes.filter((node: { title: string }) => ['甲卡', '乙卡'].includes(node.title));
+        return tool('observe_workspace', { version: 2, phase: 'observe', steps: cards.map((node: { id: string }, i: number) => ({ id: 'q' + i, action: 'node.inspect', arguments: { target: { id: node.id } } })),
+          coverage: [{ requirementId: 'r1', status: 'observing', stepIds: cards.map((_node: unknown, i: number) => 'q' + i) }, { requirementId: 'r2', status: 'pending', stepIds: [] }], clarification: '' });
+      }
+      const rows = payload.observations[0] as Array<{ id: string; result: { id: string; width: number; title: string } }>;
+      const widest = rows.reduce((a, b) => a.result.width > b.result.width ? a : b);
+      expect(widest.result.title).toBe('乙卡');
+      expect(JSON.parse(body.messages.at(-1).content).observations).toHaveLength(2);
+      return tool('submit_workspace_plan', { version: 2, phase: 'final', steps: [{ id: 'open', action: 'editor.open', arguments: { target: { id: widest.result.id } } }],
+        coverage: [{ requirementId: 'r1', status: 'observed', stepIds: rows.map(row => row.id) }, { requirementId: 'r2', status: 'planned', stepIds: ['open'] }], clarification: '' });
+    });
+    await seedCanvas(page, url, [{ title: '甲卡', width: 300, body: 'WORKSPACE-BODY-PRIVATE-甲' }, { title: '乙卡', width: 700, body: 'WORKSPACE-BODY-PRIVATE-乙' }], true);
+    await configure(page, url, 'openai', undefined, 'direct', false);
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    await ai.locator('.ai-composer textarea').fill('先查看甲乙卡片谁更宽，再把更宽的卡片打开'); await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(page.locator('.editor-writing-area').filter({ visible: true })).toHaveCount(1);
+    await expect(page.locator('.editor-writing-area').filter({ visible: true })).toContainText('WORKSPACE-BODY-PRIVATE-乙');
+    expect(rounds).toBe(3);
+  });
+  test('bound prose native submission or JSON compatibility creates one owner-bound card and undoes once', async ({ page }) => {
+    let calls = 0; let rejectNative = false;
+    await page.route('https://canvas-control.test/**', async route => {
+      if (await fulfillGoalVerification(route)) return;
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      calls++; const body = route.request().postDataJSON();
+      if (rejectNative && body.tools) return route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, json: { error: { message: 'tools unsupported' } } });
+      const args = { texts: ['通过阶段工具提交的实际人物小传。'] };
+      if (body.tools) expectBoundContentTools(body.tools);
+      const message = body.tools ? { role: 'assistant', content: null, tool_calls: [{ id: 'body-native', type: 'function', function: { name: 'submit_generated_content', arguments: JSON.stringify(args) } }] }
+        : { role: 'assistant', content: JSON.stringify({ agent_tool: { name: 'submit_generated_content', arguments: args } }) };
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { choices: [{ message, finish_reason: body.tools ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 10 } } });
+    });
+    await configure(page, url, 'openai', undefined, 'direct');
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    const input = ai.locator('.ai-composer textarea');
+    for (const fallback of [false, true]) {
+      rejectNative = fallback; const before = calls;
+      await input.fill('创建一张人物卡，并写一段人物小传');
+      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeEnabled();
+      await input.press('Enter');
+      const card = page.getByRole('article', { name: /文本节点：人物卡$/u });
+      await expect(card).toHaveCount(1); await expect(card).toContainText('通过阶段工具提交的实际人物小传');
+      await expect(input).toHaveValue('');
+      expect(calls - before).toBe(fallback ? 2 : 1);
+      await page.getByRole('button', { name: '撤销', exact: true }).click(); await expect(card).toHaveCount(0);
+    }
+  });
+  test('general skill loading keeps JSON transport after a model rejects native tools', async ({ page }) => {
+    let calls = 0;
+    await page.route('https://canvas-control.test/**', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      const body = route.request().postDataJSON(); calls++;
+      if (calls === 1) {
+        expect(body.tools.some((tool: { function: { name: string } }) => tool.function.name === 'load_skill')).toBe(true);
+        return route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, json: { error: { message: 'tools unsupported' } } });
+      }
+      expect(body.tools).toBeUndefined();
+      expect(body.agentToolTransport).toBeUndefined();
+      expect(body.messages.some((message: { role: string }) => message.role === 'tool')).toBe(false);
+      const text = calls === 2 ? JSON.stringify({ agent_tool: { name: 'load_skill', arguments: { id: 'evidence-review' } } }) : '按原文查证流程回答，兼容模式已接续。';
+      if (calls === 3) expect(JSON.stringify(body.messages)).toContain('明确用户问的对象、主题、时间和范围');
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 10 } } });
+    });
+    await configure(page, url, 'openai', undefined, 'direct');
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    await ai.locator('.ai-composer textarea').fill('项目验收通常检查哪些事项？只讨论一般方法。');
+    await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('兼容模式已接续');
+    expect(calls).toBe(3);
+  });
+  test('main agent loads a skill then queries and range reads real canvas content before answering', async ({ page }) => {
+    let calls = 0;
+    const marker = 'SKILL-LOOP-7J';
+    await page.route('https://canvas-control.test/**', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      const body = route.request().postDataJSON(); calls++;
+      const message = (name: string, args: unknown) => ({ role: 'assistant', content: '', tool_calls: [{ id: 'step-' + calls, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+      let output: unknown;
+      if (calls === 1) {
+        expect(body.tools.some((tool: { function: { name: string } }) => tool.function.name === 'load_skill')).toBe(true);
+        expect(JSON.stringify(body.messages)).not.toContain('明确用户问的对象、主题、时间和范围');
+        output = message('load_skill', { id: 'evidence-review' });
+      } else if (calls === 2) {
+        expect(body.messages.at(-1).role).toBe('tool');
+        expect(body.messages.at(-1).content).toContain('明确用户问的对象、主题、时间和范围');
+        output = message('query_canvas', { mode: 'search', query: '验收卡' });
+      } else if (calls === 3) {
+        expect(body.messages.at(-1).content).toContain('验收卡');
+        const id = /"id":"([^"]+)"/u.exec(body.messages.at(-1).content)?.[1];
+        expect(id).toBeTruthy(); output = message('read_canvas', { id, start: 0, length: 100 });
+      } else {
+        expect(body.messages.at(-1).content).toContain(marker);
+        output = { role: 'assistant', content: '验收代号为 ' + marker + '，已核对原文，未修改画布。' };
+      }
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { choices: [{ message: output, finish_reason: calls < 4 ? 'tool_calls' : 'stop' }],
+        usage: { prompt_tokens: 20, completion_tokens: 10 } } });
+    });
+    await seedCanvas(page, url, [{ title: '验收卡', body: '验收代号为 ' + marker + '。原文保留。' }], true);
+    await configure(page, url, 'openai', undefined, 'direct', false);
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    await ai.locator('.ai-composer textarea').fill('画布上验收卡的验收代号是什么？只查询，不修改。');
+    await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText(marker);
+    expect(calls).toBe(4);
+    await expect(page.locator('.text-node-card')).toHaveCount(1);
+  });
+  test('per-assistant work options preload a selected skill without sending unsupported reasoning parameters', async ({ page }) => {
+    let calls = 0;
+    await page.route('https://canvas-control.test/**', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+      const body = route.request().postDataJSON(); calls++;
+      expect(JSON.stringify(body.messages)).toContain('处理强度：深入');
+      expect(JSON.stringify(body.messages)).toContain('明确用户问的对象、主题、时间和范围');
+      expect(body.reasoning_effort).toBeUndefined();
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { choices: [{ message: { content: '先确定验收范围，再核对真实证据。' }, finish_reason: 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 10 } } });
+    });
+    await configure(page, url, 'openai', undefined, 'direct');
+    await page.setViewportSize({ width: 420, height: 520 });
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    await ai.getByRole('button', { name: '助手设置', exact: true }).click();
+    const options = page.getByRole('dialog', { name: '助手设置', exact: true });
+    await expect(options.getByRole('button', { name: '保存助手设置', exact: true })).toBeInViewport({ ratio: 1 });
+    const bounds = await options.boundingBox();
+    expect(bounds).toBeTruthy(); expect(bounds!.y).toBeGreaterThanOrEqual(0); expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(520);
+    await options.screenshot({ path: test.info().outputPath('agent-options-narrow.png') });
+    
+    await options.getByRole('combobox', { name: '任务处理强度' }).selectOption('deep');
+    await options.getByRole('checkbox', { name: /原文查证/u }).check();
+    await options.getByRole('button', { name: '保存助手设置', exact: true }).click();
+    await expect(options).toHaveCount(0);
+    const prompt = '项目验收通常检查哪些事项？只讨论一般方法。';
+    await ai.locator('.ai-composer textarea').fill(prompt); await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('核对真实证据');
+    expect(calls).toBe(1);
+    await expect(ai.locator('.ai-chat-bubble.user').last()).toContainText(prompt);
+    await ai.getByRole('button', { name: '助手设置', exact: true }).click();
+    
+    await expect(options.getByRole('combobox', { name: '任务处理强度' })).toHaveValue('deep');
+    await expect(options.getByRole('checkbox', { name: /原文查证/u })).toBeChecked();
+  });
+  test('a local skill imports, updates and removes through the options dialog without changing canvas nodes',async({page})=>{
+    await configure(page,url,'openai',undefined,'direct');
+    const count=await page.locator('.text-node-card').count();
+    const ai=page.getByRole('region',{name:'AI 助手',exact:true});await ai.getByRole('button',{name:'助手设置',exact:true}).click();
+    const options=page.getByRole('dialog',{name:'助手设置',exact:true});
+    const markdown='---\nname: check-ledger\ndescription: 核对账目。\nversion: 1.0.0\n---\n按真实原文核对，不猜测金额。';
+    await options.getByLabel('技能文件上传',{exact:true}).setInputFiles({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(markdown)});
+    const imported=options.locator('.ai-agent-skill-row').filter({has:page.getByRole('checkbox',{name:'check-ledger',exact:true})});
+    await expect(imported).toContainText('1.0.0');await expect(imported.getByRole('checkbox')).toBeVisible();
+    await options.getByLabel('技能文件上传',{exact:true}).setInputFiles({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(markdown.replace('1.0.0','1.1.0'))});
+    await expect(imported).toContainText('1.1.0');await expect(imported.getByRole('checkbox')).toBeVisible();
+    await options.getByRole('button',{name:'删除 check-ledger',exact:true}).click();
+    await expect(options.getByRole('checkbox',{name:/check-ledger/u})).toHaveCount(0);await expect(page.locator('.text-node-card')).toHaveCount(count);
+  });
+  test('a standard skill ZIP loads reference text only on demand without creating canvas nodes',async({page})=>{
+    let calls=0;
+    await page.route('https://canvas-control.test/**',async route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+      const request=route.request().postDataJSON();calls++;
+      const native=async(name:string,args:unknown)=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{choices:[{message:{role:'assistant',content:null,tool_calls:[{id:'bundle-call-'+calls,type:'function',function:{name,arguments:JSON.stringify(args)}}]},finish_reason:'tool_calls'}],usage:{prompt_tokens:20,completion_tokens:10}}});
+      if(calls===1){expect(JSON.stringify(request)).not.toContain('RR-581');return native('load_skill',{id:'bundle-audit'});}
+      if(calls===2){expect(JSON.stringify(request)).not.toContain('RR-581');expect(JSON.stringify(request)).toContain('references/check.md');return native('read_skill_resource',{id:'bundle-audit',path:'references/check.md',length:100});}
+      expect(JSON.stringify(request)).toContain('RR-581');
+      return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{choices:[{message:{role:'assistant',content:'凭证 RR-581。'},finish_reason:'stop'}],usage:{prompt_tokens:20,completion_tokens:10}}});
+    });
+    await configure(page,url,'openai',undefined,'direct');const count=await page.locator('.text-node-card').count();
+    const ai=page.getByRole('region',{name:'AI 助手',exact:true});await ai.getByRole('button',{name:'助手设置',exact:true}).click();
+    const markdown='---\nname: bundle-audit\ndescription: >-\n  按检查表核对凭证编号。\nmetadata:\n  author: test\n---\n需要时阅读 references/check.md，引用原文。';
+    const archive=createZip([{path:'bundle-audit/SKILL.md',data:new TextEncoder().encode(markdown)},{path:'bundle-audit/references/check.md',data:new TextEncoder().encode('本次检查凭证为 RR-581。')}]);
+    const options=page.getByRole('dialog',{name:'助手设置',exact:true});await options.getByLabel('技能文件上传',{exact:true}).setInputFiles({name:'bundle-audit.zip',mimeType:'application/zip',buffer:Buffer.from(await archive.arrayBuffer())});
+    const imported=options.locator('.ai-agent-skill-row').filter({has:page.getByRole('checkbox',{name:'bundle-audit',exact:true})});
+    await expect(imported).toContainText('修订 1');await expect(imported.getByRole('checkbox')).toBeVisible();
+    await options.getByRole('button',{name:'关闭',exact:true}).click();
+    await ai.locator('.ai-composer textarea').fill('用刚导入的核对技能查检查表，只回答凭证编号，不改画布。');await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('RR-581');expect(calls).toBe(3);await expect(page.locator('.text-node-card')).toHaveCount(count);
+  });
+  test('three useful observation rounds continue to the actual editor without the former planning cutoff', async ({ page }) => {
+    let calls = 0;
+    await page.route('https://canvas-control.test/**', async route => {
+      if (await fulfillSemanticDecomposition(route)) return;
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      const body = route.request().postDataJSON();
+      expect(JSON.stringify(body)).not.toContain('仅留在画布的正文');
+      const payload = JSON.parse(body.messages[1].content);
+      if (!payload.directory) return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        choices: [{ message: { role: 'assistant', content: JSON.stringify({ actions: ['node.inspect', 'editor.open'], clarification: '' }) }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 10, completion_tokens: 10 },
+      } });
+      const nodes = ['甲卡', '乙卡', '丙卡'].map(title => payload.directory.nodes.find((node: { title: string }) => node.title === title));
+      calls++;
+      const output = calls <= 3 ? { version: 2, phase: 'observe',
+        steps: [{ id: 'q', action: 'node.inspect', arguments: { target: { id: nodes[calls - 1].id } } }],
+        coverage: [{ requirementId: 'r1', status: 'observing', stepIds: ['q'] }, { requirementId: 'r2', status: 'pending', stepIds: [] }], clarification: '' } :
+        { version: 2, phase: 'final', steps: [{ id: 'open', action: 'editor.open', arguments: { target: { id: payload.observations[2][0].result.id } } }],
+          coverage: [{ requirementId: 'r1', status: 'observed', stepIds: ['o1.q', 'o2.q', 'o3.q'] }, { requirementId: 'r2', status: 'planned', stepIds: ['open'] }], clarification: '' };
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        choices: [{ message: { role: 'assistant', content: JSON.stringify(output) }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 10 },
+      } });
+    });
+    await seedCanvas(page, url, ['甲卡', '乙卡', '丙卡'].map(title => ({ title, body: title + '仅留在画布的正文' })), true);
+    await configure(page, url, 'openai', undefined, 'direct', false);
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    await ai.locator('.ai-composer textarea').fill('先比较甲卡乙卡丙卡的实际尺寸，再把最后核对的那张打开');
+    await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(page.locator('.editor-writing-area').filter({ visible: true })).toContainText('丙卡仅留在画布的正文');
+    expect(calls).toBe(4);
+    await expect(page.locator('.text-node-card')).toHaveCount(3);
+  });
+  test('a single long answer is followed by revision-bound middle readback without altering canvas content', async ({ page }) => {
+    let calls = 0;
+    const marker = 'BR-8Q2-READBACK';
+    const longAnswer = 'Ordinary background notes. '.repeat(500) + '\n桥梁验收代号为 ' + marker + '。\n' + 'Unrelated tail notes. '.repeat(500);
+    await page.route('https://canvas-control.test/**', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      const body = route.request().postDataJSON() as { messages: Array<{ content: string }> };
+      calls++;
+      if (calls === 2) {
+        expect(body.messages.some(message => message.content.includes(marker))).toBe(true);
+        expect(body.messages.some(message => message.content.includes('当前会话原文回查'))).toBe(true);
+      }
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        choices: [{ message: { content: calls === 1 ? longAnswer : marker }, finish_reason: 'stop' }],
+      } });
+    });
+    await seedCanvas(page, url, [{ title: '原始资料', body: '画布原文保持不变。' }], true);
+    await configure(page, url, 'openai', undefined, 'direct', false);
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    for (const prompt of ['项目说明通常包含哪些内容？只在这里讨论。', '继续，请告诉我桥梁验收代号。']) {
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
+      const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)'); const count = await replies.count();
+      await ai.locator('.ai-composer textarea').fill(prompt); await ai.locator('.ai-composer textarea').press('Enter');
+      await expect(replies).toHaveCount(count + 1);
+    }
+    await expect.poll(() => calls).toBe(2);
+    await expect(ai.locator('.ai-chat-bubble.assistant').last().locator(':scope > p')).toHaveText(marker);
+    await ai.getByRole('button', { name: '关闭AI 助手' }).click();
+    await expect(page.getByRole('article', { name: /文本节点：原始资料$/u })).toContainText('画布原文保持不变');
+    await expect(page.locator('.text-node-card')).toHaveCount(1);
+  });
+  test('long conversation checkpoints survive project export and reopen while original text and canvas controls remain intact', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }));
+    let answers = 0, compactions = 0;
+    const requests: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    const longAnswer = '开头场景。'.repeat(300) + '中段人物动机需要保留。' + '结尾场景。'.repeat(300);
+    await page.route('https://canvas-control.test/**', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      const body = route.request().postDataJSON() as { messages: Array<{ role: string; content: string }> };
+      requests.push(body);
+      const compacting = body.messages[0]?.content.includes('把会话旧段整理');
+      if (compacting) compactions++; else answers++;
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({
+        choices: [{ message: { content: compacting ? '人物讨论；发布日期十一月十九日；已讨论场景，继续核对人物动机。' : answers <= 2 ? longAnswer : '继续讨论，发布日期保持十一月十九日。' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 100, completion_tokens: 100 },
+      }) });
+    });
+    await seedCanvas(page, url, [{ title: '原始资料', body: '画布原文始终保留。' }], true);
+    await configure(page, url, 'openai', undefined, 'direct', false);
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    const send = async (prompt: string) => {
+      const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
+      const before = await replies.count();
+      await ai.locator('.ai-composer textarea').fill(prompt); await ai.locator('.ai-composer textarea').press('Enter');
+      await expect(replies).toHaveCount(before + 1);
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
+    };
+    await send('我们先讨论人物，发布日期必须保留为十一月十九日');
+    await send('接着讨论这个人物的动机');
+    await send('继续说明这个人物的选择');
+    await send('再举一个例子，日期沿用之前的约定');
+    expect(compactions).toBeGreaterThan(0);
+    expect(requests.at(-1)!.messages.some(message => message.content.includes('会话检查点'))).toBe(true);
+    await ai.getByRole('button', { name: '关闭AI 助手' }).click();
+    const card = page.getByRole('article', { name: /文本节点：原始资料$/u });
+    await expect(card).toContainText('画布原文始终保留');
+    await page.getByRole('button', { name: '命令面板', exact: true }).click();
+    const palette = page.getByRole('dialog', { name: '命令面板' });
+    await palette.getByRole('textbox', { name: '搜索命令' }).fill('另存本地副本');
+    const downloading = page.waitForEvent('download');
+    await palette.getByRole('option', { name: /^另存本地副本/u }).click();
+    const stream = await (await downloading).createReadStream();
+    const chunks: Buffer[] = []; for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    const buffer = Buffer.concat(chunks);
+    const project = await parseProject(new Blob([buffer]));
+    const sessions = Object.values(project.document.namespaces.aiSessions) as Array<{ continuity?: { version: number; checkpoint?: { summary: string } } }>;
+    expect(sessions.some(session => session.continuity?.version === 1 && session.continuity.checkpoint?.summary.includes('十一月十九日'))).toBe(true);
+    expect(JSON.stringify(project.document.namespaces.aiTranscriptChunks)).toContain('中段人物动机需要保留');
+    await page.goto(url);
+    await page.getByRole('region', { name: 'Echo-8 书库' }).locator('input[type=file]').setInputFiles({ name: '会话检查点.e8', mimeType: 'application/octet-stream', buffer });
+    await expect(page.getByRole('article', { name: /文本节点：原始资料$/u })).toContainText('画布原文始终保留');
+    await page.getByRole('button', { name: /^打开 AI 助手/u }).click();
+    await expect(page.getByRole('region', { name: 'AI 助手', exact: true }).locator('.ai-chat-bubble.assistant').last()).toContainText('十一月十九日');
+  });
+  test('reported group and focus phrases execute locally while renamed labels show the real name', async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 1000 });
+    let calls = 0;
+    await page.route('https://canvas-control.test/**', route => { calls++; return route.abort(); });
+    await seedCanvas(page, url, [{ title: '空白1' }, { title: '空白2' }, { title: '空白3' }], true);
+    await configure(page, url, 'openai', undefined, 'direct', false);
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    const ask = async (prompt: string) => {
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
+      const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
+      const before = await replies.count();
+      await ai.locator('.ai-composer textarea').fill(prompt); await ai.locator('.ai-composer textarea').press('Enter');
+      await expect(replies).toHaveCount(before + 1);
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
+    };
+    const apply = async () => {
+      const control = page.getByRole('region', { name: '画布控制', exact: true });
+      await control.getByRole('button', { name: '应用整份计划', exact: true }).click();
+      await control.getByRole('button', { name: '关闭画布控制', exact: true }).click();
+    };
+    await ask('群组所有节点'); await apply();
+    const frame = page.locator('.group-frame');
+    await expect(frame).toHaveCount(1);
+    await frame.hover({ position: { x: 40, y: 10 } });
+    await page.getByRole('button', { name: '修改群组名称：新群组', exact: true }).click();
+    const rename = page.getByRole('form', { name: '修改群组 1 名称' });
+    await rename.getByRole('textbox', { name: '群组 1 名称', exact: true }).fill('实际显示的新标题');
+    await rename.getByRole('button', { name: '保存群组名称', exact: true }).click();
+    await expect(page.getByRole('button', { name: '修改群组名称：实际显示的新标题', exact: true })).toHaveText('实际显示的新标题');
+    await ask('空白2踢出群组1'); await apply();
+    await expect(frame).toHaveAttribute('aria-label', '群组：实际显示的新标题，包含 2 个节点');
+    await expect(page.getByRole('article', { name: /文本节点：空白2$/u })).toBeVisible();
+    await ask('空白2添加到群组1'); await apply();
+    await expect(frame).toHaveAttribute('aria-label', '群组：实际显示的新标题，包含 3 个节点');
+    await expect(ai.getByLabel('本轮 Token 用量', { exact: true }).last()).toContainText('输入 0 · 输出 0');
+    await ask('解除群组1'); await apply();
+    await expect(frame).toHaveCount(0);
+    for (const title of ['空白1', '空白2', '空白3']) await expect(page.getByRole('article', { name: new RegExp('文本节点：' + title + '$', 'u') })).toBeVisible();
+    for (const prompt of ['聚焦到所有节点中间', '聚焦到节点中间']) {
+      await ask(prompt);
+      await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('已聚焦到 3 个节点的中央');
+    }
+    await ask('我们一共说过几次聚焦');
+    const countReply = ai.locator('.ai-chat-bubble.assistant').last();
+    await expect(countReply).toContainText('你的消息 2 条');
+    await expect(countReply).toContainText('我的回复 2 条');
+    await expect(countReply).toContainText('2 个对话轮次');
+    await expect(countReply).toContainText('聚焦到所有节点中间');
+    await expect(ai.getByLabel('本轮 Token 用量', { exact: true }).last()).toContainText('输入 0 · 输出 0');
+    await countReply.screenshot({ path: test.info().outputPath('conversation-mention-count.png') });
+    expect(calls).toBe(0);
+  });
+  test('an authentication error clears the generating bubble and leaves retry available', async ({ page }) => {
+    await page.route('https://canvas-control.test/**', route => route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 401,
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify({ error: { message: 'Authentication failed' } }) }));
+    await configure(page, url, 'openai', undefined, 'direct');
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    await ai.locator('.ai-composer textarea').fill('你好'); await ai.locator('.ai-composer textarea').press('Enter');
+    await expect(ai).toContainText('HTTP 401');
+    await expect(ai.getByLabel('AI 正在流式生成', { exact: true })).toHaveCount(0);
+    await expect(ai.getByRole('button', { name: '重试上一次发送', exact: true })).toBeEnabled();
+  });
+  test('review differences and execution feedback follow real apply undo and redo', async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 1000 });
+    let calls = 0;
+    await page.route('https://canvas-control.test/**', route => { calls++; return route.abort(); });
+    await seedCanvas(page, url, [{ title: '甲卡', body: '需要完整保留的正文。' }], true);
+    await configure(page, url, 'openai', undefined, 'review', false);
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    const input = ai.locator('.ai-composer textarea');
+    await input.fill('把「甲卡」改成蓝色'); await input.press('Enter');
+    const control = page.getByRole('region', { name: '画布控制', exact: true });
+    const review = control.getByRole('region', { name: '画布控制内容', exact: true }).getByRole('region', { name: '画布操作计划', exact: true });
+    await expect(review.getByLabel('计划改动摘要')).toContainText('修改 1 个对象');
+    await expect(review).toContainText('#202124 → #3568a8');
+    await expect(review.getByRole('status')).toHaveText('等待确认');
+    await control.screenshot({ path: test.info().outputPath('review-before-apply.png') });
+    await control.getByRole('button', { name: '应用整份计划', exact: true }).click();
+    await expect(review.getByRole('status')).toHaveText('已应用');
+    await expect(review).toContainText('已回读核对 1 项操作');
+    await page.getByRole('button', { name: '撤销', exact: true }).click();
+    await expect(review.getByRole('status')).toHaveText('已撤销');
+    await expect(review).not.toContainText('已回读核对');
+    await page.getByRole('button', { name: '重做', exact: true }).click();
+    await expect(review.getByRole('status')).toHaveText('已应用');
+    expect(calls).toBe(0);
+  });
+  test('same-request former and latter references preserve the actual editor target locally', async ({ page }) => {
+    let calls = 0;
+    await page.route('https://canvas-control.test/**', route => { calls++; return route.abort(); });
+    await seedCanvas(page, url, [{ title: '甲卡', body: '甲的正文。' }, { title: '乙卡', body: '后者的真实正文。' }], true);
+    await configure(page, url, 'openai', undefined, 'direct', false);
+    const input = page.getByRole('region', { name: 'AI 助手', exact: true }).locator('.ai-composer textarea');
+    await input.fill('打开「甲卡」和「乙卡」的正文，然后进入后者的沉浸写作'); await input.press('Enter');
+    await expect(page.getByRole('button', { name: '退出沉浸写作', exact: true })).toBeVisible();
+    await expect(page.locator('.immersive-editor .editor-writing-area')).toContainText('后者的真实正文。');
+    expect(calls).toBe(0);
+  });
   test('parallel local editor targets and unpunctuated immersive dependencies avoid all model calls', async ({ page }) => {
     let calls = 0;
     await page.route('https://canvas-control.test/**', route => { calls++; return route.abort(); });
@@ -30,11 +556,13 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true }); const input = ai.locator('.ai-composer textarea');
     await input.fill('打开「甲卡」和「乙卡」的正文'); await input.press('Enter');
     await expect(page.locator('.editor-writing-area').filter({ visible: true })).toHaveCount(2);
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await input.fill('关闭全部编辑器'); await input.press('Enter');
     await expect(page.locator('.editor-writing-area').filter({ visible: true })).toHaveCount(0);
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
-    await input.fill('打开甲卡的正文并进入它的沉浸编辑'); await input.press('Enter');
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
+    await input.fill('打开甲卡的正文并进入它的沉浸编辑');
+    await expect(ai.getByRole('button', {name:/^(?:发送给模型|执行本地指令)$/u,exact:true})).toBeEnabled();
+    await input.press('Enter');
     await expect(page.getByRole('button', { name: '退出沉浸写作', exact: true })).toBeVisible();
     await expect(page.locator('.editor-writing-area').filter({ visible: true }).first()).toContainText('甲卡正文。');
     await page.getByRole('button', { name: '退出沉浸写作', exact: true }).click();
@@ -49,7 +577,7 @@ export function canvasControlScenarios(url: string): void {
     await configure(page, url, 'openai', undefined, 'direct', false);
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const ask = async (prompt: string) => {
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)'); const before = await replies.count();
       await ai.locator('.ai-composer textarea').fill(prompt); await ai.locator('.ai-composer textarea').press('Enter');
       await expect(replies).toHaveCount(before + 1);
@@ -75,7 +603,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const body = route.request().postDataJSON() as { messages: Array<{ content: string }> };
-      const payload = JSON.parse(body.messages.at(-1)!.content);
+      const payload = JSON.parse(body.messages[1]!.content);
       let result: unknown;
       if (!payload.directory) { selections++; result = { actions: ['editor.open'], clarification: '' }; }
       else {
@@ -112,7 +640,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const body = route.request().postDataJSON() as { messages: Array<{ content: string }> };
-      const payload = JSON.parse(body.messages.at(-1)!.content);
+      const payload = JSON.parse(body.messages[1]!.content);
       expect(JSON.stringify(body)).not.toContain('只属于甲卡的秘密段落'); expect(JSON.stringify(body)).not.toContain('只属于乙卡的秘密段落');
       let result: unknown;
       if (!payload.directory) { selections++; result = { actions: ['node.inspect', 'editor.open'], clarification: '' }; }
@@ -145,7 +673,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const body = route.request().postDataJSON() as { messages: Array<{ content: string }> };
-      const payload = JSON.parse(body.messages.at(-1)!.content);
+      const payload = JSON.parse(body.messages[1]!.content);
       expect(payload.directory).toEqual({}); expect(payload.selectedIds).toEqual([]);
       expect(JSON.stringify(body)).not.toContain('不能发给解析模型的标题');
       expect(JSON.stringify(body)).not.toContain('不能发给解析模型的正文');
@@ -163,12 +691,12 @@ export function canvasControlScenarios(url: string): void {
     await ai.locator('.ai-composer textarea').press('Enter');
     await expect(page.getByRole('dialog', { name: '加入或移出已有群组', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '关闭群组成员管理', exact: true }).click();
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await ai.locator('.ai-composer textarea').fill('显露模型连接的那个设置页面');
     await ai.locator('.ai-composer textarea').press('Enter');
     await expect(page.getByRole('region', { name: 'AI 模型连接与密钥', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '关闭 AI 模型连接', exact: true }).click();
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     expect(calls).toBe(2);
     await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('模型解析已完成');
   });
@@ -180,7 +708,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const body = route.request().postDataJSON() as { messages: Array<{ content: string }> };
-      const payload = JSON.parse(body.messages.at(-1)!.content);
+      const payload = JSON.parse(body.messages[1]!.content);
       if (!payload.directory) {
         selections++;
         return route.fulfill({ headers: { 'access-control-allow-origin': '*' },
@@ -194,6 +722,8 @@ export function canvasControlScenarios(url: string): void {
     });
     await seedCanvas(page, url, [{ title: '端点甲' }, { title: '端点乙' }], true, true);
     await configure(page, url, 'openai', undefined, 'direct', false);
+    // Minimize the assistant so the selected line is reachable at every device scale.
+    await page.getByRole('region',{name:'AI 助手',exact:true}).getByRole('button',{name:'关闭AI 助手',exact:true}).click();
     const edge = page.locator('.connection-hit-area').first();
     const point = await edge.evaluate(element => {
       const path = element as SVGPathElement; const position = path.getPointAtLength(path.getTotalLength() / 2);
@@ -202,6 +732,7 @@ export function canvasControlScenarios(url: string): void {
     });
     await page.mouse.click(point.x, point.y);
     await expect(edge).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button',{name:/^打开 AI 助手/u}).click();
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill('找到选中连线的另一个端点');
     await ai.locator('.ai-composer textarea').press('Enter');
@@ -219,10 +750,10 @@ export function canvasControlScenarios(url: string): void {
     await ai.locator('.ai-composer textarea').fill('找到选中连线的另一个端点');
     await ai.locator('.ai-composer textarea').press('Enter');
     await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('选中连线的另一个端点');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await ai.locator('.ai-composer textarea').fill('打开「确实不存在的卡片」的编辑器');
     await ai.locator('.ai-composer textarea').press('Enter');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await expect(ai.getByLabel('本轮 Token 用量', { exact: true }).last()).toContainText('输入 0 · 输出 0');
     expect(calls).toBe(0);
   });
@@ -244,11 +775,11 @@ export function canvasControlScenarios(url: string): void {
     const ask = async (text: string) => {
       const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
       const count = await replies.count();
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(text);
       await ai.locator('.ai-composer textarea').press('Enter');
       await expect(replies).toHaveCount(count + 1);
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await expect(ai.locator('.ai-error')).toHaveCount(0);
     };
     for (const model of ['local-model-one', 'local-model-two']) {
@@ -274,7 +805,7 @@ export function canvasControlScenarios(url: string): void {
     await configure(page, url, 'openai', undefined, 'direct');
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const send = async (text: string) => {
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(text);
       await ai.locator('.ai-composer textarea').press('Enter');
     };
@@ -288,13 +819,14 @@ export function canvasControlScenarios(url: string): void {
       await expect(page.getByRole('region', { name: '设置中心', exact: true })).toHaveCount(0);
       await expect(page.getByRole('dialog', { name: '加入或移出已有群组', exact: true })).toHaveCount(0);
     }
-    for (const [request, region] of [['打开记忆中心', 'AI 记忆中心'], ['打开Prompt模板中心', 'AI Prompt 模板']]) {
+    for (const [request, region] of [['打开记忆中心', 'AI 记忆中心'], ['打开Prompt模板中心', '助手设置']]) {
       await send(request!);
-      await expect(page.getByRole('region', { name: region!, exact: true })).toBeVisible();
-      await ai.getByRole('button', { name: 'AI 对话', exact: true }).click();
+      await expect(page.getByRole(region==='助手设置'?'dialog':'region', { name: region!, exact: true })).toBeVisible();
+      if(region==='助手设置')await page.getByRole('button',{name:'关闭助手设置',exact:true}).click();
+      await goToAssistantChat(page, ai);
     }
     await send('切回AI对话');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     expect(calls).toBe(0);
   });
   test('simple switches tools and missing-value acknowledgements never call a model', async ({ page }) => {
@@ -306,11 +838,11 @@ export function canvasControlScenarios(url: string): void {
     const ask = async (text: string) => {
       const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
       const count = await replies.count();
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(text);
       await ai.locator('.ai-composer textarea').press('Enter');
       await expect(replies).toHaveCount(count + 1);
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await expect(ai.locator('.ai-error')).toHaveCount(0);
       await expect(ai.getByLabel('本轮 Token 用量', { exact: true }).last()).toContainText('输入 0 · 输出 0');
     };
@@ -352,13 +884,13 @@ export function canvasControlScenarios(url: string): void {
       ['打开检索', '检索', '关闭检索设置'],
       ['打开模型连接设置', 'AI 模型连接', '关闭 AI 模型连接'],
     ]) {
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(request!);
       await ai.locator('.ai-composer textarea').press('Enter');
       const center = page.getByRole('region', { name: '设置中心', exact: true });
       await expect(center.getByRole('heading', { name: heading!, exact: true })).toBeVisible();
       await center.getByRole('button', { name: close!, exact: true }).click();
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     }
     await expect(ai.getByLabel('本轮 Token 用量', { exact: true }).last()).toContainText('输入 0');
     await expect(page.getByRole('navigation', { name: '主工具栏' }).getByRole('button', { name: '画布控制', exact: true })).toHaveCount(0);
@@ -395,7 +927,7 @@ export function canvasControlScenarios(url: string): void {
     await control.getByRole('button', { name: /^应用/u }).click();
     await expect(page.locator('.text-node-card.text-box')).toContainText('空白 11');
     await control.getByRole('button', { name: '关闭画布控制', exact: true }).click();
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await ai.locator('.ai-composer textarea').fill('打开空白11的沉浸写作模式');
     await ai.locator('.ai-composer textarea').press('Enter');
     await expect(page.getByRole('button', { name: '退出沉浸写作', exact: true })).toBeVisible();
@@ -406,6 +938,8 @@ export function canvasControlScenarios(url: string): void {
   test('semantic decomposition links a transformed result to a new object without sending unrelated prose', async ({ page }) => {
     const stages: string[] = [];
     await page.route('https://canvas-control.test/**', async route => {
+      if (await fulfillGoalVerification(route)) return;
+      if(await fulfillMainAgentDelegation(route))return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       const body = route.request().postDataJSON();
       const headers = { 'access-control-allow-origin': '*' };
@@ -444,9 +978,9 @@ export function canvasControlScenarios(url: string): void {
     await ai.locator('.ai-composer textarea').fill('把未命名节点的正文换个说法，放到新节点，标题为周明瑞');
     await ai.locator('.ai-composer textarea').press('Enter');
     await expect(page.getByRole('article', { name: /文本节点：周明瑞$/u })).toContainText('雨声惊醒了他。');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     expect(stages).toEqual(['decompose','map','generate']);
-    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('已识别 3 步');
+    await expect(ai.locator('.ai-chat-bubble.assistant').filter({hasText:'已识别 3 步'})).toHaveCount(1);
     await page.getByRole('button', { name: '撤销', exact: true }).click();
     await expect(page.getByRole('article', { name: /文本节点：周明瑞$/u })).toHaveCount(0);
     await expect(page.getByRole('article', { name: /文本节点：未命名节点$/u })).toContainText('来源只记载他在雨中醒来');
@@ -454,6 +988,8 @@ export function canvasControlScenarios(url: string): void {
   test('independent semantic actions in one clause cannot share one editor operation', async ({ page }) => {
     let decomposition = 0, mappings = 0, total = 0;
     await page.route('https://canvas-control.test/**', async route => {
+      if(await fulfillMainAgentDelegation(route))return;
+      if (await fulfillGoalVerification(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       total++; const body = route.request().postDataJSON(); const payload = JSON.parse(body.messages[1].content);
       let output: unknown;
@@ -481,6 +1017,8 @@ export function canvasControlScenarios(url: string): void {
   test('semantic result dependencies also append to an existing node through review and one undo', async ({ page }) => {
     const stages: string[] = [];
     await page.route('https://canvas-control.test/**', async route => {
+      if(await fulfillMainAgentDelegation(route))return;
+      if (await fulfillGoalVerification(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       const body = route.request().postDataJSON(); const headers = { 'access-control-allow-origin': '*' };
       if (body.stream) {
@@ -546,10 +1084,10 @@ export function canvasControlScenarios(url: string): void {
     const input = ai.locator('.ai-composer textarea');
     await input.fill('改写原稿的正文'); await input.press('Enter');
     await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('这是一段已经生成');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await input.fill('把刚才改写好的正文原样放进新节点，叫改写存稿'); await input.press('Enter');
     await expect(page.getByRole('article', { name: /文本节点：改写存稿$/u })).toContainText('这是一段已经生成、应当原样沿用的改写正文。');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible(); expect(calls).toBe(1);
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible(); expect(calls).toBe(1);
     await expect(ai.getByLabel('本轮 Token 用量', { exact: true }).last()).toContainText('输入 0 · 输出 0');
   });
   for (const fieldOrder of ['rewrite-first', 'create-first', 'fill-without-title', 'created-first', 'created-body-field'] as const) test('rewrite into a named new node generates only prose and creates an undoable result: ' + fieldOrder, async ({ page }) => {
@@ -559,7 +1097,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const body = route.request().postDataJSON() as { messages: Array<{content: string}>; tools?: unknown };
-      expect(body.tools).toBeUndefined();
+      expectBoundContentTools(body.tools);
       expect(JSON.stringify(body.messages)).toContain('原正文里只有这项事实');
       expect(JSON.stringify(body.messages)).toContain('应用已核对本轮写入目标和范围');
       const content = JSON.stringify({ texts: ['周明瑞在晨光中醒来，原正文里只有这项事实。'] });
@@ -578,10 +1116,10 @@ export function canvasControlScenarios(url: string): void {
     await ai.locator('.ai-composer textarea').press('Enter');
     const result = page.getByRole('article', { name: new RegExp('文本节点：' + resultTitle + '$', 'u') });
     await expect(result).toContainText('周明瑞在晨光中醒来');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await ai.locator('.ai-composer textarea').fill('选中未命名节点');
     await ai.locator('.ai-composer textarea').press('Enter');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     await expect(page.getByRole('article', { name: /文本节点：未命名节点$/u })).toContainText('原正文里只有这项事实');
     await page.getByRole('button', { name: '撤销', exact: true }).click();
     await expect(result).toHaveCount(0);
@@ -675,7 +1213,7 @@ export function canvasControlScenarios(url: string): void {
       await ai.getByRole('button', { name: '停止本次生成', exact: true }).click();
       await aborted;
       await expect(ai.getByRole('status')).toContainText('已停止本次生成');
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       release();
       await input.fill('新建一个叫「停止后仍可操作」的节点');
       await input.press('Enter');
@@ -692,11 +1230,11 @@ export function canvasControlScenarios(url: string): void {
     const ask = async (text: string) => {
       const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
       const count = await replies.count();
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(text);
       await ai.locator('.ai-composer textarea').press('Enter');
       await expect(replies).toHaveCount(count + 1);
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     };
     await ask('画布缩放80%');
     await expect(page.getByRole('textbox', { name: '画布缩放 80%', exact: true })).toHaveValue('80');
@@ -726,7 +1264,7 @@ export function canvasControlScenarios(url: string): void {
     const frame = page.locator('.group-frame');
     await frame.hover({ position: { x: 40, y: 10 } });
     const badge = page.getByRole('button', { name: '修改群组名称：我的人物组', exact: true });
-    await expect(badge).toHaveText('1');
+    await expect(badge).toHaveText('我的人物组');
     await expect(badge).toHaveAttribute('title', /我的人物组 · 2 个节点/u);
     await page.screenshot({ path: info.outputPath('group-hover-number.png') });
     await badge.click();
@@ -738,14 +1276,14 @@ export function canvasControlScenarios(url: string): void {
     await page.getByRole('button', { name: '撤销', exact: true }).click();
     await expect(frame).toHaveAttribute('aria-label', '群组：我的人物组，包含 2 个节点');
   });
-  for (const bodyUpdate of [false, true]) test(`model removal from a numbered group handles pending body update ${bodyUpdate} and undoes once`, async ({ page }) => {
+  for (const bodyUpdate of [false, true]) test(`local removal from a numbered group handles pending body update ${bodyUpdate} and undoes once`, async ({ page }) => {
     let calls = 0;
     await page.route('https://canvas-control.test/**', async route => {
       if (await fulfillSemanticDecomposition(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
       calls++;
       const request = route.request().postDataJSON() as { messages: Array<{ content: string }> };
-      const input = JSON.parse(request.messages.at(-1)!.content) as { directory?: { nodes: Array<{ id: string; title: string }>; groups: Array<{ id: string; number: number }> } };
+      const input = JSON.parse(request.messages[1]!.content) as { directory?: { nodes: Array<{ id: string; title: string }>; groups: Array<{ id: string; number: number }> } };
       const group = input.directory?.groups.find(group => group.number === 1);
       const node = input.directory?.nodes.find(node => node.title.replaceAll(' ', '') === '空白1');
       const output = !input.directory ? { actions: ['group.remove'], clarification: '' } : {
@@ -759,10 +1297,10 @@ export function canvasControlScenarios(url: string): void {
     const ask = async (text: string) => {
       const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
       const count = await replies.count();
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(text); await ai.locator('.ai-composer textarea').press('Enter');
       await expect(replies).toHaveCount(count + 1);
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     };
     await ask('新建60张空白，60张空白打一个组');
     const frame = page.locator('.group-frame');
@@ -775,8 +1313,8 @@ export function canvasControlScenarios(url: string): void {
     }
     await ask('空白1踢出群组1');
     const control = page.getByRole('region', { name: '画布控制', exact: true });
-    await expect(control.getByRole('list', { name: '模型解析步骤' })).toContainText('从指定群组移出');
-    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+    await expect(control.getByRole('region', { name: '画布控制内容' })).toContainText('成员 ·');
+    await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     if (bodyUpdate) {
       await page.locator('.editor-writing-area').first().fill('预览生成后补全的正文，应在移出和撤销后保留。');
       await page.getByRole('button', { name: '命令面板', exact: true }).click();
@@ -789,7 +1327,7 @@ export function canvasControlScenarios(url: string): void {
     await page.getByRole('button', { name: '撤销', exact: true }).click();
     await expect(frame).toHaveAttribute('aria-label', /包含 60 个节点/u);
     if (bodyUpdate) await expect(page.locator('.editor-writing-area').first()).toContainText('预览生成后补全的正文，应在移出和撤销后保留。');
-    expect(calls).toBeGreaterThanOrEqual(1);
+    expect(calls).toBe(0);
   });
   test('reported review supports select all, deselect all, editable titles and collision recovery without partial writes', async ({ page }, info) => {
     test.setTimeout(60_000);
@@ -862,8 +1400,8 @@ export function canvasControlScenarios(url: string): void {
     const input = await ai.locator('.ai-composer textarea').boundingBox();
     expect(model!.y).toBeGreaterThanOrEqual(input!.y + input!.height);
     const footer = ai.locator('.ai-composer-footer');
-    await expect(footer.getByRole('button', { name: /^Prompt：/u })).toBeVisible();
-    expect((await footer.getByRole('button', { name: /^Prompt：/u }).textContent())?.trim()).toBe('');
+    await expect(ai.getByRole('button', { name:'助手设置',exact:true })).toBeVisible();
+    await expect(footer.getByRole('button', { name:/^Prompt：/u })).toHaveCount(0);
     expect(await footer.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await control.getByRole('button', { name: '应用整份计划', exact: true }).click();
     await expect(page.locator('.canvas-surface')).toHaveCSS('background-color', 'rgb(228, 232, 218)');
@@ -998,14 +1536,15 @@ export function canvasControlScenarios(url: string): void {
       if (await fulfillSemanticDecomposition(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
-      const body = route.request().postDataJSON() as { messages: Array<{ role: string; content: string }>; tools?: unknown };
-      expect(body.tools).toBeUndefined();
+      const body = route.request().postDataJSON() as { messages: Array<{ role: string; content: string }>; tools?: Array<{ function: { name: string } }> };
       const original = body.messages.at(-1);
       const askingIdentity = original?.content.endsWith('\n你是谁');
       if (askingIdentity) {
-        expect(body.messages.filter(message => message.role !== 'system')).toEqual([original]);
+        expect(body.tools?.map(tool => tool.function.name)).toEqual(['load_skill','read_skill_resource']);
+        expect(body.messages.filter(message => message.role !== 'system' && !message.content.startsWith('可用技能目录（'))).toEqual([original]);
         expect(JSON.stringify(body.messages)).not.toMatch(/林见秋|人物连接到角色中|设计出人物小传/u);
       } else {
+        expectBoundContentTools(body.tools);
         expect(original).toEqual({ role: 'user', content: '用户要求（原文）：\n' + (calls === 1 ? '角色中，设计出人物小传' : followup) });
         expect(JSON.stringify(body.messages)).toContain('应用已核对本轮写入目标和范围');
       }
@@ -1020,25 +1559,31 @@ export function canvasControlScenarios(url: string): void {
     await input.fill('建一个角色，一个人物，四个空白，空白群组，人物连接到角色中。');
     await input.press('Enter');
     await expect(ai.getByRole('status')).toContainText('已直接完成 8 项操作');
+    await expect(input).toHaveValue('');
     await expect(page.locator('.connection-path:not(.title-connection)')).toHaveCount(1);
     await expect(page.locator('.group-frame')).toHaveCount(1);
     expect(calls).toBe(0);
     await input.fill('角色中，设计出人物小传');
+    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeEnabled();
     await input.press('Enter');
     await expect(ai.getByRole('status')).toContainText('已直接完成 1 项操作');
     const role = page.getByRole('article', { name: /文本节点：角色$/u });
     await expect(role).toContainText(biography);
+    await expect(input).toHaveValue('');
     await expect(page.getByRole('article', { name: /文本节点：人物$/u })).not.toContainText(biography);
     expect(calls).toBe(1);
     await page.getByRole('button', { name: '撤销', exact: true }).click();
     await expect(role).not.toContainText(biography);
     await expect(page.locator('.connection-path:not(.title-connection)')).toHaveCount(1);
     await input.fill(followup);
+    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeEnabled();
     await input.press('Enter');
     await expect(ai.getByRole('status')).toContainText('已直接完成 1 项操作');
     await expect(role).toContainText(biography);
+    await expect(input).toHaveValue('');
     await input.fill('你是谁');
     await expect(ai.locator('.ai-composer')).not.toContainText('使用历史记忆');
+    await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeEnabled();
     await input.press('Enter');
     await expect(ai.getByRole('status')).toContainText('回答完成');
     expect(calls).toBe(3);
@@ -1050,7 +1595,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const body = route.request().postDataJSON() as { messages: Array<{ content: string }>; tools?: unknown };
-      expect(body.tools).toBeUndefined();
+      expectBoundContentTools(body.tools);
       expect(JSON.stringify(body.messages)).toContain('不要调用画布工具或输出操作计划');
       const content = JSON.stringify({ texts: ['她总替别人修伞，却从不肯为自己遮雨。'] });
       return route.fulfill({ contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' },
@@ -1073,7 +1618,7 @@ export function canvasControlScenarios(url: string): void {
       if (await fulfillSemanticDecomposition(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       const body = route.request().postDataJSON() as { messages: Array<{ content: string }>; tools?: unknown };
-      expect(body.tools).toBeUndefined();
+      expectBoundContentTools(body.tools);
       expect(JSON.stringify(body.messages)).toContain('应用已核对本轮写入目标和范围');
       const prompt = body.messages.at(-1)!.content;
       calls.push(prompt);
@@ -1114,7 +1659,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const body = route.request().postDataJSON() as { messages: Array<{ content: string }>; tools?: unknown };
-      expect(body.tools).toBeUndefined();
+      expectBoundContentTools(body.tools);
       expect(JSON.stringify(body.messages)).toContain('要求修改时给出与原值不同的新值');
       expect(JSON.stringify(body.messages)).toContain('沈昭秋');
       const content = JSON.stringify({ texts: ['沈砚舟'] });
@@ -1125,12 +1670,13 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const input = ai.locator('.ai-composer textarea');
     await input.fill('修改人物小传内容，改个姓名');
-    await input.press('Enter');
+    await ai.getByRole('button',{name:'发送给模型',exact:true}).click();
     const role = page.getByRole('article', { name: /文本节点：角色$/u });
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     await expect(control.getByRole('button', { name: '应用整份计划' })).toBeVisible();
     await expect(role).toContainText('姓名：沈昭秋');
     await input.fill('你决定');
+    await expect(ai.getByRole('button',{name:'发送给模型',exact:true})).toBeEnabled();
     await input.press('Enter');
     await expect(ai.getByRole('log')).toContainText('仍待确认');
     expect(calls).toBe(1);
@@ -1226,9 +1772,11 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     const send = async (prompt: string, expected: string) => {
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(prompt);
       await ai.locator('.ai-composer textarea').press('Enter');
       await expect(ai.getByRole('status')).toContainText(expected);
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     };
     await send('创建一张甲卡，一张乙卡', '已直接完成 2 项操作');
     await send('在「甲卡」上添加标注：「保留原文」', '已添加标注');
@@ -1402,11 +1950,11 @@ export function canvasControlScenarios(url: string): void {
     const ask = async (prompt: string) => {
       const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
       const count = await replies.count();
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await ai.locator('.ai-composer textarea').fill(prompt);
       await ai.locator('.ai-composer textarea').press('Enter');
       await expect(replies).toHaveCount(count + 1);
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     };
     for (const prompt of ['新建一张角色卡，叫人物卡', '新建一个叫武器卡的节点', '新建一个叫干扰卡的节点', '选中干扰卡']) {
       await ask(prompt);
@@ -1439,11 +1987,12 @@ export function canvasControlScenarios(url: string): void {
     const prompt = '在角色里设计一个人物小传';
     const text = '林渊在钟楼修表，始终留着父亲失踪那天停下的怀表。';
     let requests = 0;
-    await page.route('https://api.deepseek.com/chat/completions', route => {
+    await page.route('https://api.deepseek.com/chat/completions', async route => {
+      if (await fulfillGoalVerification(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
       requests++;
       const request = route.request().postDataJSON() as { messages: Array<{ role: string; content: string }>; tools?: unknown[] };
-      expect(request.tools).toBeUndefined();
+      expectBoundContentTools(request.tools);
       expect(request.messages.some(message => message.role === 'tool')).toBe(false);
       expect(request.messages.at(-1)?.content).toContain(prompt);
       const delta = { content: JSON.stringify({ text }) };
@@ -1479,11 +2028,12 @@ export function canvasControlScenarios(url: string): void {
       JSON.stringify({ type: 'node', id: 'weapon', category: '资料', name: '武器卡', text: oldText }),
       JSON.stringify({ type: 'node', id: 'other', category: '资料', name: '角色卡', text: '另一张卡。' }), JSON.stringify({ type: 'end' })].join('\n');
     let requests = 0;
-    await page.route('https://api.deepseek.com/chat/completions', route => {
+    await page.route('https://api.deepseek.com/chat/completions', async route => {
+      if (await fulfillGoalVerification(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
       requests++;
       const request = route.request().postDataJSON() as { tools?: unknown[]; messages: Array<{ role: string; content: string }> };
-      expect(request.tools).toBeUndefined();
+      expectBoundContentTools(request.tools);
       expect(request.messages.some(message => message.content.includes(oldText))).toBe(true);
       expect(request.messages.some(message => message.content.includes('另一张卡。'))).toBe(false);
       const delta = { content: JSON.stringify({ text: newText }) };
@@ -1520,7 +2070,7 @@ export function canvasControlScenarios(url: string): void {
       if (await fulfillSemanticDecomposition(route)) return;
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
       const request = route.request().postDataJSON() as { tools?: unknown; messages: Array<{ content: string }> };
-      expect(request.tools).toBeUndefined();
+      expectBoundContentTools(request.tools);
       const evidence = request.messages.map(message => message.content).join('\n');
       if (requests === 0) for (const fact of ['甲住钟楼。', '乙在修桥。', '丙守城门。']) expect(evidence).toContain(fact);
       if (requests === 1) {
@@ -1586,7 +2136,8 @@ export function canvasControlScenarios(url: string): void {
     await expect(ai.getByRole('status')).toContainText(/本地|补充|说明|不能可靠/u);
     await expect(page.locator('.text-node-card')).toHaveCount(before);
     expect(calls).toBe(1);
-    await expect(ai.getByLabel('本轮 Token 用量').last()).toHaveText('本轮 Token：输入 30 · 输出 10');
+    // Include the main Agent and decomposition requests (10/10 each) even if selection stops for clarification.
+    await expect(ai.getByLabel('本轮 Token 用量').last()).toHaveText('本轮 Token：输入 50 · 输出 30');
   });
 
   test('a rejecting model endpoint cannot interfere with a complete local canvas command', async ({ page }) => {
@@ -1773,7 +2324,7 @@ export function canvasControlScenarios(url: string): void {
     const row = (label: string) => log.getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
     try {
       await ai.locator('.ai-composer textarea').fill('新建一个叫日志测试节点的节点，并写一段关于 private-prompt-724 的正文');
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
       await ai.getByRole('button', { name: '打开实时操作日志', exact: true }).click();
       await expect(row('模型响应')).toContainText('等待模型响应');
       await expect(row('AI 生成')).toContainText('单次时限');
@@ -1799,7 +2350,7 @@ export function canvasControlScenarios(url: string): void {
     await log.getByRole('combobox', { name: '筛选操作日志' }).selectOption('issues');
     await expect(row('AI 画布计划')).toHaveCount(0);
     await ai.locator('.ai-composer textarea').fill('新建一个测试节点，并写一段关于 private-model-failure-724 的正文');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     await expect(row('模型响应')).toContainText('失败');
     await expect(log).not.toContainText('private-provider-error-724');
   });
@@ -1811,7 +2362,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const request = route.request().postDataJSON() as { tools?: unknown; messages: Array<{ content: string }> };
-      expect(request.tools).toBeUndefined();
+      expectBoundContentTools(request.tools);
       expect(JSON.stringify(request.messages)).toContain('不要调用画布工具或输出操作计划');
       const content = JSON.stringify({ texts: ['夜班测绘员。'] });
       return route.fulfill({ contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n` });
@@ -1835,7 +2386,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
       calls++;
       const request = route.request().postDataJSON() as { tools?: unknown; messages: Array<{ content: string }> };
-      expect(request.tools).toBeUndefined();
+      expectBoundContentTools(request.tools);
       expect(JSON.stringify(request.messages)).not.toMatch(/删除|混合丙|甲的新标题|已有介绍/u);
       const content = JSON.stringify({ texts: ['夜间巡查员。'] });
       return route.fulfill({ contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' },
@@ -1868,12 +2419,57 @@ export function canvasControlScenarios(url: string): void {
     await page.getByRole('button', { name: /^打开 AI 助手/u }).click();
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill('记住主角年龄：29');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     const review = ai.getByRole('dialog', { name: '需要确认的上下文检查' });
     await expect(review).toContainText('@确认 主角年龄：29');
     await review.getByRole('button', { name: '确认并继续' }).click();
     await expect(ai).toContainText('已确认并记入当前对话。');
     await expect(ai.getByLabel('本轮 Token 用量').last()).toHaveText('本轮 Token：输入 0 · 输出 0');
+    await ai.locator('.ai-composer textarea').fill('我跟你的第一次对话是什么');
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('记住主角年龄：29');
+    await expect(ai.getByLabel('本轮 Token 用量').last()).toHaveText('本轮 Token：输入 0 · 输出 0');
+    for (const directive of ['@修改 主角年龄：29 -> 28', '@分支 梦境｜主角年龄：19', '@废弃 主角年龄：28']) {
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
+      await ai.locator('.ai-composer textarea').fill(directive); await ai.locator('.ai-composer textarea').press('Enter');
+      await review.getByRole('button', { name: '确认并继续' }).click();
+      await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('已确认并记入当前对话。');
+      await expect(ai.getByLabel('本轮 Token 用量').last()).toHaveText('本轮 Token：输入 0 · 输出 0');
+    }
+  });
+
+  test('natural corrections reach later memory answers as complete versioned original evidence', async ({ page }) => {
+    const sent: Array<{ messages: Array<{ content: string }> }> = [];
+    await page.route('https://canvas-control.test/**', async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      sent.push(route.request().postDataJSON());
+      const wire = sent.at(-1)!.messages.map(message => message.content).join('\n');
+      const recalling = wire.includes('主角的年纪是多少');
+      if (recalling) {
+        expect(wire).toContain('@确认 主角年龄：29');
+        expect(wire).toContain('年龄修改为28');
+        expect(wire).toContain('当前值：28');
+      }
+      const content = recalling ? '主角当前是28岁；原先29岁已被用户更正。[来源 1]' : '主角年龄已更新为28。';
+      return route.fulfill({ contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' },
+        body: `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 10 } })}\n\ndata: [DONE]\n\n` });
+    });
+    await configure(page, url, 'openai', undefined, 'direct');
+    const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
+    const send = async (text: string) => {
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
+      await ai.locator('.ai-composer textarea').fill(text); await ai.locator('.ai-composer textarea').press('Enter');
+    };
+    await send('记住主角年龄：29');
+    await ai.getByRole('dialog', { name: '需要确认的上下文检查' }).getByRole('button', { name: '确认并继续' }).click();
+    await expect(ai).toContainText('已确认并记入当前对话。');
+    await send('年龄修改为28');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('更新为28');
+    await send('主角的年纪是多少');
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('主角当前是28岁');
+    await ai.locator('.ai-chat-bubble.assistant').last().getByText('本轮原文回查', { exact: true }).click();
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('匹配范围内的记录已回读');
+    expect(sent).toHaveLength(2);
   });
 
   test('named comparison sends both sources and saves the result only after confirmation', async ({ page }) => {
@@ -1896,7 +2492,7 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const send = async (prompt: string) => {
       await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     };
     await send('对比初稿和终稿，并把冲突整理成名为「人物冲突」的新节点');
     const card = page.getByRole('article', { name: '文本节点：人物冲突' });
@@ -1924,8 +2520,14 @@ export function canvasControlScenarios(url: string): void {
     await expect(settings).toContainText('Xenova/bge-small-zh-v1.5');
     const model = settings.getByRole('combobox', { name: '本地语义模型' });
     await expect(model).toHaveValue('small');
+    await expect(model.locator('option')).toHaveCount(4);
     await model.selectOption('base');
     await expect(settings).toContainText('Xenova/bge-base-zh-v1.5');
+    await model.selectOption('large');
+    await expect(settings).toContainText('Xenova/bge-large-zh-v1.5');
+    await model.selectOption('small-en');
+    await expect(settings).toContainText('Xenova/bge-small-en-v1.5');
+    await model.selectOption('base');
     await model.selectOption('small');
     await expect(settings).toContainText('前五均命中 12/12');
     await settings.screenshot({ path: info.outputPath('retrieval-settings.png') });
@@ -1975,7 +2577,7 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const send = async (prompt: string) => {
       await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     };
     await send('把旧伤验收里写旧伤的那段缩短一点，保留我的口吻，不要修改人物年龄。');
     await expect(ai.getByRole('button', { name: '接受提案', exact: true })).toBeVisible();
@@ -2004,7 +2606,7 @@ export function canvasControlScenarios(url: string): void {
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     const send = async (prompt: string) => {
       await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     };
     const apply = async () => {
       await control.getByRole('button', { name: '应用整份计划' }).click();
@@ -2125,7 +2727,7 @@ export function canvasControlScenarios(url: string): void {
     const reviews = control.getByRole('region', { name: '画布操作计划', exact: true });
     const send = async (prompt: string) => {
       await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     };
     await page.context().setOffline(true);
     await page.getByRole('button', { name: '命令面板', exact: true }).click();
@@ -2207,12 +2809,13 @@ export function canvasControlScenarios(url: string): void {
     const library = page.getByRole('region', { name: 'Echo-8 书库' });
     await library.locator('input[type=file]').setInputFiles({ name: '同名点选.e8', mimeType: 'text/plain', buffer: Buffer.from(body) });
     await expect(library).toHaveCount(0);
+    await waitForCanvasCommands(page);
     await page.getByRole('button', { name: /^打开 AI 助手/u }).click();
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     const send = async (prompt: string) => {
       await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     };
     await page.context().setOffline(true);
     await send('把武器｜旧枪和主角｜林渊用虚线连起来');
@@ -2252,7 +2855,7 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const send = async (prompt: string) => {
       await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     };
     await send('@画布操作 创建一张「测试主角」，一张「测试武器」，「测试主角」连接到「测试武器」');
     await expect(ai.getByRole('status')).toContainText('已直接完成 3 项');
@@ -2288,7 +2891,7 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     for (const prompt of ['@画布操作 新建一个叫待设计主角的节点', '@画布操作 设计主角']) {
       await ai.locator('.ai-composer textarea').fill(prompt);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
       await expect(ai.getByRole('status')).toContainText('已直接完成 1 项');
     }
     const node = page.getByRole('article', { name: /文本节点：待设计主角$/u });
@@ -2320,7 +2923,7 @@ export function canvasControlScenarios(url: string): void {
     await configure(page, url, 'openai', undefined, 'direct', false);
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill('@改写 @[段落目标] 修改第2段，保留其他段落。');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     await expect(ai.getByRole('combobox', { name: 'AI 提案写入方式' })).toHaveValue('replace', { timeout: 25_000 });
     await expect(ai.getByRole('combobox', { name: 'AI 提案写入方式' })).toContainText('替换已定位范围');
     await ai.getByRole('button', { name: '接受提案', exact: true }).click();
@@ -2343,7 +2946,7 @@ export function canvasControlScenarios(url: string): void {
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     const send = async (text: string, replies: number) => {
       await ai.locator('.ai-composer textarea').fill(text);
-      await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+      await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
       await expect(ai.getByLabel('本轮 Token 用量')).toHaveCount(replies);
     };
     await send('主角林渊害怕钟声。禁止赋予复活能力。', 1);
@@ -2374,10 +2977,10 @@ export function canvasControlScenarios(url: string): void {
     await configure(page, url, 'openai', undefined, 'direct', false);
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill('选中本地改色目标');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     await expect(ai.getByRole('status')).toContainText('已选中 1 个节点');
     await ai.locator('.ai-composer textarea').fill('@画布操作 把选中节点设为 #336699');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     await expect(control.getByText('1 项操作', { exact: true }).first()).toBeVisible();
     expect(requests).toBe(0);
@@ -2398,7 +3001,7 @@ export function canvasControlScenarios(url: string): void {
     await configure(page, url, 'openai', undefined, 'direct');
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill(LOCAL_MIXED_GRAPH);
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     await expect(ai.getByRole('status')).toContainText('已直接完成 6 项');
     await expect(page.getByRole('region', { name: '画布控制', exact: true })).toHaveCount(0);
     await ai.getByRole('button', { name: '关闭AI 助手' }).click();
@@ -2414,7 +3017,7 @@ export function canvasControlScenarios(url: string): void {
     await configure(page, url);
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill('创建17张长计划节点');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     await expect(control.getByText('17 项操作', { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 900, height: 540 });
@@ -2441,7 +3044,7 @@ export function canvasControlScenarios(url: string): void {
     await configure(page, url, 'gemini', 'gemini-2.5-flash');
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill('介绍一位修钟学徒。');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     await expect(ai).toContainText('HTTP 404');
     await expect(ai).toContainText('账号当前可用的模型');
     expect(requests).toBe(1);
@@ -2452,7 +3055,7 @@ export function canvasControlScenarios(url: string): void {
     await provider.getByRole('button', { name: '保存连接', exact: true }).click();
     await expect(provider.getByText('当前连接已就绪', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '关闭 AI 模型连接', exact: true }).click();
-  await ai.getByRole('button', { name: 'AI 对话', exact: true }).click();
+  await goToAssistantChat(page, ai);
     await ai.getByRole('button', { name: '重试上一次发送', exact: true }).click();
     await expect(ai.getByRole('log')).toContainText('修钟学徒的介绍。');
     expect(requests).toBe(2);
@@ -2508,7 +3111,7 @@ export function canvasControlScenarios(url: string): void {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
       requests++;
       const request = route.request().postDataJSON() as { tools?: unknown; messages: Array<{ content: string }> };
-      expect(request.tools).toBeUndefined();
+      expectBoundContentTools(request.tools);
       expect(request.messages.some(message => message.content.includes('AI 助手使用指南'))).toBe(true);
       const text = JSON.stringify({ text: 'AI 的旧计划正文' });
       return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: `data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n` });
@@ -2520,7 +3123,7 @@ export function canvasControlScenarios(url: string): void {
     await source.click({ position: { x: 20, y: 70 } });
     await page.getByRole('button', { name: /^打开 AI 助手/u }).click();
     await ai.locator('.ai-composer textarea').fill('@画布操作 把选中节点的正文替换为简短说明。');
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     await expect(control.getByText('1 项操作', { exact: true })).toBeVisible();
     expect(requests).toBe(1);
@@ -2554,7 +3157,7 @@ export function canvasControlScenarios(url: string): void {
     const before = await page.locator('.text-node-card').count();
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
     await ai.locator('.ai-composer textarea').fill(LOCAL_MIXED_GRAPH);
-    await ai.getByRole('button', { name: '发送给模型', exact: true }).click();
+    await ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true }).click();
     const control = page.getByRole('region', { name: '画布控制', exact: true });
     await expect(control).toBeVisible();
     await expect(control.getByText('6 项操作', { exact: true })).toBeVisible();
@@ -2651,7 +3254,7 @@ async function configure(page: Page, url: string, preset: 'openai' | 'gemini' | 
   await provider.getByRole('button', { name: '保存连接', exact: true }).click();
   await expect(provider.getByText('当前连接已就绪', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '关闭 AI 模型连接', exact: true }).click();
-    await ai.getByRole('button', { name: 'AI 对话', exact: true }).click();
+    await goToAssistantChat(page, ai);
   if (execution === 'review') {
     await page.getByRole('button', { name: '命令面板', exact: true }).click();
     const palette = page.getByRole('dialog', { name: '命令面板' });

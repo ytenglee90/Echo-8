@@ -20,6 +20,7 @@ import {
   LOCAL_SEMANTIC_PROVIDER_COMMANDS,
   LOCAL_SEMANTIC_PROVIDER_STATE_QUERY,
   LOCAL_SEMANTIC_MODELS,
+  isLocalSemanticModelId,
   type LocalSemanticModelId,
   type LocalSemanticProviderConfiguration,
   type LocalSemanticProviderPanelState,
@@ -112,10 +113,10 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
       const loadModel = async (modelId: LocalSemanticModelId, signal: AbortSignal, report: (progress: number) => void) => {
         if (modelLoaded) return;
         if (!context.workers.available()) throw new Error('当前环境无法启动本地语义 Worker');
-        const modelAsset = `bge-${modelId}-zh-v1.5` as const;
+        const modelAsset = LOCAL_SEMANTIC_MODELS[modelId].asset;
         const steps: typeof LOCAL_MODEL_DOWNLOAD_STEPS = [
-          { asset: `${modelAsset}.model`, label: '中文语义模型' },
-          { asset: `${modelAsset}.tokenizer`, label: '中文分词器' },
+          { asset: `${modelAsset}.model`, label: modelId === 'small-en' ? '英文语义模型' : '中文语义模型' },
+          { asset: `${modelAsset}.tokenizer`, label: modelId === 'small-en' ? '英文分词器' : '中文分词器' },
           { asset: `${modelAsset}.tokenizer-config`, label: '分词配置' },
           ...LOCAL_MODEL_DOWNLOAD_STEPS,
         ];
@@ -282,7 +283,7 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
       });
       context.commands.register<{ modelId: LocalSemanticModelId }>({
         type: LOCAL_SEMANTIC_PROVIDER_COMMANDS.setModel,
-        validate: (value): value is { modelId: LocalSemanticModelId } => isRecord(value) && (value.modelId === 'small' || value.modelId === 'base'),
+        validate: (value): value is { modelId: LocalSemanticModelId } => isRecord(value) && isLocalSemanticModelId(value.modelId),
         handle: async ({ modelId }) => {
           if (modelId === activeModel()) return { result: { modelId } };
           if (indexTask || modelLoading) throw new Error('请等待本地模型或索引准备完成，或先取消当前任务。');
@@ -340,6 +341,8 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
           }
           if (!enabled()) return { ready: false, reason: 'disabled' };
           const modelId = activeModel();
+          // The classifier heads were trained only for these two embedding spaces.
+          if (modelId !== 'small' && modelId !== 'base') return { ready: false, reason: 'unavailable' };
           try {
             // No canvas catalog, index build, cloud embedding or child scheduler task.
             await ensureModel(modelId, signal ?? new AbortController().signal, () => undefined);
@@ -375,7 +378,7 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
                   cacheBySource.values(),
                   vector,
                   input,
-                  `local-bge-${modelId}-zh-v1.5`,
+                  `local-${LOCAL_SEMANTIC_MODELS[modelId].asset}`,
                 )
               : emptyContribution(modelId);
             return key === 'context.localSemanticSearch@2' ? { ...result, ready: cacheState.status === 'ready' } : result;
@@ -648,7 +651,7 @@ async function embedTexts(context: PluginContext, texts: string[], signal?: Abor
 function readConfiguration(context: PluginContext): LocalSemanticProviderConfiguration {
   const value = context.store.readValue(LOCAL_SEMANTIC_PROVIDER_NAMESPACE, 'configuration');
   return isRecord(value) && typeof value.enabled === 'boolean'
-    ? { enabled: value.enabled, modelId: value.modelId === 'base' ? 'base' : 'small' }
+    ? { enabled: value.enabled, modelId: isLocalSemanticModelId(value.modelId) ? value.modelId : 'small' }
     : { enabled: true };
 }
 
@@ -657,5 +660,5 @@ function emptyCache(status: LocalSemanticProviderPanelState['cache']['status']):
 }
 
 function emptyContribution(modelId: LocalSemanticModelId = 'small'): AIContextSearchContribution {
-  return { provider: `local-bge-${modelId}-zh-v1.5`, hits: [], scanned: 0 };
+  return { provider: `local-${LOCAL_SEMANTIC_MODELS[modelId].asset}`, hits: [], scanned: 0 };
 }

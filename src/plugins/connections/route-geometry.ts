@@ -4,7 +4,7 @@ export interface RouteSegment {
   kind: 'cubic'; from: RoutePoint; controlFrom: RoutePoint; controlTo: RoutePoint; to: RoutePoint;
 }
 export interface RouteEnd extends RoutePoint { direction: RoutePoint; lead: number }
-export interface RoutePlan { from: RoutePoint; to: RoutePoint; segments: readonly RouteSegment[]; key: string }
+export interface RoutePlan { from: RoutePoint; to: RoutePoint; segments: readonly RouteSegment[]; key: string;loopLane?:{center:RoutePoint;direction:1|-1;aboveY:number;belowY:number} }
 const shift = (p: RoutePoint, v: RoutePoint, length: number): RoutePoint => ({ x: p.x + v.x * length, y: p.y + v.y * length });
 const mix = (a: RoutePoint, b: RoutePoint, t: number): RoutePoint => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const distance = (a: RoutePoint, b: RoutePoint) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -70,6 +70,35 @@ export function planSmoothRoute(from: RouteEnd, to: RouteEnd): RoutePlan {
 function finish(from: RoutePoint, to: RoutePoint, segments: RouteSegment[]): RoutePlan {
   return { from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, segments, key: segments.flatMap(segment => [segment.from, segment.controlFrom, segment.controlTo, segment.to])
     .map(p => `${p.x},${p.y}`).join(';') };
+}
+
+/** Straight sides and local C2 corner transitions form one rounded rectangular return lane. */
+export function resolveLoopLaneY(requested:number,fromY:number,toY:number):number{
+  const above=Math.min(fromY,toY)-128,below=Math.max(fromY,toY)+128;
+  return requested>above&&requested<below?requested<(above+below)/2?above:below:requested;
+}
+export function planLoopRoute(from:RoutePoint,to:RoutePoint,bounds:{x:number;y:number;width:number;height:number},bottomY?:number,bidirectional=false):RoutePlan {
+  const left=Math.min(bounds.x,from.x,to.x)-96,right=Math.max(bounds.x+bounds.width,from.x,to.x)+96;
+  const bottom=bottomY===undefined?Math.max(bounds.y+bounds.height,from.y,to.y)+128:bidirectional?resolveLoopLaneY(bottomY,from.y,to.y):Math.max(from.y+128,to.y+128,bottomY);
+  const direction=bottom<Math.min(from.y,to.y)?-1:1;
+  const radius=64,segments:RouteSegment[]=[];
+  let cursor=from;
+  const line=(point:RoutePoint)=>{if(distance(cursor,point)>.000001)segments.push(straight(cursor,point));cursor=point;};
+  const corner=(start:RoutePoint,incoming:RoutePoint,outgoing:RoutePoint)=>{
+    line(start);
+    const p=(u:number,v:number):RoutePoint=>({x:start.x+radius*(incoming.x*u+outgoing.x*v),y:start.y+radius*(incoming.y*u+outgoing.y*v)});
+    const middle=p(.8,.2),end=p(1,1);
+    // The two cubics meet with equal first/second derivatives. End curvature is zero at each straight.
+    segments.push({kind:'cubic',from:start,controlFrom:p(.2,0),controlTo:p(.6,0),to:middle},
+      {kind:'cubic',from:middle,controlFrom:p(1,.4),controlTo:p(1,.8),to:end});
+    cursor=end;
+  };
+  corner({x:right-radius,y:from.y},{x:1,y:0},{x:0,y:direction});
+  corner({x:right,y:bottom-direction*radius},{x:0,y:direction},{x:-1,y:0});
+  corner({x:left+radius,y:bottom},{x:-1,y:0},{x:0,y:-direction});
+  corner({x:left,y:to.y+direction*radius},{x:0,y:-direction},{x:1,y:0});
+  line(to);
+  return {...finish(from,to,segments),loopLane:{center:{x:(left+right)/2,y:bottom},direction,aboveY:Math.min(from.y,to.y)-128,belowY:Math.max(from.y,to.y)+128}};
 }
 
 export function orientedRoute(plan: RoutePlan, from: RoutePoint): readonly RouteSegment[] {

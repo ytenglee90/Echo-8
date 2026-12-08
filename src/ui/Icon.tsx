@@ -9,12 +9,12 @@ export type IconName =
   | 'chevron-left' | 'chevron-right' | 'home' | 'save' | 'save-as' | 'folder-open' | 'download'
   | 'snapshot' | 'restore' | 'send' | 'at' | 'check' | 'dismiss' | 'settings' | 'key'
   | 'lock' | 'unlock' | 'sun' | 'moon' | 'reset' | 'command' | 'resize'
-  | 'play' | 'stop' | 'more' | 'text' | 'replace' | 'find-replace' | 'paintbrush' | 'word'
+  | 'play' | 'pause' | 'stop' | 'more' | 'text' | 'replace' | 'find-replace' | 'paintbrush' | 'word'
   | 'pointer' | 'hand' | 'link' | 'unlink' | 'link-title' | 'unlink-title' | 'junction' | 'junction-remove' | 'group-add' | 'group-remove' | 'grid' | 'grid-horizontal' | 'grid-vertical'
   | 'font-size' | 'font-weight' | 'line-height' | 'letter-spacing'
   | 'first-indent' | 'paragraph-spacing' | 'text-color'
   | 'spellcheck' | 'autocomplete' | 'comment' | 'globe' | 'echo-8' | 'echo-file' | 'template'
-  | 'sync' | 'logout' | 'map';
+  | 'sync' | 'logout' | 'map' | 'workflow' | 'sliders' | 'panel-plus' | 'book-open';
 
 export function Icon({
   name,
@@ -203,6 +203,7 @@ function iconPaths(name: string) {
     case 'command': return <><path d="M9 6V5a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v14a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6Z" /></>;
     case 'resize': return <path d="m12 18 6-6M7 18 18 7" />;
     case 'play': return <path d="m8 5 11 7-11 7V5Z" />;
+    case 'pause': return <path d="M8 5v14M16 5v14" />;
     case 'stop': return <rect x="6" y="6" width="12" height="12" rx="2" />;
     case 'text': return <><path d="M5 5h14M12 5v14M8 19h8" /></>;
     case 'pointer': return <><path d="m5 3 14 9-7 2-3 7L5 3Z" /><path d="m12 14 4 5" /></>;
@@ -211,6 +212,10 @@ function iconPaths(name: string) {
     case 'link-title': return <><path d="M3 6h5M16 6h5M5.5 4v4M18.5 4v4" /><path strokeDasharray="2.5 2.5" d="M5.5 8v4c0 5 13 5 13 0V8" /></>;
     case 'unlink': return <><path d="M7.5 17H6a4 4 0 0 1 0-8h3M16.5 7H18a4 4 0 0 1 0 8h-3M9.5 14.5 14.5 9M4 3l16 18" /></>;
     case 'unlink-title': return <><path d="M3 6h5M16 6h5M5.5 4v4M18.5 4v4M4 3l16 18" /><path strokeDasharray="2.5 2.5" d="M5.5 8v4c0 5 13 5 13 0V8" /></>;
+    case 'panel-plus': return <><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M3 9h18m-9 3v6m-3-3h6" /></>;
+    case 'book-open': return <><path d="M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1m0-15c3-2 6-2 9-1v15c-3-1-6-1-9 1V5" /></>;
+    case 'workflow': return <><rect x="3" y="3" width="7" height="6" rx="1.5" /><rect x="14" y="15" width="7" height="6" rx="1.5" /><path d="M6.5 9v9H14m-3-3 3 3-3 3M10 6h7.5v9" /></>;
+    case 'sliders': return <><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h9m4 0h3" /><rect x="13" y="3" width="4" height="6" rx="1" /><rect x="7" y="9" width="4" height="6" rx="1" /><rect x="13" y="15" width="4" height="6" rx="1" /></>;
     case 'junction': return <><path d="M3 12h6m6 0h3l3-6m-3 6 3 6" /><circle cx="12" cy="12" r="3" /></>;
     case 'junction-remove': return <><path d="M3 12h5m8 0h2l3-6m-3 6 3 6" /><circle cx="12" cy="12" r="4" /><path d="M10 12h4" /></>;
     case 'group-add': return <><rect x="3" y="4" width="12" height="16" rx="3" /><path d="M10 12h11m-8-3-3 3 3 3" /></>;

@@ -1,4 +1,7 @@
-export interface AIRequestIdentity { sessionId: string; userTurn: number }
+export interface AIWorkflowRequestIdentity {version:1;runId:string;cardId:string;attempt:string;requestId?:string}
+export interface AIRequestIdentity { sessionId: string; userTurn: number; workflow?:AIWorkflowRequestIdentity }
+export interface AIWorkflowTraceRequest {sessionId:string;workflow:AIWorkflowRequestIdentity;cursor?:number;requestId?:string;start?:number;length?:number}
+export interface AIWorkflowTracePage {requests:Array<Omit<AIRequestSnapshot,'body'|'headers'>>;nextCursor?:number;requestId?:string;start?:number;body?:string;totalCharacters?:number}
 export interface AIRequestSnapshot extends AIRequestIdentity {
   id: string; timestamp: number; endpoint: string; method: string;
   headers: Record<string, string>; body?: string; bodyLength: number; omitted?: boolean;
@@ -14,6 +17,7 @@ declare module './commands.ts' {
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
     'ai.provider.requestTrace@1': MessageContract<AIRequestIdentity, AIRequestSnapshot[]>;
+    'ai.provider.requestTrace@2': MessageContract<AIWorkflowTraceRequest,AIWorkflowTracePage>;
   }
   interface ApplicationQueryMap {
     'ai.request.inspection@1': MessageContract<undefined, AIRequestInspectionState | undefined>;

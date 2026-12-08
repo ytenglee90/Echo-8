@@ -31,7 +31,7 @@ test('version twelve curve preferences reopen losslessly but no longer affect au
   const automatic = graph.connections.map(record => { const clean = { ...record } as typeof record & { curveBend?: unknown }; delete clean.curveBend; return clean; });
   assert.deepEqual(connectionGraphPoints(graph.connections, nodes), connectionGraphPoints(automatic, nodes));
   const saved = await restored.router.ask<ProjectSource>('system.project.source', undefined, source);
-  assert.equal(saved.plugins.find(p => p.id === 'connections')!.dataVersion, 14);
+  assert.equal(saved.plugins.find(p => p.id === 'connections')!.dataVersion, 19);
   assert.deepEqual(saved.document.namespaces.connections[line], edge);
   assert.deepEqual(saved.document.namespaces.connectionJunction[point.id as string], point);
   assert.ok(!plugin.manifest.commands?.includes('connection.rotateJunctionHandle'));

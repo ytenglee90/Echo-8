@@ -2,6 +2,7 @@ import type { AIGenerateRequest, AIGenerateStreamEvent, AITokenUsage } from '../
 import type { AIUsageAttempt } from '../../protocols/ai-usage.ts';
 import { providerTokenUsage } from './provider-transport.ts';
 import { AIUsageLedger } from './usage-ledger.ts';
+import {networkRequestWasNotSent} from '../../services/network-request-error.ts';
 
 /** One record per actual HTTP attempt, including transport retries and aborted streams. */
 export function observeProviderUsage(ledger: AIUsageLedger, request: AIGenerateRequest, provider: string, model: string,
@@ -29,7 +30,7 @@ export function observeProviderUsage(ledger: AIUsageLedger, request: AIGenerateR
         }
         return response;
       } catch (error) {
-        finish(init?.signal?.aborted ? 'cancelled' : 'failed');
+        finish(init?.signal?.aborted ? 'cancelled' : 'failed',networkRequestWasNotSent(error)?{inputTokens:0,outputTokens:0,inputEstimated:false,outputEstimated:false}:undefined);
         throw error;
       }
     },

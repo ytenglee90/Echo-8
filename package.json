@@ -30,12 +30,18 @@
     "dev:vinext": "vinext dev --port 3001",
     "start:vinext": "wrangler dev --config dist/server/wrangler.json",
     "deploy:vinext": "vinext-cloudflare deploy --config dist/server/wrangler.json --experimental-warm-cdn-cache",
-    "deploy:response-store": "wrangler deploy --config wrangler.response-store.jsonc"
+    "deploy:response-store": "wrangler deploy --config wrangler.response-store.jsonc",
+    "test:skill-exams": "node --experimental-strip-types scripts/evaluate-skill-exams.ts",
+    "test:workflow-reliability": "node --experimental-strip-types scripts/verify-workflow-reliability.ts",
+    "test:workflow-soak": "node --experimental-strip-types scripts/verify-workflow-soak.ts",
+    "test:firefox-default-sandbox": "node --experimental-strip-types scripts/verify-firefox-default-sandbox.ts",
+    "package:three-gaps-acceptance": "node --experimental-strip-types scripts/package-three-gaps-acceptance.ts"
   },
   "dependencies": {
     "@huggingface/tokenizers": "0.2.0",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",

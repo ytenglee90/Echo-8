@@ -1,0 +1,40 @@
+/** Reopen the prior real-model book and verify ordinary canvas commands without more model calls. */
+import assert from 'node:assert/strict';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {ApplicationKernel} from '../src/core/kernel.ts';
+import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
+import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
+import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
+import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
+import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
+import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
+import {parseProject,serializeProject} from '../src/plugins/import-export/codec.ts';
+import type {CollaborationState} from '../src/protocols/ai-collaboration.ts';
+import type {ConnectionGraphSnapshot} from '../src/protocols/connections.ts';
+import type {ContentSummary} from '../src/protocols/content.ts';
+import type {ProjectSource} from '../src/protocols/files.ts';
+import type {OperationLogSnapshot} from '../src/protocols/operation-log.ts';
+const kernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),createGroupsPlugin(),createConnectionsPlugin(),createCanvasControlPlugin(),createAIAssistantPlugin()],{persistenceLaunchPolicy:'memory-only'});
+const dispatch=<T=unknown>(type:string,payload?:unknown)=>kernel.router.dispatch<T>(type,payload,'core.test');
+const graph=()=>kernel.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');
+const state=()=>kernel.router.ask<CollaborationState>('ai.collaboration.state@1',undefined,'core.test');
+const hashes=async()=>{const nodes=await kernel.capabilities.request<ContentSummary[]>('content.summaries@1');return Object.fromEntries(await Promise.all(nodes.map(async node=>{const hash=createHash('sha256');for(let start=0;start<node.length;start+=8192)hash.update((await kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:node.id,start,length:Math.min(8192,node.length-start)})).text);return [node.id,hash.digest('hex')];})));};
+try{
+  await kernel.start();await dispatch('system.document.replace',await parseProject(new Blob([await readFile('artifacts/validation/2026-11-24-manager/多卷小说协作.e8')])));
+  for(let round=0;round<200&&(await graph()).connections.length<67;round++)await new Promise(resolve=>setTimeout(resolve,5));
+  const initial=await graph(),textBefore=await hashes(),tasks=(await state()).run!.tasks;assert.equal(initial.connections.length,67);assert.equal(initial.junctions.length,0);
+  assert.deepEqual(await kernel.capabilities.requestAll('connections.projection@1'),[]);
+  const edge=initial.connections.find(edge=>edge.from.kind==='assistant'&&!edge.to.kind)!;
+  const point=await dispatch<{id:string}>('connection.addJunction',{x:400,y:360,connections:[{id:edge.id,revision:edge.revision}]});
+  await dispatch('connection.moveJunction',{id:point.id,x:460,y:400,expectedRevision:1});
+  let raw=await graph();const branch=raw.connections.find(item=>item.id===edge.id)!;await dispatch('connection.setLabel',{id:branch.id,label:'生成成果',expectedRevision:branch.revision});
+  raw=await graph();await dispatch('connection.resizeLabel',{id:branch.id,expectedRevision:raw.connections.find(item=>item.id===edge.id)!.revision,width:240,height:80});
+  await dispatch('selection.set',{ids:[point.id]});await dispatch('selection.delete');assert.equal((await graph()).junctions.length,0);await dispatch('history.undo');assert.equal((await graph()).junctions.length,1);await dispatch('history.redo');assert.equal((await graph()).junctions.length,0);await dispatch('history.undo');
+  const project=await kernel.router.ask<ProjectSource>('system.project.source',undefined,'core.test');
+  const book=new Uint8Array(await(await serializeProject(project)).arrayBuffer());await dispatch('system.document.replace',await parseProject(new Blob([book])));
+  assert.equal((await graph()).junctions[0]!.x,460);assert.equal((await graph()).connections.find(item=>item.id===edge.id)!.labelWidth,240);assert.deepEqual(await hashes(),textBefore);assert.deepEqual((await state()).run!.tasks,tasks);
+  const log=await kernel.router.ask<OperationLogSnapshot>('system.operationLog@1',undefined,'core.test');const commands=log.entries.filter(entry=>entry.kind==='transaction').map(entry=>({owner:entry.owner,code:entry.code,status:entry.status}));assert(commands.some(command=>command.owner==='canvas-control'&&command.code==='canvasControl.execute@1'));
+  const directory='artifacts/validation/2026-11-24-canvas-commands';await mkdir(directory,{recursive:true});await writeFile(directory+'/普通画布连线与中转点.e8',book);
+  const report={version:1,source:'2026-11-24-manager/多卷小说协作.e8',noNewModelCalls:true,generatedNodes:Object.keys(textBefore).length-1,connectionsBefore:67,connectionsAfter:(await graph()).connections.length,junctions:(await graph()).junctions.length,textUnchanged:true,tasksUnchanged:true,reopened:true,commands,hashes:textBefore};await writeFile(directory+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify({...report,hashes:undefined}));
+}finally{for(const plugin of kernel.plugins.list().reverse())if(plugin.status==='active')await kernel.plugins.stop(plugin.id);}

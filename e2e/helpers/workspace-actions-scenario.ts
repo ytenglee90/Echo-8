@@ -1,3 +1,4 @@
+import {goToAssistantChat,openAssistantMemory} from './assistant-settings.ts';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { ApplicationKernel } from '../../src/core/kernel.ts';
@@ -10,7 +11,7 @@ import type { ProjectSource } from '../../src/protocols/files.ts';
 export function workspaceActionsScenario(url: string): void {
   test('offline named duplication preserves internal relations and the entire copy undoes once', async ({ page }) => {
     const external: string[] = [];
-    const allowed = new URL(url);
+    const allowed = new URL(url, test.info().project.use.baseURL);
     await page.route('**/*', route => {
       const request = new URL(route.request().url());
       if (request.pathname === '/api/cloud/status') return route.fulfill({ json: { configured: false, authenticated: false, accounts: [], installations: [] } });
@@ -50,7 +51,7 @@ export function workspaceActionsScenario(url: string): void {
 
   test('local sequences compose settings and views and archive the real conversation after commit', async ({ page }) => {
     const external: string[] = [];
-    const allowed = new URL(url);
+    const allowed = new URL(url, test.info().project.use.baseURL);
     await page.route('**/*', route => {
       const request = new URL(route.request().url());
       if (request.pathname === '/api/cloud/status') return route.fulfill({
@@ -74,12 +75,12 @@ export function workspaceActionsScenario(url: string): void {
     await expect(page.getByRole('region', { name: '画布小地图', exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'AI 模型连接与密钥', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '关闭 AI 模型连接', exact: true }).click();
-    await ai.getByRole('button', { name: 'AI 对话', exact: true }).click();
+    await goToAssistantChat(page, ai);
     await composer.fill('保存当前AI对话存档');
     await composer.press('Enter');
     await expect(ai.getByRole('status')).toContainText('当前对话原文与索引已保存到本地存档');
-    await ai.getByRole('button', { name: '选择本轮记忆，前往记忆中心', exact: true }).click();
-    await ai.getByRole('button', { name: '打开原文', exact: true }).first().click();
+    await openAssistantMemory(page, ai);
+    await page.getByRole('region',{name:'AI 记忆中心'}).getByRole('button', { name: '打开原文', exact: true }).first().click();
     await expect(page.locator('.editor-writing-area')).toContainText('先把画布缩放到60%');
     expect(external).toEqual([]);
   });
@@ -112,10 +113,10 @@ export function workspaceActionsScenario(url: string): void {
     const ask = async (prompt: string) => {
       const replies = ai.locator('.ai-chat-bubble.assistant:not(.ai-streaming-response)');
       const count = await replies.count();
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
       await composer.fill(prompt); await composer.press('Enter');
       await expect(replies).toHaveCount(count + 1);
-      await expect(ai.getByRole('button', { name: '发送给模型', exact: true })).toBeVisible();
+      await expect(ai.getByRole('button', { name:/^(?:发送给模型|执行本地指令)$/u, exact: true })).toBeVisible();
     };
     // Leave enough width for the editor owner's minimum pane size at both requested ratios.
     await ask('把编辑区宽度设为1600像素');
@@ -133,7 +134,7 @@ export function workspaceActionsScenario(url: string): void {
   test('the assistant belongs to the canvas and restores its draft after returning from the library', async ({ page }) => {
     const external: string[] = [];
     const errors: string[] = [];
-    const allowed = new URL(url);
+    const allowed = new URL(url, test.info().project.use.baseURL);
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => {
       const request = new URL(route.request().url());
@@ -193,7 +194,7 @@ export function workspaceActionsScenario(url: string): void {
 
   test('offline assistant focuses the actual card at exactly 60 percent and opens the minimap', async ({ page }) => {
     const external: string[] = [];
-    const allowed = new URL(url);
+    const allowed = new URL(url, test.info().project.use.baseURL);
     await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }); });
     await page.route('**/*', route => {
       const request = new URL(route.request().url());

@@ -1,3 +1,4 @@
+import {registerCanvasOperation} from './operation-runtime.ts';
 import { createId, isRecord, type PluginDefinition } from '../../core/contracts.ts';
 import {
   CANVAS_CONTROL_RESUME,
@@ -8,6 +9,7 @@ import {
   type CanvasControlReceipt,
   type CanvasControlReview,
   type CanvasControlState,
+  type CanvasControlStateV2,
   type CanvasCompoundRequest,
   type CanvasCompoundTarget,
   type CanvasControlPlan,
@@ -33,22 +35,27 @@ import { grantAgentSnapshot, newAgentDiscovery, queryAgentCanvas, readAgentCanva
 import { prepareAgentPlan } from './agent-planning.ts';
 import { verifyControlApplication } from './verification.ts';
 import { nativeCanvasIntent } from '../../services/native-canvas-intent.ts';
+import { naturalTargetFilter } from '../../services/natural-canvas-rules.ts';
 import { prepareNativeCanvasAction } from './native-actions.ts';
+import { positionControlCreations } from './creation-layout.ts';
+import { controlReviewPresentation } from './review-presentation.ts';
+import { registerGoalAudits, captureGoalBeforeRanges } from './goal-audit.ts';
 
 const CONTROL_UI_NAMESPACE = 'canvasControlUI';
 export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
   return {
     manifest: defineManifest('canvas-control', 'AI 画布控制', {
+      operationLog: { version: 1, phases: ['canvas-targets', 'canvas-read', 'canvas-validation', 'canvas-verification', 'canvas-plan', 'canvas-background'] },
       namespaces: [CONTROL_UI_NAMESPACE], namespaceDomains: { [CONTROL_UI_NAMESPACE]: 'workspace' },
       sessionOnlyWorkspace: { [CONTROL_UI_NAMESPACE]: true },
       requiresCapabilities: ['content.summaries@1', 'content.summariesById@1', 'selection.read@1', 'selection.resolve@1', 'selection.entities@1', 'canvasControl.nodesPlan@1'],
-      optionalCapabilities: ['canvasControl.nodesPlan@3', 'canvasControl.groupsPlan@2', 'canvasControl.connectionsPlan@2','content.createPlan@1', 'content.search@2', 'context.catalog@1', 'context.read@1', 'context.search@1', 'context.search@3', 'context.semanticSearch@3', 'appearance.read@1', 'appearance.updatePlan@1', 'canvasControl.nodesPlan@2', 'groups.list@1', 'connections.graph@1', 'connections.targets@1', 'annotations.list@1', 'clipboard.state@1', 'entity.deletePlan@1', 'canvasControl.groupsPlan@1', 'canvasControl.connectionsPlan@1', 'content.replacePlan@2'],
-      providesCapabilities: ['canvasControl.localCreationPlan@1','canvasControl.agentQuery@1', 'canvasControl.agentRead@1', 'canvasControl.agentPlan@1', 'canvasControl.agentPlan@2', 'canvasControl.bindContent@1', 'canvasControl.context@1', 'canvasControl.context@2', 'canvasControl.context@3', 'canvasControl.localPlan@1', 'canvasControl.localPlan@2', 'canvasControl.taskState@1', 'canvasControl.receipt@1', 'canvasControl.searchPlan@1', 'canvasControl.prepareCompound@1', 'canvasControl.completeCompound@1'],
-      commands: ['canvasControl.offerWorkspace@1', 'canvasControl.open@1', 'canvasControl.close@1', 'canvasControl.scope@1', 'canvasControl.execution@1', 'canvasControl.offer@1', 'canvasControl.workspacePreview@1', 'canvasControl.native@1', 'canvasControl.generate@1', 'canvasControl.apply@1', 'canvasControl.applyItems@1', 'canvasControl.applyItems@2', 'canvasControl.updateTitle@1', 'canvasControl.resolveTitles@1', 'canvasControl.commit@1', 'canvasControl.dismiss@1', 'canvasControl.revisePending@1', 'canvasControl.navigate@1', 'canvasControl.background.apply@1', 'canvasControl.background.dismiss@1'],
+      optionalCapabilities: ['canvasControl.operationParticipant@1','canvas.viewportCenter@1', 'canvasControl.nodesPlan@4','canvasControl.nodesPlan@3', 'canvasControl.groupsPlan@2', 'canvasControl.connectionsPlan@2','canvasControl.connectionsPlan@3','content.createPlan@1', 'content.search@2', 'context.catalog@1', 'context.read@1', 'context.search@1', 'context.search@3', 'context.semanticSearch@3', 'appearance.read@1', 'appearance.updatePlan@1', 'canvasControl.nodesPlan@2', 'groups.list@1', 'connections.graph@1', 'connections.targets@1', 'annotations.list@1', 'clipboard.state@1', 'entity.deletePlan@1', 'canvasControl.groupsPlan@1', 'canvasControl.connectionsPlan@1', 'content.replacePlan@2'],
+      providesCapabilities: ['canvasControl.goalAudit@1', 'canvasControl.localCreationPlan@1','canvasControl.agentQuery@1', 'canvasControl.agentQuery@2', 'canvasControl.agentRead@1', 'canvasControl.agentRead@2', 'canvasControl.agentPlan@1', 'canvasControl.agentPlan@2', 'canvasControl.bindContent@1', 'canvasControl.context@1', 'canvasControl.context@2', 'canvasControl.context@3', 'canvasControl.localPlan@1', 'canvasControl.localPlan@2', 'canvasControl.taskState@1', 'canvasControl.receipt@1', 'canvasControl.searchPlan@1', 'canvasControl.prepareCompound@1', 'canvasControl.completeCompound@1'],
+      commands: ['canvasControl.execute@1','canvasControl.execute@2','canvasControl.offerWorkspace@1', 'canvasControl.open@1', 'canvasControl.close@1', 'canvasControl.scope@1', 'canvasControl.execution@1', 'canvasControl.offer@1', 'canvasControl.workspacePreview@1', 'canvasControl.native@1', 'canvasControl.generate@1', 'canvasControl.apply@1', 'canvasControl.applyItems@1', 'canvasControl.applyItems@2', 'canvasControl.updateTitle@1', 'canvasControl.resolveTitles@1', 'canvasControl.commit@1', 'canvasControl.dismiss@1', 'canvasControl.revisePending@1', 'canvasControl.navigate@1', 'canvasControl.background.apply@1', 'canvasControl.background.dismiss@1'],
       dispatches: ['workspace.plan.resume@1', 'workspace.plan.run@1', 'canvasControl.apply@1', 'canvasControl.commit@1', 'canvasControl.offer@1', 'canvasControl.generate@1', 'selection.set', 'selection.delete', 'canvas.focusSelection', 'palette.setPreferences', 'palette.applyAppearance',
         'clipboard.copy', 'clipboard.paste', 'annotation.create', 'annotation.update', 'annotation.delete', 'connection.toolbarToggle@1', 'connection.addJunctionForEdges@1', 'history.undo', 'history.redo',
-        'system.action.execute', 'canvas.zoomIn', 'canvas.zoomOut', 'canvas.resetZoom', 'selection.all', 'selection.clear', 'minimap.open', 'minimap.close', 'palette.applyPresetColors@1', 'palette.applyPreset@1'],
-      queries: ['canvasControl.state@1', 'canvasControl.reviewReceipt@1'],
+        'system.action.execute', 'canvas.viewport.set@1', 'canvas.zoomIn', 'canvas.zoomOut', 'canvas.resetZoom', 'selection.all', 'selection.clear', 'minimap.open', 'minimap.close', 'palette.applyPresetColors@1', 'palette.applyPreset@1'],
+      queries: ['canvasControl.state@1', 'canvasControl.state@2', 'canvasControl.reviewReceipt@1'],
       asks: ['workspace.plan.validate@1', 'history.state', 'system.actions', 'system.document.revision'],
       events: ['document.replaced', 'history.changed', 'canvas.appearance.changed', 'canvasControl.background.applied@1'], signals: [CANVAS_CONTROL_RESUME, CANVAS_CONTROL_RESULT, 'canvasControl.updated@1', 'appearance.color.preview', OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2],
       ui: ['canvas-control.panel'], actions: ['canvas-control.open-action'],
@@ -56,6 +63,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
       permissions: ['store.own.read', 'store.own.write', 'content.context.read', 'history.manage', 'ui.overlay.contribute', 'ui.action.register', 'ui.action.execute', 'ui.shortcut.register'],
     }),
     start(context) {
+      registerCanvasOperation(context);
       const snapshots = new Map<string, ControlSnapshot>();
       const localInterpretations = new Map<string, NaturalCanvasOperation>();
       const reviews = new Map<string, StoredControlReview>();
@@ -148,6 +156,8 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         while (reviews.size > 8) {
           const oldest = reviews.keys().next().value!;
           if (reviews.get(oldest)?.review.status === 'pending') logPlan(oldest, 'expired');
+          const evicted = reviews.get(oldest);
+          if (evicted) evicted.auditBefore = undefined;
           reviews.delete(oldest);
         }
       };
@@ -164,12 +174,14 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         }
         return session;
       };
-      context.capabilities.provide({ key: 'canvasControl.agentQuery@1', invoke: async (input: CanvasControlAdmission & { query: CanvasAgentQuery }, signal) => {
+      const goalAudits = registerGoalAudits(context, reviews, agentSession);
+      for (const key of ['canvasControl.agentQuery@1', 'canvasControl.agentQuery@2'] as const) context.capabilities.provide({ key, invoke: async (input: CanvasControlAdmission & { query: CanvasAgentQuery }, signal) => {
         const id = createId('canvas-agent-query');
         const started = performance.now();
         context.signals.emit(OPERATION_LOG_STAGE_V2, { id, relatedId: input.preparationId, phase: 'canvas-targets', state: 'running', detail: { step: 'targets', route: 'model' } } satisfies OperationStageUpdateV2);
         try {
-        const result = await queryAgentCanvas(context, input, agentSession(input), lastNatural.get(input.sessionId) ?? { ids: [] }, signal);
+        await goalAudits.check(input, signal);
+        const result = await queryAgentCanvas(context, input, agentSession(input), lastNatural.get(input.sessionId) ?? { ids: [] }, signal, key === 'canvasControl.agentQuery@2');
         context.signals.emit(OPERATION_LOG_STAGE_V2, { id, relatedId: input.preparationId, phase: 'canvas-targets', state: 'completed', elapsedMs: performance.now() - started,
           detail: { step: 'targets', route: 'model', scope: input.query.mode === 'all' ? 'canvas' : input.query.mode === 'selection' ? 'selection' : 'named', matched: result.nodes.length,
             queryMode: input.query.mode, reason: result.nodes.length ? 'model-plan' : 'empty-targets' } } satisfies OperationStageUpdateV2);
@@ -183,14 +195,16 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           throw error;
         }
       } });
-      context.capabilities.provide({ key: 'canvasControl.agentRead@1', invoke: async (input: CanvasControlAdmission & { id: string; start?: number; length?: number }, signal) => {
+      for (const key of ['canvasControl.agentRead@1','canvasControl.agentRead@2'] as const) context.capabilities.provide({ key, invoke: async (input: CanvasControlAdmission & { id: string; start?: number; length?: number; maxTotalCharacters?: number }, signal) => {
         const id = createId('canvas-agent-read');
         const started = performance.now();
         const trace = (state: OperationStatus, detail?: OperationStageUpdateV2['detail']) => context.signals.emit(OPERATION_LOG_STAGE_V2,
           { id, relatedId: input.preparationId, phase: 'canvas-read', state, elapsedMs: performance.now() - started, detail: { step: 'read', route: 'model', ...detail } } satisfies OperationStageUpdateV2);
         trace('running');
         try {
-          const result = await readAgentCanvas(context, input, agentSession(input), signal);
+          if (key === 'canvasControl.agentRead@2' && ![16_000,32_000,64_000].includes(Number(input.maxTotalCharacters))) throw new Error('正文读取总预算无效');
+          await goalAudits.check(input, signal);
+          const result = await readAgentCanvas(context, input, agentSession(input), signal, key === 'canvasControl.agentRead@2' ? input.maxTotalCharacters : 16_000);
           trace('completed', { readCharacters: result.text.length });
           return result;
         } catch (error) { trace(signal?.aborted ? 'cancelled' : 'failed', { reason: controlFailureReason(error) }); throw error; }
@@ -203,7 +217,8 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         trace('running');
         try {
         if (key === 'canvasControl.agentPlan@1' && input.placements !== undefined) throw new Error('相对摆放需要画布计划接口 v2');
-        const prepared = await prepareAgentPlan(context, input, agentSession(input), execution(), signal);
+        const parent = await goalAudits.repair(input, signal);
+        const prepared = await prepareAgentPlan(context, input, agentSession(input), parent ? 'review' : execution(), signal, goalAudits.satisfiedCreation(parent));
         snapshots.set(input.preparationId, prepared.snapshot);
         localResults.set(input.preparationId, prepared.local);
         while (localResults.size > 8) localResults.delete(localResults.keys().next().value!);
@@ -279,6 +294,8 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           throw new Error('大批量新建组合只能引用本轮新建对象，不能混入已有对象修改。');
         }
         const snapshot = await captureControlSnapshot(context, { ...input, sourceIds: result.targets ?? [] }, 'selection', signal, undefined, true);
+        snapshot.membershipOnly = ['group-add', 'group-remove', 'ungroup'].includes(operation.kind) &&
+          operation.names.every(name => !naturalTargetFilter(name));
         const createsDirectly = operation.kind === 'create' || operation.kind === 'connect' || operation.kind === 'connect-many' ||
           operation.kind === 'set-body' || operation.kind === 'append' ||
           (operation.kind === 'batch' && result.plan.actions.every(action => action.type === 'create-node' || action.type === 'create-connection' || action.type === 'create-group'));
@@ -499,6 +516,9 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         },
       });
       context.queries.register({ type: 'canvasControl.state@1', handle: state });
+      context.queries.register({ type: 'canvasControl.state@2', handle: async (): Promise<CanvasControlStateV2> => ({
+        ...state(), reviews: await Promise.all([...reviews.values()].map(draft => controlReviewPresentation(context, draft, applying.has(draft.review.id)))),
+      }) });
       context.commands.register({ type: 'canvasControl.open@1', handle: () => {
         openSurface();
         if (context.store.readValue<boolean>(CONTROL_UI_NAMESPACE, 'open') === true) return {};
@@ -539,7 +559,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         focus([input.id]);
         return {};
       } });
-      context.commands.register({ type: 'canvasControl.background.apply@1', handle: async () => {
+      context.commands.register({ type: 'canvasControl.background.apply@1', operationLog: { version: 1, running: true }, handle: async () => {
         if (!background) throw new Error('没有待应用的背景颜色');
         const current = background;
         const updates = await context.capabilities.requestAll<AppearanceUpdatePlan>('appearance.updatePlan@1', { kind: 'canvas-background', color: current.color, entities: [current.entity] });
@@ -671,6 +691,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         },
       });
       context.commands.register({ type: 'canvasControl.offer@1', validate: (input): input is CanvasControlOffer => isAdmission(input) && typeof (input as CanvasControlOffer).text === 'string' && typeof (input as CanvasControlOffer).complete === 'boolean', handle: async input => {
+        await goalAudits.check(input);
         const disposition = canvasRequestDisposition(input.prompt);
         if (disposition === 'read-only') throw new Error('本轮只查看画布，不能提交修改计划。');
         const previousReceipt = existingReceipt(input);
@@ -682,8 +703,12 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         const local = localResults.get(input.preparationId);
         if (disposition === 'preview' && local?.setting) throw new Error('此设置需要明确要求后才能修改。');
         if (local && input.text !== JSON.stringify(local.plan)) throw new Error('本地操作计划已变化，请重新发送要求');
-        const plan = parseCanvasControlPlan(input.text);
+        let plan = parseCanvasControlPlan(input.text);
         validateControlScope(plan, snapshot);
+        if (plan.actions.some(action => action.type === 'create-node' && (action.x === undefined || action.y === undefined))) {
+          const catalogs = await context.capabilities.requestAll<{ entities: Array<{ bounds?: { x: number; y: number; width: number; height: number } }> }>('selection.entities@1');
+          plan = parseCanvasControlPlan(JSON.stringify(positionControlCreations(plan, snapshot.origin, catalogs.flatMap(catalog => catalog.entities.flatMap(entity => entity.bounds ? [entity.bounds] : [])))));
+        }
         snapshots.delete(input.preparationId);
         localResults.delete(input.preparationId);
         if (local) {
@@ -765,7 +790,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           review.replacement = { count: hits.length, nodeCount: new Set(hits.map(hit => hit.nodeId)).size,
             from: hits[0]!.matchedText, to: replacement, examples: hits.slice(0, 5).map(hit => `${hit.title} · ${hit.preview}`) };
         }
-        const stored = { review, snapshot, replacement: local?.replacement, placement: local?.placement, arrangement: local?.arrangement };
+        const stored = { review, snapshot, repairOf: goalAudits.parentId(input), replacement: local?.replacement, placement: local?.placement, arrangement: local?.arrangement };
         if (local?.replacesArrangement) {
           const previous = reviews.get(local.replacesArrangement);
           if (!previous || previous.review.sessionId !== input.sessionId || previous.review.status !== 'pending' ||
@@ -792,7 +817,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         return { result: rememberReceipt(input, review.replacement ? `已找到 ${review.replacement.nodeCount} 个节点中的 ${review.replacement.count} 处正文。请检查替换预览。` : `已生成 ${plan.actions.length} 项画布操作计划。请在“画布控制”中检查，点击底部固定的“应用整份计划”。`, 'pending', receiptLinks),
           transaction: { label: '显示 AI 画布操作计划', history: false, patches: [uiPatch('open', true)] } };
       } });
-      context.commands.register({ type: 'canvasControl.generate@1', validate: isPlanId, handle: async input => {
+      context.commands.register({ type: 'canvasControl.generate@1', operationLog: { version: 1, running: true }, validate: isPlanId, handle: async input => {
         const draft = reviews.get(input.id);
         if (!draft || draft.review.status !== 'pending') throw new Error('这份操作计划已处理或不存在');
         if (draft.snapshot.execution !== 'direct' || execution() !== 'direct' || !canGenerateDirectly(draft.review, draft.snapshot)) {
@@ -832,6 +857,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           if (original) logPlan(id, 'expired');
           throw new Error('操作计划已经过期，请重新生成');
         }
+        await goalAudits.assertReview(original);
         if (original.review.status !== 'pending' || applying.has(id)) throw new Error('这份操作计划已处理');
         if (original.native) {
           if (items && (items.length !== 1 || items[0] !== 1)) throw new Error('这份计划只包含一项操作。');
@@ -862,9 +888,11 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         const token = createId('control-commit');
         applying.set(id, { token, draft });
         logPlan(id, 'running');
+        publish();
         try {
           const changedIds = [...new Set([...draft.snapshot.writable, ...draft.review.actions.flatMap(action => 'id' in action ? [action.id] : [])])];
           draft.before = (await readTaskMarkers(context, changedIds)).markers;
+          draft.auditBefore = await captureGoalBeforeRanges(context, draft);
           const result = await context.commands.invoke('canvasControl.commit@1', { id, token });
           draft.createdIds = result.createdIds;
           draft.created = result.created;
@@ -896,7 +924,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           original.review.error = error instanceof Error ? error.message : String(error); logPlan(id, 'failed'); publish(); throw error;
         } finally { applying.delete(id); }
       };
-      context.commands.register({ type: 'canvasControl.apply@1', validate: isPlanId, handle: input => applyReview(input.id) });
+      context.commands.register({ type: 'canvasControl.apply@1', operationLog: { version: 1, running: true }, validate: isPlanId, handle: input => applyReview(input.id) });
       const editableReview = (id: string) => {
         const draft = reviews.get(id);
         if (!draft || draft.snapshot.expiresAt < Date.now()) throw new Error('操作计划已经过期，请重新生成');
@@ -975,7 +1003,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         if (candidates.length !== 1) throw new Error(candidates.length ? '这段对话有多份待应用计划，请在画布控制中选定一份。' : '这段对话没有可应用的预览。');
         return applyReview(candidates[0]!, input.items);
       } });
-      context.commands.register({ type: 'canvasControl.commit@1', validate: (input): input is { id: string; token: string } => isPlanId(input) && typeof (input as { token?: unknown }).token === 'string', handle: async input => {
+      context.commands.register({ type: 'canvasControl.commit@1', operationLog: { version: 1, running: true }, validate: (input): input is { id: string; token: string } => isPlanId(input) && typeof (input as { token?: unknown }).token === 'string', handle: async input => {
         const active = applying.get(input.id);
         if (!active || active.token !== input.token || active.draft.review.status !== 'pending') throw new Error('画布控制提交授权已失效');
         const { draft } = active;
@@ -1003,7 +1031,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
       } });
       context.events.subscribe('document.replaced', () => {
         for (const [id, draft] of reviews) if (draft.review.status === 'pending') logPlan(id, 'expired');
-        snapshots.clear(); reviews.clear(); lastPlacementBySession.clear(); localResults.clear(); compoundDrafts.clear(); localInterpretations.clear(); agentSessions.clear(); receipts.clear(); lastNatural.clear(); navigation = undefined;
+        goalAudits.clear(); snapshots.clear(); reviews.clear(); lastPlacementBySession.clear(); localResults.clear(); compoundDrafts.clear(); localInterpretations.clear(); agentSessions.clear(); receipts.clear(); lastNatural.clear(); navigation = undefined;
         if (background) clearBackground(); else publish();
       });
       context.events.subscribe('history.changed', publish);

@@ -10,6 +10,50 @@
 
 | ADR | 决策 | 状态／后续 |
 |---|---|---|
+| [0235](ADR-0235-NESTED-REWORK-AND-RESUME.md) | 嵌套返工保留上轮参考、未发送暂停保留改稿、自写校验与新页继续 | 有效，补充 0227/0232/0234；AI 数据 23、previousOutputs v1，容器与连接格式不变 |
+| [0234](ADR-0234-MANUAL-REVISION-RERUN-CONTEXT.md) | 人工改稿作为重跑来源、明确重试保留来源、采用后重建循环轮数锁 | 有效，补充 0227/0232/0233；公开消息与持久格式不变 |
+| [0233](ADR-0233-MANUAL-CHECKPOINT-PUBLICATION.md) | 待交接成果编辑、实际采用原文、明确重试诊断与原生格式提示 | 有效，补充 0226/0227/0232；公开消息与持久格式不变 |
+| [0232](ADR-0232-WORKFLOW-WORKBENCH.md) | 实际发送请求、成果修订目录、本机流程模板与人工接管后继续 | 有效，补充 0225/0227/0230/0231；可选 artifact v1、模板 v1、requestTrace@2、recover@2 |
+| [0231](ADR-0231-TOOL-ADMISSION-AND-BOUND-RECEIPTS.md) | 工具日志等待后复核暂停与来源，取消后文档绑定回执与原始数据隔离 | 有效，补充 0226/0230；tool.settle@3，持久格式不变 |
+| [0230](ADR-0230-WORKFLOW-LIFECYCLE-SETTLEMENT.md) | 取消后绑定身份的用量结算、未发送证据保留、暂停未开始尝试与复杂流程恢复 | 有效，补充 0225/0229；request.settle@2，持久格式不变 |
+| [0229](ADR-0229-BOUNDED-WORKFLOW-ADMISSION.md) | 大型结构原子事务、生成请求等待、发送前复核、实际执行容量与历史私有共享 | 有效，补充 0225/0228；execute@2、connectionsPlan@3、execution.capacity@1，持久格式不变 |
+| [0228](ADR-0228-JOURNAL-BARRIER-CHECKPOINT-SCHEDULING.md) | 日志确认与自动恢复快照分离调度、无存储日志有界保留 | 有效；通用持久化协调，公开协议与持久格式不变 |
+| [0227](ADR-0227-ASSISTANT-CONTEXT-ASSEMBLY-AND-PREFLIGHT.md) | 每张助手卡共享上下文装配、技能上下文契约、零模型预检和首次装配来源预算 | 有效，补充并局部替代 0178/0207/0225/0226；AI 数据 22，个人技能 payload 8，context v1 |
+| [0226](ADR-0226-ASSISTANT-ENGINE-HARDENING.md) | 发布前统一校验、外部技能无损适配、结构交集预检、可取消准备与工具回执对账 | 有效，补充并局部替代 0225；AI 数据 21，个人技能库 payload 7，tool.settle@2 |
+| [0225](ADR-0225-ASSISTANT-CARD-ENGINE.md) | 技能驱动的通用助手卡引擎、冻结计划、日志确认与执行租约 | 有效；替代固定业务审校；AI 数据 20，engine v1 |
+| [0224](ADR-0224-ASSISTANT-MEMORY-ISOLATION.md) | 助手记忆身份隔离与明确共享权限 | 有效；AI 数据 19 的早期版本拒绝规则继续保留 |
+| [0223](ADR-0223-MULTI-OUTPUT-LOOP-ACCEPTANCE.md) | 多成果与逐份循环验收、完整回执汇总 | 有效；替代 0213 的单报告与禁止逐份限制；AI 数据 18 |
+| [0222](ADR-0222-ASSISTANT-CAPSULES-AND-MINIMAP.md) | 助手卡胶囊外形、只读概览 v2 与小地图导航 | 有效；兼容群组概览 v1，持久格式不变 |
+| [0221](ADR-0221-DECLARATIVE-OPERATION-LOG-OWNERSHIP.md) | 所有者声明日志策略、阶段租约与统一取消等待 | 有效；可选运行时元数据 v1，既有日志消息与持久格式不变 |
+| [0218](ADR-0218-ACCEPTANCE-CLOSURE-AND-WAIT-CYCLE-GUARDS.md) | 完整验收范围、循环放行依赖环检查与停滞诊断 | 有效；修复局部启动绕过验收和跨循环互等；AI 数据 16 |
+| [0217](ADR-0217-LOCAL-AND-NESTED-ASSISTANT-LOOPS.md) | 局部与嵌套循环、上游回线识别、按层执行与交互状态释放 | 有效；替代 0216 的先开关识别及禁止嵌套限制；AI 数据 15 |
+| [0216](ADR-0216-MANUAL-LOOP-CONNECTIONS-AND-HEIGHT.md) | 独立循环开关、手动回线、底边高度拖动与端点跟随宽度 | 有效；替代 0215 的自动选点及删线关开关；AI 数据 14、连接数据 18、剪贴板 11 |
+| [0215](ADR-0215-NATIVE-LOOP-LINE-PROPERTIES.md) | 单条循环线、原生连线属性与重连、文本轮数和统一高亮总览 | 有效；补充 0206/0214，替代 0213 的重连限制；连接数据 17、剪贴板 10、AI 数据 13 |
+| [0206](ADR-0206-FIXED-ASSISTANT-FLOW-PORTS.md) | 助手固定左输入右输出、反向拖线归一与有向中转路径箭头 | 有效；补充 0203/0205，仅助手关联连线，持久格式与版本不变 |
+| [0205](ADR-0205-GROUP-WORKFLOW-AND-CONTENT-CAPABILITIES.md) | 群组输入输出与依赖等待、并发汇入、20 项完整流程资料能力及文本框原生写入 | 有效；替代 0204 的十项只读限制和 300 字符假设；已有绑定@1、AI 数据 6、文件格式不变 |
+| [0204](ADR-0204-WORKFLOW-SCOPE-AND-VISIBLE-TEXTBOX-CONTENT.md) | 流程专用能力、助手默认实线、文本框可见文字及按需滚动条 | 部分被 0205 替代（能力范围与文本框长度）；AI 数据 6 迁移 5，来源 content@1；替代 0196 的隐式标题区和 0202 的通用画布选项 |
+| [0203](ADR-0203-ASSISTANT-CONNECTION-SUMMARY-AND-MEMORY-NAMES.md) | 真实连接只读展示、记忆卡统一命名及技能图标状态 | 有效；新增 connections@1 查询，替代 0200/0201/0202 的设置改名与技能自动改名，格式不变 |
+| [0202](ADR-0202-CONNECTION-DRIVEN-TASKS-AND-GRANULAR-SKILL-GRANTS.md) | 连线驱动任务、聊天赋值、自动命名及 34 项独立能力 | 部分被 0203 替代（设置改名与技能自动改名）；能力 v3、automation@2、本机载荷 5 和连线驱动执行保留；0205 调整为 20 项流程资料能力 |
+| [0201](ADR-0201-UNIFIED-ASSISTANT-SETTINGS-AND-SKILL-EXCHANGE.md) | 助手设置合并、实际对象绑定、统一 Markdown 技能、标准文件交换及调色 | 部分被 0202 替代；原协议、对象绑定与标准交换保留，冗余任务字段及入口已移除 |
+| [0200](ADR-0200-NATURAL-ROLE-AUTHORING-AND-AUTOMATION.md) | 中文角色配置、显式自动化能力、自定义角色工具准入及卡片双击 | 有效；个人技能载荷 3 兼容 1/2，新增 create/update@2 和 automation@1，书籍格式不变 |
+| [0199](ADR-0199-EDITABLE-MANAGER-BUSINESS-RULES.md) | 经理业务规则统一到可编辑技能，额外系统消息仅保留工具协议 | 有效；补充 0195/0197，权限及执行校验保留，无持久格式变更 |
+| [0198](ADR-0198-COMPACT-ASSISTANT-CARDS.md) | 紧凑助手卡、40% 状态与运行入口、统一 300×96 几何 | 有效；部分替代 0191/0192/0194/0196 的卡片展示，协议和文件格式不变 |
+| [0197](ADR-0197-UNIFIED-EDITABLE-SKILLS-AND-CANVAS-FRAME.md) | 统一角色技能入口、完整规则编辑及跨插件公共高亮框 | 有效；个人技能载荷 2 兼容 1，书籍和记忆格式不变 |
+| [0192](ADR-0192-ASSISTANT-CARD-RUN-LABELS-AND-LOD.md) | 卡片内运行、外部连线文字所有者、缩放分级与长文预算 | 有效，部分替代 0191，保留外层书籍和记忆格式 |
+| [0191](ADR-0191-ASSISTANT-CANVAS-INTERACTION-AND-UNIFIED-SKILLS.md) | 助手卡统一画布连线/删除、简化设置与统一技能入口 | 有效，部分替代 0190 的 UI 交互，保留执行与历史规则 |
+| [0189](ADR-0189-CONNECTION-CREATION-LABELS-AND-GEMINI-CORRECTIONS.md) | 新连接保留原线、入向标注与 Gemini 有效纠错续轮 | 有效；补充 0138、0143、0147、0188，不改记忆和书籍格式 |
+| [0188](ADR-0188-NODE-MENTIONS-AND-LOCAL-WORKSPACE-PHRASES.md) | 节点专用引用、编辑区别名、零模型连线与技能统一视觉 | 有效；补充 0162、0177、0185–0187，保留历史与书籍格式 |
+| [0187](ADR-0187-GOAL-ACCEPTANCE-AND-BOUNDED-REPAIR.md) | 实际正文与关系验收、有界缺项修正及完整工具回执 | 有效；补充 0175、0177–0186，保留原文、索引和书籍格式 |
+| [0186](ADR-0186-AGENT-RECOVERY-AND-SKILL-CONTINUITY.md) | Agent 恢复进度、结构化错误、技能持续遵循与流式终止 | 有效；补充 0175、0177–0185 |
+| [0185](ADR-0185-STANDARD-SKILL-RESOURCES.md) | 标准 SKILL.md 与附属文本渐进读取 | 有效；补充 0178、0181，替代旧单文件格式限制 |
+| [0184](ADR-0184-LONG-TASK-CONTEXT-AND-CURRENT-TURN.md) | 长任务工具对压缩、历史回读与当前轮要求 | 有效；补充 0177–0180 |
+| [0183](ADR-0183-DOCUMENT-INDEPENDENT-CLOUD-BLOCK-STREAMS.md) | 云分块压缩流独立于文档 Blob，保留既有编码 | 有效；补充 0081、0129 |
+| [0182](ADR-0182-CANVAS-POINTER-OWNERSHIP.md) | 指针归属、批量 SVG 命中与跨浏览器交互验证 | 有效；补充 0107、0109、0116 |
+| [0181](ADR-0181-LOCAL-SKILL-PACKAGES.md) | 本地 SKILL.md 安装更新移除、修订固定和工作区存储 | 有效；补充 0178–0180 |
+| [0180](ADR-0180-LIVE-EVALUATED-AUTONOMOUS-TOOLS.md) | 真实模型回归驱动的自主工具调度、正文锚点与命中范围 v2 | 有效；替代默认强制多阶段规划，补充 0177–0179 |
+| [0179](ADR-0179-UNIFIED-AGENT-WORKFLOW-TOOLS.md) | 专用流程工具化、统一执行器和跨阶段运行记录 | 有效；补充 0162、0175–0178，替代旧 JSON-only 及独立流程执行限制 |
+| [0178](ADR-0178-MAIN-AGENT-CONTEXT-SKILLS-AND-WORK-MODES.md) | 共享 Agent 上下文与工具循环、渐进技能、会话处理强度 | 有效；专用流程尚未工具化的阶段性限制由 0179 替代，其余预算、技能与配置继续有效 |
+| [0177](ADR-0177-BOUNDED-AGENT-CONTINUATION.md) | 真实回执驱动的有界连续执行、共享预算与未完成状态 | 有效；补充 0175、0176，替代固定四次规划／八轮工具的提前退出策略 |
 | [0165](ADR-0165-MEMBERSHIP-PREVIEW-CONFLICTS.md) | 群组成员预览的冲突范围 | 有效；仅成员加入/移出忽略正文修订，其他动作仍严格校验 |
 | [0164](ADR-0164-MODEL-CANCELLATION-LIFETIME.md) | 模型取消信号的完整生命周期 | 有效；补充 0050、0162、0163，不改公开协议或文件格式 |
 | [0001](ADR-0001-MICROKERNEL.md) | Headless microkernel with governed plugin runtime | 有效 |
@@ -153,7 +197,7 @@
 
 | [0136](ADR-0136-AI-TEXT-BOOK-INPUT.md) | AI 直接编写 TXT、改后缀即可打开的文本书籍输入 | 有效；新增 echo-8-ai-book v1 输入，保存迁移为原生 v2；原生 CRC 和数据库格式不变 |
 
-| [0137](ADR-0137-E8-EXTENSION-AND-CONNECTION-HOVER.md) | 书籍改用 .e8，悬停查看关联连线 | 有效；替代旧扩展名规则，书籍字节格式不变 |
+| [0137](ADR-0137-E8-EXTENSION-AND-CONNECTION-HOVER.md) | 书籍改用 .e8，悬停高亮关联连线 | 有效；2026-11-24 移除关联列表提示框，保留高亮与显隐，书籍格式不变 |
 
 | [0138](ADR-0138-AI-CANVAS-CONTROL.md) | AI 画布控制、范围快照与原子计划审查 | 有效；新增控制 v1 公共协议及临时工作区，书籍格式不变 |
 
@@ -206,5 +250,56 @@
 | [0162](ADR-0162-REVIEWED-SEMANTIC-WORKSPACE-CONTROLS.md) | 模型辅助解析、可核对计划与大批量新建 | 有效，部分替代 0157，补充 0159–0161，保留旧协议和书籍格式 |
 
 | [0163](ADR-0163-LEARNING-RECORDS-AND-COMPACT-ASSISTANT.md) | 统一学习记录、紧凑输入区、群组编号与动作扩展 | 有效，补充 0160、0162，保留账户与书籍格式 |
+
+| [0190](ADR-0190-ASSISTANT-COLLABORATION-AND-TEXT-OUTPUTS.md) | 助手协作卡片、文字成果绑定、并发与经理工具 | 有效，补充 0178、0181，保留外层书籍与记忆格式 |
+
+| [0191](ADR-0191-ASSISTANT-CANVAS-INTERACTION-AND-UNIFIED-SKILLS.md) | 助手卡片的画布交互与统一技能 | 有效，补充 0190 |
+| [0192](ADR-0192-ASSISTANT-CARD-RUN-LABELS-AND-LOD.md) | 卡片运行、来源连线标签与缩放分级 | 有效，补充 0190、0191，保留外层书籍格式 |
+| [0193](ADR-0193-COLLABORATION-CONTINUITY-CHECKS.md) | 发布前内容检查、上下文完整修订与版本兼容 | 有效，补充 0190、0192；AI 数据版本 2，外层书籍与记忆格式不变 |
+| [0194](ADR-0194-SHARED-CANVAS-INTERACTION-AND-REUSABLE-ROLES.md) | 共用连线、拖动、吸附和外框；一个角色逐项产出多份成果 | 有效，部分替代 0191、0192，补充 0193；AI 数据版本 3，保留旧书迁移 |
+| [0196](ADR-0196-COLLABORATION-THROUGH-CANVAS-COMMANDS.md) | 协作调用画布指令、普通连线中转点、实线流程与虚线插入 | 有效，替代 0192/0194 的依赖虚线和投影路径 |
+| [0195](ADR-0195-MANAGER-CHAT-AND-TASK-COMMAND-INGRESS.md) | 经理对话配置与协调、后台指令隔离及完整来源分批审校 | 有效，补充 0190、0193、0194；保留书籍、记忆及 AI 数据版本 |
+
+| [0207](ADR-0207-COLLABORATION-EXECUTION-RELIABILITY.md) | 流程预算、持久候选、来源失效与分段运行追踪 | 有效，补充 0193/0195/0196/0205/0206；AI 数据 7，任务工作单元指令 v2 |
+
+| [0208](ADR-0208-UNIFIED-SKILL-BUNDLES-AND-EXECUTION-STATUS.md) | 统一多文件技能、本机画布授权与共享执行状态 | 部分被替代；0251替代固定文件模板，0252整合设置开关，其余本机授权与执行边界继续有效；设置栏目由0209调整 |
+| [0209](ADR-0209-ASSISTANT-SETTINGS-MEMORY-AND-LOCAL-MODE.md) | 记忆库整合、顶部设置入口、本地指令与单主输入准入 | 部分被替代；开关交互见0252，上游限制见0211；其余栏目、标题及本地指令继续有效 |
+| [0210](ADR-0210-ASSISTANT-LINK-RULES-V2.md) | 助手任务实线、资料读取与成果展示虚线，按对象自动归一 | 有效，替代 0196/0205/0209 的旧连线分类与群组隐式任务依赖；连接数据 16、AI 数据 9、剪贴板 9 |
+| [0211](ADR-0211-MULTI-UPSTREAM-COLLABORATION-FAN-IN.md) | 自动编排、原生连线与执行调度统一支持多上游汇合 | 有效，替代 0209/0210 的单上游限制；沿用现有版本化多上游协议，无新增数据迁移 |
+
+| [0212](ADR-0212-GROUP-OUTPUT-MEMBER-DESTINATIONS.md) | 群组输出展开现有成员，与独立节点分别写入且不更改成员 | 有效，替代 0205/0210 的成果自动入组；AI 数据 10、任务输出目标快照 v1 |
+
+| [0213](ADR-0213-BOUNDED-ASSISTANT-LOOPS.md) | 有限轮次的助手循环、结构化验收、反馈与主动操作授权文案 | 有效，补充 0207/0210/0211/0212；AI 数据 11，循环定义与执行状态 v1 |
+| [0214](ADR-0214-SKILL-DRIVEN-LOOP-DECISIONS.md) | 循环判断统一来自验收助手所选技能，移除手填条件 | 有效，替代 0213 的手填条件；AI 数据 12、循环定义 v2，原条件归档保留 |
+
+| [0215](ADR-0215-NATIVE-LOOP-LINE-PROPERTIES.md) | 原生循环线与属性 | 有效，补充 0214 |
+| [0216](ADR-0216-MANUAL-LOOP-CONNECTIONS-AND-HEIGHT.md) | 手动回线与高度 | 高度扩展见 0219 |
+| [0217](ADR-0217-LOCAL-AND-NESTED-ASSISTANT-LOOPS.md) | 局部与嵌套循环 | 交叉限制由 0219 替代 |
+| [0218](ADR-0218-ACCEPTANCE-CLOSURE-AND-WAIT-CYCLE-GUARDS.md) | 完整验收范围与互等检查 | 有效，组屏障由 0219 扩展 |
+| [0219](ADR-0219-COOPERATIVE-LOOPS-AND-SIGNED-RETURN-LANES.md) | 多回线共同验收、交叉组与居中双向回线 | 有效；AI 数据 17、连接数据 19、剪贴板 12 |
+| [0220](ADR-0220-LOOP-CONNECTION-LISTS-AND-NO-NEW-JUNCTIONS.md) | 循环收发连接列表与禁止新增循环中转点 | 有效，替代 0215/0219 的新增中转点规则；格式不变 |
+| [0236](ADR-0236-PROFESSIONAL-SKILL-LIBRARY.md) | 独立专业文字技能库、目录 v2 与搜索 | 有效；兼容目录 v1，存储和画布格式不变 |
+| [0237](ADR-0237-SOURCE-MEASUREMENTS-AND-SKILL-QUALITY.md) | 来源范围测量、技能质量与内置修订 | 有效；业务仍由技能决定，持久格式不变 |
+| [0238](ADR-0238-DECLARATIVE-SKILL-SCRIPTS.md) | 声明式技能脚本、专业手册与可追溯状态候选 | 有效；不执行任意代码，不改变画布存储格式 |
+| [0239](ADR-0239-CHECKED-TEXT-PROJECTION-AND-QUALITY-EVALUATION.md) | 原样交付已检查文字、导出快照隔离与固定质量对照 | 有效；兼容脚本v1，存储格式不变 |
+| [0240](ADR-0240-BUDGETED-OPTIONAL-SKILL-RESOURCES.md) | 按剩余预算补读技能资料，预留同批后续回执 | 有效；v1回执增加可选续读字段，持久格式不变 |
+| [0241](ADR-0241-TRUNCATED-TOOL-BATCHES.md) | 截断工具响应整批不执行，禁止半批发布 | 有效；兼容普通回答续写，持久格式不变 |
+| [0242](ADR-0242-STRUCTURED-ASSISTANT-RESULT-SUBMISSION.md) | 循环及多成果卡按原生工具提交完整结构 | 有效；工具参数v1，画布和持久格式不变 |
+| [0243](ADR-0243-SUBMITTED-TEXT-ARRAYS.md) | 两份未保存文字的版本对照与明确来源标记 | 有效；可选参数扩展，持久格式不变 |
+| [0244](ADR-0244-FAILED-TASK-INPUT-INVALIDATION.md) | 失败卡保留输入的人工修订与保存恢复 | 有效；重用受影响重跑，协议和持久格式不变 |
+| [0245](ADR-0245-ATOMIC-SKILL-PARAMETER-BATCHES.md) | 长参数分片准备、一次原子计算与保存 | 有效；脚本程序v3、临时批次v1，持久格式不变 |
+| [0246](ADR-0246-THREE-ASSISTANT-CONNECTION-CONTRACT.md) | 三类助手连线的统一强制校验与技能判定栅栏 | 有效；只读语义及诊断v1，持久格式不变 |
+
+| [0247](ADR-0247-ASSISTANT-EXECUTION-FOUNDATION.md) | 模型配置冻结、统一预算时限、类型化故障与纯计算片段恢复 | 有效；AI 数据24、可选限额v1、脚本v4及检查点v1 |
+
+| [0248](ADR-0248-LIVE-FOUNDATION-LIMITS-AND-RECOVERY.md) | 真实模型预算、超时、分片恢复与循环返工验证 | 有效；统一通用时限上限，既有持久协议不变 |
+
+| [0249](ADR-0249-EVIDENCE-IMPACT-AND-WORKFLOW-DIAGNOSTICS.md) | 技能资料与证据验收、改稿影响及版本对照、整图诊断与无进展暂停 | 有效；AI数据25无损暂停旧运行，外层书籍不变 |
+
+| [0250](ADR-0250-PERSISTENT-SOURCE-VERSIONS-AND-EXTENDED-ACCEPTANCE.md) | 历史资料随书籍保存、默认 Firefox 沙箱及三小时持续验收 | 有效；AI数据26，补充0249资料历史保存边界 |
+
+| [0251](ADR-0251-STANDARD-SKILL-FILE-TREE.md) | 标准 Skill 文件树与单文件新建、无损旧布局兼容 | 有效；部分替代0208固定编辑模板，个人技能载荷9，画布不变 |
+
+| [0252](ADR-0252-UNIFIED-ASSISTANT-AUTOMATION-SWITCH.md) | 助手自动操作与成果交接统一开关 | 有效；部分替代0208、0209分离开关，保留本机授权与书籍边界 |
 
 新增 ADR 时必须使用下一个未占用编号，同时在本表登记状态和明确的替代关系。不要通过删除旧文件来“解决”冲突。

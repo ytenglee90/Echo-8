@@ -22,6 +22,7 @@ export interface AIComposerProps {
   dropReady: boolean;
   status: AIStatusSignal['state'];
   sendDisabled: boolean;
+  localCommands?:boolean;
   mentionMenuId: string;
   mentionMenuOpen: boolean;
   mentionSuggestions: readonly AIMentionSuggestion[];
@@ -53,6 +54,7 @@ export function AIComposer({
   dropReady,
   status,
   sendDisabled,
+  localCommands=false,
   mentionMenuId,
   mentionMenuOpen,
   mentionSuggestions,
@@ -111,7 +113,7 @@ export function AIComposer({
           aria-activedescendant={mentionMenuOpen && activeSuggestion
             ? `ai-mention-${assistantId}-${activeSuggestion.id}`
             : undefined}
-          placeholder="直接描述任务；输入 @ 查看通用命令或引用画布节点；Enter 发送，Ctrl/⌘ + Enter 换行"
+          placeholder="直接描述任务；输入 @ 引用画布节点；Enter 发送，Ctrl/⌘ + Enter 换行"
           onCompositionStart={onCompositionStart}
           onCompositionEnd={onCompositionEnd}
           onChange={onChange}
@@ -124,14 +126,14 @@ export function AIComposer({
         {controls}
         <IconButton
           icon={canStop ? 'stop' : 'send'}
-          label={canStop ? '停止本次生成' : '发送给模型'}
+          label={canStop ? '停止本次生成' : localCommands?'执行本地指令':'发送给模型'}
           className="ai-send-button"
           disabled={!canStop && sendDisabled}
           onClick={canStop ? onStop : onSend}
         />
         </div>
         {mentionMenuOpen && (
-          <div id={mentionMenuId} className="ai-mention-menu" role="listbox" aria-label="@ 命令和文字节点">
+          <div id={mentionMenuId} className="ai-mention-menu" role="listbox" aria-label="引用画布节点">
             {mentionSuggestions.map((suggestion, index) => (
               <button
                 key={suggestion.id}
@@ -144,12 +146,12 @@ export function AIComposer({
                 onPointerMove={() => onActiveMention(index)}
                 onClick={() => onChooseMention(suggestion)}
               >
-                <Icon name={suggestion.kind === 'source' ? 'text' : suggestion.kind === 'memory' ? 'at' : 'command'} size={14} />
+                <Icon name="text" size={14} />
                 <span><strong>{suggestion.label}</strong><small>{suggestion.detail}</small></span>
               </button>
             ))}
             {mentionSuggestions.length === 0 && (
-              <p className="ai-mention-empty">没有匹配的指令或文字节点</p>
+              <p className="ai-mention-empty">没有匹配的画布节点</p>
             )}
           </div>
         )}

@@ -56,6 +56,7 @@ export interface MemoryManagementRuntime {
   context: PluginContext;
   readMemoryIndexes: () => Record<string, AIMemoryIndexRecord>;
   readSessions: () => Record<string, AISessionRecord>;
+  renameSessionPlan?: (sessionId:string,title:string)=>EntityDeletePlan;
   setMemoryDirectory: (directory: FileDirectoryTarget) => void;
   scheduleMemoryFileExport: (
     memory: AIMemoryIndexRecord,
@@ -76,6 +77,7 @@ export function registerAIMemoryManagementRuntime({
   context,
   readMemoryIndexes,
   readSessions,
+  renameSessionPlan,
   setMemoryDirectory,
   scheduleMemoryFileExport,
   invalidateState,
@@ -159,6 +161,7 @@ export function registerAIMemoryManagementRuntime({
           const updatedAt = Date.now();
           const previousFileStem = memory.localFileStem ?? createMemoryFileStem(memory.title, memory.sourceId);
           const localFileStem = createMemoryFileStem(sourceRename.resolvedTitle, memory.sourceId);
+          const assistantRename=renameSessionPlan?.(memory.sessionId,sourceRename.resolvedTitle);
           return {
             result: { title: sourceRename.resolvedTitle },
             transaction: {
@@ -166,6 +169,7 @@ export function registerAIMemoryManagementRuntime({
               patches: [
                 ...sourceRename.patches,
                 ...(indexRename?.patches ?? []),
+                ...assistantRename?.patches??[],
                 {
                   op: 'set', domain: 'document', namespace: AI_MEMORY_NAMESPACE, key: memory.sourceId,
                   value: { ...memory, title: sourceRename.resolvedTitle, localFileStem, updatedAt },
@@ -178,6 +182,7 @@ export function registerAIMemoryManagementRuntime({
               events: [
                 ...(sourceRename.events ?? []),
                 ...(indexRename?.events ?? []),
+                ...assistantRename?.events??[],
                 {
                   type: 'ai.memory.updated',
                   payload: { sourceId: memory.sourceId, action: 'rename', previousFileStem, localFileStem },

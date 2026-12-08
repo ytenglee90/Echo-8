@@ -1,30 +1,24 @@
 'use client';
+import {LOCAL_COMMAND_PROVIDER,LOCAL_COMMAND_LABEL} from './local-provider.ts';
+
 
 import type {
   AIMemoryCatalogSnapshot,
-  AIPromptTemplateRecord,
   AIProviderCatalog,
   AIProviderOption,
 } from '../../protocols/ai.ts';
 import type { ViewClient } from '../../core/contracts.ts';
 import { IconButton } from '../../ui/Icon.tsx';
-import { AIMemoryShortcut } from './AIMemoryViews.tsx';
+
 
 export function AIChatHeader({
-  client,
-  assistantId,
   providerSelectionAvailable,
   providerCatalog,
   selectedProviderId,
   selectedProvider,
   webSearchEnabled,
-  selectedPromptTemplate,
-  memoryCatalog,
-  selectedMemorySourceIds,
-  contextMode,
   onSelectProvider,
   onToggleWebSearch,
-  onOpenPromptTemplates,
 }: {
   client: ViewClient;
   assistantId: string;
@@ -33,15 +27,15 @@ export function AIChatHeader({
   selectedProviderId: string;
   selectedProvider?: AIProviderOption;
   webSearchEnabled: boolean;
-  selectedPromptTemplate?: AIPromptTemplateRecord;
   memoryCatalog: AIMemoryCatalogSnapshot;
   selectedMemorySourceIds: ReadonlySet<string>;
   contextMode: 'automatic' | 'explicit-only';
+  hasSkills: boolean;
   onSelectProvider: (resourceId: string) => void;
   onToggleWebSearch: () => void;
-  onOpenPromptTemplates: () => void;
 }) {
-  const modelLabel = selectedProvider
+  const local=selectedProviderId===LOCAL_COMMAND_PROVIDER||!selectedProvider;
+  const modelLabel = local?LOCAL_COMMAND_LABEL:selectedProvider
     ? selectedProvider.model || '未填写模型'
     : providerCatalog.options.length ? '请选择模型' : '模型未配置';
 
@@ -52,13 +46,13 @@ export function AIChatHeader({
           <span className="sr-only">大模型</span>
           <span className="ai-model-selector-size" aria-hidden="true">{modelLabel}</span>
           <select
-            value={selectedProvider ? selectedProviderId : ''}
+            value={local?LOCAL_COMMAND_PROVIDER:selectedProviderId}
             aria-label="当前模型平台"
             title={`切换模型：${modelLabel}`}
-            disabled={!providerSelectionAvailable || providerCatalog.options.length === 0}
+            disabled={!providerSelectionAvailable}
             onChange={(event) => onSelectProvider(event.target.value)}
           >
-            {!selectedProvider && <option value="" disabled hidden>{modelLabel}</option>}
+            <option value={LOCAL_COMMAND_PROVIDER}>{LOCAL_COMMAND_LABEL}</option>
             {providerCatalog.options.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.model || '未填写模型'}
@@ -79,19 +73,6 @@ export function AIChatHeader({
           onClick={onToggleWebSearch}
         />
       </div>
-      <IconButton
-        icon="template"
-        className={`icon-button ai-prompt-active-summary${selectedPromptTemplate ? ' is-active' : ''}`}
-        label={`Prompt：${selectedPromptTemplate?.name ?? '默认通用'}。查看或切换 Prompt 模板`}
-        onClick={onOpenPromptTemplates}
-      />
-      <AIMemoryShortcut
-        client={client}
-        assistantId={assistantId}
-        catalog={memoryCatalog}
-        selectedSourceIds={selectedMemorySourceIds}
-        contextMode={contextMode}
-      />
     </div>
   );
 }

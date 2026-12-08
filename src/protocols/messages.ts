@@ -93,6 +93,7 @@ export interface ApplicationCapabilityMap {
   'content.summariesById@1': ValidatedMessage;
   'content.canvasSummariesById@1': ValidatedMessage;
   'context.catalog@1': ValidatedMessage;
+  'context.access@1': MessageContract<{ sourceIds: string[] }, import('./ai.ts').AIContextAccessContribution[]>;
   'context.read@1': ValidatedMessage;
   'context.search@1': ValidatedMessage;
   'context.search@2': ValidatedMessage;

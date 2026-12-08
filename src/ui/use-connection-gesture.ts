@@ -3,15 +3,17 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { createId, type ViewClient } from '../core/contracts.ts';
 import type { CameraState, CanvasViewportSize } from '../protocols/canvas.ts';
-import { connectionJunctionDragRequest, connectionJunctionRequest, connectionTargetSide, connectionUsesTextBoxRegions, connectionGroupPortHit, connectionTitlePortHit, type ConnectionDraft, type ConnectionEndpoint, type ConnectionReconnectRequest, type ConnectionNodeGeometry, type ConnectionGraphSnapshot } from '../protocols/connections.ts';
+import { connectionReturnsToUpstream,normalizeAssistantConnectionDirection,connectionJunctionDragRequest, connectionJunctionRequest, connectionTargetSide, connectionUsesTextBoxRegions, connectionGroupPortHit, connectionTitlePortHit, assistantConnectionLineV2, type ConnectionDraft, type ConnectionEndpoint, type ConnectionReconnectRequest, type ConnectionNodeGeometry, type ConnectionGraphSnapshot } from '../protocols/connections.ts';
 
 type ReconnectGesture = Pick<ConnectionReconnectRequest, 'id' | 'expectedRevision' | 'titleOrigin'> & { end?: 'from' | 'to'; startSide?: 'left' | 'right' };
 
 interface ConnectGesture {
   token: string; pointerId: number; startX: number; startY: number; point: ConnectionNodeGeometry;
   reconnect?: ReconnectGesture;
-  draft: ConnectionDraft; moved: boolean; admitted: boolean; title: boolean;
+  draft: ConnectionDraft; sourceSide: ConnectionEndpoint['side']; moved: boolean; admitted: boolean; title: boolean;
+  capture:SVGElement|HTMLElement;
 }
+const releaseCapture=(session:ConnectGesture)=>{if(session.capture.hasPointerCapture(session.pointerId))session.capture.releasePointerCapture(session.pointerId);};
 
 /** Shared governed endpoint drag adapter. Feature providers supply target geometry and endpoint kinds. */
 export function useConnectionGesture(client: ViewClient, camera: CameraState, nodes: ReadonlyMap<string, ConnectionNodeGeometry>) {
@@ -27,6 +29,7 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
     active.current = undefined;
     if (previewOwner.current) { previewOwner.current = undefined; client.emit('connection.draft.preview', {}); }
     if (!session) return;
+    releaseCapture(session);
     void client.dispatch('interaction.end', { mode: 'connecting', sessionId: session.token }).catch(() => undefined);
   }, [client]);
   const begin = (event: PointerEvent<SVGElement | HTMLElement>, point: ConnectionNodeGeometry, title = false, side: ConnectionEndpoint['side'] = 'right', reconnect?: ReconnectGesture) => {
@@ -37,8 +40,8 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
     capture.setPointerCapture(event.pointerId);
     const session: ConnectGesture = {
       token: createId('connection-drag'), pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
-      point, moved: false, admitted: false, title, reconnect,
-      draft: { titleStartSide: reconnect?.startSide, titleOrigin: reconnect?.titleOrigin, reconnectId: reconnect?.id, reconnectRevision: reconnect?.expectedRevision, from: { nodeId: point.id, kind: point.kind, side }, titleRoute: title, pointer: { x: point.x + (side === 'right' ? point.width : 0), y: point.y + point.height / 2 } },
+      point, sourceSide: side, moved: false, admitted: false, title, reconnect,capture,
+      draft: { control:!reconnect&&side==='right'?point.creationControl:undefined,titleStartSide: reconnect?.startSide, titleOrigin: reconnect?.titleOrigin, reconnectId: reconnect?.id, reconnectRevision: reconnect?.expectedRevision, from: { nodeId: point.id, kind: point.kind, side }, titleRoute: title, pointer: { x: point.x + (side === 'right' ? point.width : 0), y: point.y + point.height / 2 } },
     };
     active.current = session;
     previewOwner.current = session.token;
@@ -48,6 +51,7 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
     }).catch(() => {
       if (active.current !== session) return;
       active.current = undefined;
+      releaseCapture(session);
       clear(session);
     });
   };
@@ -87,7 +91,7 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
       const distance = Math.hypot(pointer.x - node.x - node.width / 2, pointer.y - node.y - node.height / 2);
       if (distance < nearest) {
         nearest = distance;
-        target = { nodeId: id, side: connectionTargetSide(node, pointer, session.title && !session.reconnect, session.point) };
+        target = { nodeId: id, ...(node.kind ? { kind: node.kind } : {}), side: connectionTargetSide(node, pointer, session.title && !session.reconnect, session.point) };
       }
     }
     const boxPair = target && connectionUsesTextBoxRegions(session.point, nodes.get(target.nodeId));
@@ -99,12 +103,18 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
     const titleStartSide = session.reconnect?.end === 'from' && targetNode && !targetNode.kind && title
       ? pointer.x < targetNode.x + targetNode.width / 2 ? 'left' as const : 'right' as const : session.draft.titleStartSide;
     session.draft = { ...session.draft, titleRoute: title, titleStartSide, from: { nodeId: session.point.id, kind: session.point.kind,
-      side: title && !session.point.kind ? 'title' : pointer.x < session.point.x + session.point.width / 2 ? 'left' : 'right' }, to: target, pointer };
+      side: session.point.kind==='assistant' ? session.sourceSide : title && !session.point.kind ? 'title' : pointer.x < session.point.x + session.point.width / 2 ? 'left' : 'right' }, to: target, pointer };
     if (target && targetNode && session.draft.from) {
       try {
         const graph = client.requestSync<ConnectionGraphSnapshot>('connections.graph@1');
         session.draft = { ...session.draft, ...connectionJunctionRequest({ from: session.draft.from, to: target }, session.point, targetNode, graph.connections) };
       } catch { /* Optional owner may be stopping. */ }
+    }
+    if(session.draft.from&&session.draft.to){
+      const from=session.draft.from,to=session.draft.to;
+      // Preserve the drag origin and direction until commit; only the semantic line style changes live.
+      const line=assistantConnectionLineV2(from,to);if(line)session.draft={...session.draft,titleRoute:line==='dashed'};
+      if(!session.reconnect){try{const oriented=normalizeAssistantConnectionDirection({from,to});const graph=client.requestSync<ConnectionGraphSnapshot>('connections.graph@1');session.draft={...session.draft,control:connectionReturnsToUpstream(oriented,graph.connections)?{version:1,kind:'loop',maxRounds:3}:undefined};}catch{/* An invalid drop remains a cancelled draft. */}}
     }
     client.emit('connection.draft.preview', session.draft);
   };
@@ -114,11 +124,12 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
     event?.preventDefault(); event?.stopPropagation();
     if (event && !cancel) move(event);
     active.current = undefined;
+    releaseCapture(session);
     if (!session.reconnect || cancel || !session.moved || !session.draft.to) clear(session);
     void client.dispatch('interaction.end', { mode: 'connecting', sessionId: session.token }).then(() => {
       if (cancel || !session.admitted || !session.moved || !session.draft.to) { clear(session); return; }
       if (!session.reconnect) {
-        const request = { from: session.draft.from!, to: session.draft.to };
+        const request = { from: session.draft.from!, to: session.draft.to, titleRoute:session.draft.titleRoute,...session.draft.control?{control:session.draft.control}:{} };
         const target = nodes.get(request.to.nodeId);
         return client.dispatch('connection.create', target ? connectionJunctionDragRequest(request, session.point, target, session.draft.pointer) : request);
       }
@@ -130,5 +141,6 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
       return client.dispatch('connection.reconnect', { id: session.reconnect.id, expectedRevision: session.reconnect.expectedRevision, from, to, titleOrigin });
     }).then(() => { if (previewOwner.current === session.token) previewOwner.current = undefined; }).catch(() => clear(session));
   };
-  return { begin, move, finish, cancel: () => finish(undefined, true) };
+  useEffect(()=>{if(active.current&&!nodes.has(active.current.point.id))finish(undefined,true);});
+  return { begin, move, finish, cancel: () => {const pending=!!active.current;finish(undefined, true);return pending;} };
 }

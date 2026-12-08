@@ -14,6 +14,7 @@ let floatingSequence = 80;
 
 export function FloatingPanel({
   title,
+  ariaLabel,
   titleDetail,
   titleDetailTitle,
   icon,
@@ -30,6 +31,7 @@ export function FloatingPanel({
   children,
 }: {
   title: string;
+  ariaLabel?:string;
   titleDetail?: string;
   titleDetailTitle?: string;
   icon: IconName;
@@ -116,7 +118,7 @@ export function FloatingPanel({
   return (
     <section
       className={`floating-panel ${className}`}
-      aria-label={title}
+      aria-label={ariaLabel??title}
       data-local-history={localHistory ? 'true' : undefined}
       style={{ left: draft.x, top: draft.y, width: draft.width, height: draft.height, zIndex }}
       onPointerDown={() => {
@@ -133,10 +135,10 @@ export function FloatingPanel({
       >
         <span className="floating-panel-title">
           <Icon name={icon} />
-          <strong>{title}</strong>
+          <strong title={title}>{title}</strong>
           {titleDetail && <small title={titleDetailTitle ?? titleDetail}>{titleDetail}</small>}
         </span>
-        <span className="floating-panel-actions">{headerActions}<IconButton icon="close" label={`关闭${title}`} onClick={onClose} /></span>
+        <span className="floating-panel-actions">{headerActions}<IconButton icon="close" label={`关闭${ariaLabel??title}`} onClick={onClose} /></span>
       </header>
       <div className="floating-panel-body">{children}</div>
       <button

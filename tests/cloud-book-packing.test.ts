@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { planBook, inspectBook, restoreBook, encodeBlock, decodeBlock } from '../cloud/data-worker/book-format.js';
 import { packedBucket } from '../cloud/data-worker/book-packing.js';
 import { SQLiteD1 } from './helpers/d1.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
+
+test('cloud byte streams read existing gzip blocks and remain readable by an independent gzip decoder', async () => {
+  const bytes = new TextEncoder().encode('原有云块😀，保持换行\n'.repeat(200));
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const legacy = { hash, encoding: 'gzip-base64', data: gzipSync(bytes).toString('base64'), rawBytes: bytes.length };
+  assert.deepEqual(await decodeBlock(legacy), bytes);
+  const encoded = await encodeBlock(bytes);
+  assert.equal(encoded.hash, hash);
+  assert.equal(encoded.encoding, 'gzip-base64');
+  assert.deepEqual(new Uint8Array(gunzipSync(Buffer.from(encoded.data, 'base64'))), bytes);
+});
 
 function source(count = 600): ProjectSource {
   const nodes: Record<string, unknown> = {}, chunks: Record<string, unknown> = {};

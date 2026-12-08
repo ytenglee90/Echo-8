@@ -534,8 +534,8 @@ function GroupLabel({ group, number, zoom, client }: { group: GroupRecord; numbe
       <IconButton icon="close" label="取消修改群组名称" disabled={busy} onClick={() => { setEdit(undefined); setError(''); }} />
       {error && <span role="alert">{error}</span>}
     </form> : <button ref={badge} type="button" className="group-name-badge" aria-label={`修改群组名称：${group.title}`}
-      title={`${group.title} · ${group.memberIds.length} 个节点。点击编号修改名称`}
-      onClick={() => { setError(''); setEdit({ title: group.title, revision: group.revision }); }}>{number}</button>}
+      title={`${group.title} · ${group.memberIds.length} 个节点 · 群组 ${number}。点击修改名称`}
+      onClick={() => { setError(''); setEdit({ title: group.title, revision: group.revision }); }}>{group.title}</button>}
   </div>;
 }
 

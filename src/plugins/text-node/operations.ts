@@ -67,6 +67,7 @@ const MIN_NODE_PREVIEW_LENGTH = 256;
 const MAX_NODE_PREVIEW_LENGTH = 32 * 1024;
 
 export interface TextNodeRecord {
+  assistantOrigin?: import('../../protocols/content.ts').AssistantContentOrigin;
   id: string;
   contentId: string;
   title: string;
@@ -86,6 +87,7 @@ export interface TextNodeRecord {
 }
 
 export interface CreateNodePayload {
+  assistantOrigin?: import('../../protocols/content.ts').AssistantContentOrigin;
   title?: string;
   body?: string;
   x?: number;
@@ -280,6 +282,7 @@ export function buildTextColorPlan(
 
 export function toContextSource(node: TextNodeRecord, content: TextContentRecord): AIContextSource {
   return {
+    ...(node.assistantOrigin ? { assistantOrigin: node.assistantOrigin } : {}),
     sourceId: node.id,
     provider: 'text-node',
     kind: 'text',
@@ -309,8 +312,10 @@ export async function searchContextNodes(
   const hits: AIContextSearchContribution['hits'] = [];
   let scanned = 0;
   let scannedChunks = 0;
+  const allowedSources = input.sourceIds === undefined ? undefined : new Set(input.sourceIds);
   for (const node of Object.values(nodes)) {
     assertNotAborted(signal);
+    if (allowedSources && !allowedSources.has(node.id)) continue;
     if (node.automaticContext === false) continue;
     const content = readContent(node);
     if (!content) continue;

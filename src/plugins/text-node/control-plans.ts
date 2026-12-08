@@ -1,6 +1,6 @@
 import type { TextNodeCapabilityRuntime } from './capability-runtime.ts';
 import type { CanvasControlNodeRequest, CanvasControlNodePlan } from '../../protocols/canvas-control.ts';
-import type { ContentMutationPlan, ContentMovePlan, ContentRenamePlan, ContentSummary } from '../../protocols/content.ts';
+import { isAssistantContentOrigin, type ContentMutationPlan, type ContentMovePlan, type ContentRenamePlan, type ContentSummary } from '../../protocols/content.ts';
 import type { PatchOperation, EventDeclaration } from '../../protocols/state.ts';
 import { validateCanvasControlActions } from '../../services/canvas-control-validation.ts';
 import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
@@ -10,11 +10,12 @@ import type { TextContentRecord } from './content-storage.ts';
 
 export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): void {
   const { context, buildCreateTransaction } = runtime;
-  for (const version of [1, 2, 3] as const) {
+  for (const version of [1, 2, 3,4] as const) {
   context.capabilities.provide<CanvasControlNodeRequest, CanvasControlNodePlan>({
     key: `canvasControl.nodesPlan@${version}`,
     invoke: async (input, signal) => {
-      validateCanvasControlActions(input?.actions, false, version);
+      if (input?.assistantOrigin !== undefined && !isAssistantContentOrigin(input.assistantOrigin)) throw new Error('助手成果归属格式无效');
+      validateCanvasControlActions(input?.actions, false, version===4?2:version);
       if (input.actions.some(action => action.type !== 'create-node' && action.type !== 'update-node') || !Array.isArray(input.expected)) throw new Error('文字对象计划无效');
       const patches: PatchOperation[] = [];
       const events: EventDeclaration[] = [];
@@ -28,8 +29,8 @@ export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): vo
         let length: number;
         const local: PatchOperation[] = [];
         if (action.type === 'create-node') {
-          const plan = buildCreateTransaction({ title: action.title, body: action.text, x: action.x, y: action.y, width: action.width, height: action.height }, reserved);
-          if (plan.resolvedTitle !== normalizeNodeTitle(action.title)) throw new Error(`标题“${action.title}”已被使用，请换一个标题`);
+          const plan = buildCreateTransaction({ title: action.title, body: action.text, x: action.x, y: action.y, width: action.width, height: action.height, assistantOrigin: input.assistantOrigin }, reserved);
+          if (version!==4 && plan.resolvedTitle !== normalizeNodeTitle(action.title)) throw new Error(`标题“${action.title}”已被使用，请换一个标题`);
           reserved.push(plan.resolvedTitle);
           node = localNode(plan.transaction.patches, plan.nodeId);
           revision = 1;
@@ -54,6 +55,7 @@ export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): vo
           }
           if (action.edit && (action.edit.expectedRevision !== content.revision || action.edit.start + action.edit.deleteCount > content.length)) throw new Error('局部修改范围或修订已失效');
           if (action.text !== undefined || action.append !== undefined || action.edit !== undefined) {
+            if (input.assistantOrigin) node.assistantOrigin = input.assistantOrigin;
             const plan = await context.capabilities.request<ContentMutationPlan>('content.deltaPlan@1', { nodeId: node.id, expectedRevision: content.revision, start: action.edit?.start ?? (action.append === undefined ? 0 : content.length), deleteCount: action.edit?.deleteCount ?? (action.append === undefined ? content.length : 0), insert: action.edit?.insert ?? action.text ?? action.append ?? '' }, signal);
             revision = plan.revision;
             length = plan.length;
@@ -69,6 +71,7 @@ export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): vo
           }
         }
         const presentation = action.presentation ?? nodePresentation(node);
+        if (input.assistantOrigin && presentation === 'text-box' && action.title !== undefined) node.assistantOrigin = input.assistantOrigin;
         if (presentation !== nodePresentation(node)) {
           node = { ...withRememberedNodeSize(node, node.width, nodeHeight(node)), presentation };
           const size = rememberedNodeSize(node, presentation);
@@ -86,7 +89,7 @@ export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): vo
           if (action.width !== undefined || action.height !== undefined) events.push({ type: 'node.resized', payload: { id: node.id, width, height } });
           if (action.color !== undefined) events.push({ type: 'node.appearance.changed', payload: { ids: [node.id] } });
         }
-        nodes.push({ id: node.id, title: node.title, preview: '', x: node.x, y: node.y, width, height, presentation, titleColor: node.titleColor, textColor: '#202124', revision, nodeRevision: node.revision, length });
+        nodes.push({ id: node.id, title: node.title, preview: '', x: node.x, y: node.y, width, height, presentation, titleColor: node.titleColor, textColor: '#202124', revision, nodeRevision: node.revision, length, ...(node.assistantOrigin ? { assistantOrigin: node.assistantOrigin } : {}) });
         if (index % 8 === 7) await yieldToMainThread();
       }
       assertNotAborted(signal);

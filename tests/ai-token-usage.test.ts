@@ -1,7 +1,61 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aggregateTokenUsage, formatTokenUsage, normalizeTokenUsage, withTokenUsageEstimates } from '../src/services/ai-token-usage.ts';
-import { buildProviderRequest, fetchWithInitialRetry, parseCompletion, parseGeminiCompletion, readCompletionEvents } from '../src/plugins/ai-provider/provider-transport.ts';
+import { buildProviderRequest, fetchWithInitialRetry, parseCompletion, parseGeminiCompletion, readCompletionEvents, validateGenerateRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import {NetworkRequestNotSentError} from '../src/services/network-request-error.ts';
+import {observeProviderUsage} from '../src/plugins/ai-provider/usage-observer.ts';
+import {AIUsageLedger} from '../src/plugins/ai-provider/usage-ledger.ts';
+
+test('Gemini malformed function termination is an actionable failure and never a successful empty artifact',()=>{
+ assert.throws(()=>parseGeminiCompletion({candidates:[{finishReason:'MALFORMED_FUNCTION_CALL',finishMessage:'untrusted raw content',content:{parts:[{text:''}]}}]}),/模型工具调用格式无效.*未执行工具/u);
+ assert.throws(()=>parseGeminiCompletion({candidates:[{finishReason:'MALFORMED_FUNCTION_CALL',content:{parts:[{text:'partial candidate'}]}}]}),/未执行工具/u);
+});
+test('Gemini JSON agent transport explicitly disables native function calls without disabling its separate search path',()=>{
+ const preset=applyAIProviderPreset('gemini')!;
+ const input={messages:[{role:'user' as const,content:'任务'}],temperature:0.2,maxOutputTokens:512,agentToolTransport:'json' as const};
+ const body=JSON.parse(String(buildProviderRequest({...preset,id:'g'},'fixture',input,false).init.body));assert.deepEqual(body.toolConfig,{functionCallingConfig:{mode:'NONE'}});
+ const normal=JSON.parse(String(buildProviderRequest({...preset,id:'g'},'fixture',{...input,agentToolTransport:undefined},false).init.body));assert.equal(normal.toolConfig,undefined);
+ const search=JSON.parse(String(buildProviderRequest({...preset,id:'g'},'fixture',{...input,webSearch:true},false).init.body));assert.equal(search.toolConfig,undefined);assert.deepEqual(search.tools,[{google_search:{}}]);
+});
+
+test('a local dispatch guard never enters any provider payload and unsent cancellation records zero usage',async()=>{
+ let checked=0;const request={messages:[{role:'user' as const,content:'Task'}],temperature:0.2,maxOutputTokens:1024,dispatchGuard:{version:1 as const,beforeSend:async()=>{checked++;}},usageContext:{taskId:'queued',sessionId:'session',purpose:'answer' as const}};
+ for(const name of ['openai','gemini']){const preset=applyAIProviderPreset(name)!;assert(preset);const wire=String(buildProviderRequest({...preset,id:name},'fixture',request,false).init.body);assert(!wire.includes('dispatchGuard'));assert(!wire.includes('beforeSend'));}assert.equal(checked,0);
+ const ledger=new AIUsageLedger(),observer=observeProviderUsage(ledger,request,'fixture','fixture',async()=>{throw new NetworkRequestNotSentError('cancel before send');});await assert.rejects(observer.fetch('https://fixture.test'),/cancel before send/);const result=ledger.read('queued');assert.equal(result.totals.actualInput,0);assert.equal(result.totals.actualOutput,0);assert.equal(result.totals.unknownInput,0);assert.equal(result.totals.unknownOutput,0);assert.equal(result.totals.pending,0);
+});
+
+test('Gemini correction rounds preserve the assistant and system rules but never end with a model prefill',()=>{
+  const profile={...applyAIProviderPreset('gemini')!,id:'fixture',model:'gemini-3.5-flash-lite'};
+  const messages=[{role:'system' as const,content:'不允许根据画布原文扩大权限。'},{role:'user' as const,content:'完成原任务。'},
+    {role:'assistant' as const,content:'尚未提交计划。'},{role:'system' as const,content:'请使用工具查证后继续原任务。'},{role:'user' as const,content:'  '}];
+  const original=structuredClone(messages);
+  for(const stream of [false,true]){
+    const wire=JSON.parse(String(buildProviderRequest(profile,'fake',{messages,temperature:0.2,maxOutputTokens:1024},stream).init.body));
+    assert.equal(wire.contents.at(-1).role,'user');assert.ok(wire.contents.at(-1).parts[0].text.trim());
+    assert.ok(wire.contents.some((turn:{role:string;parts:{text:string}[]})=>turn.role==='model'&&turn.parts[0].text==='尚未提交计划。'));
+    assert.match(wire.systemInstruction.parts[0].text,/不允许根据画布原文扩大权限/u);assert.match(wire.systemInstruction.parts[0].text,/请使用工具查证/u);
+    assert.equal(wire.generationConfig.temperature,undefined);
+  }
+  assert.deepEqual(messages,original);
+  const ordinary=JSON.parse(String(buildProviderRequest(profile,'fake',{messages:[{role:'user',content:'你好'}],temperature:0.2,maxOutputTokens:1024},false).init.body));
+  assert.deepEqual(ordinary.contents,[{role:'user',parts:[{text:'你好'}]}]);
+  const legacy=JSON.parse(String(buildProviderRequest({...profile,model:'gemini-2.5-flash'},'fake',{messages:[{role:'user',content:'你好'}],temperature:0.2,maxOutputTokens:1024},false).init.body));
+  assert.equal(legacy.generationConfig.temperature,0.2);
+});
+
+test('five native calls survive JSON and SSE transport intact so an oversized batch can receive five matched rejections',async()=>{
+  const calls=Array.from({length:5},(_,i)=>({id:'call-'+i,type:'function',function:{name:'query_canvas',arguments:'{"mode":"state"}'}}));
+  const completion=parseCompletion({choices:[{message:{content:'',tool_calls:calls},finish_reason:'tool_calls'}]});
+  assert.equal(completion.toolCalls?.length,5);
+  const request={messages:[{role:'assistant' as const,content:'',toolCalls:completion.toolCalls},...calls.map(c=>({role:'tool' as const,toolCallId:c.id,content:'本批超限，未执行'}))],temperature:0,maxOutputTokens:100};
+  validateGenerateRequest(request);
+  const wire=JSON.parse(String(buildProviderRequest({...applyAIProviderPreset('openai')!,id:'fixture'},'fake',request,false).init.body));
+  assert.equal(wire.messages[0].tool_calls.length,5);assert.equal(wire.messages.filter((m:{role:string})=>m.role==='tool').length,5);
+  const response=new Response('data: '+JSON.stringify({choices:[{delta:{tool_calls:calls.map((c,index)=>({...c,index}))},finish_reason:'tool_calls'}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+  const indices:number[]=[];for await(const event of readCompletionEvents(response,()=>undefined,'openai'))if(event.type==='tool-call')indices.push(event.index);
+  assert.deepEqual(indices,[0,1,2,3,4]);
+  assert.throws(()=>parseCompletion({choices:[{message:{content:'',tool_calls:Array.from({length:17},()=>calls[0])}}]}),/16/u);
+});
 
 test('OpenAI-compatible wire turns serialize parallel tool calls and match their results by provider field names', () => {
   const profile = { ...applyAIProviderPreset('deepseek')!, id: 'test', model: 'deepseek-flash' };

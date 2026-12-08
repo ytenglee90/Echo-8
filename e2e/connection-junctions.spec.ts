@@ -291,6 +291,7 @@ test('title dashes keep actual gaps and solid arrows, routed junctions face each
 });
 
 test('a node can connect into a junction and its separate port can pull out a new connection without moving the point', async ({ page }) => {
+  await page.setViewportSize({width:1300,height:900});
   await openGraph(page, false, false, false, false, true);
   await label(page, 'edge-a').click();
   await rightClickAt(page, 540, 520);

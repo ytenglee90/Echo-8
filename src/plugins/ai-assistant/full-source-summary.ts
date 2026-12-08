@@ -2,6 +2,8 @@ import type { PluginContext } from '../../core/contracts.ts';
 import type { AIContextSource, AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
 import { readContextSource } from './context-source-reader.ts';
 import { estimateAITokens, fitRangeEndToTokenBudget } from './evidence-boundaries.ts';
+import { runTextWorkflowTool } from './agent-content-tools.ts';
+import { runLocalAgentTool } from './agent-workflow-tools.ts';
 
 export function planFullSourceSummary(
   references: string[],
@@ -44,8 +46,8 @@ export async function collectFullSourceSummary(
   const runStage = async (source: string, task: string) => {
     signal.throwIfAborted();
     const messages: AIGenerateRequest['messages'] = [instruction, { role: 'user', content: JSON.stringify({ source }) }, { role: 'user', content: task }];
-    const result = await generate({ providerId: request.providerId, temperature: 0.2, maxOutputTokens: intermediateTokens,
-      messages, usageContext: { taskId: prepared.sessionId, sessionId: prepared.sessionId, purpose: 'answer', outputKind: 'answer' } });
+    const result = await runTextWorkflowTool(context, prepared, { providerId: request.providerId, temperature: 0.2, maxOutputTokens: intermediateTokens,
+      messages, usageContext: { taskId: prepared.sessionId, sessionId: prepared.sessionId, purpose: 'answer', outputKind: 'answer' } }, generate, signal, 'submit_source_summary', true);
     const text = result.text.trim();
     if (result.finishReason === 'length' || !text || estimateAITokens(text) > intermediateTokens * 2) {
       throw new Error('模型没有完整返回分段提要。请缩小范围后重试。');
@@ -57,7 +59,7 @@ export async function collectFullSourceSummary(
     for (let start = 0; start < source.length;) {
       signal.throwIfAborted();
       const length = Math.min(summary.chunkSize + 1, source.length - start);
-      const data = await readContextSource(context, { sourceId: source.sourceId, start, length }, signal);
+      const data = await runLocalAgentTool(context, prepared, 'read_summary_source_range', signal, () => readContextSource(context, { sourceId: source.sourceId, start, length }, signal));
       if (data.source?.revision !== source.revision || data.start !== start || data.text?.length !== length) {
         throw new Error(`「${source.title}」的正文已变化，请重新准备全文汇总。`);
       }
@@ -79,7 +81,7 @@ export async function collectFullSourceSummary(
     }
   }
   for (const source of summary.sources) {
-    const current = await readContextSource(context, { sourceId: source.sourceId, start: 0, length: 0 }, signal);
+    const current = await runLocalAgentTool(context, prepared, 'verify_summary_source_revision', signal, () => readContextSource(context, { sourceId: source.sourceId, start: 0, length: 0 }, signal));
     if (current.source?.revision !== source.revision) throw new Error(`「${source.title}」的正文已变化，请重新准备全文汇总。`);
   }
   const evidence = { role: 'user' as const, content: JSON.stringify({

@@ -14,9 +14,15 @@ tsconfig.tsbuildinfo
 .vinext/
 .wrangler/
 debug.log
+*.log
 .pnpm-store/
 local-data/
 artifacts/Echo-8-AI-个人配置.txt
 artifacts/*.zip
 artifacts/*.echo8
 artifacts/*.e8
+# Keep artifacts for the current portable release only; diagnostics are reproducible.
+artifacts/*
+!artifacts/Echo-8.html
+!artifacts/Echo-8-text-assist-rules.txt
+!artifacts/SHA256SUMS.txt

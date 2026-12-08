@@ -1,5 +1,6 @@
-import { createId, type TaskHandle, type TaskOptions } from './contracts.ts';
+import { createId,MAX_TASK_TIMEOUT_MS, type TaskHandle, type TaskOptions } from './contracts.ts';
 import { isAbortError } from '../services/abort.ts';
+import { waitForPromise } from '../services/async-control.ts';
 import { operationFailure, type OperationLog } from './operation-log.ts';
 import type { OperationStatus } from '../protocols/operation-log.ts';
 
@@ -57,7 +58,7 @@ interface QueuedTask<TResult = unknown> {
 }
 
 const MAX_RETRIES = 5;
-const MAX_TIMEOUT_MS = 30 * 60_000;
+const MAX_TIMEOUT_MS = MAX_TASK_TIMEOUT_MS;
 const MAX_SCHEDULE_DELAY_MS = 30 * 60_000;
 const MAX_NOTICE_DELAY_MS = 60_000;
 const DEFAULT_NOTICE_DELAY_MS = 1_200;
@@ -85,6 +86,7 @@ export class TaskScheduler {
   }
 
   getVersion = (): number => this.version;
+  capacity():number{return this.concurrency;}
 
   schedule<TResult>(owner: string, options: TaskOptions<TResult>): TaskHandle<TResult> {
     validateOptions(options);
@@ -419,20 +421,15 @@ async function runWithGuards<TResult>(
   timeoutMs?: number,
 ): Promise<TResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const aborted = new Promise<never>((_resolve, reject) => {
-    const rejectAbort = () => reject(abortReason(controller.signal));
-    if (controller.signal.aborted) rejectAbort();
-    else controller.signal.addEventListener('abort', rejectAbort, { once: true });
-  });
   if (timeoutMs !== undefined) {
     timer = setTimeout(() => {
       controller.abort(new DOMException(`Task timed out after ${timeoutMs}ms`, 'TimeoutError'));
     }, timeoutMs);
   }
   try {
-    return await Promise.race([operation, aborted]);
+    return await waitForPromise(operation, controller.signal);
   } finally {
-    if (timer) clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 

@@ -1,4 +1,4 @@
-import { createId, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
+import { createId, type PluginContext, type TaskHandle, type CommandOutcome } from '../../core/contracts.ts';
 import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2, type OperationStageUpdate, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import type {
   AIGenerateResult,
@@ -27,18 +27,22 @@ import {
   type PreparePayload,
 } from './command-payloads.ts';
 import { prepareAIContext } from './context-preparation.ts';
+import { assistantMemoryGrants } from './assistant-access.ts';
 import type { PersonalTurn } from './personal-preferences.ts';
 import {
   readContextSourceRevision,
   revalidatePreparedSources,
 } from './context-source-reader.ts';
 import { isAbortError } from './runtime-errors.ts';
+import { advanceConversationState, readConversationState } from './conversation-state.ts';
 import {
   AI_SESSION_NAMESPACE,
   formatAITranscriptEntry,
   planTranscriptAppend,
   sessionTranscriptSourceId,
 } from './transcript-storage.ts';
+import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
+import { roleCapabilities } from './role-access.ts';
 import {
   AI_GENERATION_ACTION_TTL_MS,
   type AIGenerationAction,
@@ -47,6 +51,8 @@ import {
 } from './types.ts';
 
 export type PreparedGeneration = AIPreparedContext & {
+  originalPrompt?:string;
+  workflowInteraction?:import('../../protocols/assistant-workbench.ts').WorkflowTakeover;
   usageTaskId?: string;
   transcriptRevisionAfterUser?: number;
   transcriptRevisionAfterAssistant?: number;
@@ -60,6 +66,10 @@ export type PreparedGeneration = AIPreparedContext & {
 };
 
 export interface AIRequestRuntimeOptions {
+  collaborationInteraction?(sessionId:string):import('../../protocols/assistant-workbench.ts').WorkflowTakeover|undefined;
+  bindCanvasTask?(prepared:AIPreparedContext,outcome:CommandOutcome<{queued:true}>):Promise<CommandOutcome<{queued:true}>>;
+  collaborationBusy?(sessionId: string): boolean;
+  cancelConversation?(sessionId: string): boolean;
   planPersonalTurn?(prompt: string, sessionId: string, previousPrompt?: string): PersonalTurn | undefined | Promise<PersonalTurn | undefined>;
   observeAppliedPreference?(prompt: string, sessionId: string, preparationId: string): Promise<void>;
   preparations: Map<string, PreparedGeneration>;
@@ -111,33 +121,40 @@ export function registerAIRequestRuntime(
     type: 'ai.context.prepare',
     validate: isPreparePayload,
     handle: async (payload) => {
+      const originalPrompt=payload.prompt,interaction=options.collaborationInteraction?.(payload.sessionId);
+      if(interaction?.mode==='discuss')payload={...payload,prompt:'只讨论，不修改画布。'+payload.prompt,operation:'general'};
+      if(interaction?.mode==='edit'&&interaction.targetId)payload={...payload,references:[{sourceId:interaction.targetId,token:'当前成果'},...payload.references??[]]};
       const session = options.readSessions()[payload.sessionId];
       if (!session) throw new Error('AI 对话已经不存在');
+      if (options.collaborationBusy?.(session.id)) throw new Error('这个助手正在执行协作任务，请完成或取消后再发送对话');
       const boundAssistant = payload.assistantId
         ? options.readAssistantInstances().find((assistant) =>
             assistant.id === payload.assistantId && assistant.sessionId === payload.sessionId)
         : undefined;
       if (payload.assistantId && !boundAssistant) throw new Error('当前 AI 助手窗口已经不存在');
       const explicit = explicitAtOperation(payload.prompt);
-      const route = classifyAITurn(payload.prompt, explicit, payload.operation);
-      const personalTurn = options.planPersonalTurn && !explicit && !route.archiveSession && !route.compound && !route.applyItems &&
+      const manager = !explicit && collaborationConversation(boundAssistant?.agentOptions ?? payload.agentOptions,roleCapabilities(context,boundAssistant?.agentOptions??payload.agentOptions,payload.sessionId).length>0,payload.prompt,payload.providerProfileId);
+      const route = manager ? collaborationManagerRoute(payload.prompt) : classifyAITurn(payload.prompt, explicit, payload.operation);
+      const personalTurn = !manager && options.planPersonalTurn && !explicit && !route.archiveSession && !route.compound && !route.applyItems &&
         (!route.workspaceSteps && !route.catalogIntent && !route.native || route.local?.kind === 'arrange') ? await options.planPersonalTurn?.(
         payload.prompt, session.id, options.lastPrepareRequestBySession.get(session.id)?.prompt,
       ) : undefined;
       const selectionAtSend = route.compound || catalogUsesSelection(route.catalogIntent) || route.workspaceSteps?.some(step => step.selection) ||
         personalTurn?.instruction || route.operation === 'canvas-control' && /选中|选区/u.test(payload.prompt)
         ? (await context.capabilities.request<{ ids: string[] }>('selection.read@1').catch(() => undefined))?.ids : undefined;
-      const mayLoadLocalLanguage = !personalTurn && !route.archiveSession && (!explicit || explicit === 'canvas-control') && !naturalMemoryDirective(payload.prompt) && mayUseLocalLanguage(payload.prompt, route);
+      const mayLoadLocalLanguage = !manager && !personalTurn && !route.archiveSession && (!explicit || explicit === 'canvas-control') && !naturalMemoryDirective(payload.prompt) && mayUseLocalLanguage(payload.prompt, route);
       const normalizedPayload: PreparePayload = {
         ...payload,
-        operation: personalTurn?.instruction ? 'canvas-control' : personalTurn?.reply ? 'general' :
+        memorySourceIds: assistantMemoryGrants(context, session.id),
+        operation: manager ? 'general' : personalTurn?.instruction ? 'canvas-control' : personalTurn?.reply ? 'general' :
           route.operation === 'general' && route.disposition === 'normal' && !explicit && naturalWritebackIntent(canvasCommandText(payload.prompt).trim())
           ? 'rewrite' : route.operation,
         ...(boundAssistant
           ? {
               memorySourceIds: boundAssistant.memorySourceIds ?? [],
-              contextMode: boundAssistant.contextMode ?? 'automatic',
+              contextMode: manager ? 'explicit-only' : boundAssistant.contextMode ?? 'automatic',
               webSearchEnabled: boundAssistant.webSearchEnabled === true,
+              agentOptions: boundAssistant.agentOptions,
             }
           : {}),
       };
@@ -192,15 +209,18 @@ export function registerAIRequestRuntime(
           options.preparationTasks.delete(session.id);
           options.generationStateBySession.delete(session.id);
           (prepared as PreparedGeneration).replayRequest = normalizedPayload;
+          (prepared as PreparedGeneration).originalPrompt = interaction?.mode==='discuss'?originalPrompt:undefined;
+          (prepared as PreparedGeneration).workflowInteraction = interaction;
           (prepared as PreparedGeneration).selectionAtSend = selectionAtSend;
+          prepared.agentOptions = normalizedPayload.agentOptions;
           options.preparations.set(prepared.id, prepared);
           options.lastMemoryUseBySession.set(prepared.sessionId, {
             sourceIds: prepared.sources
               .filter((source) => source.reason === 'conversation-memory' ||
                 prepared.selectedMemorySourceIds?.includes(source.sourceId))
               .map((source) => source.sourceId),
-            candidatesMatched: prepared.memoryRetrieval?.candidatesMatched ?? 0,
-            evidenceMemories: prepared.memoryRetrieval?.evidenceMemories ?? 0,
+            candidatesMatched: prepared.memoryRetrieval?.candidatesMatched ?? prepared.memoryTopicRecall?.originalsRead ?? 0,
+            evidenceMemories: new Set(prepared.sources.filter(source => source.reason === 'conversation-memory' && source.length > 0).map(source => source.sourceId)).size,
             at: Date.now(),
           });
           prunePreparedContexts(options.preparations);
@@ -271,6 +291,8 @@ export function registerAIRequestRuntime(
       const prepared = requirePreparedContext(options.preparations, payload.preparationId);
       const session = options.readSessions()[prepared.sessionId];
       if (!session) throw new Error('AI 对话已经不存在');
+      if (options.collaborationBusy?.(session.id)) throw new Error('这个助手正在执行协作任务，请完成或取消后再发送对话');
+      if(JSON.stringify(prepared.workflowInteraction)!==JSON.stringify(options.collaborationInteraction?.(session.id)))throw new Error('人工接管方式已变化，请重新准备对话');
       if (prepared.localMemoryDirective && prepared.transcriptRevisionAfterUser !== undefined) {
         throw new Error('这条正式记忆已经确认。');
       }
@@ -282,7 +304,8 @@ export function registerAIRequestRuntime(
         await readContextSourceRevision(context, transcriptSourceId);
       const summaryTranscript = prepared.fullSummary?.sources.find(source => source.sourceId === transcriptSourceId);
       if (summaryTranscript && summaryTranscript.revision !== currentRevision) throw new Error('对话已变化，请重新准备全文回顾。');
-      const userText = prepared.localMemoryDirective ? `${prepared.prompt}\n${prepared.localMemoryDirective}` : prepared.prompt;
+      const userText = prepared.originalPrompt??(prepared.localMemoryDirective && prepared.prompt.trim() !== prepared.localMemoryDirective.trim()
+        ? `${prepared.prompt}\n${prepared.localMemoryDirective}` : prepared.prompt);
       const userEntry = formatAITranscriptEntry('用户', userText, prepared.operation, Date.now());
       const append = await planTranscriptAppend(
         context,
@@ -291,6 +314,8 @@ export function registerAIRequestRuntime(
         currentRevision,
       );
       prepared.transcriptRevisionAfterUser = append.revision;
+      // The only new text is this admitted user request. Existing evidence was checked above.
+      for (const source of prepared.sources) if (source.sourceId === transcriptSourceId) source.revision = append.revision;
       if (summaryTranscript) summaryTranscript.revision = append.revision;
       prepared.transcriptRevisionAfterAssistant = undefined;
       prepared.followupAction = undefined;
@@ -299,6 +324,7 @@ export function registerAIRequestRuntime(
       prepared.userTurn = session.turns + 1;
       const nextSession: AISessionRecord = {
         ...session,
+        continuity: advanceConversationState(session, currentRevision, append.revision),
         transcriptRevision: append.revision,
         transcriptLength: append.length,
         transcriptEntries: append.entries,
@@ -306,11 +332,11 @@ export function registerAIRequestRuntime(
         turns: session.turns + 1,
         updatedAt: Date.now(),
       };
-      return {
+      const outcome:CommandOutcome<{queued:true}> = {
         result: { queued: true },
         transaction: {
           label: '记录 AI 用户消息',
-          ...(isCanvasReceiptTurn(prepared) ? { history: false } : {}),
+          ...(isCanvasReceiptTurn(prepared)||roleCapabilities(context,prepared.agentOptions,prepared.sessionId).some(capability=>capability==='history-undo'||capability==='history-redo') ? { history: false } : {}),
           patches: [
             ...append.patches,
             {
@@ -327,6 +353,7 @@ export function registerAIRequestRuntime(
           ],
         },
       };
+      return options.bindCanvasTask?options.bindCanvasTask(prepared,outcome):outcome;
     },
   });
   context.commands.register<GenerationRetryPayload, { queued: true; mode: 'retry' | 'repeat' }>({
@@ -339,6 +366,11 @@ export function registerAIRequestRuntime(
         throw new Error('当前内容仍在处理中，请稍候');
       }
       const action = options.generationActionBySession.get(session.id);
+      if (!action && readConversationState(session)?.task?.status && readConversationState(session)?.task?.status !== 'completed') {
+        const resumed = await context.commands.invoke('ai.conversation.resume@1', { sessionId: session.id });
+        if (!resumed.resumed) throw new Error('没有可以恢复的任务');
+        return { result: { queued: true, mode: 'retry' } };
+      }
       if (!action || action.expiresAt < Date.now()) {
         options.generationActionBySession.delete(session.id);
         context.signals.emit('ai.state.invalidated');
@@ -378,6 +410,7 @@ export function registerAIRequestRuntime(
       if (summaryTranscript) summaryTranscript.revision = append.revision;
       prepared.transcriptRevisionAfterUser = append.revision;
       prepared.transcriptRevisionAfterAssistant = undefined;
+      for (const source of prepared.sources) if (source.sourceId === transcriptSourceId) source.revision = append.revision;
       prepared.followupAction = action.kind;
       prepared.userTurn = session.turns + 1;
       prepared.expiresAt = Date.now() + AI_GENERATION_ACTION_TTL_MS;
@@ -386,6 +419,7 @@ export function registerAIRequestRuntime(
       context.signals.emit('ai.state.invalidated');
       const nextSession: AISessionRecord = {
         ...session,
+        continuity: advanceConversationState(session, currentRevision, append.revision),
         transcriptRevision: append.revision,
         transcriptLength: append.length,
         transcriptEntries: append.entries,
@@ -435,7 +469,8 @@ export function registerAIRequestRuntime(
             pending = true;
           }
         }
-        const stopped = Boolean(preparation || generation || pending);
+        const conversationStopped = options.cancelConversation?.(sessionId);
+        const stopped = Boolean(preparation || generation || pending || conversationStopped);
         cancelled ||= stopped;
         // Relinquish ownership before aborting so late completions cannot
         // publish a response or start a queued generation for this turn.

@@ -8,6 +8,7 @@ import type {
 import { assertNotAborted } from '../../services/async-control.ts';
 import { normalizeMemoryField } from './memory-artifacts.ts';
 import { MEMORY_STOP_TERMS, memoryTermOccurrences } from './memory-terms.ts';
+import { conversationCorrection } from './conversation-corrections.ts';
 
 const MEMORY_SCAN_CHUNK = 32 * 1024;
 export const MEMORY_SOURCE_WINDOW = 1_600;
@@ -27,6 +28,7 @@ interface MemoryDirectiveScanState {
   carryStart: number;
   role?: '用户' | '助手' | '系统';
   claims: AIMemoryClaimRecord[];
+  fenced?: boolean;
 }
 
 export async function buildMemoryIndexDraft(
@@ -91,6 +93,7 @@ export async function buildMemoryIndexDraft(
   ].filter(Boolean).join('\n').slice(0, 720);
   report(1);
   return {
+    indexerVersion: 2,
     sourceRevision: source.revision,
     sourceLength: source.length,
     summary,
@@ -155,16 +158,42 @@ function finishMemoryDirectiveScan(state: MemoryDirectiveScanState): void {
   state.carry = '';
 }
 
+/** Reuses the original indexer's user-only directive semantics for chronological recall. */
+export function appendConversationClaims(body: string, start: number, claims: AIMemoryClaimRecord[]): AIMemoryClaimRecord[] {
+  const state: MemoryDirectiveScanState = { carry: '', carryStart: start, role: '用户', claims };
+  const previous = claims.length;
+  scanMemoryDirectives(body, start, state);
+  finishMemoryDirectiveScan(state);
+  return claims.slice(previous);
+}
+
 function processMemoryDirectiveLine(line: string, start: number, state: MemoryDirectiveScanState): void {
-  const header = line.match(/^\[(用户|助手|系统)\s*·/u);
+  const header = line.match(/^\[(用户|助手|系统)(?:\s*·|\])/u);
   if (header) {
     state.role = header[1] as MemoryDirectiveScanState['role'];
+    state.fenced = false;
     return;
   }
   if (state.role !== '用户') return;
   const trimmed = line.trim();
+  if (/^(?:```|~~~)/u.test(trimmed)) { state.fenced = !state.fenced; return; }
+  if (state.fenced) return;
   const directiveOffset = line.indexOf('@');
-  if (directiveOffset < 0) return;
+  if (directiveOffset < 0) {
+    if (!/修改为|修改成|改为|改成|调整为|更新为|换成|换为/u.test(trimmed)) return;
+    const active = new Map<string, { subject: string; value: string; scope?: string }>();
+    for (const claim of state.claims) {
+      const key = JSON.stringify([claim.subject, claim.scope]);
+      if (claim.kind === 'modify' && claim.previousValue) active.delete(key + claim.previousValue);
+      if (claim.kind === 'deprecate') {
+        for (const [id, item] of active) if (id.startsWith(key) && (!claim.value || item.value === claim.value)) active.delete(id);
+      } else if (claim.value) active.set(key + claim.value, { subject: claim.subject, value: claim.value, scope: claim.scope });
+    }
+    const correction = conversationCorrection(trimmed, [...active.values()]);
+    if (correction) state.claims.push(memoryClaim('modify', correction.subject, correction.value, start + line.indexOf(trimmed), trimmed.length,
+      { previousValue: correction.previousValue, scope: correction.scope, sequence: state.claims.length }));
+    return;
+  }
   const claimStart = start + directiveOffset;
   const modify = trimmed.match(
     /^@修改\s+(?:(.{1,80}?)[｜|]\s*)?(.{1,120}?)[：:]\s*(.{1,500}?)\s*(?:→|->|=>|改为)\s*(.{1,500})$/u,

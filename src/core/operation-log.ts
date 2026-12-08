@@ -1,44 +1,39 @@
-import type { OperationDetail, OperationLogEntry, OperationLogEntryV2, OperationLogSnapshot, OperationLogSnapshotV2, OperationStageUpdateV2, OperationStatus } from '../protocols/operation-log.ts';
+import type { OperationLogEntry, OperationLogEntryV2, OperationLogSnapshot, OperationLogSnapshotV2, OperationStagePolicyV1, OperationStatus } from '../protocols/operation-log.ts';
+import { isOperationLogCode as safeCode, isOperationStagePolicy, readOperationStageUpdate } from '../protocols/operation-log-validation.ts';
 import { isAbortError } from '../services/abort.ts';
 
 const HISTORY_LIMIT = 240;
 const OPEN_STAGE_LIMIT = 120;
-const STAGES = new Set(['ai-workspace-plan', 'ai-routing', 'ai-context-review', 'ai-model-response', 'ai-answer', 'ai-writeback', 'canvas-targets', 'canvas-read', 'canvas-validation', 'canvas-verification', 'canvas-plan', 'canvas-background']);
-const STAGE_STATES = new Set<OperationStatus>(['waiting', 'running', 'pending', 'completed', 'applied', 'failed', 'timed-out', 'cancelled', 'dismissed', 'expired']);
 const TERMINAL = new Set<OperationStatus>(['completed', 'applied', 'failed', 'timed-out', 'cancelled', 'dismissed', 'expired']);
-const safeCode = (value: unknown): value is string => typeof value === 'string' && /^[a-z\d][a-z\d:@._-]{0,199}$/iu.test(value);
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-const DETAIL_ENUMS = {
-  task: ['conversation', 'body-generation', 'semantic-plan', 'query'],
-  step: ['route', 'targets', 'read', 'model', 'validate', 'review', 'commit', 'verify', 'done'],
-  queryMode: ['state', 'selection', 'recent', 'search', 'all', 'relations'],
-  route: ['local', 'model', 'conversation'],
-  intent: ['create', 'content', 'connect', 'arrange', 'move', 'color', 'presentation', 'group', 'find', 'other'],
-  scope: ['canvas', 'selection', 'named', 'conversation'],
-  reason: ['local-rule', 'model-plan', 'needs-target', 'ambiguous-target', 'empty-targets', 'review-existing', 'review-preference', 'ready-direct', 'invalid-plan', 'stale-target', 'plugin-unavailable', 'scope-limit', 'commit-failed', 'model-http-error', 'model-timeout', 'verified', 'verification-mismatch', 'verification-unavailable', 'no-change', 'cancelled', 'expired', 'applied'],
-} as const;
-const ACTIONS = ['create-node', 'update-node', 'create-group', 'update-group', 'create-connection', 'update-connection', 'delete'];
-
-function safeDetail(value: unknown): OperationDetail | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const input = value as Record<string, unknown>;
-  const detail: Record<string, unknown> = {};
-  if (Array.isArray(input.actionIds)) detail.actionIds = input.actionIds.filter(safeCode).slice(0, 24);
-  for (const [key, values] of Object.entries(DETAIL_ENUMS)) if ((values as readonly unknown[]).includes(input[key])) detail[key] = input[key];
-  for (const key of ['matched', 'candidates', 'checked', 'mismatchCount', 'readCharacters', 'outputCharacters', 'sourceCount']) if (finite(input[key]) && Number.isSafeInteger(input[key]) && input[key] <= 1_000_000) detail[key] = input[key];
-  if (finite(input.httpStatus) && Number.isSafeInteger(input.httpStatus) && input.httpStatus >= 100 && input.httpStatus <= 599) detail.httpStatus = input.httpStatus;
-  if (Array.isArray(input.actions)) detail.actions = input.actions.slice(0, 7).flatMap(item => item && ACTIONS.includes(item.type) && finite(item.count) && Number.isSafeInteger(item.count) && item.count <= 512 ? [{ type: item.type, count: item.count }] : []);
-  return Object.keys(detail).length ? detail as OperationDetail : undefined;
-}
 
 /** Session-only metadata. No message bodies, labels, errors, or patch values are retained here. */
 export class OperationLog {
   private readonly active = new Map<string, OperationLogEntryV2>();
   private readonly history = new Map<string, OperationLogEntryV2>();
   private sequence = 0;
+  private readonly stageOwners = new Map<string, { owner: string }>();
   private readonly changed: () => void;
 
   constructor(changed: () => void) { this.changed = changed; }
+
+  registerStages(owner: string, policy: OperationStagePolicyV1): () => void {
+    if (!safeCode(owner) || !isOperationStagePolicy(policy)) throw new Error('Invalid operation stage policy');
+    for (const phase of policy.phases) {
+      if (this.stageOwners.has(phase)) throw new Error('Operation stage already registered: ' + phase);
+    }
+    const registration = { owner };
+    let active = true;
+    const phases = [...policy.phases];
+    for (const phase of phases) this.stageOwners.set(phase, registration);
+    return () => {
+      if (!active) return;
+      active = false;
+      for (const phase of phases) {
+        if (this.stageOwners.get(phase) === registration) this.stageOwners.delete(phase);
+      }
+      this.cancelStages(owner);
+    };
+  }
 
   record(entry: OperationLogEntry): void {
     if (!safeCode(entry.code) || !safeCode(entry.owner) || !safeCode(entry.id) ||
@@ -67,23 +62,21 @@ export class OperationLog {
   }
 
   stage(owner: string, update: unknown): void {
-    if (!update || typeof update !== 'object') return;
-    const { id, phase, state, relatedId, elapsedMs, expiresAt, count, detail: rawDetail } = update as OperationStageUpdateV2;
-    if (!safeCode(id) || !STAGES.has(phase) || !STAGE_STATES.has(state)) return;
-    if (phase.startsWith('ai-') ? owner !== 'ai-assistant' : owner !== 'canvas-control') return;
+    const parsed = readOperationStageUpdate(update);
+    if (!parsed || this.stageOwners.get(parsed.phase)?.owner !== owner) return;
+    const { id, phase, state, relatedId, elapsedMs, expiresAt, count, detail } = parsed;
     const key = `stage:${owner}:${phase}:${id}`;
     const existing = this.active.get(key) ?? this.history.get(key);
     if (existing?.finishedAt !== undefined && !(['failed', 'timed-out'].includes(existing.status) && ['running', 'completed', 'applied', 'dismissed', 'expired'].includes(state))) return;
     const now = Date.now();
-    const detail = safeDetail(rawDetail);
     const steps = [...existing?.steps ?? [], { at: now, status: state, ...(detail ? { detail } : {}) }].slice(-24);
     this.record({
       id: key, kind: 'stage', owner, code: phase, status: state,
       createdAt: existing?.createdAt ?? now, updatedAt: now,
       ...(safeCode(relatedId) ? { relatedId } : existing?.relatedId ? { relatedId: existing.relatedId } : {}),
-      ...(finite(elapsedMs) ? { elapsedMs } : existing?.elapsedMs !== undefined ? { elapsedMs: existing.elapsedMs } : {}),
-      ...(finite(expiresAt) ? { expiresAt } : existing?.expiresAt !== undefined ? { expiresAt: existing.expiresAt } : {}),
-      ...(finite(count) ? { count } : existing?.count !== undefined ? { count: existing.count } : {}),
+      ...(elapsedMs !== undefined ? { elapsedMs } : existing?.elapsedMs !== undefined ? { elapsedMs: existing.elapsedMs } : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : existing?.expiresAt !== undefined ? { expiresAt: existing.expiresAt } : {}),
+      ...(count !== undefined ? { count } : existing?.count !== undefined ? { count: existing.count } : {}),
       ...((detail || existing?.detail) ? { detail: { ...existing?.detail, ...detail }, steps } : {}),
       ...(TERMINAL.has(state) ? { finishedAt: now } : {}),
     } as OperationLogEntryV2);

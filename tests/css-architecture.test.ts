@@ -22,6 +22,7 @@ const expectedImports = [
   "@import './styles/feature-layout.css';",
   "@import './styles/ai-toolbar.css';",
   "@import './styles/ai-assistant.css';",
+  "@import './styles/ai-collaboration.css';",
   "@import './styles/ai-settings-base.css';",
   "@import './styles/ai-settings-local.css';",
   "@import './styles/ai-settings-retrieval.css';",

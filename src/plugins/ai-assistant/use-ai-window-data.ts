@@ -50,6 +50,7 @@ export function useAIWindowData({
   memoryVersion,
   transcriptVersion,
   setPrepared,
+  captureGenerationRuntime,
   restoreGenerationRuntime,
   onError,
 }: {
@@ -63,7 +64,8 @@ export function useAIWindowData({
   memoryVersion: number;
   transcriptVersion: number;
   setPrepared: (prepared: AIPreparedContext | undefined) => void;
-  restoreGenerationRuntime: (runtime?: GenerationRuntime, sessionId?: string) => void;
+  captureGenerationRuntime:()=>number;
+  restoreGenerationRuntime: (runtime?: GenerationRuntime, sessionId?: string,expectedRevision?:number) => void;
   onError: (message: string) => void;
 }) {
   const [state, setState] = useState<AIAssistantState>(EMPTY_STATE);
@@ -75,6 +77,7 @@ export function useAIWindowData({
 
   useEffect(() => {
     let current = true;
+    const runtimeRevision=captureGenerationRuntime();
     void Promise.all([
       client.ask<AIAssistantState>('ai.state'),
       client.ask<AICatalogSnapshot>('ai.catalog'),
@@ -91,7 +94,7 @@ export function useAIWindowData({
         const runtime = scoped.activeSessionId
           ? scoped.generationRuntimeBySession[scoped.activeSessionId]
           : undefined;
-        restoreGenerationRuntime(runtime, scoped.activeSessionId);
+        restoreGenerationRuntime(runtime, scoped.activeSessionId,runtimeRevision);
       },
       (reason) => { if (current) onError(errorMessage(reason)); },
     );
@@ -105,6 +108,7 @@ export function useAIWindowData({
     ownVersion,
     providerVersion,
     restoreGenerationRuntime,
+    captureGenerationRuntime,
     stateVersion,
   ]);
 

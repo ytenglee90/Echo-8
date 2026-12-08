@@ -7,9 +7,14 @@ import type { WorldBounds } from './viewport.ts';
 /** Geometry-only overview projection. Providers own their bounds and color. */
 export interface CanvasOverviewRequest { nodes: Array<WorldBounds & { id: string }> }
 export interface CanvasOverviewEntity extends WorldBounds { id: string; kind: 'group'; color?: string }
+/** V2 adds assistant capsules while retaining the legacy group projection. */
+export type CanvasOverviewEntityV2 = CanvasOverviewEntity | (WorldBounds & {
+  id: string; kind: 'assistant'; shape: 'capsule'; color: string; label: string;
+});
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
     'canvas.overview@1': CapabilityContract<CanvasOverviewRequest, CanvasOverviewEntity[]>;
+    'canvas.overview@2': CapabilityContract<CanvasOverviewRequest, CanvasOverviewEntityV2[]>;
   }
 }
 type CanvasFocusCommand = CommandContract<{ id: string }, boolean>;

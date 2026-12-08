@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { ConnectionGraphSnapshot, ConnectionNodeGeometry, ConnectionTarget } from '../../protocols/connections.ts';
+import type { ConnectionGraphSnapshot, ConnectionNodeGeometry, ConnectionTarget,ConnectionRecord } from '../../protocols/connections.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import { IconButton } from '../../ui/Icon.tsx';
@@ -15,6 +15,7 @@ export function ConnectionToolbarAction({ client }: { client: ViewClient }) {
   const capabilityVersion = useSyncExternalStore(client.subscribeCapabilities, client.getCapabilityVersion, () => 0);
   const [version, setVersion] = useState(0);
   const [state, setState] = useState(EMPTY);
+  const [propertyEdge,setPropertyEdge]=useState<ConnectionRecord>();
   useEffect(() => client.subscribeSignal('connections.invalidated', () => setVersion(value => value + 1)), [client]);
   useEffect(() => {
     let current = true;
@@ -27,7 +28,7 @@ export function ConnectionToolbarAction({ client }: { client: ViewClient }) {
           client.requestAll<ConnectionTarget[]>('connections.targets@1'),
         ]);
         const endpoints: ConnectionNodeGeometry[] = [...nodes, ...targets.flat(), ...graph.junctions.map(point => ({ ...point, width: 0, height: 0, kind: 'junction' as const }))];
-        if (current) setState(connectionToolbarSelection(selection.ids, graph, endpoints));
+        if (current) {setState(connectionToolbarSelection(selection.ids, graph, endpoints));setPropertyEdge(selection.ids.length===1?graph.connections.find(edge=>selection.ids.includes(edge.id)&&(edge.control||edge.from.kind==='assistant'&&edge.to.kind==='assistant')):undefined);}
       } catch { if (current) setState(EMPTY); }
     })();
     return () => { current = false; };
@@ -40,5 +41,6 @@ export function ConnectionToolbarAction({ client }: { client: ViewClient }) {
     <IconButton role="menuitem" disabled={!state.body} icon={state.bodyRemoves ? 'unlink' : 'link'} label={state.bodyRemoves ? '断开正文连接' : '正文连接'} onClick={() => run('body')} />
     <IconButton role="menuitem" disabled={!state.title} icon={state.titleRemoves ? 'unlink-title' : 'link-title'} label={state.titleRemoves ? '断开标题连接' : '标题连接'} onClick={() => run('title')} />
     <IconButton role="menuitem" disabled={!state.junction} icon={state.removesJunction ? 'junction-remove' : 'junction'} label={state.removesJunction ? '删除中转点' : '创建中转点'} onClick={() => run('junction')} />
+    {propertyEdge&&<IconButton role="menuitem" icon="settings" label="连线属性" onClick={()=>void client.dispatch('connection.properties.open@1',{id:propertyEdge.id})} />}
   </ToolbarDropdown>;
 }

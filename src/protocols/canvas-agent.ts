@@ -40,6 +40,10 @@ export interface CanvasAgentReadResult {
   totalLength: number;
   nextStart?: number;
 }
+/** V2 locators contain no body; callers still range-read the current revision for evidence. */
+export interface CanvasAgentQueryResultV2 extends CanvasAgentQueryResult {
+  matches?: Array<{ id: string; revision: number; start: number; length: number }>;
+}
 export interface CanvasAgentSubmission {
   plan: CanvasControlPlan;
   focusIds?: string[];
@@ -61,10 +65,24 @@ export interface CanvasControlVerification {
   mismatches: Array<{ index: number; field: 'exists' | 'metadata' | 'body' | 'members' | 'endpoints' }>;
 }
 
+/** Transient owner-bound verification; no text or memory migration. */
+export interface CanvasGoalAudit {
+  version: 1;
+  admission: CanvasControlAdmission;
+  bodyTargets: Array<{ id: string; revision: number; length: number; ranges?: Array<{start:number;length:number}> }>;
+  /** Pre-commit metadata for preservation checks; contains no original bodies. */
+  baseline?: Array<{id:string;title:string;revision:number;nodeRevision:number;x:number;y:number;length:number}>;
+  /** Bounded pre-write fragments, labelled historical; never current-body evidence. */
+  previousBodies?: Array<CanvasAgentReadResult & {reviewId:string}>;
+}
+
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
+    'canvasControl.goalAudit@1': MessageContract<{ sessionId: string } & ({ close: true } | { close?: false; reviewId: string; preparationId: string }), CanvasGoalAudit | undefined>;
     'canvasControl.agentQuery@1': MessageContract<CanvasControlAdmission & { query: CanvasAgentQuery }, CanvasAgentQueryResult>;
+    'canvasControl.agentQuery@2': MessageContract<CanvasControlAdmission & { query: CanvasAgentQuery }, CanvasAgentQueryResultV2>;
     'canvasControl.agentRead@1': MessageContract<CanvasControlAdmission & { id: string; start?: number; length?: number }, CanvasAgentReadResult>;
+    'canvasControl.agentRead@2': MessageContract<CanvasControlAdmission & { id: string; start?: number; length?: number; maxTotalCharacters: 16000 | 32000 | 64000 }, CanvasAgentReadResult>;
     'canvasControl.agentPlan@1': MessageContract<CanvasControlAdmission & CanvasAgentSubmission, { text: string }>;
     'canvasControl.agentPlan@2': MessageContract<CanvasControlAdmission & CanvasAgentSubmissionV2, { text: string }>;
   }

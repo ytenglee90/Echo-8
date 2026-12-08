@@ -151,21 +151,18 @@ export async function planTranscriptAppend(
   if (revision !== expectedRevision) throw new Error('AI 对话正文版本已经变化');
   const sequence = Math.max(0, session.transcriptEntries ?? 0);
   const start = Math.max(0, session.transcriptLength ?? 0);
-  const id = createId('ai-transcript-chunk');
-  const chunk: AITranscriptChunkRecord = { id, sessionId: session.id, sequence, start, text };
+  const chunks: AITranscriptChunkRecord[] = [];
+  for (let offset = 0; offset < Math.max(1, text.length); offset += 64 * 1024) chunks.push({
+    id: createId('ai-transcript-chunk'), sessionId: session.id, sequence: sequence + chunks.length, start: start + offset, text: text.slice(offset, offset + 64 * 1024),
+  });
   return {
     sourceId: internalTranscriptSourceId(session.id),
     revision: revision + 1,
     start,
     length: start + text.length,
-    entries: sequence + 1,
-    patches: [{
-      op: 'set',
-      domain: 'document',
-      namespace: AI_TRANSCRIPT_NAMESPACE,
-      key: transcriptChunkKey(session.id, start, id),
-      value: chunk,
-    }],
+    entries: sequence + chunks.length,
+    patches: chunks.map(chunk => ({ op: 'set', domain: 'document', namespace: AI_TRANSCRIPT_NAMESPACE,
+      key: transcriptChunkKey(session.id, chunk.start, chunk.id), value: chunk })),
     events: [{
       type: 'ai.transcript.changed',
       payload: { sessionId: session.id, revision: revision + 1 },

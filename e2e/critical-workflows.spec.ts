@@ -1,3 +1,4 @@
+import {goToAssistantChat,openAssistantMemory} from './helpers/assistant-settings.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
@@ -972,11 +973,14 @@ test('cloud book names can be edited inline in the library and sync panel', asyn
   const travelKeyframes = await movingGaps.first().evaluate((element) => {
     const animation = element.getAnimations()[0];
     return animation?.effect instanceof KeyframeEffect
-      ? animation.effect.getKeyframes().map((frame) => String(frame.transform))
+      ? animation.effect.getKeyframes().map((frame) => {
+        const matrix = new DOMMatrix(String(frame.transform));
+        return [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f];
+      })
       : [];
   });
-  expect(travelKeyframes).toContain('translateX(-64px)');
-  expect(travelKeyframes).toContain('translateX(64px)');
+  expect(travelKeyframes).toContainEqual([1, 0, 0, 1, -64, 0]);
+  expect(travelKeyframes).toContainEqual([1, 0, 0, 1, 64, 0]);
   await expect(activeMark.locator('.echo-8-sync-body')).toHaveCSS('animation-name', 'none');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(processingGaps.first()).toHaveCSS('animation-name', 'none');
@@ -1327,7 +1331,7 @@ test('opening a native book keeps its handle for direct subsequent saves', async
   for (const name of ['AI 记忆中心', 'Prompt 模板', '配置模型平台与 KEY']) {
     await expect(actions.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
-  await assistantPanel.getByRole('button', { name: '选择本轮记忆，前往记忆中心', exact: true }).click();
+  await openAssistantMemory(page, assistantPanel);
   const memoryActions = page.getByRole('group', { name: '记忆文件操作' });
   await expect(memoryActions).toContainText('默认：书籍所在文件夹（首次需确认）');
   await memoryActions.getByRole('button', { name: '选择保存路径' }).click();
@@ -1544,12 +1548,18 @@ test('ordinary and Shift double-clicks arbitrate editor panes and right-side pan
 
 test('node resize shows edge guides and snaps the resized frame to nearby nodes', async ({ page }) => {
   await openApplication(page);
+  // Keep the onboarding resize grip clear of the browser's bottom edge on short Windows displays.
+  const zoom = page.getByRole('textbox', { name: /画布缩放/u });
+  await zoom.fill('80');
+  await zoom.press('Enter');
+  await expect(zoom).toHaveAttribute('aria-label', /80%/u);
   const first = page.locator('.text-node-card').filter({
     has: page.locator('strong[title="AI 助手使用指南"]'),
   });
   const second = page.locator('.text-node-card').filter({
     has: page.locator('strong[title="画布基本操作指南"]'),
   });
+  const [initialFirst,initialSecond]=await Promise.all([first.boundingBox(),second.boundingBox()]);
   const resizeHandle = first.getByRole('button', { name: /调整AI 助手使用指南的大小/u });
   const handleBox = await resizeHandle.boundingBox();
   expect(handleBox).not.toBeNull();
@@ -1557,8 +1567,8 @@ test('node resize shows edge guides and snaps the resized frame to nearby nodes'
   await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2);
   await page.mouse.down();
   await page.mouse.move(
-    handleBox!.x + handleBox!.width / 2 + 32,
-    handleBox!.y + handleBox!.height / 2 + 6,
+    handleBox!.x + handleBox!.width / 2 + initialSecond!.x-initialFirst!.x-initialFirst!.width,
+    handleBox!.y + handleBox!.height / 2 + initialSecond!.y+initialSecond!.height-initialFirst!.y-initialFirst!.height,
     { steps: 6 },
   );
   await expect(page.locator('.canvas-snap-guide.vertical')).toHaveCount(1);
@@ -1886,11 +1896,20 @@ test('title-bar ports create persistent connections on facing left and right tit
     has: page.locator('strong[title="画布基本操作指南"]'),
   });
   // Leave an exposed vertical lane for label editing; the onboarding card is much taller than an ordinary fixture.
+  const initialZoom = page.getByRole('textbox', { name: /画布缩放/u });
+  await initialZoom.fill('80');
+  await initialZoom.press('Enter');
+  await expect(initialZoom).toHaveAttribute('aria-label', /80%/u);
+  await expect.poll(() => source.evaluate(element => element.getBoundingClientRect().height)).toBeCloseTo(416, 0);
   const initialResize = await source.locator('.node-resize-handle').boundingBox();
   await page.mouse.move(initialResize!.x + initialResize!.width / 2, initialResize!.y + initialResize!.height / 2);
   await page.mouse.down();
-  await page.mouse.move(initialResize!.x + initialResize!.width / 2, initialResize!.y + initialResize!.height / 2 - 340, { steps: 8 });
+  await page.mouse.move(initialResize!.x + initialResize!.width / 2, initialResize!.y + initialResize!.height / 2 - 272, { steps: 8 });
   await page.mouse.up();
+  await expect.poll(() => source.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(160);
+  await initialZoom.fill('100');
+  await initialZoom.press('Enter');
+  await expect.poll(() => source.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(200);
   const sourceTitleBox = await source.locator('strong').boundingBox();
   expect(sourceTitleBox).not.toBeNull();
   const sourceBeforeMove = await source.evaluate((element) => {
@@ -1920,7 +1939,7 @@ test('title-bar ports create persistent connections on facing left and right tit
   const targetTitleBox = await target.locator('strong').boundingBox();
   await page.mouse.move(targetTitleBox!.x + 80, targetTitleBox!.y + 10);
   await page.mouse.down();
-  await page.mouse.move(targetTitleBox!.x + 80, targetTitleBox!.y + 500, { steps: 8 });
+  await page.mouse.move(targetTitleBox!.x + 80, targetTitleBox!.y + 380, { steps: 8 });
   await page.mouse.up();
   const sourcePort = source.getByRole('button', { name: '从AI 助手使用指南标题栏左侧连接', exact: true });
   await expect(sourcePort).toHaveCSS('outline-style', 'none');
@@ -2053,10 +2072,7 @@ test('title-bar ports create persistent connections on facing left and right tit
   expect(Math.abs(labelBox!.y + labelBox!.height / 2 - curveMiddle.y)).toBeLessThan(24);
 
   const zoomStatus = page.locator('.canvas-zoom-status input');
-  await page.mouse.dblclick(
-    labelBox!.x + labelBox!.width / 2,
-    labelBox!.y + labelBox!.height / 2,
-  );
+  await labelText.dblclick();
   await expect(labelInput).toBeVisible();
   await expect(labelInput).toHaveValue(wrappingLabel);
   await labelInput.press('End');
@@ -2421,6 +2437,9 @@ test('annotated editor text keeps its annotation through drag, copy, cut and pas
     : await dispatchEditorClipboard(editor, 'cut');
   await expect(editor).toHaveText('甲丁戊乙丙');
   await expect(page.locator('.editor-annotation-marker')).toHaveCount(1);
+  // A real caret move begins with pointerdown, which releases the cut's saved
+  // caret. Selection API + pointerup alone can race Gecko's pending projection.
+  await editor.dispatchEvent('pointerdown', {button:0,pointerId:1});
   await selectEditorRange(editor, 5);
   if (cut) await dispatchEditorClipboard(editor, 'paste', cut);
   else await page.keyboard.press('Control+v');
@@ -3723,7 +3742,7 @@ test('independent AI assistants can be selected and deleted from the toolbar men
 test('AI transcript copy keeps the native clipboard and paste stays inside the composer', async ({ page }) => {
   await openApplication(page);
   await page.getByRole('button', { name: /^打开 AI 助手/u }).click();
-  await expect(page.getByRole('button', { name: /^Prompt：默认通用/u })).toBeVisible();
+  await expect(page.getByRole('button', { name: '助手设置',exact:true })).toBeVisible();
   const copyText = await page.locator('.ai-command-hints summary span').innerText();
   await page.evaluate(() => {
     const target = document.querySelector<HTMLElement>('.ai-command-hints summary span');
@@ -3740,12 +3759,13 @@ test('AI transcript copy keeps the native clipboard and paste stays inside the c
   await page.keyboard.press('Control+v');
   await expect(composer).toHaveValue(copyText);
 
-  await composer.fill('@润');
-  const mentionMenu = page.getByRole('listbox', { name: '@ 命令和文字节点' });
+  await composer.fill('@');
+  const mentionMenu = page.getByRole('listbox', { name: '引用画布节点' });
   await expect(mentionMenu).toBeVisible();
-  await expect(mentionMenu.getByRole('option', { name: /@润色/u })).toHaveAttribute('aria-selected', 'true');
+  await expect(mentionMenu.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+  await expect(mentionMenu.getByRole('option', { name: /@润色|@翻译|@缩写|@记忆/u })).toHaveCount(0);
   await page.keyboard.press('Enter');
-  await expect(composer).toHaveValue(/@润色/u);
+  await expect(composer).toHaveValue(/^@\S+/u);
 
   await composer.fill('第一版');
   await composer.fill('第二版');
@@ -3792,29 +3812,24 @@ test('double-clicking the AI conversation scrollbar jumps to the latest conversa
     Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop))).toBeLessThanOrEqual(2);
 });
 
-test('AI memory and Prompt management views remain mounted through their governed panel actions', async ({ page }) => {
+test('AI memory and the unified skills library open through their governed panel actions', async ({ page }) => {
   await openApplication(page);
   await page.getByRole('button', { name: /^打开 AI 助手/u }).click();
   const assistantPanel = page.getByRole('region', { name: 'AI 助手' });
-  await expect(assistantPanel.locator('.floating-panel-title small')).toHaveText('记忆：新对话');
-  await expect(assistantPanel.getByRole('button', { name: /^Prompt：/u })
-    .locator('[data-icon="template"]')).toBeVisible();
+  await expect(assistantPanel.locator('.floating-panel-title small')).toHaveText('AI 当前对话');
+  await expect(assistantPanel.getByRole('button', { name: /^Prompt：/u })).toHaveCount(0);
   await expect(assistantPanel.getByText(/^当前记忆：/u)).toHaveCount(0);
   await expect(assistantPanel.getByRole('button', { name: '保存当前对话为记忆', exact: true })).toHaveCount(0);
 
-  await page.getByRole('button', { name: /^Prompt：/u }).click();
-  const promptCenter = page.getByRole('region', { name: 'AI Prompt 模板' });
+  await page.getByRole('button', { name:'助手设置',exact:true }).click();
+  const promptCenter = page.getByRole('dialog', { name:'助手设置',exact:true });
   await expect(promptCenter).toBeVisible();
-  await expect(promptCenter.getByText('当前模板', { exact: true })).toBeVisible();
-  await expect(promptCenter.getByText('系统工作方式', { exact: true })).toBeVisible();
+  await expect(promptCenter.getByRole('button',{name:'新建角色或技能',exact:true})).toBeVisible();
+  await promptCenter.getByRole('button',{name:'关闭助手设置',exact:true}).click();
 
-  await page.getByRole('button', { name: 'AI 对话', exact: true }).click();
-  const memoryShortcut = assistantPanel.getByRole('button', { name: '选择本轮记忆，前往记忆中心', exact: true });
-  await expect(memoryShortcut).toHaveText('选择记忆 · 自动');
-  await expect(memoryShortcut).toHaveAttribute('title', /自动检索可用记忆/u);
-  await expect(memoryShortcut.locator('.sr-only')).toHaveText('选择记忆 · 自动');
-  await expect(assistantPanel.locator('.ai-memory-picker-popover')).toHaveCount(0);
-  await memoryShortcut.click();
+  await goToAssistantChat(page);
+  await expect(assistantPanel.locator('.ai-memory-picker')).toHaveCount(0);
+  await openAssistantMemory(page,assistantPanel);
   const memoryCenter = page.getByRole('region', { name: 'AI 记忆中心' });
   await expect(memoryCenter).toBeVisible();
   await expect(memoryCenter.getByRole('heading', { name: '记忆库', exact: true })).toBeVisible();
@@ -3827,7 +3842,7 @@ test('AI memory and Prompt management views remain mounted through their governe
   await expect(memoryFileActions.getByRole('button', { name: '选择保存路径' })).toBeVisible();
   await expect(memoryFileActions.getByRole('button', { name: '从本地导入记忆' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'AI 对话', exact: true }).click();
+  await goToAssistantChat(page);
   await expect(page.locator('.ai-composer textarea')).toBeVisible();
 });
 

@@ -1,4 +1,8 @@
 'use client';
+import {AICollaborationExecutionView} from './AICollaborationExecutionView.tsx';
+import {AIExecutionProcess} from './AIExecutionProcess.tsx';
+import {LOCAL_COMMAND_PROVIDER} from './local-provider.ts';
+
 
 import {
   useCallback,
@@ -16,6 +20,8 @@ import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
 import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
 import { AIMemoryCenter } from './AIMemoryViews.tsx';
 import { AIAssistantWindowActions } from './AIAssistantWindowActions.tsx';
+import { AICollaborationManagerProgress } from './AICollaborationManagerProgress.tsx';
+import { isCollaborationManager } from './collaboration-manager.ts';
 import { AIChatHeader } from './AIChatHeader.tsx';
 import {
   AIChatEmptyState,
@@ -26,7 +32,6 @@ import {
 } from './AIChatPresentation.tsx';
 import { AIComposer } from './AIComposer.tsx';
 import { AIChatScrollbar } from './AIChatScrollbar.tsx';
-import { AIPromptTemplateCenter } from './AIPromptTemplateCenter.tsx';
 import {
   AIContextReview,
   AIWritebackReview,
@@ -111,7 +116,7 @@ function AIAssistantWindow({
     setPrepared,
     status,
     streamingResponse,
-    restoreGenerationRuntime,
+    captureGenerationRuntime,restoreGenerationRuntime,
     stateVersion,
     catalogVersion,
     transcriptVersion,
@@ -128,7 +133,7 @@ function AIAssistantWindow({
     dropOwner,
     onReferenceDrop: handleReferenceDrop,
   });
-  const { state, catalog, transcript, providerCatalog, memoryCatalog, promptCatalog } = useAIWindowData({
+  const { state, catalog, transcript, providerCatalog, memoryCatalog } = useAIWindowData({
     client,
     assistantId,
     ownVersion,
@@ -139,7 +144,7 @@ function AIAssistantWindow({
     memoryVersion,
     transcriptVersion,
     setPrepared,
-    restoreGenerationRuntime,
+    captureGenerationRuntime,restoreGenerationRuntime,
     onError: setError,
   });
 
@@ -156,10 +161,9 @@ function AIAssistantWindow({
   const activeSessionTurns = activeSession?.turns ?? 0;
   const windowOpen = state.open;
   const assistantInstance = state.assistants.find((assistant) => assistant.id === assistantId);
-  const selectedProviderId = assistantInstance?.providerProfileId ?? providerCatalog.activeId ?? '';
+  const preferredProviderId=assistantInstance?.providerProfileId??providerCatalog.activeId;
+  const selectedProviderId=preferredProviderId===LOCAL_COMMAND_PROVIDER||providerCatalog.options.some(p=>p.id===preferredProviderId&&p.configured)?preferredProviderId!:LOCAL_COMMAND_PROVIDER;
   const selectedProvider = providerCatalog.options.find((option) => option.id === selectedProviderId);
-  const selectedPromptTemplate = promptCatalog.templates.find((template) =>
-    template.id === assistantInstance?.promptTemplateId);
   const currentMemory = memoryCatalog.entries.find((entry) => entry.memory.sessionId === activeSession?.id)?.memory;
   const lastMemoryUse = activeSession ? state.lastMemoryUseBySession[activeSession.id] : undefined;
   const sessionProposals = useMemo(
@@ -202,6 +206,7 @@ function AIAssistantWindow({
     onError: setError,
     pendingWritebackId: sessionProposals.find(proposal => proposal.suggestedTarget?.mode === 'replace')?.id,
   });
+  useEffect(()=>client.subscribeSignal<{assistantId:string;prompt:string}>('ai.composer.prefill@1',e=>{if(e.payload.assistantId===assistantId&&typeof e.payload.prompt==='string'&&e.payload.prompt.length<=16000)setPrompt(e.payload.prompt);}),[client,assistantId,setPrompt]);
   const memorySuggestion = useMemo(() => inferMemorySuggestion(prompt), [prompt]);
 
   useEffect(() => {
@@ -248,8 +253,9 @@ function AIAssistantWindow({
   return (
     <FloatingPanel
       key={`${assistantId}:${focusToken}`}
-      title="AI 助手"
-      titleDetail={`记忆：${currentMemory?.title ?? '新对话'}`}
+      title={assistantInstance?.skillNames?.join(' · ')||'AI 助手'}
+      ariaLabel="AI 助手"
+      titleDetail={activeSession?.title??'新对话'}
       titleDetailTitle={currentMemory
         ? `当前对话会继续写入“${currentMemory.title}”；上次回答读取 ${lastMemoryUse?.evidenceMemories ?? 0} 份记忆原文`
         : '这是尚未保存为记忆的新对话'}
@@ -273,6 +279,7 @@ function AIAssistantWindow({
         assistantId={assistantId}
         view={state.view}
         onError={setError}
+        hasSkills={!!assistantInstance?.agentOptions?.skillIds.length}
       />}
     >
       {state.view === 'chat' ? <section
@@ -290,7 +297,10 @@ function AIAssistantWindow({
             data-native-clipboard="true"
           >
           {!activeSession && <AIChatEmptyState />}
-
+          {isCollaborationManager(assistantInstance?.agentOptions,assistantInstance?.automationEnabled)
+            ? <AICollaborationManagerProgress client={client} onError={setError}/>
+            : activeSessionId&&<AIExecutionProcess client={client} sessionId={activeSessionId} compact/>}
+          <AICollaborationExecutionView client={client} sessionId={activeSessionId} manager={isCollaborationManager(assistantInstance?.agentOptions,assistantInstance?.automationEnabled)}/>
           {activeSession && (
             <>
               {hasConversation ? (
@@ -412,7 +422,7 @@ function AIAssistantWindow({
             onDismiss={() => setDismissedMemorySuggestion(memorySuggestion.id)}
           />
         )}
-        <AIComposer {...composerProps} controls={<AIChatHeader
+        <AIComposer {...composerProps} localCommands={selectedProviderId===LOCAL_COMMAND_PROVIDER} controls={<AIChatHeader
           client={client}
           assistantId={assistantId}
           providerSelectionAvailable={providerSelectionAvailable}
@@ -420,15 +430,14 @@ function AIAssistantWindow({
           selectedProviderId={selectedProviderId}
           selectedProvider={selectedProvider}
           webSearchEnabled={assistantInstance?.webSearchEnabled === true}
-          selectedPromptTemplate={selectedPromptTemplate}
           memoryCatalog={memoryCatalog}
           selectedMemorySourceIds={new Set(assistantInstance?.memorySourceIds ?? [])}
           contextMode={assistantInstance?.contextMode ?? 'automatic'}
+          hasSkills={!!assistantInstance?.agentOptions?.skillIds.length}
           onSelectProvider={(resourceId) => void run(() => client.dispatch('ai.assistant.setProvider', { assistantId, resourceId }))}
           onToggleWebSearch={() => void run(() => client.dispatch('ai.assistant.setWebSearch', {
             assistantId, enabled: !assistantInstance?.webSearchEnabled,
           }))}
-          onOpenPromptTemplates={() => void client.dispatch('ai.setView', { assistantId, view: 'prompt' })}
           />} />
         </div>
       </section> : state.view === 'memory' ? (
@@ -452,14 +461,7 @@ function AIAssistantWindow({
           onError={setError}
         />
       ) : (
-        <AIPromptTemplateCenter
-          key={`${assistantInstance?.promptTemplateId ?? 'default'}:${promptCatalog.templates.find((template) => template.id === assistantInstance?.promptTemplateId)?.updatedAt ?? 0}`}
-          client={client}
-          catalog={promptCatalog}
-          assistantId={assistantId}
-          selectedTemplateId={assistantInstance?.promptTemplateId}
-        />
-
+        <p className="ai-hint">角色工作方式已合并到“助手设置”。</p>
       )}
     </FloatingPanel>
   );

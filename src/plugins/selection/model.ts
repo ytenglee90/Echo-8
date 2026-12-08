@@ -57,6 +57,7 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
       dispatches: ['canvas.focusSelection', 'selection.reconcile@1'],
       events: ['entity.deleted', 'history.changed', 'document.replaced'],
       signals: [
+        'selection.entities.invalidated@1',
         'content.catalog.invalidated',
         'connections.invalidated',
         'groups.invalidated',
@@ -193,7 +194,7 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
       };
 
       context.commands.register<SelectionSetPayload>({
-        type: 'selection.set',
+        type: 'selection.set', operationLog: { version: 1, completed: true },
         validate: isSetSelectionPayload,
         handle: async (payload) => {
           const resolution = await resolveSelection(payload);
@@ -362,6 +363,7 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
       context.signals.subscribe('connections.invalidated', invalidateCatalog);
       context.signals.subscribe('groups.invalidated', invalidateCatalog);
       context.signals.subscribe('annotations.invalidated', invalidateCatalog);
+      context.signals.subscribe('selection.entities.invalidated@1', invalidateCatalog);
 
       context.capabilities.provide({
         key: 'selection.read@1',

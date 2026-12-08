@@ -20,7 +20,7 @@ export function connectionToolbarSelection(ids: readonly string[], graph: Connec
   const inheritedTitle = graph.connections.some(edge => isTitleConnection(edge) && (pointIds.has(edge.from.nodeId) || pointIds.has(edge.to.nodeId)));
   const body = hasEdges ? bodyRemoves : onlyNodes && (pair && (!inheritedTitle || bodyRemoves) || nodes.length === 1 && bodyRemoves);
   const title = hasEdges ? titleRemoves : onlyNodes && (pair && nodes.every(node => node.kind !== 'group') && points.length < 2 || nodes.length === 1 && titleRemoves);
-  const junction = onlyPoints || hasEdges && edges.length <= 10_000;
+  const junction = onlyPoints || hasEdges && edges.length <= 10_000 && edges.every(edge=>!edge.control);
   const primary = onlyPoints ? 'junction' as const : hasEdges ? 'disconnect' as const : title && !body ? 'title' as const : 'body' as const;
   return { body, title, junction, bodyRemoves, titleRemoves, removesJunction: onlyPoints, primary, ready: primary === 'junction' ? junction : primary === 'disconnect' ? true : primary === 'title' ? title : body };
 }

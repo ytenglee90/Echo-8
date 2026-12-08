@@ -99,11 +99,54 @@ test('AI network egress enforces central timeout, rate and lifecycle cancellatio
   service.configureOrigins('ai-provider', ['https://api.example.com/v1']);
   void service.request('ai-provider', 'generate', 'https://api.example.com/v1', JSON_REQUEST).catch(() => undefined);
   void service.request('ai-provider', 'generate', 'https://api.example.com/v1', JSON_REQUEST).catch(() => undefined);
-  assert.throws(
-    () => service.request('ai-provider', 'generate', 'https://api.example.com/v1', JSON_REQUEST),
-    /过于频繁/,
-  );
+  const queued=service.request('ai-provider', 'generate', 'https://api.example.com/v1', JSON_REQUEST);
   service.clearOwner('ai-provider');
+  await assert.rejects(queued,/Plugin stopped/);
+});
+
+test('generation admission waits for the rolling minute without sending or retrying early',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});let calls=0;
+  const service=new NetworkAccessService({policies:{generate:{maxConcurrent:1,maxRequestsPerMinute:1,timeoutMs:120000}},fetcher:(async()=>{calls++;return new Response('{}');}) as typeof fetch});service.configureOrigins('provider',['https://api.example.com']);
+  try{
+    await(await service.request('provider','generate','https://api.example.com',JSON_REQUEST)).text();
+    const waiting=service.request('provider','generate','https://api.example.com',JSON_REQUEST);await Promise.resolve();assert.equal(calls,1);
+    t.mock.timers.tick(59999);await Promise.resolve();assert.equal(calls,1);
+    t.mock.timers.tick(1);await(await waiting).text();assert.equal(calls,2);
+  }finally{service.clearOwner('provider');t.mock.timers.reset();}
+});
+
+test('queued generation is cancellable and holds its permit through response body consumption',async()=>{
+  let calls=0;const service=new NetworkAccessService({policies:{generate:{maxConcurrent:1}},fetcher:(async()=>{calls++;return new Response('{}');}) as typeof fetch});service.configureOrigins('provider',['https://api.example.com']);
+  const first=await service.request('provider','generate','https://api.example.com',JSON_REQUEST),cancel=new AbortController();
+  const second=service.request('provider','generate','https://api.example.com',{...JSON_REQUEST,signal:cancel.signal});cancel.abort(new DOMException('cancelled before send','AbortError'));await assert.rejects(second,/cancelled before send/);assert.equal(calls,1);
+  const third=service.request('provider','generate','https://api.example.com',JSON_REQUEST);await Promise.resolve();assert.equal(calls,1);await first.text();await(await third).text();assert.equal(calls,2);service.clearOwner('provider');
+});
+
+test('generation queues are bounded and revoke waiting origins without sending their payloads',async()=>{
+  let calls=0;const service=new NetworkAccessService({policies:{generate:{maxConcurrent:1}},fetcher:(async()=>{calls++;return new Response('{}');}) as typeof fetch});service.configureOrigins('provider',['https://api.example.com']);
+  const first=await service.request('provider','generate','https://api.example.com',JSON_REQUEST);
+  const waiting=Array.from({length:64},()=>service.request('provider','generate','https://api.example.com',JSON_REQUEST));const settled=Promise.allSettled(waiting);
+  await assert.rejects(service.request('provider','generate','https://api.example.com',JSON_REQUEST),/队列已满/);
+  service.configureOrigins('provider',['https://other.example.com']);assert((await settled).every(r=>r.status==='rejected'));assert.equal(calls,1);await first.body!.cancel();service.clearOwner('provider');
+});
+
+test('a queued request revalidates its dispatch guard after admission and never sends stale data',async()=>{
+ let calls=0,current=true,checked=0;const service=new NetworkAccessService({policies:{generate:{maxConcurrent:1}},fetcher:(async()=>{calls++;return new Response('{}');}) as typeof fetch});service.configureOrigins('provider',['https://api.example.com']);
+ const first=await service.request('provider','generate','https://api.example.com',JSON_REQUEST);
+ const queued=service.request('provider','generate','https://api.example.com',JSON_REQUEST,{version:1,beforeSend:async()=>{checked++;if(!current)throw new Error('stale source revision');}});const failure=assert.rejects(queued,/stale source revision/);
+ current=false;await first.text();await failure;assert.equal(calls,1);assert.equal(checked,1);
+ await(await service.request('provider','generate','https://api.example.com',JSON_REQUEST)).text();assert.equal(calls,2);service.clearOwner('provider');
+});
+
+test('queued timeout is evidence of no send and cannot emit a late request',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:1000});let calls=0;const service=new NetworkAccessService({policies:{generate:{maxRequestsPerMinute:1,timeoutMs:500}},fetcher:(async()=>{calls++;return new Response('{}');}) as typeof fetch});service.configureOrigins('provider',['https://api.example.com']);
+ try{await(await service.request('provider','generate','https://api.example.com',JSON_REQUEST)).text();const waiting=service.request('provider','generate','https://api.example.com',JSON_REQUEST),failure=assert.rejects(waiting,error=>error instanceof Error&&error.name==='NetworkRequestNotSentError');t.mock.timers.tick(501);await failure;t.mock.timers.tick(60000);await Promise.resolve();assert.equal(calls,1);}finally{service.clearOwner('provider');t.mock.timers.reset();}
+});
+
+test('generation waiters start FIFO and stopped owners cannot admit stale work into a restarted lane',async()=>{
+ const order:number[]=[];const service=new NetworkAccessService({policies:{generate:{maxConcurrent:1}},fetcher:(async(_url,init)=>{order.push(JSON.parse(String(init?.body)).index);return new Response('{}');}) as typeof fetch});service.configureOrigins('provider',['https://api.example.com']);
+ const request=(index:number)=>service.request('provider','generate','https://api.example.com',{...JSON_REQUEST,body:JSON.stringify({index})});const first=await request(0),second=request(1),third=request(2);await first.text();await(await second).text();await(await third).text();assert.deepEqual(order,[0,1,2]);
+ const held=await request(3),stale=request(4),rejected=assert.rejects(stale,/Plugin stopped/u);service.clearOwner('provider');await rejected;service.configureOrigins('provider',['https://api.example.com']);await(await request(5)).text();await held.body!.cancel();assert.deepEqual(order,[0,1,2,3,5]);service.clearOwner('provider');
 });
 
 test('cloud sync egress permits authenticated PATCH metadata updates', async () => {
@@ -193,6 +236,21 @@ test('local model downloads use only fixed public assets and enforce redirected-
     deceptiveSuffix.downloadLocalModelAsset('local-semantic-provider', 'bge-small-zh-v1.5.model'),
     /跳转到了未授权地址/,
   );
+});
+
+test('expanded local models download only their pinned public ONNX and tokenizer assets', async () => {
+  const calls: string[] = [];
+  const service = new NetworkAccessService({ fetcher: (async (input, init) => {
+    calls.push(String(input));
+    assert.equal(init?.credentials, 'omit'); assert.equal(init?.body, undefined);
+    return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-length': '3' } });
+  }) as typeof fetch });
+  for (const model of ['bge-large-zh-v1.5', 'bge-small-en-v1.5'] as const) {
+    for (const suffix of ['model', 'tokenizer', 'tokenizer-config'] as const) await service.downloadLocalModelAsset('local-semantic-provider', `${model}.${suffix}`);
+  }
+  assert.ok(calls.slice(0, 3).every(url => url.includes('/resolve/a48549b3259a6165364f226599cd91f39923d5d5/')));
+  assert.ok(calls.slice(3).every(url => url.includes('/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3/')));
+  assert.ok(calls.every(url => url.startsWith('https://huggingface.co/Xenova/')));
 });
 
 test('cloud sync egress permits authenticated PUT verified book blocks and shortcut settings', async () => {

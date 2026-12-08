@@ -53,7 +53,7 @@ function assertCompatibleManifest(expected: PluginManifest, actual: PluginManife
     'requiresCapabilities', 'optionalCapabilities', 'providesCapabilities',
     'permissions', 'namespaces', 'namespaceDomains', 'sessionOnlyWorkspace', 'commands', 'dispatches',
     'events', 'signals', 'queries', 'asks', 'ui', 'actions', 'shortcuts',
-    'themes', 'workerJobs',
+    'themes', 'workerJobs', 'operationLog',
   ];
   for (const field of fields) {
     if (stable(expected[field]) !== stable(actual[field])) {

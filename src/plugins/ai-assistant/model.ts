@@ -1,3 +1,6 @@
+import {migrateAssistantContext} from './engine/context-migration.ts';
+import {migrateEngineHardening} from './engine/hardening-migration.ts';
+import {migrateAssistantEngine} from './engine/legacy-check.ts';
 import {
   createId,
   isRecord,
@@ -29,10 +32,38 @@ import {
 import { canReusePersistedFileHandle } from '../../services/native-file-permission.ts';
 import { isRecord as isPlainRecord, removeOwnKeysInPlace } from '../../services/retired-data.ts';
 import { defineManifest } from '../manifest.ts';
+import { registerAIConversationRuntime } from './conversation-runtime.ts';
+import { registerAISkills } from './skills-runtime.ts';
+import { roleCapabilities } from './role-access.ts';
+import { registerSkillPackagePersistence } from './skill-package-persistence.ts';
+import {AI_TOOLS_ACCESS_NAMESPACE,AI_TOOLS_ACCESS_COMMANDS,registerToolsAccess} from './tools-access.ts';
+import { AI_SKILL_PACKAGE_NAMESPACE, installedAISkills } from './skill-packages.ts';
+import { registerAIAgentOptions } from './agent-options-runtime.ts';
+import {
+  AI_COLLABORATION_NAMESPACE,
+  COLLABORATION_COMMANDS,
+  type CollaborationGraph,
+} from '../../protocols/ai-collaboration.ts';
+import {
+  registerAICollaboration,
+  collaborationRolePatches,
+  collaborationSessionBusy,
+} from './collaboration-runtime.ts';
+import {migrateCollaborationLinksV2} from './collaboration-link-migration.ts';
+import {migrateCollaborationGroupOutputs} from './collaboration-output-migration.ts';
+import {
+  migrateCollaborationLoops,
+  migrateSkillDrivenLoops,
+  migrateManualLoopConnections,
+} from './collaboration-loop-migration.ts';
+import {BUILTIN_SKILLS} from './builtin-skills.ts';
+import { isAIAgentOptions } from '../../protocols/ai-agent.ts';
+import { readConversationState } from './conversation-state.ts';
 import { registerAIRequestInspection } from './request-inspection-runtime.ts';
 import { registerAITaskUsage } from './task-usage-runtime.ts';
 import { AI_USAGE_CHANGED } from '../../protocols/ai-usage.ts';
 import { buildMemoryIndexDraft } from './memory-indexing.ts';
+import { invalidateConversationDirectories } from './conversation-recall.ts';
 import {
   AI_MEMORY_FILE_INDEX_SUFFIX,
   AI_MEMORY_FILE_ORIGINAL_SUFFIX,
@@ -55,6 +86,7 @@ import {
   normalizePromptTemplateCatalog,
 } from './prompt-template-files.ts';
 import { registerPromptTemplateRuntime } from './prompt-template-runtime.ts';
+import { registerPromptSkillMigration } from './prompt-skills-migration.ts';
 import {
   registerAIRequestRuntime,
   requirePreparedContext,
@@ -164,6 +196,10 @@ export function createAIAssistantPlugin(
   memoryDeleteDialog?: unknown,
   requestInspectionDialog?: unknown,
   personalPreferencesPanel?: unknown,
+  agentOptionsDialog?: unknown,
+  collaborationLayer?: unknown,
+  _collaborationDialog?: unknown,
+  collaborationControls?: unknown,
 ): PluginDefinition {
   const preparations = new Map<string, PreparedGeneration>();
   const preparationTasks = new Map<string, TaskHandle<AIPreparedContext>>();
@@ -191,6 +227,8 @@ export function createAIAssistantPlugin(
   return {
     retiredDataScrubbers: [AI_PROPOSAL_RETIRED_DATA],
     manifest: defineManifest('ai-assistant', 'AI 助手', {
+      operationLog: { version: 1, phases: ['ai-workspace-plan', 'ai-routing', 'ai-context-review', 'ai-model-response', 'ai-answer', 'ai-writeback'] },
+      dataVersion:26,
       namespaces: [
         AI_SESSION_NAMESPACE,
         AI_TRANSCRIPT_NAMESPACE,
@@ -199,6 +237,9 @@ export function createAIAssistantPlugin(
         AI_MEMORY_NAMESPACE,
         AI_MEMORY_CANDIDATE_NAMESPACE,
         AI_UI_NAMESPACE,
+        AI_SKILL_PACKAGE_NAMESPACE,
+        AI_TOOLS_ACCESS_NAMESPACE,
+        AI_COLLABORATION_NAMESPACE,
       ],
       namespaceDomains: {
         [AI_SESSION_NAMESPACE]: 'document',
@@ -208,6 +249,9 @@ export function createAIAssistantPlugin(
         [AI_MEMORY_NAMESPACE]: 'document',
         [AI_MEMORY_CANDIDATE_NAMESPACE]: 'document',
         [AI_UI_NAMESPACE]: 'workspace',
+        [AI_SKILL_PACKAGE_NAMESPACE]: 'workspace',
+        [AI_TOOLS_ACCESS_NAMESPACE]: 'workspace',
+        [AI_COLLABORATION_NAMESPACE]: 'document',
       },
       sessionOnlyWorkspace: {
         [AI_UI_NAMESPACE]: [
@@ -220,6 +264,7 @@ export function createAIAssistantPlugin(
           'personalPreferencesOpen',
         ],
       },
+      providesCapabilities: ['canvas.overview@2','connections.creationControl@1','appearance.read@1','appearance.updatePlan@1','appearance.colors@1','appearance.resetPlan@1','canvasControl.operationParticipant@1','connections.bindingChangesPlan@1','ai.skills.catalog@1','ai.skills.catalog@2', 'ai.skills.read@1', 'ai.skills.resourceRead@1','ai.skills.automation@1','ai.skills.automation@2', 'connections.targets@2',   'selection.entities@1','entity.deletePlan@1','entity.movePlan@1'],
       requiresCapabilities: [
         'content.createPlan@1',
         'content.clonePlan@1',
@@ -237,7 +282,11 @@ export function createAIAssistantPlugin(
         'entity.deletePlan@1',
       ],
       optionalCapabilities: [
-          'canvasControl.localCreationPlan@1', 'connections.graph@1', 'language.embed@1', 'canvasControl.localPlan@2', 'canvasControl.prepareCompound@1', 'canvasControl.completeCompound@1',
+        'persistence.barrier@1','execution.lease@1','execution.capacity@1',
+        'context.access@1',
+        'connections.targets@1','connections.targets@2','connections.path@1',
+        'ai.skills.catalog@1','ai.skills.catalog@2', 'ai.skills.read@1', 'ai.skills.resourceRead@1','ai.skills.automation@1','ai.skills.automation@2',
+          'canvasControl.localCreationPlan@1', 'connections.deletePlan@1', 'connections.logicalGraph@1','connections.graph@1', 'language.embed@1', 'canvasControl.localPlan@2', 'canvasControl.prepareCompound@1', 'canvasControl.completeCompound@1',
         'account.assistantPreferences@1', 'account.assistantPreferences@2',
         'groups.list@1',
         'annotations.list@1',
@@ -245,9 +294,9 @@ export function createAIAssistantPlugin(
         'canvas.camera@1', 'canvas.viewport@1',
         'content.search@2',
         'ai.provider.taskUsage@1',
-        'ai.provider.requestTrace@1',
+        'ai.provider.admission@1','ai.provider.requestTrace@1','ai.provider.requestTrace@2',
         'canvasControl.context@1',
-        'canvasControl.agentQuery@1', 'canvasControl.agentRead@1', 'canvasControl.agentPlan@1', 'canvasControl.agentPlan@2',
+        'canvasControl.goalAudit@1', 'canvasControl.agentQuery@1', 'canvasControl.agentQuery@2', 'canvasControl.agentRead@1', 'canvasControl.agentRead@2', 'canvasControl.agentPlan@1', 'canvasControl.agentPlan@2',
         'canvasControl.bindContent@1', 'canvasControl.context@2', 'canvasControl.context@3', 'canvasControl.localPlan@1', 'canvasControl.taskState@1', 'canvasControl.receipt@1', 'canvasControl.searchPlan@1',
         'editor.selection@1', 'selection.read@1',
         'context.search@1',
@@ -263,7 +312,12 @@ export function createAIAssistantPlugin(
         'ai.provider.catalog@1',
         'ai.promptPolicy@1',
       ],
-      commands: [
+      commands: [...COLLABORATION_COMMANDS,'ai.skills.import@3','ai.skills.create@3','ai.skills.remove@2','ai.skills.restoreDefaults@1','ai.skills.export@1', 'ai.skills.import@1', 'ai.skills.import@2', 'ai.skills.remove@1', 'ai.skills.update@1','ai.skills.update@2','ai.skills.create@2', 'ai.skills.persistPersonal@1','ai.skills.restorePersonal@1',
+        ...AI_TOOLS_ACCESS_COMMANDS,'ai.skills.saveBundle@1','ai.skills.draft.save@1','ai.collaboration.step@1','ai.execution.open@1',
+        'ai.agent.options.open@1', 'ai.agent.options.close@1', 'ai.agent.options.update@1','ai.agent.options.update@2','ai.agent.options.applyWorkspace@1',
+        'ai.skills.mergePrompts@1',
+        'ai.skills.create@1',
+        'ai.conversation.commit@1', 'ai.conversation.resume@1',
         'ai.task.new@1',
         'ai.open',
         'ai.assistant.openNew',
@@ -275,6 +329,7 @@ export function createAIAssistantPlugin(
         'ai.assistant.deleteSession',
         'ai.assistant.removeDeletedWindow',
         'ai.assistant.setProvider',
+        'ai.assistant.rename@1',
         'ai.assistant.setWebSearch',
         'ai.assistant.setAutoMemoryCandidates',
         'ai.assistant.setContextMode',
@@ -322,18 +377,28 @@ export function createAIAssistantPlugin(
         'ai.memory.candidate.accept',
         'ai.memory.candidate.dismiss',
       ],
-      dispatches: [
-        'canvasControl.offerWorkspace@1', 'workspace.plan.run@1',
+      dispatches: ['history.undo','history.redo','canvasControl.execute@1','canvasControl.execute@2','canvas.focusEntity','ai.assistant.openSession',
+        ...AI_TOOLS_ACCESS_COMMANDS,'ai.skills.saveBundle@1','ai.skills.draft.save@1','ai.collaboration.step@1','ai.execution.open@1',
+        'ai.skills.update@1','ai.skills.update@2','ai.skills.create@2',
+        'ai.skills.mergePrompts@1','ai.assistant.rename@1',
+        'ai.skills.create@1',
+        'selection.set','selection.moveEntities','interaction.begin','interaction.end','connection.create','connection.reconnect','connection.setLabel',
+        ...COLLABORATION_COMMANDS,'ai.skills.import@3','ai.skills.create@3','ai.skills.remove@2','ai.skills.restoreDefaults@1','ai.skills.export@1',
+        'ai.agent.options.open@1', 'ai.agent.options.close@1', 'ai.agent.options.update@1','ai.agent.options.update@2','ai.agent.options.applyWorkspace@1',
+        'canvasControl.offerWorkspace@1', 'workspace.plan.run@1', 'workspace.plan.resume@1',
         'canvasControl.offer@1', 'canvasControl.native@1', 'canvasControl.generate@1', 'canvasControl.applyItems@1', 'canvasControl.applyItems@2', 'canvasControl.scope@1', 'diagnostics.operationLog.open@1',
         'ai.personal.update@1',
         'canvasControl.revisePending@1',
         'ai.open', 'ai.closeAll', 'ai.assistant.openNew', 'ai.assistant.attach', 'ai.assistant.removeDeletedWindow', 'ai.openProviderSettings', 'retrieval.open@1',
         'ai.context.prepare',
-        'aiProvider.open@1', 'aiProvider.profile.activate', 'ai.promptTemplate.restorePersonal', 'system.preferences.set',
+        'aiProvider.open@1', 'aiProvider.profile.activate', 'ai.promptTemplate.restorePersonal', 'system.preferences.set', 'system.personalAssets.set', 'ai.skills.persistPersonal@1','ai.skills.restorePersonal@1',
         'ai.memory.importFiles.commit',
         'editor.open',
       ],
-      events: [
+      events: ['ai.assistant.settings.saved@1','ai.skills.changed@1',
+        'ai.workflow.templates.changed@1',
+        'ai.toolsAccess.changed@1','ai.execution.changed@1',
+        'ai.collaboration.changed@1','ai.collaboration.telemetry@1',
         'system.ui.surface.revealed',
         'ai.session.initialized',
         'ai.assistant.focused',
@@ -348,13 +413,17 @@ export function createAIAssistantPlugin(
         'ai.memory.candidates.updated',
         'content.changed',
         'node.created',
-        'node.renamed',
+        'node.renamed','node.presentation.changed','group.ungrouped','connection.created','connection.changed','connections.deleted','group.appearance.changed','group.members.changed',
         'nodes.deleted',
         'history.changed',
         'document.replaced',
         'ai.prompt.configuration.changed',
       ],
       queries: [
+        'ai.context.state@1','ai.agent.toolsAccess@1','ai.execution.state@1','ai.skills.draft@1',
+        'ai.collaboration.state@1','ai.collaboration.policy@1','ai.collaboration.trace@1',
+        'ai.workflow.impact@1','ai.workflow.route@1','ai.workflow.compare@1','ai.workflow.workbench@1','ai.workflow.artifacts@1','ai.workflow.artifactText@1','ai.workflow.requests@1','ai.workflow.templates@1','ai.workflow.template.check@1',
+        'ai.agent.options@1','ai.agent.objects@1','ai.agent.connections@1',
         'ai.personal.state@1', 'ai.instructions@1',
         'ai.task.usage@1',
         'ai.request.inspection@1',
@@ -362,6 +431,9 @@ export function createAIAssistantPlugin(
         'ai.memoryIndexes', 'ai.memoryCatalog', 'ai.memory.deleteConfirmation', 'ai.promptTemplates',
       ],
       asks: [
+        'ai.context.state@1','ai.agent.toolsAccess@1','ai.execution.state@1','ai.skills.draft@1',
+        'ai.collaboration.state@1','ai.collaboration.policy@1','ai.collaboration.trace@1',
+        'ai.agent.options@1','ai.agent.objects@1','ai.agent.connections@1',
         'account.assistantPreferenceScope@1', 'ai.personal.state@1', 'ai.instructions@1', 'bookLibrary.state@1', 'cloudSync.state', 'canvasControl.state@1',
         'ai.task.usage@1',
         'ai.request.inspection@1',
@@ -377,9 +449,15 @@ export function createAIAssistantPlugin(
         'system.document.revision',
         'workspace.plan.receipt@1',
         'workspace.plan.validate@1', 'workspace.actions@1', 'system.recovery.list', 'system.shortcuts', 'editor.openPanes',
-        'system.preferences.get',
+        'system.preferences.get', 'system.personalAssets.get',
       ],
-      signals: [
+      signals: ['ai.workflow.policy.focus@1','ai.workflow.highlight.clear@1','ai.workflow.highlight@1','ai.workflow.templates.changed@1','ai.context.changed@1',
+        'ai.toolsAccess.changed@1','ai.execution.changed@1',
+        'appearance.color.preview',
+        'canvas.overview.invalidated','selection.entities.invalidated@1','connection.targets.invalidated','connection.draft.preview','canvas.drag.preview','canvas.entity.hover.preview','connections.invalidated',
+        'ai.collaboration.drag@1',
+        'ai.collaboration.changed@1','ai.collaboration.telemetry@1',
+        'ai.agent.options.changed@1',
         PERSONAL_PREFERENCES_CHANGED, 'cloudSync.updated', 'bookLibrary.updated', 'canvasControl.updated@1',
         'canvasControl.resume@1',
         'canvasControl.result@1',
@@ -392,7 +470,7 @@ export function createAIAssistantPlugin(
         'ai.generation.delta',
         'ai.panel.preview',
         'ai.composer.resize.preview',
-        'ai.composer.draft.preview',
+        'ai.composer.draft.preview','ai.composer.prefill@1',
         'ai.state.invalidated',
         'ai.catalog.invalidated',
         'system.persistence.autosaveInterval.changed',
@@ -405,7 +483,7 @@ export function createAIAssistantPlugin(
         'content.reference.drag.preview',
         'content.reference.drop',
       ],
-      ui: ['ai.open-button', 'ai.panel', 'ai.memory.deleteConfirm', 'ai.request-inspection', 'ai.personal.settings'],
+      ui: ['ai.open-button', 'ai.panel', 'ai.memory.deleteConfirm', 'ai.request-inspection', 'ai.personal.settings', 'ai.agent-options', 'ai.collaboration.layer','ai.collaboration.controls'],
       actions: ['ai.open-action', 'ai.open-new-assistant-action', 'ai.open-provider-settings-action', 'ai.save-session-action'],
       shortcuts: [
         'ai.open-shortcut',
@@ -415,21 +493,25 @@ export function createAIAssistantPlugin(
         'ai.save-session-shortcut',
       ],
       permissions: [
+        'history.manage',
         'store.own.read',
         'store.own.write',
         'ui.top.contribute',
         'ui.right.contribute',
         'ui.overlay.contribute',
         'ui.modal.contribute',
+        'ui.canvas.contribute',
         'ui.action.register',
         'ui.shortcut.register',
         'content.context.read',
         'tasks.schedule',
         'preferences.manage',
+        'personal.assets.manage',
       ],
     }),
 
-    start(context) {
+    migrations:[{from:1,to:2,migrate:data=>data},{from:2,to:3,migrate:data=>data},{from:3,to:4,migrate:data=>data},{from:4,to:5,migrate:data=>data},{from:5,to:6,migrate:data=>data},{from:6,to:7,migrate:data=>data},{from:7,to:8,migrate:data=>data},{from:8,to:9,migrate:migrateCollaborationLinksV2},{from:9,to:10,migrate:migrateCollaborationGroupOutputs},{from:10,to:11,migrate:migrateCollaborationLoops},{from:11,to:12,migrate:migrateSkillDrivenLoops},{from:12,to:13,migrate:data=>data},{from:13,to:14,migrate:migrateManualLoopConnections},{from:14,to:15,migrate:data=>data},{from:15,to:16,migrate:data=>data},{from:16,to:17,migrate:data=>data},{from:17,to:18,migrate:data=>data},{from:18,to:19,migrate:()=>{throw new Error('旧版 AI 数据不支持助手记忆隔离，请新建书籍；原数据未修改');}},{from:19,to:20,migrate:migrateAssistantEngine},{from:20,to:21,migrate:migrateEngineHardening},{from:21,to:22,migrate:migrateAssistantContext},{from:22,to:23,migrate:migrateAssistantContext},{from:23,to:24,migrate:migrateAssistantContext},{from:24,to:25,migrate:migrateAssistantContext},{from:25,to:26,migrate:migrateAssistantContext}],
+    async start(context) {
       const taskUsage = registerAITaskUsage(context);
       registerAIRequestInspection(context, requestInspectionDialog);
       const generation = ++lifecycleGeneration;
@@ -487,6 +569,7 @@ export function createAIAssistantPlugin(
         handle: readPendingMemoryDeletion,
       });
       const invalidateState = () => context.signals.emit('ai.state.invalidated');
+      context.events.subscribe('ai.skills.changed@1',invalidateState);
       const scheduleConversationAutosave = async (sessionId: string, reschedule = false) => {
         const session = readSessions()[sessionId];
         const transcriptRevision = session?.transcriptSourceId
@@ -539,7 +622,8 @@ export function createAIAssistantPlugin(
           priority: options.automatic ? 1 : 12,
           timeoutMs: 3 * 60_000,
           estimatedCost: 5,
-          run: async (signal, report, control) => ({
+          run: async (signal, report, control) => {
+            const result:CommitMemoryRebuildPayload={
             sourceId: memory.sourceId,
             expectedSourceRevision: (await readSource(context, {
               sourceId: memory.sourceId, start: 0, length: 0,
@@ -552,12 +636,16 @@ export function createAIAssistantPlugin(
               report,
               control.waitIfPaused,
             ),
-          }),
+            };
+            signal.throwIfAborted();
+            if(!control.dispatch)throw new Error('记忆索引后台指令通道不可用');
+            await control.dispatch('ai.memory.rebuild.commit',result);
+            return result;
+          },
         });
         memoryRebuildTasks.set(memory.sourceId, task);
         void task.result.then(
-          async (result) => {
-            await context.commands.dispatch('ai.memory.rebuild.commit', result);
+          () => {
             if (!options.automatic) {
               context.signals.emit('ai.status', {
                 state: 'complete', message: '记忆索引已经重建',
@@ -586,7 +674,7 @@ export function createAIAssistantPlugin(
         let order = 0;
         for (const memory of Object.values(readMemoryIndexes())) {
           const source = byId.get(memory.sourceId);
-          if (!source || source.revision === memory.sourceRevision || memory.enabled === false) continue;
+          if (!source || (source.revision === memory.sourceRevision && memory.indexerVersion === 2) || memory.enabled === false) continue;
           scheduleMemoryRebuild(memory, {
             automatic: true,
             delayMs: MEMORY_AUTO_REINDEX_DELAY_MS + Math.min(order, 40) * 120,
@@ -680,11 +768,23 @@ export function createAIAssistantPlugin(
         ) ?? {};
         return buildAssistantWorkspacePatches(assistants, activeAssistantId, sessions, previousSettings);
       };
-      const assistantWorkspaceTransaction = (label: string, assistants: AIAssistantInstanceState[]) => ({
-        transaction: { label, history: false, patches: assistantWorkspacePatches(assistants) },
+      const assistantWorkspaceTransaction = (label: string, assistants: AIAssistantInstanceState[]) => {
+        const roles = collaborationRolePatches(context, assistants);
+        if(roles.length)context.commands.defer('ai.collaboration.syncRoles@2',{roles:assistants.map(a=>({sessionId:a.sessionId,agentOptions:a.agentOptions??{version:1,mode:'auto',skillIds:[]},providerId:a.providerProfileId,memorySourceIds:a.memorySourceIds??[]}))});
+        return {transaction:{label,history:false,patches:assistantWorkspacePatches(assistants)}};
+      };
+      registerAISkills(context,id=>{
+        const remove=(options:AIAssistantInstanceState['agentOptions'])=>options && {...options,skillIds:options.skillIds.filter(skill=>skill!==id)};
+        const patches=assistantWorkspacePatches(readAssistantInstances().map(assistant=>({...assistant,agentOptions:remove(assistant.agentOptions)})));
+        const settings=patches.find(patch=>patch.op==='set' && patch.namespace===AI_UI_NAMESPACE && patch.key==='sessionSettings');
+        if(settings?.op==='set' && isRecord(settings.value))for(const entry of Object.values(settings.value))if(isRecord(entry) && isAIAgentOptions(entry.agentOptions))entry.agentOptions=remove(entry.agentOptions);
+        return patches;
       });
+      await registerSkillPackagePersistence(context);
+      await registerToolsAccess(context,input=>collaboration.automationPlan(input));
       const readState = (): AIAssistantState => {
-        const assistants = readAssistantInstances();
+        const namedSkills=[...installedAISkills(context),...BUILTIN_SKILLS];
+        const assistants = readAssistantInstances().map(assistant=>({...assistant,skillNames:assistant.agentOptions?.skillIds.map(id=>namedSkills.find(skill=>skill.id===id)?.name??id),automationEnabled:roleCapabilities(context,assistant.agentOptions,assistant.sessionId).length>0}));
         const visible = assistants.filter((assistant) => assistant.minimized !== true);
         const primary = selectPrimaryAssistant(assistants, activeAssistantId);
         const rect = primary?.rect ?? normalizeFloatingRect(
@@ -698,7 +798,7 @@ export function createAIAssistantPlugin(
             context.store.readValue(AI_UI_NAMESPACE, 'composerHeight'), rect.height,
           ),
           view: primary?.view ?? readAssistantView(context.store.readValue(AI_UI_NAMESPACE, 'view')),
-          activeSessionId: primary?.sessionId ?? context.store.readValue<string>(AI_UI_NAMESPACE, 'activeSessionId'),
+          activeSessionId: primary?.sessionId ?? context.store.readValue<string>(AI_UI_NAMESPACE, 'activeSessionId') ?? Object.values(readSessions()).sort((a,b)=>b.updatedAt-a.updatedAt)[0]?.id,
           assistants,
           sessions: Object.values(readSessions()).sort((left, right) => right.updatedAt - left.updatedAt),
           memoryCandidates: Object.values(readMemoryCandidates())
@@ -714,7 +814,13 @@ export function createAIAssistantPlugin(
             ...(memoryFileError ? { lastError: memoryFileError } : {}),
           },
           generationRuntimeBySession: Object.fromEntries(generationRuntimeBySession),
-          generationActionBySession: Object.fromEntries(generationActionBySession),
+          generationActionBySession: Object.fromEntries([
+            ...Object.values(readSessions()).filter(session => {
+              const task = readConversationState(session)?.task;
+              return task && task.status !== 'completed' && !generationTasks.has(session.id) && !preparationTasks.has(session.id);
+            }).map(session => [session.id, { kind: 'retry' as const, expiresAt: Date.now() + 24 * 60 * 60_000 }]),
+            ...generationActionBySession,
+          ]),
         };
       };
       const createSession = (ordinal: number) => {
@@ -727,10 +833,13 @@ export function createAIAssistantPlugin(
         offset = 0,
         inheritLayout = true,
       ): AIAssistantInstanceState => {
-        const settings = context.store.readValue<Record<string, AssistantSessionSettings>>(
+        const storedSettings = context.store.readValue<Record<string, AssistantSessionSettings>>(
           AI_UI_NAMESPACE,
           'sessionSettings',
         )?.[sessionId];
+        const collaboration = context.store.readValue<CollaborationGraph>(AI_COLLABORATION_NAMESPACE, 'graph');
+        const card = collaboration?.version === 1 ? collaboration.cards.find(c => c.sessionId === sessionId) : undefined;
+        const settings = { ...storedSettings, ...(card ? { agentOptions: card.agentOptions, providerProfileId: card.providerId, memorySourceIds:card.memorySourceIds } : {}) };
         return createAssistantInstance({
           id: createId('ai-assistant'),
           sessionId,
@@ -802,6 +911,8 @@ export function createAIAssistantPlugin(
           const assistant = createAssistant(session.id, 'chat', assistants.length, false);
           activeAssistantId = assistant.id;
           context.ui.activateSurface('overlay.floating', 'ai.panel', 'ai.close');
+          // Queue attachment before a subsequent settings command, independently of observer latency.
+          context.commands.defer('ai.assistant.attach',assistant);
           return {
             result: { assistantId: assistant.id, sessionId: session.id },
             transaction: {
@@ -850,6 +961,11 @@ export function createAIAssistantPlugin(
           };
         },
       });
+      context.commands.register({type:'ai.execution.open@1',validate:isSessionIdPayload,handle:async payload=>{
+        const result=await context.commands.invoke('ai.assistant.openSession',payload) as {assistantId:string};
+        await context.commands.invoke('ai.agent.options.open@1',{assistantId:result.assistantId,section:'process'});
+        return {};
+      }});
       context.commands.register<SessionIdPayload>({
         type: 'ai.assistant.openSession',
         validate: isSessionIdPayload,
@@ -968,6 +1084,23 @@ export function createAIAssistantPlugin(
           if (missing) throw new Error('选择的记忆已经不存在，请刷新记忆中心');
           const unavailable = sourceIds.find((sourceId) => memoryIndexes[sourceId]?.enabled === false);
           if (unavailable) throw new Error('已暂停的记忆不能用于当前助手');
+          const sessionId = assistants.find(assistant => assistant.id === payload.assistantId)!.sessionId;
+          const hadPendingWork = preparationTasks.has(sessionId) || generationTasks.has(sessionId) ||
+            [...preparations.values()].some(prepared => prepared.sessionId === sessionId && prepared.transcriptRevisionAfterUser === undefined);
+          preparationTasks.get(sessionId)?.cancel();
+          generationTasks.get(sessionId)?.cancel();
+          conversationRuntime.cancel(sessionId);
+          preparationTasks.delete(sessionId);
+          generationTasks.delete(sessionId);
+          generationRuntimeBySession.delete(sessionId);
+          generationActionBySession.delete(sessionId);
+          lastPrepareRequestBySession.delete(sessionId);
+          lastMemoryUseBySession.delete(sessionId);
+          for (const [id, prepared] of preparations) if (prepared.sessionId === sessionId) preparations.delete(id);
+          if (hadPendingWork) {
+            context.signals.emit('ai.state.invalidated');
+            context.signals.emit('ai.status', { sessionId, state: 'idle', message: '已停止旧上下文任务；下次发送会重新核对记忆授权。' } satisfies AIStatusSignal);
+          }
           return assistantWorkspaceTransaction('设置当前 AI 助手使用的记忆', assistants.map((assistant) =>
             assistant.id === payload.assistantId
               ? { ...assistant, memorySourceIds: sourceIds.length > 0 ? sourceIds : undefined }
@@ -1225,6 +1358,10 @@ export function createAIAssistantPlugin(
           const view = typeof payload === 'string' ? payload : payload.view;
           if (view === 'provider') return { result: await context.commands.invoke('aiProvider.open@1') };
           const assistantId = typeof payload === 'string' ? undefined : payload.assistantId;
+          if(view==='chat')await context.commands.invoke('ai.agent.options.close@1');
+          if(view==='memory'){const target=assistantId??readAssistantInstances()[0]?.id;if(target)await context.commands.invoke('ai.agent.options.open@1',{assistantId:target,section:'memory'});return {};}
+          if(view==='prompt'){await context.commands.invoke('ai.skills.mergePrompts@1');const target=assistantId??readAssistantInstances()[0]?.id;
+            if(target) return {result:await context.commands.invoke('ai.agent.options.open@1',{assistantId:target})};return {};}
           const assistants = readAssistantInstances();
           return assistantWorkspaceTransaction('切换 AI 助手视图', assistants.map((assistant, index) =>
             assistant.id === assistantId || (!assistantId && index === 0) ? { ...assistant, view } : assistant));
@@ -1253,6 +1390,7 @@ export function createAIAssistantPlugin(
         },
       });
       const promptTemplateRuntime = registerPromptTemplateRuntime(context, readPromptTemplates);
+      registerPromptSkillMigration(context, readPromptTemplates);
       context.commands.register<SaveSessionPayload | undefined, { taskId: string }>({
         type: 'ai.session.save',
         validate: isSaveSessionPayload,
@@ -1395,7 +1533,40 @@ export function createAIAssistantPlugin(
         },
       });
       const personalPreferences = registerPersonalPreferences(context, personalPreferencesPanel);
+      context.commands.register({type:'ai.assistant.rename@1',validate:(v):v is {assistantId:string;name:string}=>isRecord(v)&&typeof v.assistantId==='string'&&typeof v.name==='string'&&v.name.trim().length>0&&v.name.length<=80,
+        handle:input=>{const assistant=readAssistantInstances().find(a=>a.id===input.assistantId),session=assistant&&readSessions()[assistant.sessionId];if(!session)throw new Error('助手已不存在');
+          const plan=collaboration.renameSession(session.id,input.name.trim());
+          return {transaction:{label:'重命名助手',patches:[{op:'set',domain:'document',namespace:AI_SESSION_NAMESPACE,key:session.id,value:{...session,title:input.name.trim(),revision:session.revision+1,updatedAt:Date.now()}},...plan.patches],events:[...plan.events??[],{type:'ai.state.invalidated',payload:{}}]}};
+        }});
+      const collaboration=registerAICollaboration(context, { layer: collaborationLayer, controls:collaborationControls }, { assistants: readAssistantInstances, sessions: readSessions,
+        chatBusy: sessionId => generationTasks.has(sessionId) || preparationTasks.has(sessionId) });
+      registerAIAgentOptions(context, agentOptionsDialog, {
+        session:assistantId=>{const assistant=readAssistantInstances().find(item=>item.id===assistantId),session=assistant&&readSessions()[assistant.sessionId];if(!session)throw new Error('助手已经不存在');return {sessionId:session.id,sessionRevision:session.revision};},
+        collaboration:collaboration.state,
+        updateSettings:async input=>{
+          const assistants=readAssistantInstances(),assistant=assistants.find(item=>item.id===input.assistantId),session=assistant&&readSessions()[assistant.sessionId];
+          if(!assistant||!session||session.revision!==input.expectedSessionRevision)throw new Error('助手已变化，请重新打开设置');
+          const patches:PatchOperation[]=[{op:'set',domain:'document',namespace:AI_SESSION_NAMESPACE,key:session.id,value:{...session,title:input.name.trim(),revision:session.revision+1,updatedAt:Date.now()}}];
+          return collaboration.configure(input,{transaction:{label:'保存助手设置',patches,events:[{type:'ai.state.invalidated',payload:{}},{type:'ai.assistant.settings.saved@1',payload:{assistantId:assistant.id,sessionId:session.id,expectedSessionRevision:session.revision+1,mode:input.mode,skillIds:input.skillIds}}]}},assistant);
+        },
+        name:assistantId=>{const a=readAssistantInstances().find(a=>a.id===assistantId);return a&&readSessions()[a.sessionId]?.title;},
+        read: assistantId => {
+          const assistant = readAssistantInstances().find(item => item.id === assistantId);
+          if (!assistant) throw new Error('AI 助手窗口已经关闭');
+          return isAIAgentOptions(assistant.agentOptions) ? assistant.agentOptions : { version: 1, mode: 'auto', skillIds: [] };
+        },
+        update: (assistantId, next) => {
+          const assistants = readAssistantInstances();
+          if (!assistants.some(item => item.id === assistantId)) throw new Error('AI 助手窗口已经关闭');
+          return assistantWorkspaceTransaction('设置 AI 工作方式与技能', assistants.map(item => item.id === assistantId ? { ...item, promptTemplateId:undefined, agentOptions: next } : item));
+        },
+      });
+      const conversationRuntime = registerAIConversationRuntime(context);
       registerAIRequestRuntime(context, {
+        collaborationInteraction:sessionId=>collaboration.interaction(sessionId),
+        bindCanvasTask:collaboration.captureInstruction,
+        collaborationBusy: sessionId => !collaboration.interaction(sessionId)&&collaborationSessionBusy(context, sessionId),
+        cancelConversation: conversationRuntime.cancel,
         planPersonalTurn: personalPreferences.plan,
         observeAppliedPreference: personalPreferences.observeApplied,
         preparations,
@@ -1427,6 +1598,7 @@ export function createAIAssistantPlugin(
         context,
         readMemoryIndexes,
         readSessions,
+        renameSessionPlan:collaboration.renameSession,
         setMemoryDirectory: (directory) => {
           releaseMemoryDirectoryLease?.();
           memoryDirectory = directory;
@@ -1453,6 +1625,7 @@ export function createAIAssistantPlugin(
       });
 
       registerAIGenerationRuntime(context, {
+        conversation: conversationRuntime,
         archiveSession: async (sessionId, signal, report, waitIfPaused) => {
           const session = readSessions()[sessionId];
           if (!session) throw new Error('当前对话已经不存在。');
@@ -1570,6 +1743,7 @@ export function createAIAssistantPlugin(
 
     stop(context) {
       lifecycleGeneration += 1;
+      invalidateConversationDirectories(context);
       releaseMemoryDirectoryLease?.();
       releaseMemoryDirectoryLease = undefined;
       memoryDirectory = undefined;

@@ -5,6 +5,8 @@ import { OperationLog } from '../src/core/operation-log.ts';
 import { TaskScheduler } from '../src/core/task-scheduler.ts';
 import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { OPERATION_LOG_QUERY, type OperationLogSnapshot } from '../src/protocols/operation-log.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import type { PluginDefinition } from '../src/core/contracts.ts';
 
 test('operation log retains actual scheduler progress, delay, retry, timeout, and cancellation', async () => {
   const log = new OperationLog(() => undefined);
@@ -62,6 +64,7 @@ test('the operation query distinguishes committed changes, failures, and undo wi
 
 test('owner stages reject forged messages, expire without mutation, and retain a bounded completion history', () => {
   const log = new OperationLog(() => undefined);
+  log.registerStages('canvas-control', { version: 1, phases: ['canvas-plan'] });
   log.stage('text-node', { id: 'forged', phase: 'canvas-plan', state: 'applied' });
   log.stage('canvas-control', { id: 'review', phase: 'canvas-plan', state: 'pending', expiresAt: Date.now() - 1 });
   assert.deepEqual(log.snapshot().entries.map(entry => entry.status), ['expired']);
@@ -71,6 +74,7 @@ test('owner stages reject forged messages, expire without mutation, and retain a
 
 test('detailed logs retain verified steps and action counts while v1 and raw user data stay excluded', () => {
   const log = new OperationLog(() => undefined);
+  log.registerStages('canvas-control', { version: 1, phases: ['canvas-plan'] });
   log.stage('canvas-control', { id: 'flow', phase: 'canvas-plan', state: 'pending',
     detail: { step: 'review', scope: 'canvas', matched: 6, reason: 'review-existing', actions: [{ type: 'update-node', count: 6 }],
       prompt: 'private-prompt', title: 'private-title', error: 'private-error', raw: 'private-data' } });
@@ -88,6 +92,8 @@ test('detailed logs retain verified steps and action counts while v1 and raw use
 
 test('semantic and conversation logs retain bounded actual metadata including 400 creations without raw content', () => {
   const log = new OperationLog(() => undefined);
+  log.registerStages('canvas-control', { version: 1, phases: ['canvas-plan'] });
+  log.registerStages('ai-assistant', { version: 1, phases: ['ai-workspace-plan', 'ai-answer'] });
   log.stage('ai-assistant', { id: 'semantic', phase: 'ai-workspace-plan', state: 'completed', detail: {
     task: 'semantic-plan', actionIds: ['viewport.set', 'editor.immersive.enter', 'invalid content'],
     sourceCount: 2, outputCharacters: 420, prompt: 'private-request', body: 'private-body',
@@ -106,4 +112,107 @@ test('semantic and conversation logs retain bounded actual metadata including 40
   assert.deepEqual(entries.find(entry => entry.code === 'canvas-plan')?.detail?.actions, [{ type: 'create-node', count: 400 }, { type: 'create-group', count: 1 }]);
   assert.equal(entries.find(entry => entry.code === 'ai-answer')?.detail?.task, 'conversation');
   assert.doesNotMatch(JSON.stringify(log.snapshotDetailed()), /private-|invalid content/u);
+});
+
+test('command owners opt into observations without command-name inference', async () => {
+  let release!: () => void;
+  let entered!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const plugin: PluginDefinition = {
+    manifest: defineManifest('audit-owner', 'Audit', {
+      commands: ['audit.slow', 'audit.complete', 'canvasControl.apply@1'],
+    }),
+    start(context) {
+      context.commands.register({ type: 'audit.slow', operationLog: { version: 1, running: true },
+        handle: async () => { entered(); await new Promise<void>(resolve => { release = resolve; }); return {}; } });
+      context.commands.register({ type: 'audit.complete', operationLog: { version: 1, completed: true }, handle: () => ({}) });
+      context.commands.register({ type: 'canvasControl.apply@1', handle: () => ({}) });
+    },
+  };
+  const kernel = new ApplicationKernel([plugin]);
+  await kernel.start();
+  const read = () => kernel.router.ask<OperationLogSnapshot>(OPERATION_LOG_QUERY, undefined, 'core.test');
+  const pending = kernel.router.dispatch('audit.slow', undefined, 'core.test');
+  await ready;
+  try {
+    assert.ok((await read()).entries.some(entry => entry.code === 'audit.slow' && entry.status === 'running'));
+  } finally { release(); }
+  await pending;
+  await kernel.router.dispatch('audit.complete', undefined, 'core.test');
+  await kernel.router.dispatch('canvasControl.apply@1', undefined, 'core.test');
+  const snapshot = await read();
+  assert.deepEqual(snapshot.entries.map(entry => [entry.code, entry.status]), [['audit.complete', 'completed']]);
+  await kernel.plugins.stop('audit-owner');
+});
+
+test('stage ownership registration is atomic, snapshotted and released only once', () => {
+  const log = new OperationLog(() => undefined);
+  const phases: Array<'canvas-plan'> = ['canvas-plan'];
+  const release = log.registerStages('first-owner', { version: 1, phases });
+  phases.length = 0;
+  assert.throws(() => log.registerStages('other-owner', { version: 1, phases: ['ai-answer', 'canvas-plan'] }), /already registered/u);
+  const releaseOther = log.registerStages('other-owner', { version: 1, phases: ['ai-answer'] });
+  log.stage('first-owner', { id: 'first', phase: 'canvas-plan', state: 'pending' });
+  release();
+  assert.equal(log.snapshot().entries[0]?.status, 'expired');
+  const releaseNext = log.registerStages('next-owner', { version: 1, phases: ['canvas-plan'] });
+  log.stage('next-owner', { id: 'next', phase: 'canvas-plan', state: 'running' });
+  release();
+  assert.ok(log.snapshot().entries.some(entry => entry.owner === 'next-owner' && entry.status === 'running'));
+  log.stage('first-owner', { id: 'forged', phase: 'canvas-plan', state: 'applied' });
+  log.stage('next-owner', { id: 'invalid', phase: 'canvas-plan', state: { toString: () => 'running', prompt: 'private-data' } });
+  assert.doesNotMatch(JSON.stringify(log.snapshot()), /forged|invalid|private-data/u);
+  releaseNext();
+  releaseOther();
+});
+
+test('plugin stage declarations follow pause, restart and failed-start cleanup', async () => {
+  let nextId = 0;
+  let failStart = false;
+  const plugin: PluginDefinition = {
+    manifest: defineManifest('stage-owner', 'Stage owner', {
+      commands: ['audit.stage'], signals: ['system.operationLog.stage@2'],
+      operationLog: { version: 1, phases: ['canvas-plan'] },
+    }),
+    start(context) {
+      if (failStart) throw new Error('startup failure');
+      context.commands.register({ type: 'audit.stage', handle: () => {
+        context.signals.emit('system.operationLog.stage@2', { id: `run:${++nextId}`, phase: 'canvas-plan', state: 'pending' });
+        return {};
+      } });
+    },
+  };
+  const kernel = new ApplicationKernel([plugin]);
+  await kernel.start();
+  const read = () => kernel.router.ask<OperationLogSnapshot>(OPERATION_LOG_QUERY, undefined, 'core.test');
+  await kernel.router.dispatch('audit.stage', undefined, 'core.test');
+  assert.equal((await read()).entries[0]?.status, 'pending');
+  await kernel.plugins.pause('stage-owner');
+  assert.equal(kernel.resources.count('stage-owner'), 0);
+  assert.equal((await read()).entries[0]?.status, 'expired');
+  await kernel.plugins.start('stage-owner');
+  await kernel.router.dispatch('audit.stage', undefined, 'core.test');
+  assert.ok((await read()).entries.some(entry => entry.status === 'pending'));
+  await kernel.plugins.stop('stage-owner');
+  failStart = true;
+  await assert.rejects(kernel.plugins.start('stage-owner'), /startup failure/u);
+  assert.equal(kernel.resources.count('stage-owner'), 0);
+  failStart = false;
+  await kernel.plugins.start('stage-owner');
+  await kernel.router.dispatch('audit.stage', undefined, 'core.test');
+  assert.ok((await read()).entries.some(entry => entry.status === 'pending'));
+  await kernel.plugins.stop('stage-owner');
+});
+
+test('invalid observation versions and undeclared stage signals reject registration', async () => {
+  const kernel = new ApplicationKernel([]);
+  assert.throws(() => kernel.router.registerCommand('core.test', {
+    type: 'audit.invalid', operationLog: { version: 2 } as never, handle: () => ({}),
+  }), /Invalid command operation log policy/u);
+  assert.throws(() => kernel.plugins.register({ manifest: defineManifest('invalid-stage', 'Invalid', {
+    operationLog: { version: 2, phases: ['canvas-plan'] } as never,
+  }), start() {} }), /Invalid operation stage policy/u);
+  assert.throws(() => kernel.plugins.register({ manifest: defineManifest('undeclared-stage', 'Undeclared', {
+    operationLog: { version: 1, phases: ['canvas-plan'] },
+  }), start() {} }), /declared log signal/u);
 });

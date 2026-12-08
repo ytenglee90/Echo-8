@@ -78,3 +78,17 @@ test('lazy plugin rejects implementation manifest drift before starting', async 
     /manifest drifted at commands/,
   );
 });
+
+test('lazy implementations cannot change the declared operation stage ownership', async () => {
+  const expected = { ...manifest(), operationLog: { version: 1 as const, phases: ['canvas-plan' as const] } };
+  let started = false;
+  const lazy = createLazyPlugin({
+    manifest: expected,
+    load: async () => ({
+      manifest: { ...expected, operationLog: { version: 1, phases: ['ai-answer'] } },
+      start: () => { started = true; },
+    }),
+  });
+  await assert.rejects(() => Promise.resolve(lazy.start({} as PluginContext)), /manifest drifted at operationLog/u);
+  assert.equal(started, false);
+});

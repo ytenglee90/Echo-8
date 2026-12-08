@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitForCanvasCommands } from './helpers/canvas-ready.ts';
 import { colorContrastRatio } from '../src/ui/canvas-contrast.ts';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
 import { createContentStorage } from '../src/plugins/text-node/content-storage.ts';
@@ -43,9 +44,16 @@ async function openSteepFan(page: Page, layout = steepFan) {
   await notice.getByRole('button', { name: '不保存，继续选择书籍' }).click();
   await (await chooser).setFiles({ name: '陡峭中转分支.e8', mimeType: blob.type, buffer: Buffer.from(await blob.arrayBuffer()) });
   await expect(notice).toHaveCount(0);
+  await waitForCanvasCommands(page);
   if (layout.pairs.length > 600) await expect(page.locator('.connection-layer')).toHaveAttribute('data-render-mode','batched-svg');
   else await expect(page.locator('.connection-hit-area')).toHaveCount(layout.pairs.length);
+  // Equal counts and stable IDs can belong to the preceding file while the new projection is queued.
+  await expect.poll(()=>page.getByRole('article',{name:/节点 1$/u}).first().evaluate(element=>{
+    const matrix=new DOMMatrix(getComputedStyle(element).transform);return [matrix.e,matrix.f];
+  })).toEqual([...layout.positions[0]]);
+  await settleCanvasFrame(page);
 }
+async function settleCanvasFrame(page:Page){await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));}
 async function path(page: Page, id: string) { return (await page.locator(`.connection-hit-area[data-connection-id="${id}"]`).getAttribute('d'))!.match(/-?\d+(?:\.\d+)?/gu)!.map(Number); }
 async function expectSmoothJoint(page: Page) {
   for (let i = 0; i < 3; i++) {
@@ -220,6 +228,7 @@ test('free point drags use the point centre even when all existing legs approach
         return p[0] === 500 && p[1] === 380 ? p[2] - p[0] : p.at(-4)! - p.at(-2)!;
       })[dx > 0 ? 'toBeGreaterThan' : 'toBeLessThan'](0);
       await expect(draft.locator('..').locator('.connection-arrow')).toHaveCount(dx > 0 ? 1 : 0);
+      await settleCanvasFrame(page);
       expect(await paths()).toEqual(original);
       if (Math.abs(dx) === 180) await page.screenshot({ path: info.outputPath(`centre-${existingSide}-${dx}-${dy}.png`) });
     }
@@ -262,6 +271,7 @@ test('selecting then dragging a junction keeps the last preview after release wi
     const box = await dot.boundingBox();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2); await page.mouse.down({ clickCount });
     await page.mouse.move(box!.x + box!.width / 2 + dx, box!.y + box!.height / 2 + dy, { steps: 8 });
+    await settleCanvasFrame(page);
     await expect(marker).not.toHaveAttribute('data-handle-angle');
     const preview = await paths(); await page.mouse.up({ clickCount });
     // Observe beyond the optimistic preview, through asynchronous owner projection.
@@ -468,7 +478,7 @@ test('overlap cycling also works in batched rendering and survives deleting one 
   const related = page.locator('.connection-path.related-hover');
   await expect(related).toHaveCount(1);
   expect((await related.getAttribute('d'))?.match(/\bM\s/gu)).toHaveLength(601);
-  await expect(page.getByRole('tooltip').filter({ hasText: '关联连线' })).toContainText('另有 597 条');
+  await expect(page.getByRole('tooltip').filter({ hasText: '关联连线' })).toHaveCount(0);
   await page.mouse.move(0, 0);
   await expect(related).toHaveCount(0);
   const selected=()=>page.locator('.connection-arrow.selected[data-arrow-for]').getAttribute('data-arrow-for');

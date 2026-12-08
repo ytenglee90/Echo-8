@@ -18,6 +18,7 @@ export interface AITranscriptMessageView {
   citations?: readonly AIResponseCitation[];
   usage?: AIResponseDetail['usage'];
   retrieval?: AIResponseDetail['retrieval'];
+  memoryRecall?: AIResponseDetail['memoryRecall'];
 }
 
 export type AITranscriptTextSegment =
@@ -40,7 +41,7 @@ export type AITranscriptTextSegment =
 export function parseTranscriptMessages(
   text: string,
   totalTurns: number,
-  detailsByTurn: ReadonlyMap<number, Pick<AIResponseDetail, 'reasoning' | 'citations' | 'usage' | 'retrieval'>>,
+  detailsByTurn: ReadonlyMap<number, Pick<AIResponseDetail, 'reasoning' | 'citations' | 'usage' | 'retrieval' | 'memoryRecall'>>,
 ): AITranscriptMessageView[] {
   const header = /^\[(用户|助手)(?:\s*·\s*([^\]]+))?\]\s*$/gmu;
   const matches = [...text.matchAll(header)];
@@ -56,6 +57,7 @@ export function parseTranscriptMessages(
       ? detailsByTurn.get(firstTurn + index + 1)
       : undefined;
     const retrieval = normalizeResponseRetrieval(detail?.retrieval);
+    const memoryRecall = normalizeMemoryRecall(detail?.memoryRecall);
     return [{
       key: `${match.index ?? index}:${match[1]}`,
       turn: firstTurn + index + 1,
@@ -65,9 +67,17 @@ export function parseTranscriptMessages(
       ...(detail?.reasoning ? { reasoning: detail.reasoning } : {}),
       ...(detail?.citations?.length ? { citations: detail.citations } : {}),
       ...(retrieval ? { retrieval } : {}),
+      ...(memoryRecall ? { memoryRecall } : {}),
       ...(match[1] === '助手' ? { usage: withTokenUsageEstimates(detail?.usage, estimateAITokens(lastUserText), estimateAITokens(body + (detail?.reasoning ?? ''))) } : {}),
     }];
   });
+}
+
+function normalizeMemoryRecall(value: unknown): AIResponseDetail['memoryRecall'] {
+  if (!isRecord(value) || value.version !== 1 || typeof value.topic !== 'string' || value.topic.length > 300 ||
+    (value.subject !== undefined && (typeof value.subject !== 'string' || value.subject.length > 120)) || typeof value.complete !== 'boolean' ||
+    ['originals', 'originalsRead', 'relevantEntries', 'evidenceEntries'].some(key => !Number.isSafeInteger(value[key]) || Number(value[key]) < 0)) return undefined;
+  return value as unknown as AIResponseDetail['memoryRecall'];
 }
 
 /** Old or externally authored metadata remains optional and cannot break the transcript view. */
@@ -142,6 +152,7 @@ export function contextSourceReasonText(reason: AIPreparedContext['sources'][num
     ? '明确指定的来源'
     : reason === 'recent-conversation'
       ? '本对话原文'
+      : reason === 'conversation-readback' ? '本会话原文回查片段'
       : reason === 'conversation-memory'
         ? '历史对话索引命中'
         : '关键词相关';

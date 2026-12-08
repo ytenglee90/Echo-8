@@ -1,0 +1,77 @@
+/* AI-owned views use the common assistant controls and canvas selection tokens. */
+:is(.ai-collaboration-layer,.ai-collaboration-controls) { --ai-control-height: 34px; --ai-control-radius: 8px; --control-surface: color-mix(in srgb,var(--ink) 3%,var(--panel)); font-size: 12px; line-height: 1.6; color: var(--ink); }
+.ai-collaboration-layer { position:absolute; inset:0; z-index:var(--canvas-layer-assistants); pointer-events:none; overflow:hidden; }
+.ai-collaboration-card { position:absolute; box-sizing:border-box; top:0; left:0; width:300px; display:flex; align-items:center; gap:16px; padding:16px 24px; border:1px solid var(--border-strong); border-radius:var(--canvas-node-radius,48px); background:var(--panel); color:var(--ink); box-shadow:none; transform-origin:0 0; pointer-events:auto; user-select:none; cursor:grab; touch-action:none; }
+.ai-collaboration-card:is(:hover,.is-selected) { outline:none; }
+.ai-collaboration-card-summary { display:flex; flex:1; flex-direction:column; justify-content:center; gap:5px; min-width:0; }
+.ai-collaboration-card-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; font-weight:600; }
+.ai-collaboration-card-status { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--muted); font-size:12px; }
+.ai-collaboration-card-status.is-error { color:var(--ink); }
+.ai-collaboration-card-status .ai-execution-status { display:flex; }
+.ai-collaboration-result { align-self:flex-start; padding:0; border:0; background:transparent; color:inherit; font:inherit; font-size:11px; cursor:pointer; }
+.ai-collaboration-card.is-compact .ai-collaboration-result { display:none; }
+.ai-collaboration-port { position:absolute; top:50%; width:32px; height:36px; padding:0; margin-top:-18px; border:0; background:transparent; cursor:crosshair; touch-action:none; opacity:0; }
+.ai-collaboration-port.is-left { left:-20px; }
+.ai-collaboration-port.is-right { right:-20px; }
+.ai-collaboration-card:is(:hover,:focus-within,.is-selected) .ai-collaboration-port { opacity:1; }
+/* Keep the transparent hit rectangle invisible; keyboard focus marks only the connection anchor. */
+.ai-collaboration-port:is(:focus,:focus-visible,:active) { outline:none; box-shadow:none; }
+.ai-collaboration-port:focus-visible::after { content:""; position:absolute; top:50%; width:8px; height:8px; border:2px solid var(--canvas-selection,var(--selection)); border-radius:50%; background:var(--panel); transform:translateY(-50%); pointer-events:none; }
+.ai-collaboration-port.is-left:focus-visible::after { left:16px; }
+.ai-collaboration-port.is-right:focus-visible::after { right:16px; }
+.ai-collaboration-card.is-compact .ai-collaboration-card-name { display:none; }
+.ai-collaboration-card.is-compact .ai-collaboration-card-status { font-size:28px; line-height:1.1; color:var(--ink); }
+.ai-collaboration-card.is-compact .ai-execution-status { font-size:inherit; line-height:inherit; }
+.ai-collaboration-card.is-compact .ai-execution-symbol { width:1em; font-size:inherit; align-self:flex-start; }
+.ai-collaboration-card.is-compact .ai-execution-symbol svg { width:.8em; height:.8em; }
+.ai-collaboration-card.is-compact .ai-execution-status button { cursor:grab; touch-action:none; }
+.ai-collaboration-card.is-compact .ai-execution-label { display:flex; flex-direction:column; gap:3px; white-space:nowrap; }
+.ai-collaboration-card.is-compact .ai-execution-phase { overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+.ai-collaboration-card.is-compact .ai-execution-separator { display:none; }
+.ai-collaboration-card.is-compact .ai-execution-current { overflow:hidden; text-overflow:ellipsis; font-size:26px; font-weight:400; }
+.ai-collaboration-card.is-compact .ai-collaboration-run { transform:scale(1.5); transform-origin:center; margin-inline:8px; }
+.ai-collaboration-notice { position:absolute; top:12px; left:50%; transform:translateX(-50%); max-width:80%; padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--panel); color:var(--danger); }
+.ai-collaboration-controls { display:flex; flex-shrink:0; align-items:center; margin-left:auto; }
+.ai-collaboration-run { align-self:center; touch-action:manipulation; }
+.ai-collaboration-run:focus-visible { outline:2px solid var(--selection); outline-offset:2px; }
+.ai-collaboration-advanced { padding:10px 0; border-top:1px solid var(--border); }
+.ai-collaboration-advanced summary { cursor:pointer; color:var(--muted); }
+.ai-collaboration-choice { display:flex; align-items:flex-start; gap:8px; margin-top:12px; }
+.ai-collaboration-choice small { display:block; color:var(--muted); font-size:11px; }
+.ai-workflow-impact { border: 1px solid var(--border); border-radius: var(--radius-md, 10px); padding: 12px; }
+.ai-workflow-impact small, .ai-workflow-workbench li small { display: block; }
+.ai-workflow-impact ul { max-height: 240px; overflow: auto; }
+.ai-workflow-workbench button { padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--ai-control-radius); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.ai-workflow-workbench button:disabled { opacity: .5; cursor: default; }
+.ai-workflow-workbench .ai-workflow-actions { display: grid; gap: 12px; margin-top: 12px; }
+.ai-workflow-workbench .ai-workflow-primary-action { display: grid; justify-items: start; gap: 6px; }
+.ai-workflow-workbench .ai-workflow-primary { background: var(--ink); color: var(--panel); border-color: var(--ink); padding: 9px 14px; font-weight: 600; }
+.ai-workflow-workbench .ai-workflow-primary:disabled { cursor: default; }
+.ai-workflow-workbench .ai-workflow-alternatives { border-top: 1px solid var(--border); padding-top: 10px; }
+.ai-workflow-workbench summary { cursor: pointer; }
+.ai-workflow-workbench .ai-workflow-alternatives > :not(summary) { margin-top: 10px; }
+.ai-workflow-workbench .ai-workflow-edit-fields { display: grid; gap: 10px; padding-block: 10px; }
+.ai-workflow-workbench .ai-workflow-edit-fields button { justify-self: start; }
+.ai-workflow-workbench .ai-workflow-edit-fields .ai-field { width: 100%; min-width: 0; }
+.ai-workflow-workbench .ai-workflow-edit-fields select { width: 100%; min-width: 0; }
+.ai-workflow-impact h3 { margin: 0; }
+.ai-workflow-impact p { margin: 6px 0 10px; line-height: 1.6; }
+.ai-workflow-impact .ai-workflow-impact-list { padding: 0; }
+.ai-workflow-impact-list ul { padding-inline-start: 18px; margin-block: 10px; }
+.ai-workflow-impact-list li + li { margin-top: 10px; }
+.ai-workflow-impact-list > button { margin-top: 10px; }
+.ai-workflow-recovery { display: grid; gap: 8px; }
+.ai-workflow-recovery p { margin: 0; line-height: 1.6; }
+.ai-execution-tabs { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: var(--ai-control-radius); background: var(--control-surface); }
+.ai-execution-tabs button { flex: 1; padding: 7px 12px; border: 0; border-radius: var(--ai-control-radius); color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
+.ai-execution-tabs button[aria-pressed="true"] { color: var(--ink); background: var(--panel); font-weight: 600; }
+.ai-execution-result { display: grid; gap: 8px; }
+.ai-execution-process .ai-execution-loop-summary { margin: 0; color: var(--muted); }
+.ai-execution-outputs button { max-width: 100%; overflow-wrap: anywhere; text-align: start; white-space: normal; }
+.ai-workflow-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.ai-workflow-comparison section { min-width: 0; }
+.ai-workflow-comparison pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.ai-collaboration-card[data-workflow-highlight] { outline: 3px dashed var(--ink); outline-offset: 6px; }
+.ai-collaboration-card[data-workflow-highlight="keep"] { outline-style: dotted; }
+.ai-collaboration-card[data-workflow-highlight="entry"] { outline-style: double; outline-width: 5px; }
+.ai-workflow-card-badge { font-size: 10px; line-height: 1.2; }

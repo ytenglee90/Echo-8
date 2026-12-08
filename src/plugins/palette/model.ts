@@ -380,7 +380,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         },
       });
       context.commands.register({
-        type: 'palette.setPreferences',
+        type: 'palette.setPreferences', operationLog: { version: 1, completed: true },
         validate: isPreferencesPatch,
         handle: (payload) => {
           const current = readPreferences();
@@ -844,7 +844,7 @@ function isAppearanceUpdateRequest(value: unknown): value is AppearanceUpdateReq
   return isRecord(value) &&
     (value.kind === 'canvas-background' || value.kind === 'connection-line' || value.kind === 'connection-junction' ||
       value.kind === 'connection-label-background' || value.kind === 'connection-label-text' ||
-      value.kind === 'node-title' || value.kind === 'text-color' ||
+      value.kind === 'node-title' || value.kind === 'text-color' || value.kind === 'assistant-fill' ||
       value.kind === 'group-fill' || value.kind === 'annotation-marker') &&
     typeof value.color === 'string' && isHexColor(value.color) &&
     Array.isArray(value.entities) && value.entities.length > 0 &&

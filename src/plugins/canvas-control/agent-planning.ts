@@ -28,7 +28,7 @@ function validatePlacements(value: unknown): CanvasRelativePlacement[] {
 
 export async function prepareAgentPlan(
   context: PluginContext, input: CanvasControlAdmission & CanvasAgentSubmissionV2,
-  session: AgentDiscoverySession, execution: 'direct' | 'review', signal?: AbortSignal,
+  session: AgentDiscoverySession, execution: 'direct' | 'review', signal?: AbortSignal, satisfiedCreation = false,
 ) {
   if (!isRecord(input.plan) || (input.focusIds !== undefined && (!Array.isArray(input.focusIds) || input.focusIds.length > 80 || input.focusIds.some(id => typeof id !== 'string'))) ||
     (input.clarification !== undefined && typeof input.clarification !== 'boolean')) throw new Error('画布计划参数无效');
@@ -40,9 +40,10 @@ export async function prepareAgentPlan(
     (action.type === 'update-node' && placementIds.has(action.id) && ['x', 'y', 'width', 'height', 'presentation'].some(key => key in action)))) {
     throw new Error('相对摆放引用的卡片不能同时重复移动、变更尺寸或删除');
   }
-  if (!input.clarification && needsCanvasCreationPlanning(input.prompt) && !plan.actions.some(action => action.type === 'create-node')) throw new Error('当前文字节点能力已启用，但返回计划没有 create-node。请根据本轮要求生成新节点。');
+  if (!satisfiedCreation && !input.clarification && needsCanvasCreationPlanning(input.prompt) && !plan.actions.some(action => action.type === 'create-node')) throw new Error('当前文字节点能力已启用，但返回计划没有 create-node。请根据本轮要求生成新节点。');
   if (!plan.actions.length && plan.answer && deniesCanvasCapability(plan.answer)) throw new Error('应用已确认节点读写能力可用。请查询实际对象，或只询问缺少的目标信息。');
   const refs = new Set(plan.actions.flatMap(action => 'ref' in action ? [action.ref] : []));
+  if([...placementIds].some(id=>refs.has(id)))throw new Error('placements 只支持两张已存在卡片的 ID，不能使用本轮新建 ref。请保留原任务需要的全部创建和连线 actions，移除这项无效摆放；需要明确新建位置时在 create-node 中填写 x、y。尚未执行任何修改。');
   const ids = new Set([...(input.sourceIds ?? []), ...(input.focusIds ?? []), ...placementIds]);
   for (const action of plan.actions) {
     if ('id' in action) ids.add(action.id);

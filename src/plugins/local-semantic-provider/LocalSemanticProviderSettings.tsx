@@ -119,10 +119,11 @@ export function LocalSemanticProviderSettings({ client }: { client: ViewClient }
       <label className="ai-field"><span>本地语义模型</span><select aria-label="本地语义模型" value={modelId} disabled={busy} onChange={event => {
         const next = event.target.value as LocalSemanticModelId;
         void run(() => client.dispatch(LOCAL_SEMANTIC_PROVIDER_COMMANDS.setModel, { modelId: next }), '已切换模型，首次使用时会准备对应索引。');
-      }}><option value="small">BGE Small 中文 v1.5（默认）</option><option value="base">BGE Base 中文 v1.5</option></select></label>
+      }}>{Object.entries(LOCAL_SEMANTIC_MODELS).map(([id, profile]) => <option key={id} value={id}>{profile.label}</option>)}</select></label>
       <p>当前模型 · {model.model} · {model.revision} · 量化 ONNX。运行时 · ONNX WASM 1.29.0。向量缓存 · {model.cacheKey}。</p>
-      <p>两款均在本机处理正文和查询，API Token 为 0。各自保存向量缓存。切换后首次需要下载模型并准备索引，切回可复用未变化的段落向量。</p>
-      <p>同设备对照（24 段、12 个中文问题）两款首位均命中 10/12，前五均命中 12/12，个别题目的排名不同。</p>
+      <p>全部在本机处理正文和查询，API Token 为 0。各自保存向量缓存。切换后首次需要下载模型并准备索引，切回可复用未变化的段落向量。</p>
+      <p>当前约 {model.downloadMB} MB，{model.dimensions} 维。Large 适合资源充足设备的中文检索；英文 Small 适合英文资料。这两款尚无本地指令分类器，明确画布操作仍使用本地规则。</p>
+      <p>同设备对照（24 段、12 个中文问题）中文 Small 和 Base 首位均命中 10/12，前五均命中 12/12，个别题目的排名不同。Large 与英文款尚无同组排名对照。</p>
       <p>Small 下载约 38 MB，向量 512 维，查询中位 9 毫秒。Base 下载约 117 MB，向量 768 维，查询中位 42 毫秒。完整应用峰值内存未测。超长来源仍按分段覆盖建立语义索引。</p>
       {state.cache.partialSources > 0 && <p>当前有 {state.cache.partialSources} 个超长来源采用分段覆盖。</p>}
     </details>

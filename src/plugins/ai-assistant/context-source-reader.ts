@@ -9,6 +9,7 @@ import type {
 } from '../../protocols/ai.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
 import { isAssistantIdentityQuestion } from './context-intent.ts';
+import { assertAssistantSourceAccess } from './assistant-access.ts';
 import { omitCanvasReply } from './request-evidence.ts';
 import {
   emptyEvidenceBlock,
@@ -53,6 +54,7 @@ export async function readContextSource(
   request: AIContextReadRequest,
   signal?: AbortSignal,
 ): Promise<AIContextReadContribution> {
+  assertAssistantSourceAccess(context, request.sourceId);
   const internalSessionId = internalTranscriptSessionId(request.sourceId);
   if (internalSessionId) return readInternalTranscript(context, internalSessionId, request, signal);
   const contributions = await context.capabilities.requestAll<AIContextReadContribution>(

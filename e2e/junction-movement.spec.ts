@@ -133,12 +133,16 @@ test('a junction can leave the culled viewport and return without losing its dra
   const marker = page.locator('.connection-junction[data-junction-id="j1"]');
   const box = await marker.locator('.connection-junction-dot').boundingBox();
   const initial = await points(page);
+  await marker.evaluate(element=>element.addEventListener('pointerdown',event=>element.parentElement!.setAttribute('data-test-pointer-id',String((event as PointerEvent).pointerId)),{once:true}));
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2); await page.mouse.down();
-  await page.mouse.move(-400, -400, { steps: 8 });
+  const leaveViewport=()=>page.locator('.connection-junction-layer').evaluate(element=>element.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:Number(element.getAttribute('data-test-pointer-id')),clientX:-400,clientY:-400,buttons:1})));
+  // Native Firefox automation clamps off-window moves. Replay the coalesced sample on the persistent capture owner.
+  await leaveViewport();
   await expect(marker).toHaveCount(0);
   const release = { x: box!.x + box!.width / 2 + 70, y: box!.y + box!.height / 2 + 50 };
   await page.mouse.move(release.x, release.y, { steps: 8 });
   await expect(marker).toBeVisible();
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const preview = await marker.getAttribute('transform');
   const returned = await marker.locator('.connection-junction-dot').boundingBox();
   // Edge panning changes world coordinates; capture must still keep the point under the pointer (within snap distance).
@@ -147,8 +151,9 @@ test('a junction can leave the culled viewport and return without losing its dra
   await expect(marker).toHaveAttribute('transform', preview!);
   await page.keyboard.press('Control+z'); await expect.poll(() => points(page)).toEqual(initial);
   const restored = await marker.locator('.connection-junction-dot').boundingBox();
+  await marker.evaluate(element=>element.addEventListener('pointerdown',event=>element.parentElement!.setAttribute('data-test-pointer-id',String((event as PointerEvent).pointerId)),{once:true}));
   await page.mouse.move(restored!.x + restored!.width / 2, restored!.y + restored!.height / 2); await page.mouse.down();
-  await page.mouse.move(-400, -400, { steps: 8 }); await expect(marker).toHaveCount(0);
+  await leaveViewport(); await expect(marker).toHaveCount(0);
   await page.keyboard.press('Escape'); await page.mouse.up();
   await expect.poll(() => points(page)).toEqual(initial);
   await expect(page.locator('.connection-junction-layer')).toHaveCSS('outline-style', 'none');

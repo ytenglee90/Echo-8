@@ -9,6 +9,7 @@ import type {
   CanvasPanRequest,
   CanvasViewportSize,
   CanvasOverviewEntity,
+  CanvasOverviewEntityV2,
 } from '../../protocols/canvas.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { MinimapState } from '../../protocols/minimap.ts';
@@ -17,6 +18,7 @@ import { IconButton } from '../../ui/Icon.tsx';
 import { parseColor, relativeLuminance } from '../../ui/color-math.ts';
 import { useCommandAvailability, useCommandTooltip, useContentCatalog } from '../../ui/runtime-hooks.ts';
 import { MAP_HEIGHT, MAP_WIDTH, mapPoint, mapProjection, type MapProjection } from './geometry.ts';
+import { readCanvasOverview } from '../../services/canvas-overview.ts';
 
 function useOpen(client: ViewClient) {
   useSyncExternalStore(client.subscribeState, client.getWorkspaceVersion, () => 0);
@@ -47,12 +49,18 @@ function MapView({ client }: { client: ViewClient }) {
   const capabilities = useSyncExternalStore(client.subscribeCapabilities, client.getCapabilityVersion, () => 0);
   const [overviewRevision, setOverviewRevision] = useState(0);
   useEffect(() => client.subscribeSignal('canvas.overview.invalidated', () => setOverviewRevision(version => version + 1)), [client]);
-  const groups = useMemo(() => {
-    try { return client.requestSync<CanvasOverviewEntity[]>('canvas.overview@1', {
+  const [overview, setOverview] = useState<CanvasOverviewEntityV2[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void readCanvasOverview(client, {
       nodes: summaries.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
-    }); } catch { return []; }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- Provider lifecycle and owner invalidation revisions expire the geometry cache.
+    }, controller.signal).then(entities => {
+      if (!controller.signal.aborted) setOverview(entities);
+    }).catch(() => { if (!controller.signal.aborted) setOverview([]); });
+    return () => controller.abort();
   }, [client, summaries, capabilities, overviewRevision]);
+  const groups = useMemo(() => overview.filter(entity => entity.kind === 'group'), [overview]);
+  const assistants = useMemo(() => overview.filter(entity => entity.kind === 'assistant'), [overview]);
   const [camera, setCamera] = useState<CameraState>(() => client.requestSync<CameraState>('canvas.camera@1'));
   const [size, setSize] = useState<CanvasViewportSize>(() => {
     try { return client.requestSync<CanvasViewportSize>('canvas.viewport@1'); }
@@ -61,7 +69,7 @@ function MapView({ client }: { client: ViewClient }) {
   const [background, setBackground] = useState('#efefec');
   const [previewBackground, setPreviewBackground] = useState<string>();
   const [pulse, setPulse] = useState<{ x: number; y: number; key: string }>();
-  const projection = useMemo(() => mapProjection([...groups, ...summaries]), [groups, summaries]);
+  const projection = useMemo(() => mapProjection([...overview, ...summaries]), [overview, summaries]);
   const [frozenProjection, setFrozenProjection] = useState<MapProjection>();
   const shownProjection = frozenProjection ?? projection;
   const session = useRef<Gesture | undefined>(undefined);
@@ -140,7 +148,8 @@ function MapView({ client }: { client: ViewClient }) {
           id: createId('map-pan'), pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
           projection, origin: viewportCenterInWorld(camera, size), point: mapPoint(projection, point),
           nodeId: (event.target as Element).closest('[data-map-node], [data-map-group]')?.getAttribute('data-map-node') ??
-            (event.target as Element).closest('[data-map-group]')?.getAttribute('data-map-group') ?? undefined,
+            (event.target as Element).closest('[data-map-group]')?.getAttribute('data-map-group') ??
+            (event.target as Element).closest('[data-map-assistant]')?.getAttribute('data-map-assistant') ?? undefined,
           moved: false, admitted: false, admission: Promise.resolve(false),
         };
         session.current = active;
@@ -175,6 +184,7 @@ function MapView({ client }: { client: ViewClient }) {
     >
       <MapGroups groups={groups} projection={shownProjection} focus={focus} />
       <MapBlocks nodes={summaries} projection={shownProjection} focus={focus} />
+      <MapAssistants assistants={assistants} projection={shownProjection} focus={focus} />
       <rect className="minimap-viewport" aria-hidden="true"
         x={viewport.x * shownProjection.scale + shownProjection.x}
         y={viewport.y * shownProjection.scale + shownProjection.y}
@@ -222,4 +232,23 @@ const MapGroups = memo(function MapGroups({ groups, projection, focus }: {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault(); event.stopPropagation(); focus(group.id);
     }} />)}</g>;
+});
+
+const MapAssistants = memo(function MapAssistants({ assistants, projection, focus }: {
+  assistants: Extract<CanvasOverviewEntityV2, { kind: 'assistant' }>[];
+  projection: MapProjection; focus: (id: string) => void;
+}) {
+  return <g className="minimap-assistants">{assistants.map(assistant => {
+    const width = Math.max(6, assistant.width * projection.scale);
+    const height = Math.max(2, assistant.height * projection.scale);
+    return <rect key={assistant.id} data-map-assistant={assistant.id}
+      role="button" tabIndex={0} aria-label={`聚焦助手：${assistant.label}`}
+      x={assistant.x * projection.scale + projection.x} y={assistant.y * projection.scale + projection.y}
+      width={width} height={height} rx={height / 2} ry={height / 2}
+      fill={assistant.color} stroke="var(--minimap-ink)" strokeWidth={0.8}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault(); event.stopPropagation(); focus(assistant.id);
+      }} />;
+  })}</g>;
 });

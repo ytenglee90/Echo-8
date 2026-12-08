@@ -1,6 +1,12 @@
 import type { EventDeclaration, PatchOperation } from './state.ts';
 
 export type ContentNodePresentation = 'card' | 'text-box';
+export interface AssistantContentOrigin { version: 1; sessionId: string }
+export function isAssistantContentOrigin(value: unknown): value is AssistantContentOrigin {
+  if (!value || typeof value !== 'object') return false;
+  const origin = value as Record<string, unknown>;
+  return origin.version === 1 && typeof origin.sessionId === 'string' && origin.sessionId.length > 0 && origin.sessionId.length <= 200;
+}
 
 export interface ContentNodeResizeLimits {
   minWidth: number;
@@ -11,6 +17,7 @@ export interface ContentNodeResizeLimits {
 }
 
 export interface ContentSummary {
+  assistantOrigin?: AssistantContentOrigin;
   id: string;
   title: string;
   preview: string;
@@ -131,6 +138,7 @@ export interface ContentRenamePlan {
 }
 
 export interface ContentCreatePlanRequest {
+  assistantOrigin?: AssistantContentOrigin;
   title: string;
   body?: string;
   x?: number;
@@ -165,12 +173,14 @@ export interface ContentMaterializeCopyRequest {
 }
 
 export interface ContentAppendPlanRequest {
+  assistantOrigin?: AssistantContentOrigin;
   nodeId: string;
   text: string;
   expectedRevision: number;
 }
 
 export interface ContentDeltaPlanRequest {
+  assistantOrigin?: AssistantContentOrigin;
   nodeId: string;
   start: number;
   deleteCount: number;

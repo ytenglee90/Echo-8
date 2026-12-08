@@ -8,6 +8,8 @@ import type { ControlArrangement } from './natural-operations.ts';
 import type { ControlRelativePlacement } from './relative-placement.ts';
 
 export interface StoredControlReview {
+  repairOf?: string;
+  auditBefore?: import('../../protocols/canvas-agent.ts').CanvasAgentReadResult[];
   review: CanvasControlReview;
   snapshot: ControlSnapshot;
   native?: NativeCanvasAction;
@@ -63,8 +65,8 @@ function reviewStatus(draft: StoredControlReview, ids: string[], markers?: Recor
   const status = draft.review.status;
   const matches = (expected: Record<string, string>) => ids.every(id => markers?.[id] === (expected[id] ?? 'absent'));
   if (status === 'applied' && draft.after && markers && !matches(draft.after)) return draft.before && matches(draft.before) ? 'undone' : 'changed';
-  if (status === 'pending' && draft.review.error) return 'failed';
   if (status === 'pending' && draft.snapshot.expiresAt < Date.now()) return 'expired';
+  if (status === 'pending' && draft.review.error) return 'failed';
   return status;
 }
 

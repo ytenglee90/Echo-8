@@ -1,17 +1,6 @@
 import { Icon } from '../../ui/Icon.tsx';
 import { ProcessingIndicator, ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
-import { AI_OPERATION_COMMANDS } from './command-parser.ts';
-import { AI_MEMORY_DIRECTIVE_COMMANDS } from './memory-protocol.ts';
 import { memoryDirectiveLabel, type MemorySuggestion } from './memory-suggestion.ts';
-
-const AI_COMMAND_HINT_GROUPS = [
-  ...Array.from(new Set(AI_OPERATION_COMMANDS.map((command) => command.category))).map((category) => ({
-    category,
-    commands: AI_OPERATION_COMMANDS.filter((command) => command.category === category)
-      .map((command) => `@${command.label}`),
-  })),
-  { category: '记忆管理', commands: AI_MEMORY_DIRECTIVE_COMMANDS.map((command) => command.token) },
-];
 
 export function AIChatEmptyState() {
   return (
@@ -25,15 +14,12 @@ export function AIChatEmptyState() {
 
 export function AICommandHints() {
   return (
-    <details className="ai-command-hints" aria-label="可用的 @ 指令提示">
-      <summary><strong>自然语言与 @ 指令</strong><span>直接说任务，也可输入 @ 指定对象</span></summary>
+    <details className="ai-command-hints" aria-label="自然语言任务提示">
+      <summary><strong>自然语言任务</strong><span>直接描述操作，@ 引用画布节点</span></summary>
       <div>
-        {AI_COMMAND_HINT_GROUPS.map((group) => (
-          <p key={group.category}>
-            <b>{group.category}</b>
-            <span>{group.commands.join('　')}</span>
-          </p>
-        ))}
+        <p><b>引用节点</b><span>输入 @ 选择画布节点，或把节点拖入输入区。</span></p>
+        <p><b>画布操控</b><span>打开编辑区、连线、分组、修改正文等操作，直接描述任务即可。</span></p>
+        <p><b>技能</b><span>助手按需选择技能，也可在“助手设置”中预选。</span></p>
       </div>
     </details>
   );

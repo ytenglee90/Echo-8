@@ -2,7 +2,7 @@ import { semanticModelFixture } from './helpers/semantic-model-fixture.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import type { PluginContext } from '../src/core/contracts.ts';
+import { isRecord, type CommandRegistration, type PluginContext } from '../src/core/contracts.ts';
 import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
@@ -11,7 +11,7 @@ import { createEditorPlugin } from '../src/plugins/editor/model.ts';
 import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
 import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { classifyAITurn, turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
 import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
 import { compileWorkspaceLanguage } from '../src/services/workspace-language.ts';
 import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
@@ -25,6 +25,36 @@ import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-lang
 const preparation = (prompt: string): AIPreparedContext => ({ id: 'bridge', sessionId: 'bridge-session', prompt, providerProfileId: 'selected',
   operation: 'canvas-control', sources: [], totalCharacters: prompt.length, estimatedTokens: 0, createdAt: Date.now(), expiresAt: Date.now() + 60000 });
 
+test('connection label literals cover selected or named incident edges without hiding extra tasks',()=>{
+  for(const prompt of ['给选中的连接线添加文本，你好','给选中的连接线添加文字：你好','在选中连线上写上“你好”','周明瑞的连线添加文本，你好','给周明瑞的连线添加标签「你好」']){
+    const route=classifyAITurn(prompt);
+    assert.equal(route.operation,'canvas-control',prompt);assert.equal(route.semanticFallback,false,prompt);
+    assert.equal(route.local?.kind,'line-update',prompt);assert.equal(route.local?.label,'你好',prompt);
+    assert.deepEqual(route.local?.names,prompt.includes('周明瑞')?['周明瑞']:[],prompt);
+  }
+  for(const prompt of ['怎么给周明瑞的连线添加文本？','不要给选中的连线添加文本，你好','如果给选中的连线添加文本会怎样'])assert.equal(classifyAITurn(prompt).category,'chat',prompt);
+  assert.notEqual(classifyAITurn('给选中的连接线添加文本，你好，再打开周明瑞编辑区').local?.kind,'line-update');
+});
+
+test('editor-area aliases route to existing editor actions without granting operations to questions or changing literal titles',()=>{
+  for(const surface of ['编辑区','编辑区域','编辑面板','编辑窗口','写作区','编辑器'])for(const prompt of [`打开周明瑞${surface}`,`请打开周明瑞的${surface}`,`把周明瑞的${surface}打开`]){
+    const route=classifyAITurn(prompt);assert.equal(route.operation,'canvas-control',prompt);
+    assert.deepEqual(route.workspaceSteps?.map(s=>[s.action,s.arguments]),[['editor.open',{target:{title:'周明瑞'}}]],prompt);
+  }
+  assert.deepEqual(compileWorkspaceLanguage('打开“编辑区”')?.[0]?.arguments,{target:{title:'编辑区'}});
+  for(const prompt of ['怎么打开周明瑞编辑区？','不要打开周明瑞编辑区','如果打开周明瑞编辑区会怎样'])assert.equal(classifyAITurn(prompt).category,'chat',prompt);
+});
+
+test('an explicit trailing line style is a covered connection parameter and does not need model planning',()=>{
+  for(const suffix of ['虚线','用虚线','使用虚线']){
+    const prompt='周明瑞连接到未命名节点，'+suffix;const route=classifyAITurn(prompt);
+    assert.equal(route.semanticFallback,false,prompt);assert.equal(route.local?.kind,'connect');
+    assert.equal(route.local?.line,'dashed');assert.deepEqual(route.local?.names,['周明瑞','未命名节点']);
+  }
+  assert.equal(classifyAITurn('周明瑞连接到未命名节点，实线').semanticFallback,false);
+  assert.equal(classifyAITurn('周明瑞连接到未命名节点，然后打开编辑区').semanticFallback,true);
+});
+
 test('unknown application imperatives and weak title matches enter operation parsing while questions remain chat', () => {
   for (const prompt of ['把分组的那个管理窗口叫出来', '让我看看能调模型的那个页面', '找到选中连线的另一个端点', '查一下原点附近那几张卡片的连接情况']) {
     assert.equal(classifyAITurn(prompt).operation, 'canvas-control', prompt);
@@ -34,6 +64,10 @@ test('unknown application imperatives and weak title matches enter operation par
     assert.equal(classifyAITurn(prompt).semanticFallback, true, prompt);
   }
   assert.equal(classifyAITurn('找到选中连线的另一个端点').semanticFallback, true);
+  for (const prompt of ['先比较甲卡乙卡丙卡的实际尺寸，再把最后核对的那张打开', '先核对各张卡的尺寸，然后打开编辑器']) {
+    assert.equal(classifyAITurn(prompt).operation, 'canvas-control', prompt);
+    assert.equal(classifyAITurn(prompt).semanticFallback, true, prompt);
+  }
   assert.equal(classifyAITurn('找到「选中连线的另一个端点」').semanticFallback, false);
   assert.equal(classifyAITurn('把「甲」改成蓝色，然后找到选中连线的另一个端点').semanticFallback, true);
   for (const prompt of ['怎么打开模型配置页？', '如果把模型切换会怎样', '帮我写一个关于窗口的故事', '为什么需要群组管理', '看看为什么模型没有回答',
@@ -74,31 +108,73 @@ test('endpoint and history variants stay on existing local owners', () => {
 });
 
 async function harness(t: { after(callback: () => Promise<void>): void }) {
+  let failingEditor = ''; let failures = 0;
+  const editorCalls: string[] = [];
+  const editor = createEditorPlugin();
+  const faultInjectedEditor = { ...editor, start: (context: PluginContext) => editor.start({ ...context, commands: { ...context.commands,
+    register: ((registration: CommandRegistration) => context.commands.register({ ...registration, handle: (input, envelope) => {
+      if (registration.type === 'editor.open' && isRecord(input) && typeof input.id === 'string') {
+        editorCalls.push(input.id);
+        if (input.id === failingEditor && failures-- > 0) throw new Error('临时执行失败，请稍后重试');
+      }
+      return registration.handle(input, envelope);
+    } })) as PluginContext['commands']['register'],
+  } }) };
   const kernel = new ApplicationKernel([createTextNodePlugin(), createSelectionPlugin(), createGroupsPlugin(), createConnectionsPlugin(),
-    createEditorPlugin(), createCanvasControlPlugin(), createAIAssistantPlugin(), workspaceActionsPlugin]);
+    faultInjectedEditor, createCanvasControlPlugin(), createAIAssistantPlugin(), workspaceActionsPlugin]);
   t.after(async () => { for (const plugin of kernel.plugins.list().reverse()) if (plugin.status === 'active') await kernel.plugins.stop(plugin.id); });
   await kernel.start();
   const dispatch = <T = unknown>(type: string, payload?: unknown) => kernel.router.dispatch<T>(type, payload, 'core.test');
-  let calls = 0; let recorded: AIGenerateRequest | undefined;
+  let calls = 0; let recorded: AIGenerateRequest | undefined; let native = false;
   let output: unknown; let duringResponse: (() => Promise<void>) | undefined;
   const context = {
     capabilities: { request: async (key: string, input?: unknown, signal?: AbortSignal) => {
-      if (key === 'ai.provider.catalog@1') return { activeId: 'selected', options: [{ id: 'selected', configured: true }] };
+      if (key === 'ai.provider.catalog@1') return { activeId: 'selected', options: [{ id: 'selected', configured: true, toolCallingSupported: native }] };
       if (key === 'ai.generate@1') {
         const graph = semanticModelFixture(input as AIGenerateRequest);
-        if (graph) return { provider: 'fixture', model: 'semantic', text: JSON.stringify(graph), usage: { inputTokens: 0, outputTokens: 0 } };
+        if (graph) return { provider: 'fixture', model: 'semantic', text: native ? '' : JSON.stringify(graph),
+          ...(native ? { toolCalls: [{ id: 'breakdown', name: 'submit_task_breakdown', arguments: JSON.stringify(graph) }] } : {}), usage: { inputTokens: 0, outputTokens: 0 } };
         calls++; recorded = input as AIGenerateRequest; await duringResponse?.();
         const result = typeof output === 'function' ? await output(recorded, calls) : output;
+        if (isRecord(result) && Array.isArray(result.toolCalls)) return { provider: 'fixture', model: 'selected', usage: { inputTokens: 20, outputTokens: 10 }, ...result };
         return { provider: 'fixture', model: 'selected', text: JSON.stringify(result), usage: { inputTokens: 20, outputTokens: 10 } };
       }
       return kernel.capabilities.request(key as KnownCapabilityType, input, signal);
     }, requestAll: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.requestAll(key, input, signal) },
     queries: { ask: (key: string, input?: unknown) => kernel.router.ask(key, input, 'core.test') },
-    commands: { dispatch, invoke: dispatch }, signals: { emit() {} },
+    commands: { dispatch, invoke: dispatch }, signals: { emit() {} }, diagnostics: { warn() {} },
   } as unknown as PluginContext;
   return { kernel, dispatch, context, setOutput: (value: unknown) => { output = value; },
-    setDuringResponse: (callback: () => Promise<void>) => { duringResponse = callback; }, calls: () => calls, request: () => recorded };
+    failEditor: (id: string, count = 1) => { failingEditor = id; failures = count; }, editorCalls,
+    setDuringResponse: (callback: () => Promise<void>) => { duringResponse = callback; }, setNative: () => { native = true; }, calls: () => calls, request: () => recorded };
 }
+
+test('native main Agent loads a skill, observes actual workspace metadata and opens the real editor through the same tool transcript', async t => {
+  const h = await harness(t); h.setNative();
+  const a = await h.dispatch<{ id: string }>('node.create', { title: '甲卡', body: '正文不得进入工作区规划 CLOUD-PRIVATE-9' });
+  const b = await h.dispatch<{ id: string }>('node.create', { title: '乙卡' });
+  const call = (name: string, value: unknown) => ({ text: '', toolCalls: [{ id: 'native:' + name, name, arguments: JSON.stringify(value) }] });
+  h.setOutput((request: AIGenerateRequest, count: number) => {
+    assert.doesNotMatch(JSON.stringify(request), /CLOUD-PRIVATE-9/u);
+    assert.ok(request.tools?.some(tool => tool.function.name === 'observe_workspace'));
+    if (count === 1) return call('load_skill', { id: 'canvas-workflow' });
+    assert.equal(request.messages.at(-1)?.role, 'tool');
+    if (count === 2) {
+      assert.match(request.messages.at(-1)!.content, /保留用户整句要求/u);
+      return call('observe_workspace', { version: 2, phase: 'observe', steps: [{ id: 'q', action: 'node.inspect', arguments: { target: { id: a.id } } }],
+        coverage: [{ requirementId: 'r1', status: 'observing', stepIds: ['q'] }, { requirementId: 'r2', status: 'pending', stepIds: [] }], clarification: '' });
+    }
+    assert.match(request.messages.at(-1)!.content, /o1.q/u);
+    assert.equal(request.messages.filter(message => message.role === 'tool').length, 2);
+    return call('submit_workspace_plan', { version: 2, phase: 'final', steps: [{ id: 'open', action: 'editor.open', arguments: { target: { id: b.id } } }],
+      coverage: [{ requirementId: 'r1', status: 'observed', stepIds: ['o1.q'] }, { requirementId: 'r2', status: 'planned', stepIds: ['open'] }], clarification: '' });
+  });
+  const p = preparation('先看看甲卡的尺寸，再打开乙卡');
+  const result = await planWorkspaceWithModel(h.context, p, new AbortController().signal);
+  assert.equal(h.calls(), 3); assert.match(result.text, /模型解析已完成/u);
+  assert.deepEqual(turnAssembly(p).agentRun?.tools.map(tool => tool.name), ['submit_task_breakdown', 'load_skill', 'observe_workspace', 'submit_workspace_plan']);
+  assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), [b.id]);
+});
 
 test('model workspace plans execute actual editors and ignore unrelated document changes while protecting referenced objects', async t => {
   const h = await harness(t);
@@ -206,6 +282,22 @@ test('the model observes real metadata and chooses its later editor target witho
   });
   await planWorkspaceWithModel(h.context, preparation('先查看甲乙卡片谁更宽，再把更宽的卡片打开'), new AbortController().signal);
   assert.equal(h.calls(), 2); assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), [b.id]);
+});
+
+test('model mapping corrects explicit target substitution before any editor opens', async t => {
+  const h = await harness(t);
+  const a = await h.dispatch<{ id: string }>('node.create', { title: '甲卡' });
+  const b = await h.dispatch<{ id: string }>('node.create', { title: '乙卡' });
+  h.setOutput((_request: unknown, calls: number) => ({ version: 2, phase: 'final', steps: [
+    { id: 'a', action: 'editor.open', arguments: { target: { id: calls === 1 ? b.id : a.id }, mode: 'add' } },
+    { id: 'b', action: 'editor.open', arguments: { target: { id: b.id }, mode: 'add' } },
+  ], coverage: [
+    { requirementId: 'r1', status: 'planned', stepIds: ['a'] }, { requirementId: 'r2', status: 'planned', stepIds: ['b'] },
+  ], clarification: '' }));
+  h.setDuringResponse(async () => { assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), []); });
+  await planWorkspaceWithModel(h.context, preparation('打开甲卡的正文，然后打开乙卡的正文'), new AbortController().signal);
+  assert.equal(h.calls(), 2);
+  assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), [a.id, b.id]);
 });
 
 test('model dependency and existence branches use the existing owner lookup result in one plan', async t => {
@@ -332,7 +424,7 @@ test('cancellation after an observation stops the continuation before it opens a
   assert.equal(h.calls(), 2); assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), []);
 });
 
-test('decomposition, correction and observations share the same four-call budget and stop before further execution', async t => {
+test('new observations allow continued planning after correction instead of the former four-call premature exit', async t => {
   const h = await harness(t);
   const a = await h.dispatch<{ id: string }>('node.create', { title: '甲卡' });
   const b = await h.dispatch<{ id: string }>('node.create', { title: '乙卡' });
@@ -343,9 +435,76 @@ test('decomposition, correction and observations share the same four-call budget
     return { version: 2, phase: 'final', steps: [{ id: 'open', action: 'editor.open', arguments: { target: { id: b.id } } }],
       coverage: [{ requirementId: 'r1', status: 'observed', stepIds: ['o1.q', 'o2.q'] }, { requirementId: 'r2', status: 'planned', stepIds: ['open'] }], clarification: '' };
   });
-  await assert.rejects(planWorkspaceWithModel(h.context, preparation('先比较甲乙卡片的尺寸，再打开更宽的那个'), new AbortController().signal), /达到预算/u);
-  assert.equal(h.calls(), 3); // One decomposition plus three mapping attempts consumes four total calls.
+  await planWorkspaceWithModel(h.context, preparation('先比较甲乙卡片的尺寸，再打开更宽的那个'), new AbortController().signal);
+  assert.equal(h.calls(), 4); // Decomposition and one correction no longer leave no room for the final plan.
+  assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), [b.id]);
+});
+
+test('a partial real owner plan continues after a model decision without reopening its completed editor', async t => {
+  const h = await harness(t);
+  const a = await h.dispatch<{ id: string }>('node.create', { title: '甲卡', body: '不发送的正文' });
+  const b = await h.dispatch<{ id: string }>('node.create', { title: '乙卡' });
+  h.failEditor(b.id);
+  h.setOutput((request: AIGenerateRequest, calls: number) => {
+    if (calls === 1) return { version: 2, phase: 'final', steps: [a, b].map((node, i) => ({ id: 's' + i, action: 'editor.open', arguments: { target: { id: node.id }, mode: 'add' } })),
+      coverage: [{ requirementId: 'r1', status: 'planned', stepIds: ['s0'] }, { requirementId: 'r2', status: 'planned', stepIds: ['s1'] }], clarification: '' };
+    const evidence = JSON.parse(request.messages[1]!.content);
+    assert.deepEqual(evidence.execution.map((row: { status: string }) => row.status), ['completed', 'failed']);
+    assert.deepEqual(evidence.retryableSteps.map((step: { id: string }) => step.id), ['s1']);
+    assert.doesNotMatch(JSON.stringify(evidence), /不发送的正文/u);
+    return { version: 1, decision: 'retry', reason: '原目标仍需打开，允许恢复原计划' };
+  });
+  const receipts: string[] = [];
+  const result = await planWorkspaceWithModel(h.context, preparation('打开甲卡的正文，再打开乙卡的正文'), new AbortController().signal,
+    undefined, false, async (name, status) => { receipts.push(name + ':' + status); });
+  assert.equal(result.incomplete, false); assert.equal(h.calls(), 2);
+  assert.deepEqual(h.editorCalls, [a.id, b.id, b.id]);
+  assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), [a.id, b.id]);
+  assert.deepEqual(receipts, ['workspace.plan.run@1:failed', 'workspace.plan.resume@1:applied']);
+});
+
+test('persistent failure stops after one continuation with no progress and cancellation never resumes', async t => {
+  const h = await harness(t);
+  const a = await h.dispatch<{ id: string }>('node.create', { title: '甲卡' });
+  h.failEditor(a.id, 10);
+  let controller = new AbortController();
+  const output = (request: AIGenerateRequest) => request.messages[0]!.content.includes('决定是否继续')
+    ? { version: 1, decision: 'retry', reason: '重试原目标' }
+    : { steps: [{ action: 'editor.open', arguments: { target: { id: a.id } } }], clarification: '' };
+  h.setOutput(output);
+  const result = await planWorkspaceWithModel(h.context, preparation('帮我显露甲卡的编辑区域'), controller.signal);
+  assert.equal(result.incomplete, true); assert.match(result.text, /没有新增完成步骤/u);
+  assert.equal(h.editorCalls.length, 2); assert.equal(h.calls(), 2);
+  controller = new AbortController();
+  h.setOutput((request: AIGenerateRequest) => { if (request.messages[0]!.content.includes('决定是否继续')) controller.abort(); return output(request); });
+  await assert.rejects(planWorkspaceWithModel(h.context, preparation('帮我显露甲卡的编辑区域'), controller.signal), { name: 'AbortError' });
+  assert.equal(h.editorCalls.length, 3);
+});
+
+test('document changes during a continuation decision preserve the failed receipt without resuming stale targets', async t => {
+  const h = await harness(t);
+  const a = await h.dispatch<{ id: string }>('node.create', { title: '甲卡' });
+  h.failEditor(a.id);
+  h.setOutput(async (request: AIGenerateRequest) => {
+    if (request.messages[0]!.content.includes('决定是否继续')) {
+      await h.dispatch('node.rename', { id: a.id, title: '用户刚改名的卡片' });
+      return { version: 1, decision: 'retry', reason: '继续' };
+    }
+    return { steps: [{ action: 'editor.open', arguments: { target: { id: a.id } } }], clarification: '' };
+  });
+  const result = await planWorkspaceWithModel(h.context, preparation('帮我显露甲卡的编辑区域'), new AbortController().signal);
+  assert.equal(result.incomplete, true); assert.equal(h.editorCalls.length, 1);
   assert.deepEqual(await h.kernel.router.ask('editor.openPanes', undefined, 'core.test'), []);
+});
+
+test('distinct observations eventually stop at the shared request budget before any final mutation', async t => {
+  const h = await harness(t);
+  const nodes = await Promise.all(Array.from({ length: 12 }, (_, i) => h.dispatch<{ id: string }>('node.create', { title: '比较卡' + i })));
+  h.setOutput((_request: AIGenerateRequest, call: number) => ({ version: 2, phase: 'observe',
+    steps: [{ id: 'q', action: 'node.inspect', arguments: { target: { id: nodes[call - 1]!.id } } }],
+    coverage: [{ requirementId: 'r1', status: 'observing', stepIds: ['q'] }, { requirementId: 'r2', status: 'pending', stepIds: [] }], clarification: '' }));
+  await assert.rejects(planWorkspaceWithModel(h.context, preparation('先比较卡片尺寸，再打开最宽的那张'), new AbortController().signal), /达到请求、时间或总用量预算/u);
+  assert.equal(h.calls(), 11); assert.deepEqual(h.editorCalls, []);
 });
 
 test('model steps can use the existing 24-step owner limit instead of the former 12-step parsing limit', async t => {
@@ -367,7 +526,8 @@ test('model interface plans bind only the sender and expose no document director
   h.setOutput({ steps: [{ action: 'assistant.view', arguments: { view: 'memory' } }], clarification: '' });
   await planWorkspaceWithModel(h.context, { ...preparation('调出记忆管理的那个界面'), assistantId: first.assistantId, sessionId: first.sessionId }, new AbortController().signal);
   const state = await h.kernel.router.ask<{ assistants: Array<{ id: string; view: string }> }>('ai.state', undefined, 'core.test');
-  assert.equal(state.assistants.find(a => a.id === first.assistantId)?.view, 'memory');
+  assert.equal(state.assistants.find(a => a.id === first.assistantId)?.view, 'chat');
+  const memory=await h.kernel.router.ask<{assistantId:string;section:string}>('ai.agent.options@1',undefined,'core.test');assert.equal(memory.assistantId,first.assistantId);assert.equal(memory.section,'memory');
   assert.equal(state.assistants.find(a => a.id === second.assistantId)?.view, 'chat');
   const payload = JSON.parse(h.request()!.messages[1]!.content);
   assert.deepEqual(payload.directory, {}); assert.deepEqual(payload.selectedIds, []);

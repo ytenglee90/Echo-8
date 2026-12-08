@@ -1,4 +1,5 @@
 import {
+  createId,
   type ActionContribution,
   type CapabilityProvider,
   type CommandRegistration,
@@ -35,6 +36,8 @@ import {
   validateStaticPluginMigrations,
 } from './plugin-migrations.ts';
 import type { ProjectOpenPayload, ProjectPluginDescriptor } from '../protocols/files.ts';
+import { isOperationStagePolicy } from '../protocols/operation-log-validation.ts';
+import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2 } from '../protocols/operation-log.ts';
 
 interface PluginRecord {
   definition: PluginDefinition;
@@ -95,7 +98,11 @@ export class PluginManager {
       const key = `${domain}:${namespace}`;
       const owner = this.namespaceOwners.get(key);
       if (owner) throw new Error(`Namespace ${key} is already owned by ${owner}`);
-      this.namespaceOwners.set(key, definition.manifest.id);
+    }
+    // Admission is atomic: a later collision must not retain earlier claims.
+    for (const namespace of definition.manifest.namespaces) {
+      const domain = definition.manifest.namespaceDomains[namespace] ?? 'document';
+      this.namespaceOwners.set(`${domain}:${namespace}`, definition.manifest.id);
     }
     const context = this.createContext(definition.manifest);
     const record: PluginRecord = { definition, status: 'validated', installed: false, context };
@@ -151,6 +158,9 @@ export class PluginManager {
         record.installed = true;
         this.setStatus(record, 'installed');
         this.setStatus(record, 'starting');
+      }
+      if (record.definition.manifest.operationLog) {
+        this.resources.track(id, 'other', this.router.registerOperationStages(id, record.definition.manifest.operationLog));
       }
       await record.definition.start(record.context);
       record.error = undefined;
@@ -417,8 +427,9 @@ export class PluginManager {
             // An omitted validator means a deliberately payload-free message,
             // never "accept arbitrary input".
             validate: registration.validate ?? ((payload: unknown): payload is undefined => payload === undefined),
-            handle: (payload, envelope) => withActiveMessage(envelope, () =>
-              registration.handle(payload as never, envelope as never)),
+            prepare:registration.prepare?{version:1,run:(payload,envelope)=>{let work!:Promise<unknown>;withActiveMessage(envelope,()=>{work=registration.prepare!.run(payload,envelope);});return work;}}:undefined,
+            handle: (payload, envelope,prepared) => withActiveMessage(envelope, () =>
+              registration.handle(payload as never, envelope as never,prepared)),
           }));
         }) as PluginContext['commands']['register'],
         dispatch: ((type: string, payload?: unknown) => {
@@ -639,7 +650,17 @@ export class PluginManager {
       tasks: {
         schedule: <TResult>(options: TaskOptions<TResult>) => {
           assertPermission(manifest, 'tasks.schedule', `schedule task ${options.category}`);
-          const handle = this.tasks.schedule(owner, options);
+          const taskId=options.id??createId('task'),parent={id:taskId,correlationId:activeMessage?.correlationId??taskId,depth:(activeMessage?.depth??-1)+1};
+          const handle = this.tasks.schedule(owner, {...options,id:taskId,run:(signal,report,control)=>options.run(signal,report,{
+            ...control,commands:{version:2,dispatch:((type:string,payload?:unknown)=>{
+              signal.throwIfAborted();if(!this.canDispatch(owner,type))throw new Error(`${owner} did not declare dispatched command ${type}`);
+              return this.router.dispatch(type,payload,owner,{...parent,depth:0});
+            }) as PluginContext['commands']['dispatch']},dispatch:((type:string,payload?:unknown)=>{
+              signal.throwIfAborted();
+              if(!this.canDispatch(owner,type))throw new Error(`${owner} did not declare dispatched command ${type}`);
+              return this.router.dispatch(type,payload,owner,parent);
+            }) as PluginContext['commands']['dispatch'],
+          })});
           const release = this.resources.track(owner, 'task', () => handle.cancel());
           void handle.result.then(release, release);
           return handle;
@@ -662,6 +683,7 @@ export class PluginManager {
         },
       },
       network: {
+        admission:()=>{assertPermission(manifest,'network.ai.generate','inspect own network admission');return this.network.admission(owner);},
         configureOrigins: (endpoints) => {
           assertPermission(manifest, 'network.origin.manage', 'configure approved AI network origins');
           const origins = this.network.configureOrigins(owner, endpoints);
@@ -674,9 +696,9 @@ export class PluginManager {
           }
           return origins;
         },
-        fetch: (input, init) => {
+        fetch: (input, init,guard) => {
           assertPermission(manifest, 'network.ai.generate', 'perform AI network request');
-          return this.network.request(owner, 'generate', input, init);
+          return this.network.request(owner, 'generate', input, init,guard);
         },
         embed: (input, init) => {
           assertPermission(manifest, 'network.ai.embed', 'perform remote embedding request');
@@ -761,6 +783,12 @@ export class PluginManager {
 
 
 function validateManifest(manifest: PluginManifest): void {
+  if (manifest.operationLog !== undefined) {
+    if (!isOperationStagePolicy(manifest.operationLog)) throw new Error(`Invalid operation stage policy: ${manifest.id}`);
+    if (!manifest.signals.includes(OPERATION_LOG_STAGE) && !manifest.signals.includes(OPERATION_LOG_STAGE_V2)) {
+      throw new Error(`Operation stages require a declared log signal: ${manifest.id}`);
+    }
+  }
   if (!/^[a-z0-9-]+$/.test(manifest.id)) throw new Error(`Invalid plugin id: ${manifest.id}`);
   if (manifest.id.startsWith('core')) throw new Error(`Reserved kernel identity: ${manifest.id}`);
   if (!manifest.name.trim()) throw new Error(`Plugin ${manifest.id} has no name`);

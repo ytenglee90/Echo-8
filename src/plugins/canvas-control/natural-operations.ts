@@ -12,6 +12,7 @@ import { resolveNaturalBatch } from './natural-batch.ts';
 import { canvasTitleAliases, normalizeCanvasTitle as normalize } from '../../services/canvas-titles.ts';
 import { planRelativeTranslation, type ControlRelativePlacement } from './relative-placement.ts';
 import { auditCanvasNames, findCanvasText, planGroupColumns, shortestCanvasPath } from './structured-operations.ts';
+import { referencedGroup } from '../../services/group-references.ts';
 
 export interface NaturalControlState {
   ids: string[]; lineId?: string; groupId?: string; pendingLine?: string; draftTitles?: ReadonlyMap<string, string>;
@@ -141,8 +142,7 @@ export async function resolveNaturalOperation(
   };
   const lookupGroup = (name: string | undefined) => {
     if (!name || /^(?:这一组|这组|刚才那组)$/u.test(name)) return groups.find(group => group.id === previous.groupId);
-    const matches = groups.filter(group => normalize(group.title) === normalize(name));
-    return matches.length === 1 ? matches[0] : undefined;
+    return referencedGroup(groups, name);
   };
   const validMembers = (ids: string[]) => ids.every(id => sources.has(id) && sources.get(id)?.automaticRetrieval !== false);
   if (operation.kind === 'arrange-followup' && operation.group) {
@@ -341,9 +341,12 @@ export async function resolveNaturalOperation(
     let group = operation.kind === 'ungroup' && operation.byMembers ? undefined : lookupGroup(name);
     if (operation.kind === 'ungroup' && (!name || /^(?:这组|这一组|选中(?:的)?群组)$/u.test(name))) {
       const selected = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
-      const selectedGroups = groups.filter(item => selected.ids.includes(item.id));
+      const selectedIds = previous.frozenSelection ?? selected.ids;
+      const selectedGroups = groups.filter(item => selectedIds.includes(item.id));
+      if (!selectedGroups.length && selectedIds.length) selectedGroups.push(...groups.filter(item => selectedIds.every(id => item.memberIds.includes(id))));
       if (selectedGroups.length > 1) return answer('选中了多个群组，请点选一个群组，或说出要解开的群组名称。');
       group = selectedGroups[0] ?? group;
+      if (!group && groups.length === 1) group = groups[0];
     }
     if (operation.kind === 'ungroup' && operation.byMembers) {
       const members = operation.names.map(value => lookup(value).exact);
@@ -432,14 +435,13 @@ export async function resolveNaturalOperation(
       const to = unique[operation.direction === 'in' ? anchor : index]!;
       const directed = edges.filter(edge => edge.from.nodeId === from && edge.to.nodeId === to);
       if (directed.some(edge => isTitleConnection(edge) === (operation.line === 'dashed'))) continue;
-      if (directed.length > 1) return answer('端点之间有多条连线，请先明确要修改的线。');
-      if (directed[0]) actions.push({ type: 'update-connection', id: directed[0].id, line: operation.line });
-      else actions.push({ type: 'create-connection', ref: `natural-line-${index}`, from, to, line: operation.line });
+      actions.push({ type: 'create-connection', ref: `natural-line-${index}`, from, to, line: operation.line });
     }
     return makePlan(actions, [...unique, ...actions.flatMap(action => 'id' in action ? [action.id] : [])], { ids: unique });
   }
   if (operation.kind === 'line-update') {
-    let candidates = unique.length === 2 ? edges.filter(edge => edge.from.nodeId === unique[0] && edge.to.nodeId === unique[1]) : [];
+    let candidates = unique.length === 2 ? edges.filter(edge => edge.from.nodeId === unique[0] && edge.to.nodeId === unique[1]) :
+      unique.length === 1 && operation.names.length === 1 ? usableEdges.filter(edge => edge.from.nodeId === unique[0] || edge.to.nodeId === unique[0]) : [];
     if (!operation.names.length) {
       const editable = operation.reverse || operation.remove ? edges : usableEdges;
       if (operation.reference === 'previous') candidates = editable.filter(edge => edge.id === previous.lineId);
@@ -492,9 +494,9 @@ export async function resolveNaturalOperation(
     if (alreadyConnected.length > 1) return { ...answer('这两个节点已有多条符合要求的连线。请选中要修改的线，或明确箭头方向。'), next: { ids: unique, lineId: undefined, pendingLine: undefined } };
     const desired = alreadyConnected[0];
     if (desired) return { ...answer(`「${title(desired.from.nodeId)} → ${title(desired.to.nodeId)}」已有${isTitleConnection(desired) ? '虚线' : '实线'}。`), next: { ids: unique, lineId: desired.id, pendingLine: undefined } };
-    if (matching.length === 1) return makePlan([{ type: 'update-connection', id: matching[0]!.id, line }], [...unique, matching[0]!.id], { ids: unique });
-    if (matching.length > 1) return answer('两个节点之间有多条连线，请选中要修改的线，或说清箭头方向。');
     if (operation.kind === 'line') {
+      if (matching.length === 1) return makePlan([{ type: 'update-connection', id: matching[0]!.id, line }], [...unique, matching[0]!.id], { ids: unique });
+      if (matching.length > 1) return answer('两个节点之间有多条连线，请选中要修改的线，或说清箭头方向。');
       const reverse = edges.filter(edge => edge.from.nodeId === to && edge.to.nodeId === from);
       if (reverse.length === 1 && isTitleConnection(reverse[0]!) !== (operation.line === 'dashed')) return makePlan([{ type: 'update-connection', id: reverse[0]!.id, line: operation.line }], [...unique, reverse[0]!.id], { ids: unique });
       return answer('没有找到可改为该线型的唯一连线。');
@@ -511,7 +513,8 @@ export async function resolveNaturalOperation(
   if (operation.kind === 'group-add' || operation.kind === 'group-remove') {
     const choiceName = '\u0000group';
     const target = chosen.get(choiceName);
-    const group = target ? groups.find(item => item.id === target) : lookupGroup(operation.title);
+    const containing = operation.kind === 'group-remove' && !operation.title ? groups.filter(item => item.memberIds.some(id => unique.includes(id))) : [];
+    const group = target ? groups.find(item => item.id === target) : containing.length === 1 ? containing[0] : lookupGroup(operation.title);
     if (!group) {
       if (operation.title || !groups.length) return answer('请说出群组名称，或先创建要沿用的群组。');
       const items = groups.filter(item => operation.kind === 'group-add' || item.memberIds.some(id => unique.includes(id)))
@@ -523,7 +526,7 @@ export async function resolveNaturalOperation(
     if (operation.kind === 'group-add' && groups.some(other => other.id !== group.id && other.memberIds.some(id => unique.includes(id)))) return answer('要加入的节点已属于其他群组。请先将它移出原组。');
     const members = operation.kind === 'group-add' ? [...new Set([...group.memberIds, ...unique])] : group.memberIds.filter(id => !unique.includes(id));
     if (members.length === group.memberIds.length) return answer(operation.kind === 'group-add' ? '这些节点已经在「' + group.title + '」里。' : '这些节点原本就不在「' + group.title + '」里。');
-    if (members.length < 2) return answer('移出后群组不足两个成员。如要保留节点并取消群组，请使用解组。');
+    if (members.length < 2) return makePlan([{ type: 'delete', ids: [group.id] }], [group.id, ...group.memberIds], { ids: unique, groupId: undefined });
     return makePlan([{ type: 'update-group', id: group.id, members }], [group.id, ...group.memberIds, ...unique], { ids: members, groupId: group.id });
   }
   if (operation.kind === 'color') return makePlan(unique.map(id => ({ type: 'update-node', id, color: operation.color })), unique, { ids: unique });

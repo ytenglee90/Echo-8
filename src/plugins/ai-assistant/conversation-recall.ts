@@ -1,16 +1,19 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AISessionRecord } from '../../protocols/ai.ts';
+import type { AIContextSource, AISessionRecord, AIMemoryClaimRecord } from '../../protocols/ai.ts';
 import { yieldToMainThread } from '../../services/async-control.ts';
 import { readContextSource } from './context-source-reader.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import { internalTranscriptSourceId } from './transcript-storage.ts';
+import { CONVERSATION_FIELD, canonicalConversationField, conversationCorrection } from './conversation-corrections.ts';
+import { appendConversationClaims } from './memory-indexing.ts';
+import { memoryTermOccurrences, MEMORY_STOP_TERMS } from './memory-terms.ts';
 
 const RANGE = 16_384;
 const MAX_SCAN = 128 * RANGE;
 const MAX_ENTRY = 12_000;
 const MAX_DIRECTORY_ENTRIES = 16_384;
 const HEADER = /^\[(用户|助手)(?:[ \t]*·[^\]\r\n]+)?\][ \t]*\r?$/gmu;
-const FIELD = /职业|身份|年龄|外貌|动机|姓名|性格|出身|阵营|地点|时间|口头禅/u;
+const FIELD = CONVERSATION_FIELD;
 const CONFIRM = /(?:@(?:确认|修改)|确认(?:为|是)?|确定(?:为|是)?|定为|最终|决定(?:采用)?|改成|改为|就用)/u;
 const SUGGEST = /建议|可以设为|可以是|不妨|候选/u;
 const REPLACE = /@修改|改成|改为|换成|最终|取代|替换/u;
@@ -53,9 +56,13 @@ interface Entry {
   turn: number;
   role: '用户' | '助手';
   field?: string;
+  fields?: string[];
+  terms?: Set<string>;
+  claims?: AIMemoryClaimRecord[];
   subject?: string;
   kind?: 'confirmed' | 'suggestion';
   replaces?: number;
+  value?: string;
   draftParts?: DraftPart[];
   draftTopic?: string;
   acceptedDraft?: { entryStart: number; position: number };
@@ -69,6 +76,7 @@ interface Directory {
   turn: number;
   topic?: string;
   expectsVariants: boolean;
+  claims: AIMemoryClaimRecord[];
   appended?: { revision: number; length: number };
 }
 
@@ -123,8 +131,10 @@ async function conversationDirectory(context: PluginContext, source: AIContextSo
   let reads = 0;
   let topic = seed?.topic;
   let expectsVariants = seed?.expectsVariants ?? false;
+  const claims = seed?.claims.slice() ?? [];
   const add = (role: Entry['role'], rawBody: string, start: number, length: number, bodyStart: number) => {
     const body = rawBody.trim();
+    const entryClaims = role === '用户' ? appendConversationClaims(rawBody, bodyStart, claims) : [];
     let acceptedDraft: Entry['acceptedDraft'];
     if (role === '用户') {
       turn++;
@@ -138,17 +148,28 @@ async function conversationDirectory(context: PluginContext, source: AIContextSo
       }
     }
     const parts = role === '助手' && length <= MAX_ENTRY ? draftParts(body, bodyStart + rawBody.indexOf(body), expectsVariants) : [];
+    const mayCorrect = role === '用户' && /修改为|修改成|改为|改成|调整为|更新为/u.test(body);
+    const replacedEntries = mayCorrect ? new Set(entries.flatMap(entry => entry.replaces === undefined ? [] : [entry.replaces])) : undefined;
+    const correction = mayCorrect ? conversationCorrection(body,
+      entries.filter(entry => entry.kind === 'confirmed' && !replacedEntries!.has(entry.start)).flatMap(entry =>
+        entry.field && entry.value ? [{ subject: (entry.subject ?? '') + entry.field, value: entry.value }] : [])) : undefined;
     const field = FIELD.exec(body);
+    const fieldName = field ? canonicalConversationField(field[0]) : undefined;
+    const formal = entryClaims.findLast(claim => fieldName && claim.subject.replaceAll('的', '').endsWith(fieldName));
     const authority = role === '用户' ? CONFIRM.exec(body) : SUGGEST.exec(body);
-    const kind = authority && !/[？?]\s*$/u.test(body) &&
+    const kind = correction ? 'confirmed' as const : authority && !/[？?]\s*$/u.test(body) &&
       !/^(?:如果|假如|假设|请|帮我|还没|尚未|不要|先别)|未确认|没有确认|不确定|没有决定/u.test(body)
       ? role === '用户' ? 'confirmed' as const : 'suggestion' as const : undefined;
-    const subject = field && /([\p{Letter}\d·_-]{1,24})(?:的)?$/u.exec(body.slice(0, field.index))?.[1]
-      ?.replace(/^(?:我|现在|正式|确认|确定|决定|最终|把|将|修改|建议|关于|给)+/u, '').replace(/的$/u, '');
-    const key = field ? (subject ?? '') + '\u0000' + field[0] : '';
-    const replaces = kind === 'confirmed' && key && REPLACE.test(body) ? previous.get(key) : undefined;
+    const subject = formal && fieldName ? formal.subject.replaceAll('的', '').slice(0, -fieldName.length) : correction && fieldName ? correction.subject.slice(0, -fieldName.length) : field && /([\p{Letter}\d·_-]{1,24})(?:的)?$/u.exec(body.slice(0, field.index))?.[1]
+      ?.replace(/^(?:记住|我|现在|正式|确认|确定|决定|最终|把|将|修改|建议|关于|给)+/u, '').replace(/的$/u, '');
+    const key = fieldName ? (subject ?? '') + '\u0000' + fieldName : '';
+    const replaces = kind === 'confirmed' && key && (correction || REPLACE.test(body)) ? previous.get(key) : undefined;
+    const value = formal?.value ?? correction?.value ?? (field && body.slice(field.index + field[0].length).match(/^(?:\s*(?:是|为|[：:]))\s*([^\r\n。！!？?]+)/u)?.[1]?.trim());
     entries.push({ start, length, turn, role, ...(parts.length ? { draftParts: parts, draftTopic: topic } : {}), ...(acceptedDraft ? { acceptedDraft } : {}),
-      ...(field ? { field: field[0] } : {}), ...(subject ? { subject } : {}),
+      ...(fieldName ? { field: fieldName } : {}), ...(subject ? { subject } : {}), ...(value ? { value } : {}),
+      fields: [...new Set([...body.matchAll(new RegExp(FIELD.source, 'gu'))].map(match => canonicalConversationField(match[0])))],
+      terms: new Set(memoryTermOccurrences(body.replaceAll('年纪', '年龄') + '\n' + entryClaims.map(claim => claim.subject).join('\n')).map(item => item.term)),
+      ...(entryClaims.length ? { claims: entryClaims } : {}),
       ...(kind && field ? { kind } : {}), ...(replaces === undefined ? {} : { replaces }) });
     if (kind === 'confirmed' && key) previous.set(key, start);
   };
@@ -185,7 +206,7 @@ async function conversationDirectory(context: PluginContext, source: AIContextSo
     if (reads % 4 === 0) await yieldToMainThread();
   }
   if (entries.length > MAX_DIRECTORY_ENTRIES) return { reads };
-  const directory: Directory = { revision: source.revision, length: source.length, entries, previous, turn, topic, expectsVariants };
+  const directory: Directory = { revision: source.revision, length: source.length, entries, previous, turn, topic, expectsVariants, claims };
   if (directories.get(context) === cache && cache.get(source.sourceId) === cached) {
     if (seed?.appended && seed.appended.revision > source.revision) directory.appended = seed.appended;
     cache.delete(source.sourceId);
@@ -221,7 +242,8 @@ export async function recallConversation(
   context: PluginContext, source: AIContextSource, prompt: string, characters: number, tokens: number, signal: AbortSignal, previousVersion = false,
 ) {
   const { directory, reads } = await conversationDirectory(context, source, signal);
-  const field = FIELD.exec(prompt)?.[0];
+  const rawField = FIELD.exec(prompt)?.[0];
+  const field = rawField && canonicalConversationField(rawField);
   const numbered = /第\s*(\d+)\s*轮/u.exec(prompt);
   const oldest = /最早|第一次/u.test(prompt);
   const suggestion = /(?:你|助手).{0,12}建议|最早建议/u.test(prompt);
@@ -254,4 +276,62 @@ export async function recallConversation(
     tokens -= estimatedTokens;
   }
   return { evidence, reads: reads + evidence.length, candidates: matches.length, boundedOut: !directory, competing, ambiguousSubjects };
+}
+
+export interface ConversationTopicQuery { topic: string; subject?: string; timeline: boolean }
+export function conversationTopicRequest(prompt: string): ConversationTopicQuery | undefined {
+  const text = prompt.trim().replace(/^(?:请问|请|帮我|查一下|查看|统计|回顾)\s*/u, '').replace(/[？?。！!]$/u, '');
+  if (/^(?:把|将|新建|创建|删除|修改|写|生成|假如|如果)/u.test(text)) return undefined;
+  let match = /^(.{1,30}?)(?:更换过|换过|改过|变更过|用过|使用过|持有过)(?:几次|多少次|哪些|什么)?(.{1,24}?)(?:一共)?$/u.exec(text);
+  if (match) return { subject: match[1]!.replace(/的$/u, ''), topic: match[2]!.replaceAll('年纪', '年龄'), timeline: true };
+  match = /^(.{1,30}?)的(.{1,24}?)(?:是|为)?(?:多少|几岁|什么|哪些|几次|哪种|哪个)(?:呢|呀)?$/u.exec(text);
+  if (match) return { subject: match[1], topic: match[2]!.replace(/分别$/u, '').replaceAll('年纪', '年龄'), timeline: /哪些|几次/u.test(text) };
+  match = /^(.{1,50}?)(?:[，,]\s*)?(?:我们)?(?:一共|总共)?(?:改了|修改了|改过)(?:几次|多少次)[\s\S]*$/u.exec(text);
+  if (match) return { topic: match[1]!.replace(/[，,\s]/gu, ''), timeline: true };
+  const field = FIELD.exec(text)?.[0];
+  return field && /多少|几岁|是什么|是啥|哪个|哪些|原文|历史|记录/u.test(text)
+    ? { topic: canonicalConversationField(field), timeline: /历史|记录|原文|几次|哪些/u.test(text) } : undefined;
+}
+
+/** All relevant versions, including discussions and revocations; no semantic top-k can omit a correction. */
+export async function recallConversationTopic(context: PluginContext, source: AIContextSource, query: ConversationTopicQuery,
+  characters: number, tokens: number, signal: AbortSignal) {
+  const { directory, reads } = await conversationDirectory(context, source, signal);
+  if (!directory || source.length > 0 && directory.entries.length === 0) return { evidence: [], reads, candidates: 0, complete: false };
+  const terms = (text: string) => [...new Set(memoryTermOccurrences(text).map(item => item.term))]
+    .filter(term => !/^\p{Script=Han}{3,}$/u.test(term) && !MEMORY_STOP_TERMS.has(term));
+  const matches = (entry: Entry, text: string) => { const wanted = terms(text); return wanted.length > 0 && wanted.every(term => entry.terms?.has(term)); };
+  const referential = /^(?:这|那|刚才|刚刚|上面|上述|它|他|她)/u.test(query.topic);
+  const relevant = directory.entries.filter(entry => referential || matches(entry, query.topic) || query.subject && matches(entry, query.subject));
+  const relevantTurns = new Set(relevant.map(entry => entry.turn));
+  if (query.timeline) for (const entry of directory.entries) if (entry.role === '用户' && relevantTurns.has(entry.turn - 1) &&
+    ['改成', '改为', '换成', '换为', '修改', '润色', '改写'].some(term => entry.terms?.has(term))) relevantTurns.add(entry.turn);
+  // Include full exchanges, so an answer or a short follow-up correction retains its antecedent.
+  const exchanges = directory.entries.filter(entry => relevantTurns.has(entry.turn));
+  const evidence = [];
+  // Admit user corrections first when budgets are tight, then all other user originals and assistant discussion.
+  const prioritized = [...exchanges].sort((a, b) => Number(Boolean(b.claims?.some(claim => claim.kind === 'modify'))) - Number(Boolean(a.claims?.some(claim => claim.kind === 'modify'))) ||
+    Number(b.role === '用户') - Number(a.role === '用户') || a.start - b.start);
+  for (const entry of prioritized) {
+    if (entry.length > characters || entry.length > MAX_ENTRY) continue;
+    const text = await readRange(context, source, entry.start, entry.length, signal);
+    const estimatedTokens = estimateAITokens(text);
+    if (estimatedTokens > tokens) continue;
+    evidence.push({ ...entry, text, estimatedTokens });
+    characters -= entry.length;
+    tokens -= estimatedTokens;
+  }
+  evidence.sort((a, b) => a.start - b.start);
+  return { evidence, reads: reads + evidence.length, candidates: exchanges.length,
+    complete: evidence.length === exchanges.length && !directory.entries.some(entry => entry.length > MAX_ENTRY) };
+}
+
+/** A literal-count reader reuses the directory but reads whole matching messages, independently of model context size. */
+export async function conversationMentionRanges(context: PluginContext, source: AIContextSource, signal: AbortSignal) {
+  const { directory } = await conversationDirectory(context, source, signal);
+  if (!directory || source.length > 0 && !directory.entries.length) return { ranges: [], complete: false };
+  return { complete: true, ranges: directory.entries.map((entry, index) => {
+    const length = (directory.entries[index + 1]?.start ?? source.length) - entry.start;
+    return { start: entry.start, length, role: entry.role, turn: entry.turn };
+  }) };
 }

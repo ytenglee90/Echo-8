@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
 import { createContentStorage } from '../src/plugins/text-node/content-storage.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
+import { waitForCanvasCommands } from './helpers/canvas-ready.ts';
 
 async function openFixture(page: Page, existing = false, titleRoute = false, labels = false, dashedSource = 'b') {
   await page.addInitScript(() => Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, value: undefined }));
@@ -33,6 +34,7 @@ async function openFixture(page: Page, existing = false, titleRoute = false, lab
   await notice.getByRole('button', { name: '不保存，继续选择书籍' }).click();
   await (await chooser).setFiles({ name: '连接属性.e8', mimeType: blob.type, buffer: Buffer.from(await blob.arrayBuffer()) });
   await expect(notice).toHaveCount(0); await expect(page.locator('.connection-hit-area')).toHaveCount(existing ? 3 : 1);
+  await waitForCanvasCommands(page);
 }
 const path = (page: Page, id: string) => page.locator(`.connection-hit-area[data-connection-id="${id}"]`);
 async function coordinates(page: Page, id: string) { return (await path(page, id).getAttribute('d'))!.match(/-?\d+(?:\.\d+)?/gu)!.map(Number); }
@@ -297,9 +299,15 @@ test('vertically stacked text-box title links use the same side in preview, afte
   await expect(page.getByRole('region', { name: 'Echo-8 书库' })).toBeHidden();
   const source = page.locator('.text-node-card').filter({ has: page.locator('strong[title="演示b"]') });
   const target = page.locator('.text-node-card').filter({ has: page.locator('strong[title="演示d"]') });
-  for (const [box, dx, dy] of [[source, 340, 130], [target, -360, -270]] as const) {
+  // Align at x=430, the existing junction's snap line, instead of requesting x=420
+  // and leaving the result dependent on whether the last snap preview has settled.
+  for (const [box, dx, dy] of [[source, 350, 130], [target, -350, -270]] as const) {
+    const origin = await box.evaluate(e => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.m41, m.m42]; });
     const title = await box.locator('.text-box-title').boundingBox();
     await drag(page, { x: title!.x + 30, y: title!.y + 10 }, { x: title!.x + 30 + dx, y: title!.y + 10 + dy });
+    await waitForCanvasCommands(page);
+    await expect.poll(() => box.evaluate(e => { const m = new DOMMatrix(getComputedStyle(e).transform); return [m.m41, m.m42]; }))
+      .toEqual([origin[0] + dx, origin[1] + dy]);
   }
   await expect.poll(async () => { const a = await source.evaluate(e => new DOMMatrix(getComputedStyle(e).transform).m41); const b = await target.evaluate(e => new DOMMatrix(getComputedStyle(e).transform).m41); return a - b; }).toBe(0);
   const sourceX = await source.evaluate(e => new DOMMatrix(getComputedStyle(e).transform).m41);

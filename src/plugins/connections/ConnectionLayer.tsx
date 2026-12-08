@@ -34,10 +34,10 @@ import { connectionGraphPoints, connectionStrokeForEndpoints } from './routing.t
 import { createConnectionScenePlanner } from './connection-scene.ts';
 import type { GroupMembershipPreview } from '../../protocols/groups.ts';
 import { ConnectionJunctionMarkers } from './ConnectionJunctionMarkers.tsx';
+import {LoopHeightHandle,useLoopHeightGesture,type LoopHeightPreview} from './LoopHeightHandle.tsx';
 import { overviewNetwork } from './overview-network.ts';
 import { OVERLAP_CLICK_SLOP, OverlapCycle } from './overlap-cycle.ts';
 import { OverlapHint, type OverlapHintState } from './OverlapHint.tsx';
-import { ConnectionHoverHint } from './ConnectionHoverHint.tsx';
 import { junctionGeometry, logicalConnectionPaths } from './junctions.ts';
 import type { SelectionMode } from '../../protocols/selection.ts';
 import { boundsIntersect, worldViewport } from '../../protocols/viewport.ts';
@@ -151,6 +151,10 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
   const [connectionAppearance, setConnectionAppearance] = useState<ConnectionAppearanceSnapshot>({ revision: 0 });
   const [appearancePreview, setAppearancePreview] = useState<AppearancePreview>();
   const [draft, setDraft] = useState<ConnectionDraft>({});
+  const [loopHeightPreview,setLoopHeightPreview]=useState<LoopHeightPreview>();
+  const loopHeight=useLoopHeightGesture(client,camera.zoom);
+  useEffect(()=>client.subscribeSignal<LoopHeightPreview>('connection.loop.layout.preview@2',message=>{const value=message.payload;setLoopHeightPreview(previous=>value.clear?previous?.token===value.token?undefined:previous:value);}),[client]);
+  if(loopHeightPreview?.committed&&connections.some(edge=>edge.id===loopHeightPreview.id&&edge.control?.route?.version===2&&edge.control.route.laneY===loopHeightPreview.laneY))setLoopHeightPreview(undefined);
   const [hoveredId, setHoveredId] = useState<string>();
   const [labelEditor, setLabelEditor] = useState<ConnectionLabelEditorState>();
   const [labelResizePreview, setLabelResizePreview] = useState<ConnectionLabelResizePreview>();
@@ -174,7 +178,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<ConnectionGraphSnapshot>('connections.graph@1').then((graph) => {
+    void client.request<ConnectionGraphSnapshot>('connections.displayGraph@1').then((graph) => {
       if (!current) return;
       setConnections(graph.connections);
       setJunctions(graph.junctions);
@@ -190,7 +194,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
 
   useEffect(
     () => client.subscribeSignal('connections.invalidated', () => {
-      void client.request<ConnectionGraphSnapshot>('connections.graph@1')
+      void client.request<ConnectionGraphSnapshot>('connections.displayGraph@1')
         .then((graph) => {
           setConnections(graph.connections); setJunctions(graph.junctions);
           setDraft(current => current.reconnectId && graph.connections.find(edge => edge.id === current.reconnectId)?.revision !== current.reconnectRevision ? {} : current);
@@ -273,13 +277,14 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
   [duplicateOriginIds, nodeById, previews, sizePreviews]);
   const liveTargets = useConnectionTargets(client, previewNodes, membershipPreview && !('clear' in membershipPreview) && membershipPreview.active ? membershipPreview : undefined);
   const liveJunctions = useMemo(() => junctions.map(point => ({ ...point, ...(duplicateOriginIds.has(point.id) ? {} : previews[point.id]), ...junctionPreview[point.id] })), [junctions, junctionPreview, previews, duplicateOriginIds]);
-  const nodeMap = useMemo(() => new Map<string, ConnectionNodeGeometry>([...previewNodes, ...liveTargets.map(target => [target.id, target] as const),
+  const nodeMap = useMemo(() => new Map<string, ConnectionNodeGeometry>([...previewNodes, ...liveTargets.map(target => [target.id, { ...target, ...previews[target.id] }] as const),
     ...liveJunctions.map((point): [string, ConnectionNodeGeometry] => [point.id, { ...junctionGeometry(point), kind: 'junction' }])]),
-  [liveJunctions, liveTargets, previewNodes]);
+  [liveJunctions, liveTargets, previewNodes, previews]);
   const reconnect = useConnectionGesture(client, camera, nodeMap);
   const stablePoints = useMemo(() => connectionGraphPoints(connections, stableNodeMap), [connections, stableNodeMap]);
   const scenePlanner = useMemo(() => createConnectionScenePlanner(), []);
-  const scene = useMemo(() => scenePlanner(connections, nodeMap, draft), [connections, nodeMap, draft, scenePlanner]);
+  const sceneRecords=useMemo(()=>loopHeightPreview?.id&&loopHeightPreview.laneY!==undefined?connections.map(edge=>edge.id===loopHeightPreview.id&&edge.control?{...edge,control:{...edge.control,route:{version:2 as const,laneY:loopHeightPreview.laneY!}}}:edge):connections,[connections,loopHeightPreview]);
+  const scene = useMemo(() => scenePlanner(sceneRecords, nodeMap, draft), [sceneRecords, nodeMap, draft, scenePlanner]);
   const livePoints = scene.points;
   const connectionLookup = useMemo(() => {
     const byId = new Map<string, ConnectionRecord>();
@@ -297,9 +302,12 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   const hoveredNode = hoveredEntityId && !lassoActive && !draft.from &&
     !previews[hoveredEntityId] && !sizePreviews[hoveredEntityId]
-    ? nodeById.get(hoveredEntityId)
+    ? nodeMap.get(hoveredEntityId)
     : undefined;
-  const relatedIds = hoveredNode && connectionLookup.byNode.get(hoveredNode.id);
+  const relatedIds = useMemo(()=>new Set([
+    ...overviewNetwork([...selected].filter(id=>stableNodeMap.get(id)?.kind==='assistant'),connectionLookup.byNode,connectionLookup.byId).edges,
+    ...hoveredNode?connectionLookup.byNode.get(hoveredNode.id)??[]:[],
+  ]),[selected,stableNodeMap,hoveredNode,connectionLookup]);
   const titleRouteIds = useMemo(() => {
     const ids = new Set(connections.filter(isTitleConnection).map((edge) => edge.id));
     for (const route of logicalConnectionPaths(connections)) if (isTitleConnection(route.record)) {
@@ -354,11 +362,13 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
   }, [connections, stablePoints]);
   const previewAffectedIds = useMemo(() => {
     const ids = new Set<string>();
+    if(loopHeightPreview?.id)ids.add(loopHeightPreview.id);
     const movedTargets = liveTargets.filter(target => { const stable = stableNodeMap.get(target.id); return !stable || target.x !== stable.x || target.y !== stable.y || target.width !== stable.width || target.height !== stable.height; }).map(target => target.id);
     const moving = [...movedTargets, ...Object.keys(previews), ...Object.keys(sizePreviews), ...liveJunctions.filter(point => {
       const stable = stableNodeMap.get(point.id); return stable?.x !== point.x || stable.y !== point.y;
     }).map(point => point.id), ...[draft.from, draft.to, ...(draft.reconnectId ? [connectionLookup.byId.get(draft.reconnectId)?.from, connectionLookup.byId.get(draft.reconnectId)?.to] : [])]
       .filter(endpoint => endpoint?.kind === 'junction').map(endpoint => endpoint!.nodeId)];
+    if(moving.some(id=>nodeMap.get(id)?.kind==='assistant'))for(const edge of connectionLookup.byId.values())if(edge.control)ids.add(edge.id);
     for (const nodeId of moving) for (const edgeId of connectionLookup.byNode.get(nodeId) ?? []) {
       ids.add(edgeId);
       const edge = connectionLookup.byId.get(edgeId)!;
@@ -367,7 +377,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
       }
     }
     return ids;
-  }, [connectionLookup, liveJunctions, liveTargets, previews, sizePreviews, stableNodeMap, draft.from, draft.to, draft.reconnectId]);
+  }, [connectionLookup, liveJunctions, liveTargets, previews, sizePreviews, stableNodeMap, nodeMap, draft.from, draft.to, draft.reconnectId,loopHeightPreview]);
   const overviewRelatedIds = overviewMode ? relatedIds : undefined;
   const drawable = useMemo(() => {
     if (overviewMode && !overviewRelatedIds?.size && focusedNodeIds.size === 0 && emphasizedConnectionIds.size === 0) return [];
@@ -427,7 +437,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
     if (!node) return;
     const fixedPoint = livePoints.get(connection.id)?.[end === 'from' ? 'to' : 'from'];
     const startSide = fixedPoint?.side === 'left' || fixedPoint?.side === 'right' ? fixedPoint.side : undefined;
-    reconnect.begin(event, node, isTitleRoute(connection), fixed.side, { startSide, id: connection.id, expectedRevision: connection.revision, end,
+    reconnect.begin(event, node, isTitleRoute(connection), node.kind==='assistant' ? startSide??fixed.side : fixed.side, { startSide, id: connection.id, expectedRevision: connection.revision, end,
       ...(end === 'to' && !fixed.kind ? { titleOrigin: connection.titleOrigin } : {}) });
   };
   const renderedConnectionIds = useMemo(
@@ -480,7 +490,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
     const batchGlobalLine = batchGlobalSource
       ? ensureCanvasColorContrast(batchGlobalSource, canvasColor)
       : canvasContrastColors(canvasColor).line;
-    const paths = new Map<string, { color: string; title: boolean; paths: string[]; arrows: string[] }>();
+    const paths = new Map<string, { color: string; title: boolean; loop:boolean; paths: string[]; arrows: string[] }>();
     for (const item of committedGeometry) {
       if (item.connection.id === draft.reconnectId) continue;
       const localPreview = batchPreviewIds.has(item.connection.id)
@@ -489,13 +499,14 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
       const source = localPreview ?? item.connection.lineColor ?? batchGlobalSource;
       const color = source ? ensureCanvasColorContrast(source, canvasColor) : batchGlobalLine;
       const title = titleRouteIds.has(item.connection.id);
-      const key = color + ':' + String(title);
-      const entries = paths.get(key) ?? { color, title, paths: [], arrows: [] };
+      const loop=!!item.connection.control;
+      const key = color + ':' + String(title)+':'+loop;
+      const entries = paths.get(key) ?? { color, title, loop, paths: [], arrows: [] };
       entries.paths.push(item.shaftPath);
       if (item.arrowPath) entries.arrows.push(item.arrowPath);
       paths.set(key, entries);
     }
-    return [...paths.values()].map((entry) => ({ color: entry.color, title: entry.title, path: entry.paths.join(' '), arrows: entry.arrows.join(' ') }));
+    return [...paths.values()].map((entry) => ({ color: entry.color, title: entry.title, loop:entry.loop, path: entry.paths.join(' '), arrows: entry.arrows.join(' ') }));
   }, [
     batchRendered,
     canvasColor,
@@ -507,17 +518,18 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
   ]);
   const relatedBatches = useMemo(() => {
     if (!batchRendered || !relatedIds?.size) return [];
-    const batches = new Map<boolean, { shafts: string[]; arrows: string[] }>();
+    const batches = new Map<string, { dashed:boolean;loop:boolean;shafts: string[]; arrows: string[] }>();
     for (const { connection, shaftPath, arrowPath } of committedGeometry) {
       if (!relatedIds.has(connection.id) || connection.id === draft.reconnectId) continue;
       const dashed = titleRouteIds.has(connection.id);
-      const batch = batches.get(dashed) ?? { shafts: [], arrows: [] };
+      const loop=!!connection.control,key=String(dashed)+':'+loop;
+      const batch = batches.get(key) ?? { dashed,loop,shafts: [], arrows: [] };
       batch.shafts.push(shaftPath);
       if (arrowPath) batch.arrows.push(arrowPath);
-      batches.set(dashed, batch);
+      batches.set(key, batch);
     }
-    return [...batches].map(([dashed, { shafts, arrows }]) => ({
-      dashed, shaft: shafts.join(' '), arrow: arrows.join(' '),
+    return [...batches.values()].map(({dashed,loop,shafts,arrows}) => ({
+      dashed,loop,shaft: shafts.join(' '), arrow: arrows.join(' '),
     }));
   }, [batchRendered, committedGeometry, draft.reconnectId, relatedIds, titleRouteIds]);
   const highlightedGeometry = useMemo(() => batchRendered
@@ -765,6 +777,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         pointerEvents: lassoActive ? 'none' : undefined,
       } as CSSProperties}
       aria-label="节点连线"
+      data-canvas-pointer-owner="1"
       data-reconnecting-id={draft.reconnectId}
       data-render-mode={renderMode}
       data-detail-mode={overviewMode ? 'overview-focus' : 'full'}
@@ -772,7 +785,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         if (labelEditor && event.target !== labelInputRef.current) labelInputRef.current?.blur();
         if (lassoActive || draft.reconnectId || event.button !== 0) return;
         const target = event.target as Element;
-        if (target.closest('textarea, .connection-label-resize-handle, [data-junction-id], [data-arrow-for]')) { lineCycle.current.reset(); setOverlapHint(undefined); return; }
+        if (target.closest('textarea, .connection-label-resize-handle, [data-loop-height-handle], [data-junction-id], [data-arrow-for]')) { lineCycle.current.reset(); setOverlapHint(undefined); return; }
         const declaredTarget = target.closest<SVGElement>('[data-connection-id]');
         const declaredId = declaredTarget?.dataset.connectionId;
         const declaredConnection = declaredId ? connectionLookup.byId.get(declaredId) : undefined;
@@ -801,6 +814,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         );
       }}
       onPointerMove={(event) => {
+        if(loopHeight.move(event))return;
         if (overlapHint) {
           const rect = event.currentTarget.getBoundingClientRect();
           if (Math.hypot(event.clientX - rect.left - camera.x - overlapHint.x * camera.zoom, event.clientY - rect.top - camera.y - overlapHint.y * camera.zoom) > 6) { lineCycle.current.reset(); setOverlapHint(undefined); }
@@ -819,6 +833,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         setHoveredId((current) => current === next ? current : next);
       }}
       onPointerUp={(event) => {
+        if(loopHeight.finish(event))return;
         reconnect.finish(event);
         if (finishLabelResize(event)) {
           pendingSelection.current = undefined;
@@ -856,6 +871,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         else if (background?.mode === 'replace') void client.dispatch('selection.clear');
       }}
       onPointerCancel={(event) => {
+        loopHeight.cancel(event.pointerId);
         lineCycle.current.reset(); setOverlapHint(undefined);
         reconnect.finish(event, true);
         const pending = pendingSelection.current ?? pendingBackground.current;
@@ -871,11 +887,11 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         }
         cancelLabelResize(event.pointerId);
       }}
-      onLostPointerCapture={event => { cancelLabelResize(event.pointerId); reconnect.finish(event, true); }}
-      onKeyDown={event => { if (event.key === 'Escape') { lineCycle.current.reset(); setOverlapHint(undefined); cancelLabelResize(); reconnect.cancel(); } }}
+      onLostPointerCapture={event => { loopHeight.cancel(event.pointerId);cancelLabelResize(event.pointerId); reconnect.finish(event, true); }}
+      onKeyDown={event => { if (event.key === 'Escape') { loopHeight.cancel();lineCycle.current.reset(); setOverlapHint(undefined); cancelLabelResize(); reconnect.cancel(); } }}
       onPointerLeave={() => { setHoveredId(undefined); lineCycle.current.reset(); setOverlapHint(undefined); }}
       onDoubleClickCapture={event => {
-        if ((event.target as Element).closest('[data-junction-id], [data-arrow-for], [data-connection-part="label-background"], [data-connection-part="label-text"], textarea, .connection-label-resize-handle')) return;
+        if ((event.target as Element).closest('[data-loop-height-handle], [data-junction-id], [data-arrow-for], [data-connection-part="label-background"], [data-connection-part="label-text"], textarea, .connection-label-resize-handle')) return;
         if (hitConnections(event.clientX, event.clientY, CONNECTION_CLICK_TOLERANCE_PX).length > 1) { event.preventDefault(); event.stopPropagation(); }
       }}
       onDoubleClick={(event) => {
@@ -895,6 +911,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         if (!selectedIds.some((id) => connectionLookup.byId.has(id))) return;
         event.preventDefault();
         event.stopPropagation();
+        if(selectedIds.some(id=>connectionLookup.byId.get(id)?.control))return;
         const rect = event.currentTarget.getBoundingClientRect();
         void client.dispatch('connection.addJunctionFromContext', { point: {
           x: (event.clientX - rect.left - camera.x) / camera.zoom,
@@ -902,10 +919,12 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         } }).catch(() => undefined);
       }}
     >
+      {batchRendered && <rect className="connection-batch-hit-surface" width="100%" height="100%" fill="transparent" pointerEvents="all" aria-hidden="true" />}
       <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
-        {batchRendered && batchedPaths.map(({ color, title, path, arrows }) => (
-          <g key={`${color}:${title}`}>
+        {batchRendered && batchedPaths.map(({ color, title, loop, path, arrows }) => (
+          <g key={`${color}:${title}:${loop}`}>
           <path
+            data-loop={loop||undefined}
             className={`connection-path connection-path-batch ${title ? 'title-connection' : ''}`}
             d={path}
             style={{ '--connection-line': color } as CSSProperties}
@@ -914,15 +933,16 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
           <path className="connection-arrow connection-arrow-batch" d={arrows} style={{ '--connection-line': color } as CSSProperties} aria-hidden="true" />
           </g>
         ))}
-        {relatedBatches.map(({ dashed, shaft, arrow }) => (
-          <g key={String(dashed)} aria-hidden="true">
-            <path className={`connection-path related-hover ${dashed ? 'title-connection' : ''}`} d={shaft} />
+        {relatedBatches.map(({ dashed, loop, shaft, arrow }) => (
+          <g key={String(dashed)+':'+loop} aria-hidden="true">
+            <path data-loop={loop||undefined} className={`connection-path related-hover ${dashed ? 'title-connection' : ''}`} d={shaft} />
             <path className="connection-arrow related-hover" d={arrow} />
           </g>
         ))}
         {batchRendered && highlightedGeometry.map(({ connection, shaftPath, arrowPath, arrowEnd }) => (
           <g key={`highlight-${connection.id}`}>
           <path
+            data-loop={!!connection.control||undefined}
             className={`connection-path ${selected.has(connection.id) || connection.id === draft.reconnectId ? 'selected' : 'hovered'} ${isTitleRoute(connection) ? 'title-connection' : ''} ${connection.lineColor ||
               previewIds.has(connection.id)
               ? 'custom-color'
@@ -976,6 +996,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
               />
               <path
                 className={`connection-path ${isTitleRoute(connection) ? 'title-connection' : ''} ${isSelected ? 'selected' : ''} ${connection.id === hoveredId ? 'hovered' : ''} ${relatedIds?.has(connection.id) ? 'related-hover' : ''} ${hasLocalColor ? 'custom-color' : ''}`}
+                data-loop={!!connection.control||undefined}
                 d={shaftPath}
                 style={{ '--connection-line': lineColorFor(connection) } as CSSProperties}
                 aria-hidden="true"
@@ -989,6 +1010,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
         })}
         {draftGeometry && !reconnectGeometry && (<g>
           <path
+            data-loop={!!scene.draft?.record.control||undefined}
             className={`connection-path draft ${draft.titleRoute || draft.from?.side === 'title' || draft.to?.side === 'title' ? 'title-connection' : ''}`}
             d={draftGeometry.shaftPath}
           />
@@ -1135,10 +1157,18 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
           targetId={draft.to?.kind === 'junction' ? draft.to.nodeId : undefined} />
       </g>
     </svg>
-    {hoveredNode && relatedIds?.size ? <ConnectionHoverHint
-      client={client} node={hoveredNode} camera={camera} surfaceSize={surfaceSize}
-      ids={relatedIds} byId={connectionLookup.byId} titleRoutes={titleRouteIds}
-    /> : null}
+    {!lassoActive&&<svg className="connection-loop-handle-layer" aria-label="循环线高度" role="group" data-canvas-pointer-owner="1" style={canvasContrastVariables(canvasColor) as CSSProperties}
+      onPointerDownCapture={()=>{if(labelEditor)labelInputRef.current?.blur();}}
+      onPointerMove={event=>{loopHeight.move(event);}} onPointerUp={event=>{loopHeight.finish(event);}}
+      onPointerCancel={event=>loopHeight.cancel(event.pointerId)} onLostPointerCapture={event=>loopHeight.cancel(event.pointerId)}
+      onKeyDown={event=>{if(event.key==='Escape')loopHeight.cancel();}}>
+      <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
+        {drawableGeometry.filter(item=>selected.has(item.connection.id)&&item.connection.control&&item.connection.from.kind==='assistant'&&item.connection.to.kind==='assistant').map(({connection,from,to})=>{
+          const lane=from.route?.loopLane??to.route?.loopLane;if(!lane)return null;
+          return <LoopHeightHandle key={connection.id} client={client} edge={connection} lane={lane} scale={detailWorldScale} onBegin={loopHeight.begin}/>;
+        })}
+      </g>
+    </svg>}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { connectionJunctionDragRequest, isTitleConnection, type ConnectionDraft, type ConnectionNodeGeometry, type ConnectionRecord } from '../../protocols/connections.ts';
+import { normalizeAssistantConnectionDirection, connectionJunctionDragRequest, isTitleConnection, type ConnectionDraft, type ConnectionNodeGeometry, type ConnectionRecord } from '../../protocols/connections.ts';
 import { connectionGraphPoints, type ConnectionPoints } from './routing.ts';
 
 export interface ConnectionScene { points: Map<string, ConnectionPoints>; draft?: { record: ConnectionRecord; points: ConnectionPoints } }
@@ -15,8 +15,13 @@ export function planConnectionScene(records: readonly ConnectionRecord[], nodes:
     sourceIsLeft: fromNode.x + fromNode.width / 2 <= toNode.x + toNode.width / 2,
     sourceCenterX: fromNode.x + fromNode.width / 2, targetCenterX: toNode.x + toNode.width / 2 } : draft.titleOrigin;
   const record: ConnectionRecord = { id: draft.reconnectId ?? '__connection-draft__', from: draft.from, to, titleRoute: draft.titleRoute,
+    control:draft.control??records.find(edge=>edge.id===draft.reconnectId)?.control,
     titleOrigin, labelWidth: 0, labelHeight: 0, revision: 0, createdAt: 0 };
-  const candidate = draft.reconnectId ? record : connectionJunctionDragRequest(record, fromNode, toNode, draft.pointer);
+  let directed: ConnectionRecord;
+  try { directed = normalizeAssistantConnectionDirection(record); } catch { return original(); }
+  const sourceNode = directed.from.nodeId === fromNode.id ? fromNode : toNode;
+  const targetNode = directed.to.nodeId === toNode.id ? toNode : fromNode;
+  const candidate = draft.reconnectId ? directed : connectionJunctionDragRequest(directed, sourceNode, targetNode, draft.pointer);
   const duplicate = !draft.reconnectId && records.find(edge => edge.from.nodeId === candidate.from.nodeId && edge.to.nodeId === candidate.to.nodeId &&
     edge.from.kind === candidate.from.kind && edge.to.kind === candidate.to.kind && isTitleConnection(edge) === isTitleConnection(candidate));
   if (duplicate) candidate.id = duplicate.id;
@@ -35,7 +40,7 @@ export function createConnectionScenePlanner() {
       previousRecords = records; previousNodes = nodes; baseline = connectionGraphPoints(records, nodes); attachedKey = undefined; attached = undefined;
     }
     const start = draft.from ? nodes.get(draft.from.nodeId) : undefined;
-    const key = draft.to ? JSON.stringify([draft.from, draft.to, draft.titleRoute, draft.titleStartSide, draft.titleOrigin, draft.reconnectId,
+    const key = draft.to ? JSON.stringify([draft.from, draft.to, draft.control, draft.titleRoute, draft.titleStartSide, draft.titleOrigin, draft.reconnectId,
       start?.kind === 'junction' && draft.pointer ? draft.pointer.x < start.x : undefined]) : undefined;
     if (key && key === attachedKey && attached) return attached;
     const scene = planConnectionScene(records, nodes, draft, baseline!);

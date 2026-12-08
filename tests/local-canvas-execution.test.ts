@@ -4,7 +4,7 @@ import type { PluginContext } from '../src/core/contracts.ts';
 import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
 import { registerAIGenerationRuntime } from '../src/plugins/ai-assistant/generation-runtime.ts';
 import { buildBoundCanvasWritePlan, resolveBoundCanvasWrite } from '../src/plugins/ai-assistant/bound-canvas-write.ts';
-import { interpretLocalTurn, mayUseLocalLanguage } from '../src/plugins/ai-assistant/local-turn-routing.ts';
+import { compileLocalInstructions, interpretLocalTurn, mayUseLocalLanguage } from '../src/plugins/ai-assistant/local-turn-routing.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
 import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
 import { naturalCanvasOperation } from '../src/services/ai-task-route.ts';
@@ -20,11 +20,12 @@ async function generate(prompt: string, local: { handled: boolean; text?: string
   let offered: unknown;
   let sent: AIGenerateRequest | undefined;
   let record!: (value: AIGenerateResult) => void;
-  const recorded = new Promise<AIGenerateResult>(resolve => { record = resolve; });
+  let rejectRecord!: (error: Error) => void;
+  const recorded = new Promise<AIGenerateResult>((resolve,reject) => { record = resolve; rejectRecord=reject; });
   const turn = prepared(prompt);
   const context = {
     events: { subscribe(_type: string, handler: typeof listener) { listener = handler; } },
-    signals: { emit() {} }, diagnostics: { warn() {} },
+    signals: { emit(_type:string,payload?:{state?:string;message?:string}) { if(payload?.state==='error')rejectRecord(new Error(payload.message)); } }, diagnostics: { warn() {} },
     tasks: { schedule({ run }: { run: (signal: AbortSignal, report: (value: number) => void) => Promise<unknown> }) {
       return { result: Promise.resolve().then(() => run(new AbortController().signal, () => undefined)), cancel() {} };
     } },
@@ -87,7 +88,7 @@ test('unresolved controls with no configured model ask for configuration without
 test('explicit creation sends only a prose response contract and constructs actions locally', async () => {
   const result = await generate('创建一张人物卡，并写一段人物小传', { handled: false });
   assert.ok(result.sent);
-  assert.equal(result.sent.tools, undefined);
+  assert.deepEqual(result.sent.tools?.map(tool => tool.function.name), ['submit_generated_content']);
   assert.equal(result.sent.canvasAgentTransport, undefined);
   assert.match(JSON.stringify(result.sent.messages), /不要调用画布工具或输出操作计划/u);
   assert.deepEqual(result.offered, { version: 2, actions: [{
@@ -110,6 +111,28 @@ test('themes, backgrounds, annotations and view controls have local grammars wit
   const context = { capabilities: { request() { throw new Error('must not classify'); } } } as unknown as PluginContext;
   const result = await interpretLocalTurn(context, prompt, route, new AbortController().signal);
   assert.equal(result.instructions?.length, 2);
+});
+
+test('counted group creation asks for members before any mixed creation is admitted',async()=>{
+  const context={capabilities:{request(){throw new Error('must remain completely local');}}} as unknown as PluginContext;
+  for(const prompt of ['新建6个节点。一个文本框，两个群组','新建6个节点、1个文本框、2个群组','新建两个群组']){
+    const route=classifyAITurn(prompt),result=compileLocalInstructions(prompt,route);
+    assert.equal(result?.instructions,undefined);assert.match(result?.clarification??'',/群组成员/);assert.match(result!.clarification!,/尚未修改/);
+    assert.equal(mayUseLocalLanguage(prompt,route),false);
+    assert.deepEqual(await interpretLocalTurn(context,prompt,route,new AbortController().signal),result);
+  }
+});
+
+test('an explicit equal partition creates real groups and excludes the separately requested textbox',()=>{
+  const prompt='新建6个节点、1个文本框，把6个节点平均分成2组',result=compileLocalInstructions(prompt,classifyAITurn(prompt));
+  assert(result?.instructions);assert.equal(result.clarification,undefined);
+  const operations=result.instructions.map(naturalCanvasOperation);assert(operations.every(Boolean));
+  const nodes=operations.flatMap(op=>op?.kind==='create'?[op]:[]),groups=operations.flatMap(op=>op?.kind==='group'?[op]:[]);
+  assert.equal(nodes.length,7);assert.equal(nodes.filter(op=>op.presentation==='text-box').length,1);assert.equal(groups.length,2);
+  assert.deepEqual(groups.map(group=>group.names.length),[3,3]);
+  const members=groups.flatMap(group=>group.names);assert.equal(new Set(members).size,6);
+  assert(!members.includes(nodes.find(node=>node.presentation==='text-box')!.title));
+  assert.equal(compileLocalInstructions('不要'+prompt,classifyAITurn('不要'+prompt)),undefined);
 });
 
 test('generated prose cannot change locally bound creation titles or inject canvas actions', () => {

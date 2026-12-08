@@ -8,6 +8,8 @@ export interface AIProviderPreferences {
   apiStyle: 'openai' | 'gemini';
   /** Personal opt-in: send the bounded local `search_memory` tool to this connection. */
   memoryToolEnabled?: boolean;
+  /** Verified DeepSeek adapter; legacy connections keep their compatibility behavior. */
+  reasoningMode?: 'auto' | 'enabled' | 'disabled';
   /** Provider API keys may be personal-local or limited to the current page session. */
   secretPersistence?: 'personal-local' | 'session-only';
 }

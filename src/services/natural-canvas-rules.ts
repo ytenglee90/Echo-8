@@ -69,15 +69,36 @@ export type ExtendedCanvasOperation =
   | { kind: 'create'; names: string[]; title: string; presentation: 'card' | 'text-box'; side?: 'left' | 'right' | 'above' | 'below'; template?: 'character' | 'blank-character' }
   | { kind: 'connect-many'; names: string[]; topology: 'fan' | 'chain'; line: 'solid' | 'dashed'; direction?: 'in'; destinationAlias?: string };
 
+export function connectionLabelOperation(text: string): Extract<ExtendedCanvasOperation, { kind: 'line-update' }> | undefined {
+  if (/^(?:如何|怎么|怎样|如果|假如|假设|不要|先别|别|不用|暂不|解释|分析|总结)/u.test(text) || /[？?]$/u.test(text)) return undefined;
+  const labelChange = /^(?:在|给|为|把|将)?\s*(.+?(?:连接线|连线|线))\s*(?:上)?\s*(?:(?:添加|写上|加上?)(?:一段)?(?:文本|文字|标签|备注)|写上|(?:的)?(?:文本|文字|标签|备注)(?:改成|改为|设为))\s*(?:[，,：:]\s*)?([\s\S]+)$/u.exec(text);
+  if (labelChange) {
+    const target = labelChange[1]!.trim();
+    const raw = labelChange[2]!.trim();
+    const quoted = /^(?:「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*")$/u.test(raw);
+    if (quoted || !/[「」『』“”"\r\n，,；;。！？!?]/u.test(raw) && !/(?:然后|接着|并且|再)(?:把|将|打开|关闭|删除|新建|创建|移动|连接|修改)/u.test(raw)) {
+      const label = quoted ? raw.slice(1, -1) : raw;
+      if (/^(?:(?:当前)?选中(?:的)?|这条)(?:连接线|连线|线)$/u.test(target)) return { kind: 'line-update', names: [], label, reference: 'selection' };
+      const named = /^(.+?)的(?:连接线|连线)$/u.exec(target);
+      if (named) return { kind: 'line-update', names: [naturalName(named[1]!)], label };
+    }
+  }
+  return undefined;
+}
+
 export function extendedCanvasOperation(text: string): ExtendedCanvasOperation | undefined {
   const operand = `(${NATURAL_QUOTED_NAME}|.+?)`;
   let match: RegExpExecArray | null;
+  const label = connectionLabelOperation(text);
+  if (label) return label;
   if ((match = /^(?:在(?:当前)?画布上\s*)?(?:(?:新建|创建|新增|建|做|添加|加|来)\s*(?:(?:一|1)\s*(?:张|个|份))?|(?:一|1)\s*(?:张|个|份))\s*(空白(?:的)?)?\s*(角色卡片?|人物卡片?|角色档案|人物档案)(?:[，,：:\s]*(?:叫|名为|取名(?:为)?|标题(?:是|为))\s*([「『“"][^」』”"\r\n]+[」』”"]|(?:(?!(?:并|再|然后)(?:写|填|加|补|设|连))[^「『“"』」” ，,。；;！？?!\r\n]){1,80}))?$/u.exec(text))) {
     return { kind: 'create', names: [], title: match[3] ? naturalName(match[3]) : match[2]!.replace(/卡片$/u, '卡'), presentation: 'card', template: match[1] ? 'blank-character' : 'character' };
   }
   if ((match = /^(?:选中|选择|框选)\s*(.+)$/u.exec(text))) return { kind: 'select', names: naturalTargetFilter(match[1]!) ? [match[1]!] : naturalNames(match[1]!), selectionMode: 'replace' };
   if ((match = /^(?:把|将)?\s*(.+?)(?:也选上|加入选择|加入选区)$/u.exec(text))) return { kind: 'select', names: naturalNames(match[1]!), selectionMode: 'add' };
   if ((match = new RegExp(`^(?:把|将)?\\s*${operand}\\s*(?:改名为|改名成|(?:的\\s*)?标题改(?:成|为))\\s*(.+)$`, 'u').exec(text))) {
+    const title=match[2]!.trim();
+    if(!new RegExp(`^${NATURAL_QUOTED_NAME}$`,'u').test(title)&&/[，,；;。！？!?]/u.test(title))return undefined;
     return { kind: 'rename', names: [naturalName(match[1]!)], title: naturalName(match[2]!) };
   }
   if ((match = /^(?:删除|删掉|移除节点)\s*(.+)$/u.exec(text))) return { kind: 'remove', names: naturalTargetFilter(match[1]!) ? [match[1]!] : naturalNames(match[1]!) };
@@ -86,9 +107,6 @@ export function extendedCanvasOperation(text: string): ExtendedCanvasOperation |
   }
   if ((match = /^(?:把|将)?\s*(刚才那条|上一条|这条)(?:连线|线)?(?:的)?标签(?:改成|改为|设为)\s*(.*)$/u.exec(text))) {
     return { kind: 'line-update', names: [], label: naturalName(match[2]!), reference: match[1] === '这条' ? 'selection' : 'previous' };
-  }
-  if ((match = /^(?:在|给|把)?\s*((?:当前)?选中(?:的)?(?:连线|连接线|线)|这条(?:连线|连接线|线))\s*(?:上)?\s*(?:(?:添加|写上|加上?)(?:一段)?(?:文字|标签|备注)|(?:的)?(?:文字|标签|备注)(?:改成|改为|设为))\s*[：:]?\s*[「『“"]([^」』”"]*)[」』”"]$/u.exec(text))) {
-    return { kind: 'line-update', names: [], label: match[2]!, reference: 'selection' };
   }
   if ((match = /^(?:把|将)?\s*(?:当前)?选中(?:的)?(?:连线|连接线|线)(?:的)?颜色\s*(?:改成|改为|设为)\s*(.+)$/u.exec(text))) {
     const color = naturalColor(match[1]!);

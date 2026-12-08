@@ -1,5 +1,8 @@
-import type { PalettePreferences, PalettePresetId } from '../../protocols/appearance.ts';
-import { PALETTE_PRESET_LABELS } from '../../protocols/appearance.ts';
+import {
+  type PalettePreferences,
+  type PalettePresetId,
+  PALETTE_PRESET_LABELS,
+} from '../../protocols/appearance.ts';
 
 export type { PalettePresetId } from '../../protocols/appearance.ts';
 

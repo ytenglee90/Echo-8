@@ -1,18 +1,24 @@
 'use client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { CanvasControlState, CanvasControlReview, CanvasControlAction } from '../../protocols/canvas-control.ts';
+import type { CanvasControlState, CanvasControlStateV2, CanvasControlReviewV2, CanvasControlAction } from '../../protocols/canvas-control.ts';
 import { FloatingPanel } from '../../ui/FloatingPanel.tsx';
 import { controlActionLabel } from './planning.ts';
 
-function useControlState(client: ViewClient): CanvasControlState {
+function useControlState(client: ViewClient): CanvasControlStateV2 {
   const version = useSyncExternalStore(client.subscribeState, () => client.getOwnStateVersion('canvasControlUI'), () => 0);
   const [refresh, setRefresh] = useState(0);
-  const [state, setState] = useState<CanvasControlState>({ open: false, scope: 'selection', execution: 'direct', reviews: [] });
+  const [state, setState] = useState<CanvasControlStateV2>({ open: false, scope: 'selection', execution: 'direct', reviews: [] });
   useEffect(() => client.subscribeSignal('canvasControl.updated@1', () => setRefresh(value => value + 1)), [client]);
   useEffect(() => {
     let current = true;
-    void client.ask<CanvasControlState>('canvasControl.state@1').then(next => { if (current) setState(next); }).catch(() => undefined);
+    // Closed panels keep the original cheap projection; live metadata checks run only for a visible review.
+    void client.ask<CanvasControlState>('canvasControl.state@1').then(async base => {
+      if (!current) return;
+      if (!base.open) { setState(previous => ({ ...previous, ...base, reviews: previous.reviews })); return; }
+      const next = await client.ask<CanvasControlStateV2>('canvasControl.state@2');
+      if (current) setState(next);
+    }).catch(() => undefined);
     return () => { current = false; };
   }, [client, refresh, version]);
   return state;
@@ -25,7 +31,7 @@ export function CanvasControlPanel({ client }: { client: ViewClient }) {
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [itemSelection, setItemSelection] = useState<{ planId: string; items: number[] }>();
   const [titleEdits, setTitleEdits] = useState<{ planId: string; titles: Record<number, string> }>();
-  const pending = state.reviews.filter(review => review.status === 'pending');
+  const pending = state.reviews.filter(review => review.status === 'pending' && ['pending', 'failed'].includes(review.executionStatus));
   const activeReview = pending.find(review => review.id === selectedPlanId) ?? pending.at(-1);
   const itemCount = activeReview?.replacement?.examples.length ?? (activeReview?.nativeLabel ? 1 : activeReview?.actions.length ?? 0);
   const allItems = Array.from({ length: itemCount }, (_, index) => index + 1);
@@ -35,20 +41,20 @@ export function CanvasControlPanel({ client }: { client: ViewClient }) {
   const toggleItem = (planId: string, item: number, checked: boolean) =>
     setItemSelection({ planId, items: checked ? [...selectedItems, item] : selectedItems.filter(index => index !== item) });
   if (!state.open) return null;
-  const saveTitles = async (review: CanvasControlReview) => {
+  const saveTitles = async (review: CanvasControlReviewV2) => {
     if (titleEdits?.planId !== review.id) return;
     const edits = Object.entries(titleEdits.titles);
     if (edits.some(([, title]) => !title.trim() || title.length > 300)) throw new Error('新建标题须为 1 到 300 字符');
     for (const [item, title] of edits) await client.dispatch('canvasControl.updateTitle@1', { id: review.id, item: Number(item), title });
     setTitleEdits(undefined);
   };
-  const resolveTitles = async (review: CanvasControlReview) => {
+  const resolveTitles = async (review: CanvasControlReviewV2) => {
     setBusy(true); setError('');
     try { await saveTitles(review); await client.dispatch('canvasControl.resolveTitles@1', { id: review.id }); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   };
-  const apply = async (review: CanvasControlReview, items?: number[]) => {
+  const apply = async (review: CanvasControlReviewV2, items?: number[]) => {
     setBusy(true); setError('');
     try {
       await saveTitles(review);
@@ -62,6 +68,10 @@ export function CanvasControlPanel({ client }: { client: ViewClient }) {
     finally { setBusy(false); }
   };
   const dismiss = (id: string) => void client.dispatch('canvasControl.dismiss@1', { id }).catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
+  const locate = async (ids: string[]) => {
+    try { await client.dispatch('selection.set', { ids, mode: 'replace' }); await client.dispatch('canvas.focusSelection'); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+  };
   return <FloatingPanel title="画布控制" icon="pointer" className="canvas-control-panel" rect={rect} onCommit={setRect}
     onActivate={() => void client.dispatch('canvasControl.open@1').catch(() => undefined)}
     onClose={() => void client.dispatch('canvasControl.close@1').catch(() => undefined)}>
@@ -93,13 +103,20 @@ export function CanvasControlPanel({ client }: { client: ViewClient }) {
       <p className="canvas-control-note">新对象和空白节点正文默认直接生成。覆盖已有内容或删除对象需确认。修改正文时可 @ 引用节点。待应用计划十分钟内有效，整批操作可一次撤销。</p>
       {!state.reviews.length && <p className="canvas-control-empty">操作计划将在这里显示。</p>}
       {[...state.reviews].reverse().map(review => <section className="canvas-control-review" key={review.id} aria-label="画布操作计划">
-        <header><strong>{review.nativeLabel ?? (review.replacement ? `${review.replacement.nodeCount} 个节点 · ${review.replacement.count} 处正文` : `${review.actions.length} 项操作`)}</strong><span>{review.status === 'applied' ? '已应用' : review.status === 'dismissed' ? '已放弃' : '等待确认'}</span></header>
+        <header><strong>{review.nativeLabel ?? (review.replacement ? `${review.replacement.nodeCount} 个节点 · ${review.replacement.count} 处正文` : `${review.actions.length} 项操作`)}</strong><span role="status">{reviewStatusLabel(review)}</span></header>
+        {review.actions.length > 0 && <p className="canvas-control-note" aria-label="计划改动摘要">{reviewChangeSummary(review.actions)}</p>}
+        {review.executionStatus === 'pending' && <p className="canvas-control-note">尚未修改画布。应用前将重新检查目标，一次撤销可恢复本批修改。</p>}
+        {review.executionStatus === 'undone' && <p className="canvas-control-note">这批修改已撤销，可通过重做恢复。</p>}
+        {review.executionStatus === 'changed' && <p className="canvas-control-note">目标在应用后已变化，以下是原计划，请以当前画布为准。</p>}
+        {review.executionStatus === 'expired' && <p role="alert">计划已过期，请重新发送要求。</p>}
+        {review.executionStatus === 'unavailable' && <p role="alert">暂时无法核对当前状态，请检查画布后再操作。</p>}
+        {review.executionStatus === 'applied' && review.createdIds.length > 0 && <button type="button" onClick={() => void locate(review.createdIds)}>定位本批新对象</button>}
         {review.workspaceSteps && <ol aria-label="模型解析步骤">{review.workspaceSteps.map((description, index) => <li key={index}>{description}</li>)}</ol>}
-        {review.verification && <p role={review.verification.status === 'verified' ? undefined : 'alert'}>
+        {review.executionStatus === 'applied' && review.verification && <p role={review.verification.status === 'verified' ? undefined : 'alert'}>
           {review.verification.status === 'verified' ? `已回读核对 ${review.verification.checked} 项操作` :
             review.verification.status === 'mismatch' ? `修改已提交，核对发现 ${review.verification.mismatches.length} 处差异，请检查画布或撤销` : '修改已提交，本轮回读暂不可用，请检查画布'}
         </p>}
-          {review.verification?.status === 'mismatch' && <ul>{review.verification.mismatches.map((item, index) => <li key={index}>
+          {review.executionStatus === 'applied' && review.verification?.status === 'mismatch' && <ul>{review.verification.mismatches.map((item, index) => <li key={index}>
             第 {item.index + 1} 项：{({ exists: '对象存在状态', metadata: '名称、位置或外观', body: '正文', members: '群组成员', endpoints: '连线端点或线型' })[item.field]}与计划不一致
           </li>)}</ul>}
         {review.replacement && <><p>「{review.replacement.from}」 → 「{review.replacement.to}」</p>
@@ -123,7 +140,7 @@ export function CanvasControlPanel({ client }: { client: ViewClient }) {
               onChange={event => setTitleEdits(current => ({ planId: review.id,
                 titles: { ...(current?.planId === review.id ? current.titles : {}), [index + 1]: event.target.value } }))} />
           </label>}
-          <ActionDetails action={action} titles={review.titles} />
+          <ActionDetails action={action} titles={review.titles} before={'id' in action ? review.before[action.id] : undefined} />
         </li>)}</ol>
       </section>)}
     </div>
@@ -147,15 +164,26 @@ export function CanvasControlPanel({ client }: { client: ViewClient }) {
     </div>
   </FloatingPanel>;
 }
-function ActionDetails({ action, titles }: { action: CanvasControlAction; titles: Record<string, string> }) {
+function reviewStatusLabel(review: CanvasControlReviewV2): string {
+  return ({ pending: '等待确认', applying: '正在应用并核对', applied: '已应用', dismissed: '已放弃', undone: '已撤销', changed: '应用后已变化', failed: '应用未成功', expired: '已过期', unavailable: '状态待核对' })[review.executionStatus];
+}
+function reviewChangeSummary(actions: CanvasControlAction[]): string {
+  const create = actions.filter(action => action.type.startsWith('create-')).length;
+  const update = actions.filter(action => action.type.startsWith('update-')).length;
+  const deleted = new Set(actions.flatMap(action => action.type === 'delete' ? action.ids : [])).size;
+  return [create ? `新建 ${create} 个对象` : '', update ? `修改 ${update} 个对象` : '', deleted ? `删除 ${deleted} 个对象` : ''].filter(Boolean).join(' · ');
+}
+function ActionDetails({ action, titles, before }: { action: CanvasControlAction; titles: Record<string, string>; before?: CanvasControlReviewV2['before'][string] }) {
   const name = (id: string) => titles[id] ?? id;
-  if (action.type === 'delete') return <p>取消群组会保留其中的节点。删除节点时会同时清理关联连线和成员关系。</p>;
+  const change = (old: string | number | undefined, next: string | number | undefined, fallback: string) => next === undefined ? fallback : old === undefined || old === next ? String(next) : `${old} → ${next}`;
+  if (action.type === 'delete') return <><p>删除对象 · {action.ids.map(name).join('、')}</p><p>取消群组会保留其中的节点。删除节点时会同时清理关联连线和成员关系。</p></>;
   return <>
-    {'title' in action && action.title !== undefined && <p>标题 · {action.title}</p>}
-    {'color' in action && action.color && <p>颜色 · {action.color}</p>}
+    {'title' in action && action.title !== undefined && <p>标题 · {change(before?.title, action.title, '')}</p>}
+    {'color' in action && action.color && <p>颜色 · {change(before?.color, action.color, '')}</p>}
     {'presentation' in action && action.presentation && <p>显示 · {action.presentation === 'text-box' ? '文本框' : '文字卡片'}</p>}
-    {'x' in action && (action.x !== undefined || action.y !== undefined) && <p>位置 · {action.x ?? '保持横坐标'}，{action.y ?? '保持纵坐标'}</p>}
-    {'width' in action && (action.width !== undefined || action.height !== undefined) && <p>尺寸 · {action.width ?? '保持宽度'} × {action.height ?? '保持高度'}</p>}
+    {('x' in action || 'y' in action) && (action.x !== undefined || action.y !== undefined) && <p>位置 · 横坐标 {change(before?.x, action.x, '保持')}，纵坐标 {change(before?.y, action.y, '保持')}</p>}
+    {('width' in action || 'height' in action) && (action.width !== undefined || action.height !== undefined) && <p>尺寸 · 宽 {change(before?.width, action.width, '保持')}，高 {change(before?.height, action.height, '保持')}</p>}
+    {before && ('text' in action || 'append' in action || 'edit' in action) && (action.text !== undefined || action.append !== undefined || action.edit) && <p>正文长度 · {before.textLength} → {action.edit ? before.textLength - action.edit.deleteCount + action.edit.insert.length : action.text?.length ?? before.textLength + (action.append?.length ?? 0)} 字符</p>}
     {'members' in action && action.members && <p>成员 · {action.members.map(name).join('、')}</p>}
     {('from' in action || 'to' in action) && <p>连接 · {action.from ? name(action.from) : '原起点'} → {action.to ? name(action.to) : '原终点'}</p>}
     {'line' in action && action.line && <p>线型 · {action.line === 'dashed' ? '虚线' : '实线'}</p>}

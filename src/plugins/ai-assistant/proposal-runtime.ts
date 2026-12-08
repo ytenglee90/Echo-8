@@ -34,6 +34,7 @@ import type { PreparedGeneration } from './request-runtime.ts';
 import { isCanvasReceiptTurn } from './turn-route.ts';
 import type { AIResponseDetail } from './types.ts';
 import { normalizeTokenUsage } from '../../services/ai-token-usage.ts';
+import { advanceConversationState } from './conversation-state.ts';
 
 export const AI_PROPOSAL_NAMESPACE = 'aiProposals';
 export const AI_RESPONSE_NAMESPACE = 'aiResponseDetails';
@@ -100,6 +101,7 @@ export function registerAIProposalRuntime(
       } : undefined;
       const nextSession: AISessionRecord = {
         ...session,
+        continuity: advanceConversationState(session, prepared.transcriptRevisionAfterUser ?? session.transcriptRevision ?? 0, append.revision),
         transcriptRevision: append.revision,
         transcriptLength: append.length,
         transcriptEntries: append.entries,
@@ -117,7 +119,7 @@ export function registerAIProposalRuntime(
       const usage = normalizeTokenUsage(payload.usage);
       const retrieval = prepared.retrievalDetails && { mode: prepared.retrievalDetails.mode, attempted: prepared.retrievalDetails.attempted,
         matched: prepared.retrievalDetails.matched, warnings: prepared.retrievalDetails.warnings };
-      const responseDetail: AIResponseDetail | undefined = reasoning || citations.length > 0 || usage || retrieval ? {
+      const responseDetail: AIResponseDetail | undefined = reasoning || citations.length > 0 || usage || retrieval || prepared.memoryTopicRecall ? {
         id: createId('ai-response-detail'),
         sessionId: session.id,
         turn: nextSession.turns,
@@ -125,6 +127,7 @@ export function registerAIProposalRuntime(
         ...(citations.length > 0 ? { citations } : {}),
         ...(usage ? { usage } : {}),
         ...(retrieval ? { retrieval } : {}),
+        ...(prepared.memoryTopicRecall ? { memoryRecall: prepared.memoryTopicRecall } : {}),
         createdAt: Date.now(),
       } : undefined;
       return {
@@ -163,7 +166,7 @@ export function registerAIProposalRuntime(
     },
   });
   context.commands.register<AcceptProposalPayload, { nodeId: string }>({
-    type: 'ai.proposal.accept',
+    type: 'ai.proposal.accept', operationLog: { version: 1, running: true },
     validate: isAcceptProposalPayload,
     handle: async (payload) => {
       const proposal = options.readProposals()[payload.proposalId];
@@ -173,6 +176,7 @@ export function registerAIProposalRuntime(
         if (payload.target) throw new Error('这个结果已指定保存为新节点。');
         const plan = await context.capabilities.request<ContentMutationPlan>('content.createPlan@1', {
           title: proposal.outputNodeTitle, body: proposal.text,
+          assistantOrigin: { version: 1, sessionId: proposal.sessionId },
         } satisfies ContentCreatePlanRequest);
         return { result: { nodeId: plan.nodeId }, transaction: {
           label: '将 AI 结果保存为新节点',
@@ -198,6 +202,7 @@ export function registerAIProposalRuntime(
             {
               nodeId: target.nodeId,
               text: proposal.text,
+              assistantOrigin: { version: 1, sessionId: proposal.sessionId },
               expectedRevision: target.expectedRevision,
             } satisfies ContentAppendPlanRequest,
           )
@@ -206,6 +211,7 @@ export function registerAIProposalRuntime(
             {
               nodeId: target.nodeId,
               start: target.start,
+              assistantOrigin: { version: 1, sessionId: proposal.sessionId },
               deleteCount: target.end - target.start,
               insert: proposal.text,
               expectedRevision: target.expectedRevision,

@@ -38,6 +38,7 @@ import {
   connectionGroupPortHit,
   connectionJunctionRequest,
   type ConnectionGraphSnapshot,
+  type ConnectionNodeGeometry,
   type ConnectionSide,
   type ConnectionEndpoint,
 } from '../../protocols/connections.ts';
@@ -201,6 +202,7 @@ export function CanvasSurface({
   const [resizePreviews, setResizePreviews] = useState<Record<string, ResizePreview>>({});
   const connectionTargetNodes = useMemo(() => new Map([...nodeById].map(([id, node]) => [id, { ...node, ...previews[id], ...resizePreviews[id] }])), [nodeById, previews, resizePreviews]);
   const externalConnectionTargets = useConnectionTargets(client, connectionTargetNodes);
+  const movableGeometry = useMemo(() => new Map<string, ConnectionNodeGeometry>([...nodeById, ...externalConnectionTargets.filter(target => target.kind === 'assistant').map(target => [target.id, target] as const)]), [nodeById, externalConnectionTargets]);
   const [lassoPreview, setLassoPreview] = useState<LassoPreview>();
   const [surfaceSize, setSurfaceSize] = useState<SurfaceSize>({ width: 1200, height: 800 });
   const [canvasColor, setCanvasColor] = useState('#efefec');
@@ -733,7 +735,7 @@ export function CanvasSurface({
   const snapPositions = (positions: NodePosition[]): NodePosition[] => {
     const movingIds = new Set(positions.map((position) => position.id));
     const movingGeometry = positions.flatMap((position) => {
-      const node = nodeById.get(position.id);
+      const node = movableGeometry.get(position.id);
       return [{ ...position, width: node?.width ?? 0, height: node?.height ?? 0 }];
     });
     if (movingGeometry.length === 0) {
@@ -760,7 +762,9 @@ export function CanvasSurface({
     clientY: number,
     duplicateOnCommit = false,
   ) => {
-    const moveNormally = () => moveCanvasEntities(client, positions);
+    const moveNormally = () => positions.some(position => movableGeometry.get(position.id)?.kind === 'assistant')
+      ? client.dispatch('interaction.end', { mode: 'dragging-node' }).then(() => client.dispatch('selection.moveEntities', { positions }))
+      : moveCanvasEntities(client, positions);
     const commit = async () => {
       if (duplicateOnCommit) {
         const origin = dragOriginFor(primaryId, nodes);
@@ -771,6 +775,7 @@ export function CanvasSurface({
         });
       }
       if (includesJunctionMoves(positions)) return moveNormally();
+      if (!nodeById.has(primaryId)) return moveNormally();
       if (commitReferenceDrop(referenceSourceIds(primaryId, positions), clientX, clientY)) return;
       const surface = surfaceRef.current;
       if (!membershipActive || !surface) return moveNormally();
@@ -798,7 +803,7 @@ export function CanvasSurface({
     void commit().finally(() => {
       clearReferenceDragPreview();
       syncGroupMembershipPreview('', 0, 0, false);
-      if (!duplicateOnCommit && includesJunctionMoves(positions)) { client.emit('canvas.drag.preview', { clear: true }); return; }
+      if (!duplicateOnCommit && (includesJunctionMoves(positions) || positions.some(position => movableGeometry.get(position.id)?.kind === 'assistant'))) { client.emit('canvas.drag.preview', { clear: true }); return; }
       return client.dispatch('interaction.end', { mode: 'dragging-node' }).catch(() => undefined);
     });
   };
@@ -806,7 +811,7 @@ export function CanvasSurface({
   const activateNodeDrag = (request: PendingNodeDrag, ids: string[]) => {
     if (request.cancelled) return;
     const included = new Set(ids);
-    const origins = [...nodes.filter(item => included.has(item.id)).map(item => ({ id: item.id, x: item.x, y: item.y })), ...selectedJunctionOrigins(client, included)];
+    const origins = [...[...movableGeometry.values()].filter(item => included.has(item.id)).map(item => ({ id: item.id, x: item.x, y: item.y })), ...selectedJunctionOrigins(client, included)];
     if (pendingDrag.current === request) pendingDrag.current = undefined;
     if (origins.length === 0) {
       setNodeDragActive(false);
@@ -879,13 +884,13 @@ export function CanvasSurface({
     }
   };
 
-  const beginNodeDrag = (event: ReactPointerEvent<HTMLElement>, node: ContentSummary) => {
+  const beginNodeDrag = (event: ReactPointerEvent<HTMLElement>, node: ContentSummary | (ConnectionNodeGeometry & { kind: 'assistant' })) => {
     if (event.button !== 0) return;
     if (panReady) return;
     event.currentTarget.focus({ preventScroll: true });
     event.preventDefault();
     event.stopPropagation();
-    const duplicateOnCommit = event.altKey || duplicateModifierActive;
+    const duplicateOnCommit = nodeById.has(node.id) && !selectedIds.some(id => movableGeometry.get(id)?.kind === 'assistant') && (event.altKey || duplicateModifierActive);
     const mode = duplicateOnCommit ? 'replace' : modifierMode(event);
     const preserveMembershipSelection = !duplicateOnCommit && mode === 'toggle' && selected.has(node.id) &&
       client.isShortcutPressed('canvas.group-membership-modifier');
@@ -909,7 +914,7 @@ export function CanvasSurface({
     setDragOriginPreview([]);
     void client.dispatch('interaction.begin', { mode: 'dragging-node' }).then(() => {
       void client.request<SelectionResolution>('selection.resolve@1', {
-        items: [{ id: node.id, kind: 'text-node' }],
+        items: [{ id: node.id, kind: 'kind' in node && node.kind === 'assistant' ? 'assistant' : 'text-node' }],
         mode: resolutionMode,
         preserveIfSelected: true,
         moveContainedItemsDirectly: true,
@@ -951,7 +956,7 @@ export function CanvasSurface({
   const finishNodeClick = (nodeId: string, mode: SelectionMode, toggleOnClick = false) => {
     const selection = mode === 'replace' || toggleOnClick
       ? client.dispatch('selection.set', {
-          items: [{ id: nodeId, kind: 'text-node' }],
+          items: [{ id: nodeId, kind: movableGeometry.get(nodeId)?.kind === 'assistant' ? 'assistant' : 'text-node' }],
           mode: toggleOnClick ? 'toggle' : 'replace',
         })
       : Promise.resolve();
@@ -962,6 +967,7 @@ export function CanvasSurface({
   const beginSurfaceGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 && event.button !== 1) return;
     const wantsPan = event.button === 1 || (event.button === 0 && panReady);
+    if(!wantsPan && (event.target as Element).closest('[data-canvas-pointer-owner="1"]'))return;
     if (!wantsPan && pendingLasso.current?.pointerId === event.pointerId) return;
     if (!wantsPan && (event.target as HTMLElement).closest('.text-node-card, .connection-edge, .node-resize-handle')) return;
     event.currentTarget.focus({ preventScroll: true });
@@ -1164,7 +1170,7 @@ export function CanvasSurface({
         y: origin.y + dy,
       }));
       drag.current.latest = snapPositions(rawLatest);
-      drag.current.duplicateOnCommit = event.altKey || duplicateModifierActive;
+      drag.current.duplicateOnCommit = !drag.current.origins.some(origin => movableGeometry.get(origin.id)?.kind === 'assistant') && (event.altKey || duplicateModifierActive);
       client.emit('canvas.drag.preview', {
         positions: drag.current.latest,
         duplicateOrigins: drag.current.duplicateOnCommit ? drag.current.origins : [],
@@ -1241,13 +1247,13 @@ export function CanvasSurface({
       }
     } catch { /* Point provider is optional. */ }
     // Groups are targeted at their side ports, so member nodes keep their own input regions.
-    let best: { id: string; side: 'left' | 'right'; distance: number } | undefined;
+    let best: { id: string; kind: 'group' | 'assistant'; side: 'left' | 'right'; distance: number } | undefined;
     for (const target of externalConnectionTargets) {
       if (target.id === session.from.nodeId) continue;
       const hit = connectionGroupPortHit(target, session.pointer, camera.zoom);
-      if (hit && (!best || hit.distance < best.distance)) best = { id: target.id, ...hit };
+      if (hit && (!best || hit.distance < best.distance)) best = { id: target.id, kind: target.kind, ...hit };
     }
-    return best ? { ...session, to: { nodeId: best.id, side: best.side, kind: 'group' },
+    return best ? { ...session, to: { nodeId: best.id, side: best.side, kind: best.kind },
       titleOrigin } : session;
   };
 
@@ -1397,6 +1403,7 @@ export function CanvasSurface({
     if (event.button !== 0 || panReady) return;
     event.preventDefault();
     event.stopPropagation();
+    event.currentTarget.focus({preventScroll:true});
     event.currentTarget.setPointerCapture(event.pointerId);
     const pointer = side === 'title' && surfaceRef.current
       ? screenToWorld(event.clientX, event.clientY, camera, surfaceRef.current)
@@ -1602,15 +1609,6 @@ export function CanvasSurface({
         '--document-canvas-background': renderedCanvasColor,
         ...canvasContrastStyle,
       } as CSSProperties}
-      onPointerDownCapture={(event) => {
-        const target = event.target as Element;
-        if (!target.closest('.connection-layer') ||
-          target.closest('textarea, input, button, .connection-label-resize-handle')) return;
-        // Dense and ordinary connection layers own transparent hit geometry.
-        // Admit a background-click candidate before those descendants arbitrate
-        // their narrower visible-curve hit in their own capture handler.
-        beginSurfaceGesture(event);
-      }}
       onPointerDown={beginSurfaceGesture}
       onContextMenu={(event) => {
         if ((event.target as Element).closest('input, textarea, [contenteditable]')) return;
@@ -1629,16 +1627,15 @@ export function CanvasSurface({
         moveGesture(event);
       }}
       onPointerUpCapture={(event) => {
-        // Descendant layers may consume pointerup after resolving their own hit.
-        // Finalize a click candidate while capture still guarantees delivery so
-        // a visually blank dense-canvas click cannot leave selection trapped.
+        // Layers marked as pointer owners arbitrate their own hit/background and external lasso.
+        // Only a candidate admitted by the surface itself can clear its selection here.
         finishPendingSurfaceClick(event.pointerId);
       }}
       onPointerLeave={() => client.emit('canvas.pointer.preview', { clear: true } satisfies CanvasPointerSnapshot)}
       onPointerUp={finishGesture}
-      onKeyDown={event => { if (event.key === 'Escape' && (drag.current || pendingDrag.current)) { event.preventDefault(); event.stopPropagation(); cancelGesture(); } }}
+      onKeyDown={event => { if (event.key === 'Escape' && (drag.current || pendingDrag.current || connectionDraft.current)) { event.preventDefault(); event.stopPropagation(); cancelGesture(); } }}
       onPointerCancel={cancelGesture}
-      onLostPointerCapture={() => { if (drag.current || (pendingDrag.current && !pendingDrag.current.released)) cancelGesture(); }}
+      onLostPointerCapture={event => { if (drag.current || (pendingDrag.current && !pendingDrag.current.released) || connectionDraft.current?.pointerId===event.pointerId) cancelGesture(); }}
       onDragEnter={(event) => {
         const carriesContent = event.dataTransfer.types.includes(ECHO8_CONTENT_DRAG_TYPE);
         const carriesFiles = (importAvailable || projectOpenAvailable) && event.dataTransfer.types.includes('Files');
@@ -1681,7 +1678,7 @@ export function CanvasSurface({
           <span>画布仍在运行，已有内容数据不会被删除。</span>
         </div>
       )}
-      {!unavailable && nodes.length === 0 ? renderSlot?.('canvas.empty') : null}
+      {!unavailable && nodes.length === 0 && externalConnectionTargets.length === 0 ? renderSlot?.('canvas.empty') : null}
       <span
         className="sr-only"
         role="status"
@@ -1704,6 +1701,7 @@ export function CanvasSurface({
         selected,
         connectionTargetId,
         beginNodeDrag,
+        beginEntityDrag: beginNodeDrag,
         handleConnectionPort,
         beginNodeResize,
       }}>

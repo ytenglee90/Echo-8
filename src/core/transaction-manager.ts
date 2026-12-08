@@ -21,6 +21,7 @@ export class TransactionManager {
   private resolveNamespaceOwner: NamespaceOwnerResolver = () => undefined;
   private canWrite: WriteAuthorizer = (owner) => owner.startsWith('core');
   private active = false;
+  private documentEpoch = 0;
   private authorizePatch: (patch: PatchOperation, owner: string) => boolean = () => false;
 
   constructor(
@@ -38,6 +39,8 @@ export class TransactionManager {
   setEventPublisher(publisher: EventPublisher): void {
     this.publishEvent = publisher;
   }
+
+  getDocumentIdentity():{version:1;epoch:number}{return {version:1,epoch:this.documentEpoch};}
 
   setPersistenceSink(sink: PersistenceSink): void {
     this.persist = sink;
@@ -180,7 +183,8 @@ export class TransactionManager {
     } finally {
       this.active = false;
     }
-    await this.publishEvent('document.replaced', { id, origin }, 'core.persistence', envelope.id);
+    this.documentEpoch++;
+    await this.publishEvent('document.replaced', { id, origin,identity:this.getDocumentIdentity() }, 'core.persistence', envelope.id);
     await this.publishEvent('history.changed', this.history.getState(), 'core.persistence', envelope.id);
     await this.publishEvent('transaction.committed', { id, label: '打开书籍' }, 'core.persistence', envelope.id);
     return id;

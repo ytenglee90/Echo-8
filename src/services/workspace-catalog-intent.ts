@@ -1,10 +1,13 @@
-import type { WorkspaceLanguageStep } from './workspace-language.ts';
 import { canvasIntentText, canvasRequestDisposition } from './ai-task-route.ts';
-import { readWorkspaceSelectionReference, selectedWorkspaceName, workspaceCount } from './workspace-selection-reference.ts';
+import {
+  readWorkspaceSelectionReference,
+  selectedWorkspaceName,
+  workspaceCount,
+} from './workspace-selection-reference.ts';
 import { workspaceStructuralIntent } from './workspace-structural-intent.ts';
 import { workspaceDuplicateIntent } from './workspace-duplicate-intent.ts';
 import { palettePresetIntent } from './palette-preset-intent.ts';
-import { workspaceSurfaceAction } from './workspace-language.ts';
+import { type WorkspaceLanguageStep, workspaceSurfaceAction } from './workspace-language.ts';
 import { assistantSimpleControl, workspaceSimpleControl } from './workspace-controls.ts';
 
 type Binding = 'node' | 'paragraph' | 'paragraph-replacement' | 'node-ids' | 'two-nodes' | 'duplicate' | 'format' |

@@ -278,8 +278,16 @@ export async function prepareCatalogIntent(
     const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal);
     const steps = compileWorkspaceLanguage(intent.input, new Set(nodes.map(node => workspaceNameKey(node.title))));
     const priorTarget = intent.steps[0]?.arguments?.target;
-    const bound = steps && bindLocalWorkspacePronouns(steps, isRecord(priorTarget) ? priorTarget : undefined,
-      /「[^」]+」|『[^』]+』|“[^”]+”|"[^"]+"/u.test(intent.input));
+    // Re-parsing a clause against real titles must retain a reference already bound by the complete request.
+    for (const [index, step] of (steps ?? []).entries()) for (const key of ['target', 'from', 'to']) {
+      const candidate = step.arguments?.[key];
+      const original = intent.steps[index]?.arguments?.[key];
+      if (step.action === intent.steps[index]?.action && !step.literalTargets?.includes(key) &&
+        isRecord(candidate) && typeof candidate.title === 'string' && /^(?:它|其|这个|这张卡|这张卡片|前者|后者)$/u.test(candidate.title) && isRecord(original)) {
+        step.arguments = { ...step.arguments, [key]: { ...original } };
+      }
+    }
+    const bound = steps && bindLocalWorkspacePronouns(steps, isRecord(priorTarget) ? priorTarget : undefined);
     return bound ? { steps: bound.steps } : { clarify: '无法完整核对这一步的对象，请明确名称。' };
   }
   if (!intent.binding) return { steps: intent.steps };
@@ -334,6 +342,7 @@ export async function bindWorkspaceLanguage(
       context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: selectedIds }, signal) : [],
   ]);
   return steps.map(({ group, selection, ...step }, index) => {
+    delete step.literalTargets;
     if (index > 0) step.dependsOn = [steps[index - 1]!.id];
     if (selection) {
       if (!selectedIds?.length) throw new Error('发送时没有选中对象，请先选中要操作的对象。');

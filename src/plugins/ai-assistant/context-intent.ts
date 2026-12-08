@@ -1,7 +1,7 @@
 import type { AIContextIntent, AIOperation } from '../../protocols/ai.ts';
 import { stripOperationCommands } from './command-parser.ts';
 
-const RECALL_CUES = /(?:之前|上次|历史|记得|回顾|回忆|曾经|原来|过去|那份|该项目|这个项目|资料里|文档里|设定|决策|why|previous|history|remember|recall)/iu;
+const RECALL_CUES = /(?:之前|上次|历史|记得|回顾|回忆|曾经|说过|提到过|提及过|聊过|谈过|讨论过|原来|过去|那份|该项目|这个项目|资料里|文档里|设定|决策|why|previous|history|remember|recall)/iu;
 const SMALL_TALK = /^(?:你好(?:呀|啊|！|。|[!,.])?|你好(?:呀|啊)?[，,]\s*(?:今天|最近)?怎么样[？?]?|嗨|在吗|谢谢(?:你)?(?:！|。|[!,.])?|好的?(?:呀|啊|！|。|[!,.])?|明白了?(?:！|。|[!,.])?|继续(?:吧|。|！|[!,.])?)$/iu;
 
 export function isAssistantIdentityQuestion(prompt: string): boolean {
@@ -24,6 +24,12 @@ export function isStandaloneConversation(prompt: string): boolean {
 export function isNearConversationFollowup(prompt: string): boolean {
   return /^(?:(?:举|给)(?:我)?(?:一个|个|一两个)?(?:具体|简单)?例子(?:说明(?:一下)?|解释(?:一下)?|看看)?|(?:换个|换一种)(?:我能听懂的|简单的|通俗的)?(?:说法|讲法)|(?:再)?说(?:简单|清楚|具体|详细)(?:一?点|一些)|(?:继续|接着)(?:说|讲)?(?:吧)?|(?:再)?解释一下)[。！!？?]*$/u
     .test(prompt.trim());
+}
+
+/** Explicit references to a value from the current dialogue are not a request to search all memories. */
+export function referencesRecentConversationValue(prompt: string): boolean {
+  const text=prompt.replace(/「[^」\r\n]+」|『[^』\r\n]+』|“[^”\r\n]+”|"[^"\r\n]+"/gu,'□');
+  return /(?:上一轮|上轮|刚才|刚刚|上次|前面)(?:你|我们)?(?:.{0,12})(?:查到|读到|找到|改过|修改过|核对|回答|给出|得出|结果|结论|编号|内容)|刚(?:查到|读到|改过|修改过|核对过)/u.test(text);
 }
 
 /**

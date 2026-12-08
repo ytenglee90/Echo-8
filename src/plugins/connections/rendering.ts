@@ -147,6 +147,7 @@ export function connectionCurveMidpoint(
   from: ConnectionRenderPoint,
   to: ConnectionRenderPoint,
 ): ConnectionRenderPoint {
+  const lane=from.route?.loopLane??to.route?.loopLane;if(lane)return lane.center;
   const segments = connectionCurveSegments(from, to);
   const samples: Array<{
     segment: CubicCurveSegment;

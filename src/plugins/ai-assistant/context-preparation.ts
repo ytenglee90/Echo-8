@@ -12,7 +12,9 @@ import type {
   AISessionRecord,
 } from '../../protocols/ai.ts';
 import { explicitAtOperation, stripOperationCommands } from './command-parser.ts';
-import { classifyAIContextIntent, isAssistantIdentityQuestion, isNearConversationFollowup, isSocialGreeting, isStandaloneConversation } from './context-intent.ts';
+import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
+import { roleCapabilities } from './role-access.ts';
+import { classifyAIContextIntent, isAssistantIdentityQuestion, isNearConversationFollowup, isSocialGreeting, isStandaloneConversation, referencesRecentConversationValue } from './context-intent.ts';
 import type { PreparePayload } from './command-payloads.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import { compileWorkspaceLanguage, workspaceNameKey } from '../../services/workspace-language.ts';
@@ -38,6 +40,7 @@ import {
   type MemoryMatch,
 } from './memory-retrieval.ts';
 import { extractTerms } from './memory-terms.ts';
+import { readConversationReadback } from './conversation-readback.ts';
 import { sessionTranscriptSourceId } from './transcript-storage.ts';
 import { canvasCommandText, canvasDraftTopic, isCanvasStatusFollowup, isFocusedCanvasContentTask, naturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { readParagraphTarget } from './paragraph-target.ts';
@@ -57,15 +60,21 @@ import type { PersonalTurn } from './personal-preferences.ts';
 import { bindNaturalSourceScope, naturalResultDestination } from './natural-source-scope.ts';
 import { planFullSourceSummary } from './full-source-summary.ts';
 import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
-import { conversationDraftRequest, exactHistoryRequest, readConversationDraft, recallConversation } from './conversation-recall.ts';
+import { conversationDraftRequest, conversationTopicRequest, exactHistoryRequest, readConversationDraft, recallConversation } from './conversation-recall.ts';
 import { nativeCanvasUsesSelection } from '../../services/native-canvas-intent.ts';
 import { OPERATION_LOG_STAGE_V2, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import { prepareStructuredFields } from './structured-fields.ts';
 import { prepareCardRestructure } from './card-restructure.ts';
 import { canvasReceiptReply, checkCanvasRecovery, readCanvasReceipt, recoverCanvasRequest, recoverFieldDelegation } from './canvas-recovery.ts';
-import { interpretLocalTurn } from './local-turn-routing.ts';
+import { interpretLocalTurn,compileLocalInstructions } from './local-turn-routing.ts';
 import { requestsCanvasTextGeneration } from './canvas-execution-policy.ts';
 import { prepareTextComposition } from './text-composition-preparation.ts';
+import { conversationOpeningRequest, readConversationOpening } from './conversation-opening.ts';
+import { readTopicHistory } from './topic-history.ts';
+import { conversationMentionRequest } from './conversation-mention-query.ts';
+import { countConversationMentions } from './conversation-mentions.ts';
+import { stableMemoryContext } from './stable-memory-context.ts';
+import { allowedAssistantMemories, assistantAccessScope, scopeAssistantContext } from './assistant-access.ts';
 
 export interface AIContextBudget {
   characterLimit: number;
@@ -77,11 +86,22 @@ export interface AIContextBudget {
 const DEFAULT_AI_CONTEXT_BUDGET: Readonly<AIContextBudget> = Object.freeze({
   characterLimit: 12_000,
   tokenLimit: 6_000,
-  transcriptWindow: 4_000,
+  transcriptWindow: 7_800,
   minimumMemoryWindow: 480,
 });
 
-export async function prepareAIContext(
+export async function prepareAIContext(...args: Parameters<typeof prepareAIContextInScope>): Promise<AIPreparedContext> {
+  const [base, session, memories, payload] = args;
+  const context = scopeAssistantContext(base, { sessionId: session.id, memoryIndexes: memories,
+    memorySourceIds: payload.memorySourceIds, explicitSourceIds: [sessionTranscriptSourceId(session), ...parseExplicitReferences(payload.prompt), ...(payload.references ?? [])
+      .filter(reference => payload.prompt.includes(reference.token)).map(reference => reference.sourceId)] });
+  args[0] = context;
+  const prepared = await prepareAIContextInScope(...args);
+  prepared.accessScope = assistantAccessScope(context);
+  return prepared;
+}
+
+async function prepareAIContextInScope(
   context: PluginContext,
   session: AISessionRecord,
   memoryIndexes: Record<string, AIMemoryIndexRecord>,
@@ -95,7 +115,14 @@ export async function prepareAIContext(
   personalTurn?: PersonalTurn,
   selectionAtSend?: string[],
 ): Promise<AIPreparedContext> {
-  let route = turnRoute ?? classifyAITurn(payload.prompt, explicitAtOperation(payload.prompt) ?? payload.operation);
+  context = scopeAssistantContext(context, { sessionId: session.id, memoryIndexes,
+    memorySourceIds: payload.memorySourceIds, explicitSourceIds: (payload.references ?? [])
+      .filter(reference => payload.prompt.includes(reference.token)).map(reference => reference.sourceId) });
+  const accessScope = assistantAccessScope(context)!;
+  memoryIndexes = allowedAssistantMemories(memoryIndexes, session.id, accessScope.memorySourceIds);
+  payload = { ...payload, memorySourceIds: accessScope.memorySourceIds };
+  const manager = payload.operation === 'general' && !explicitAtOperation(payload.prompt) && collaborationConversation(payload.agentOptions,roleCapabilities(context,payload.agentOptions,payload.sessionId).length>0,payload.prompt,payload.providerProfileId);
+  let route = turnRoute ?? (manager ? collaborationManagerRoute(payload.prompt) : classifyAITurn(payload.prompt, explicitAtOperation(payload.prompt) ?? payload.operation));
   if (route.semanticFallback && workspaceRequirements(payload.prompt).length === 1) {
     const parsed = naturalCanvasOperation(payload.prompt);
     const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal)
@@ -260,7 +287,7 @@ export async function prepareAIContext(
       : { localReply: repeatCreation ? '请说出要再创建哪张卡片，或提供新卡片的标题。' : canvasReceiptReply(receipt) }) });
   }
   if (route.disposition !== 'normal') payload = { ...payload, operation: route.operation };
-  const fieldDelegation = route.category === 'chat' && !explicitAtOperation(payload.prompt) && !payload.references?.length
+  const fieldDelegation = !manager && route.category === 'chat' && !explicitAtOperation(payload.prompt) && !payload.references?.length
     ? await recoverFieldDelegation(context, session, payload.prompt, signal) : undefined;
   if (fieldDelegation) {
     const receipt = await readCanvasReceipt(context, session.id, signal, { goal: fieldDelegation });
@@ -274,7 +301,7 @@ export async function prepareAIContext(
     route = classifyAITurn(fieldDelegation, 'canvas-control');
     payload = { ...payload, operation: 'canvas-control' };
   }
-  const recoveryPrompt = route.category === 'chat' && !explicitAtOperation(payload.prompt)
+  const recoveryPrompt = !manager && route.category === 'chat' && !explicitAtOperation(payload.prompt)
     ? await recoverCanvasRequest(context, session, payload.prompt, signal) : undefined;
   if (recoveryPrompt) {
     route = { ...classifyAITurn(payload.prompt, 'canvas-control'), continuation: true };
@@ -282,10 +309,11 @@ export async function prepareAIContext(
     context.signals.emit(OPERATION_LOG_STAGE_V2, { id: preparationId, relatedId: preparationId,
       phase: 'ai-routing', state: 'completed', detail: { step: 'route', route: 'local', reason: 'local-rule' } } satisfies OperationStageUpdateV2);
   }
-  const local = recoveryPrompt
+  const recentConversationValue = !route.excludesHistory && referencesRecentConversationValue(payload.prompt);
+  const local = manager || recentConversationValue ? {} : recoveryPrompt
     ? { clarification: await checkCanvasRecovery(context, session.id, recoveryPrompt, signal) }
     : (!explicitAtOperation(payload.prompt) || explicitAtOperation(payload.prompt) === 'canvas-control') && !naturalMemoryDirective(payload.prompt)
-      ? await interpretLocalTurn(context, payload.prompt, route, signal, payload.providerProfileId) : {};
+      ? payload.providerProfileId==='local-commands'?compileLocalInstructions(payload.prompt,route)??{}:await interpretLocalTurn(context, payload.prompt, route, signal, payload.providerProfileId) : {};
   if (local.instructions) {
     route = { ...classifyAITurn(local.instructions[0]!, 'canvas-control'), workspaceSteps: undefined, purpose: 'general', geometryOnly: false };
     payload = { ...payload, operation: 'canvas-control' };
@@ -315,11 +343,11 @@ export async function prepareAIContext(
     preparationId, sessionId: session.id, prompt: payload.prompt,
     sourceIds: payload.references?.filter(reference => payload.prompt.includes(reference.token)).map(reference => reference.sourceId),
   }, signal) : undefined;
-  if (route.compositionCandidate && !route.textComposition || route.native || local.instructions || local.clarification || route.clarification || route.applyItems ||
+  if (!recentConversationValue && (route.compositionCandidate && !route.textComposition || route.native || local.instructions || local.clarification || route.clarification || route.applyItems ||
     (route.creationText && !route.history && !payload.references?.length && !parseExplicitReferences(payload.prompt).length) ||
     (route.category === 'operation' && !route.history && !route.fieldTask && !requestsCanvasTextGeneration(route) &&
       !payload.references?.length && !parseExplicitReferences(payload.prompt).length) ||
-    (route.category === 'operation' && (!contentTarget || contentBinding?.needsChoice) && (route.local || route.interpretedSearch) && !payload.references?.length && !parseExplicitReferences(payload.prompt).length)) {
+    (route.category === 'operation' && (!contentTarget || contentBinding?.needsChoice) && (route.local || route.interpretedSearch) && !payload.references?.length && !parseExplicitReferences(payload.prompt).length))) {
     const nativeSelection = route.native && nativeCanvasUsesSelection(route.native)
       ? selectionAtSend ?? (await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal)).ids : undefined;
     const createdAt = Date.now();
@@ -334,21 +362,29 @@ export async function prepareAIContext(
     ? { budget: budgetOverride, modelContextWindowTokens: undefined }
     : await resolveAIContextBudget(context, payload.providerProfileId, signal);
   const budget = resolvedBudget.budget;
-  if (route.category === 'chat' && !route.readCanvas && session.turns > 0 && !payload.references?.length &&
+  if (route.category === 'chat' && !route.excludesHistory && !route.readCanvas && session.turns > 0 && !payload.references?.length &&
     isNearConversationFollowup(payload.prompt)) {
     const source = (await readContextSource(context, { sourceId: sessionTranscriptSourceId(session), start: 0, length: 0 }, signal)).source;
     const promptTokens = estimateAITokens(payload.prompt);
-    const block = source && await readCanvasDraftEvidence(context, source,
-      Math.min(budget.transcriptWindow, budget.characterLimit - payload.prompt.length), budget.tokenLimit - promptTokens, signal, { latestExchangeOnly: true });
+    const block = source && await readTailEvidenceBlock(context, source,
+      Math.min(budget.transcriptWindow, budget.characterLimit - payload.prompt.length), budget.tokenLimit - promptTokens, signal);
     if (source && block?.text) {
+      const readback = source.length > block.length ? await readConversationReadback(context, source, payload.prompt,
+        Math.max(0, budget.characterLimit - payload.prompt.length - block.length),
+        Math.max(0, budget.tokenLimit - promptTokens - estimateAITokens(block.text)), [block], signal) : undefined;
+      const readbackCharacters = readback?.sources.reduce((sum, item) => sum + item.text.length, 0) ?? 0;
       const createdAt = Date.now();
       report(1);
       return completePreparation({ id: preparationId, sessionId: session.id, assistantId: payload.assistantId,
         prompt: payload.prompt, operation: payload.operation, providerProfileId: payload.providerProfileId,
         webSearchEnabled: payload.webSearchEnabled, promptTemplateId: payload.promptTemplateId,
         contextMode: 'explicit-only', contextIntent: 'conversation', createdAt, expiresAt: createdAt + 10 * 60_000,
-        totalCharacters: payload.prompt.length + block.length, estimatedTokens: promptTokens + estimateAITokens(block.text),
-        sources: [{ ...source, ...block, reason: 'recent-conversation' }],
+        totalCharacters: payload.prompt.length + block.length + readbackCharacters,
+        estimatedTokens: promptTokens + estimateAITokens(block.text) + (readback?.sources.reduce((sum, item) => sum + estimateAITokens(item.text), 0) ?? 0),
+        sources: [{ ...source, ...block, reason: 'recent-conversation' }, ...(readback?.sources ?? [])],
+        ...(readback ? { conversationReadback: { version: 1, scannedCharacters: readback.scannedCharacters, sourceLength: source.length, complete: readback.complete } } : {}),
+        contextBudget: { modelContextWindowTokens: resolvedBudget.modelContextWindowTokens,
+          evidenceTokenLimit: budget.tokenLimit, evidenceCharacterLimit: budget.characterLimit },
       });
     }
   }
@@ -457,6 +493,7 @@ export async function prepareAIContext(
   }
   const naturalScope = explicit.length || naturalEdit ? undefined : await bindNaturalSourceScope(context, command, payload.operation, externalCatalog, signal);
   explicit.push(...(naturalScope?.ids ?? []));
+  scopeAssistantContext(context, { sessionId: session.id, explicitSourceIds: explicit });
   const transcriptSourceId = sessionTranscriptSourceId(session);
   const wholeConversation = route.category === 'chat' && !explicit.length &&
     /^(?:请|帮我)?\s*(?:回顾|复盘|总结|汇总|梳理)(?:一下)?(?:这段|本次|本轮)?(?:全部|所有|完整)(?:的)?(?:讨论|对话|聊天记录)[。！!]?$/u.test(command.trim());
@@ -478,9 +515,10 @@ export async function prepareAIContext(
   const permitsAutomaticRetrieval = contextMode === 'automatic' && contextIntent !== 'conversation' &&
     !(route.category === 'chat' && route.readCanvas && !route.history && !selectedMemorySet.size);
   const scopedMemoryIndexes = selectedMemorySet.size > 0
-    ? Object.fromEntries(Object.entries(memoryIndexes).filter(([sourceId]) => selectedMemorySet.has(sourceId)))
+    ? Object.fromEntries(Object.entries(memoryIndexes).filter(([sourceId, memory]) => selectedMemorySet.has(sourceId) || permitsAutomaticRetrieval && memory.sessionId === session.id))
     : permitsAutomaticRetrieval || (canvasHistory && payload.contextMode !== 'explicit-only') ? memoryIndexes : {};
-  const useTranscript = !clarify && !mixedWrite && !naturalEdit && !fullSummary &&
+  const recentValue = !route.excludesHistory && referencesRecentConversationValue(payload.prompt);
+  const useTranscript = !clarify && !mixedWrite && (!naturalEdit || recentValue) && !fullSummary &&
     (!mechanicalCanvasTask || continuingCanvasTask) && (!route.lookupOnly || continuingCanvasTask);
   const transcriptMetadata = useTranscript || route.history ? await readContextSource(
     context,
@@ -491,7 +529,7 @@ export async function prepareAIContext(
     !transcriptMetadata?.source
     ? externalCatalog
     : [...externalCatalog, transcriptMetadata.source];
-  const memorySources = (await Promise.all(Object.values(scopedMemoryIndexes).map(async (memory) => {
+  const memorySources = (await Promise.all(Object.values(scopedMemoryIndexes).filter(memory => memory.enabled !== false).map(async (memory) => {
     try {
       return (await readContextSource(
         context,
@@ -504,8 +542,62 @@ export async function prepareAIContext(
   }))).filter((source): source is AIContextSource => Boolean(source));
   const catalog = [...new Map([...baseCatalog, ...memorySources]
     .map((source) => [source.sourceId, source])).values()];
+  const mentionQuery = !route.excludesHistory && route.operation === 'general' && route.category === 'chat' ? conversationMentionRequest(payload.prompt) : undefined;
+  if (mentionQuery) {
+    const allowed = new Set(selectedMemorySet.size ? [transcriptSourceId, ...[...selectedMemorySet].filter(id => memoryIndexes[id]?.enabled !== false)] : explicit.length ? explicit :
+      [transcriptSourceId, ...Object.values(scopedMemoryIndexes).filter(memory => memory.enabled !== false).map(memory => memory.sourceId)]);
+    const sessions = new Map(Object.values(scopedMemoryIndexes).map(memory => [memory.sourceId, memory.sessionId]));
+    sessions.set(transcriptSourceId, session.id);
+    const result = await countConversationMentions(context, catalog.filter(source => allowed.has(source.sourceId)), mentionQuery, sessions, signal,
+      [...allowed].filter(id => !catalog.some(source => source.sourceId === id)).length);
+    const createdAt = Date.now();
+    report(1);
+    return completePreparation({ id: preparationId, sessionId: session.id, assistantId: payload.assistantId, prompt: payload.prompt,
+      operation: 'general', contextMode: 'explicit-only', contextIntent: 'memory-recall', sources: result.sources,
+      totalCharacters: payload.prompt.length + result.sources.reduce((total, source) => total + source.length, 0), estimatedTokens: 0,
+      createdAt, expiresAt: createdAt + 10 * 60_000 }, { localReply: result.reply });
+  }
+  if (!route.excludesHistory && conversationOpeningRequest(payload.prompt)) {
+    const allowed = new Set(selectedMemorySet.size ? [transcriptSourceId, ...[...selectedMemorySet].filter(id => memoryIndexes[id]?.enabled !== false)] : explicit.length ? explicit :
+      [transcriptSourceId, ...Object.values(scopedMemoryIndexes).filter(memory => memory.enabled !== false).map(memory => memory.sourceId)]);
+    const opening = await readConversationOpening(context, catalog.filter(source => allowed.has(source.sourceId)),
+      budget.characterLimit - payload.prompt.length, budget.tokenLimit - estimateAITokens(payload.prompt), signal,
+      [...allowed].filter(id => !catalog.some(source => source.sourceId === id)).length);
+    const createdAt = Date.now();
+    report(1);
+    return completePreparation({ id: preparationId, sessionId: session.id, assistantId: payload.assistantId, prompt: payload.prompt,
+      operation: 'general', contextMode: 'explicit-only', contextIntent: 'memory-recall', sources: opening.sources,
+      totalCharacters: payload.prompt.length + opening.sources.reduce((sum, source) => sum + source.text.length, 0), estimatedTokens: 0,
+      createdAt, expiresAt: createdAt + 10 * 60_000 }, { localReply: opening.reply });
+  }
+  let memoryTopicCoverage: AIPreparedContext['memoryTopicRecall'];
+  const topicQuery = !route.excludesHistory && route.category === 'chat' ? conversationTopicRequest(payload.prompt) : undefined;
+  if (topicQuery) {
+    const allowed = new Set(selectedMemorySet.size ? [transcriptSourceId, ...[...selectedMemorySet].filter(id => memoryIndexes[id]?.enabled !== false)] : explicit.length ? explicit :
+      [transcriptSourceId, ...Object.values(scopedMemoryIndexes).filter(memory => memory.enabled !== false).map(memory => memory.sourceId)]);
+    const history = await readTopicHistory(context, catalog.filter(source => allowed.has(source.sourceId)), topicQuery,
+      budget.characterLimit - payload.prompt.length, budget.tokenLimit - estimateAITokens(payload.prompt), signal);
+    const unavailableOriginals = [...allowed].filter(id => !catalog.some(source => source.sourceId === id)).length;
+    if (unavailableOriginals) { history.coverage.originals += unavailableOriginals; history.coverage.complete = false; }
+    memoryTopicCoverage = history.coverage;
+    if (history.sources.length) {
+      const createdAt = Date.now();
+      report(1);
+      const unresolved = history.conflicts.some(conflict => conflict.resolution === 'unresolved');
+      return completePreparation({ id: preparationId, sessionId: session.id, assistantId: payload.assistantId, prompt: payload.prompt,
+        operation: payload.operation, providerProfileId: payload.providerProfileId, promptTemplateId: payload.promptTemplateId,
+        contextIntent: 'memory-recall', contextMode: payload.contextMode, selectedMemorySourceIds,
+        sources: history.sources, memoryTopicRecall: history.coverage, memoryConflicts: history.conflicts,
+        ...(unresolved ? { review: { reason: 'unresolved-memory-conflict' as const, message: '相关原文中存在尚未解决的版本冲突，请核对来源。' } } : {}),
+        totalCharacters: payload.prompt.length + history.sources.reduce((sum, source) => sum + source.length, 0),
+        estimatedTokens: estimateAITokens(payload.prompt) + history.sources.reduce((sum, source) => sum + (source.estimatedTokens ?? 0), 0),
+        contextBudget: { evidenceTokenLimit: budget.tokenLimit, evidenceCharacterLimit: budget.characterLimit, modelContextWindowTokens: resolvedBudget.modelContextWindowTokens },
+        createdAt, expiresAt: createdAt + 10 * 60_000 });
+    }
+  }
   report(0.15);
   const sources: AIPreparedSource[] = [];
+  let conversationReadback: AIPreparedContext['conversationReadback'];
   let writebackTarget: AIPreparedContext['writebackTarget'];
   let remainingCharacters = Math.max(0, budget.characterLimit - payload.prompt.length);
   let remainingTokens = Math.max(0, budget.tokenLimit - estimateAITokens(payload.prompt));
@@ -634,6 +726,11 @@ export async function prepareAIContext(
     else if (draft) {
       sources.push({ ...transcriptMeta, ...draft, complete: false, reason: 'recent-conversation' });
       clarify = '上一版草稿超出本轮可用范围。请指定要填入的段落。';
+    }
+    if (!useDraft && route.category === 'chat' && block && transcriptMeta.length > block.length) {
+      const readback = await readConversationReadback(context, transcriptMeta, payload.prompt, remainingCharacters, remainingTokens, [block], signal);
+      for (const excerpt of readback.sources) add(excerpt);
+      conversationReadback = { version: 1, scannedCharacters: readback.scannedCharacters, sourceLength: transcriptMeta.length, complete: readback.complete };
     }
   }
   if (useDraft && !canvasDraftBound && !clarify) clarify = '没有找到可原样写入的完整草稿。请贴出要写入的正文，或指定上一段草稿。';
@@ -809,7 +906,7 @@ export async function prepareAIContext(
   const evidenceMemoryIds = new Set(sources
     .filter((source) => source.reason === 'conversation-memory' || selectedMemorySet.has(source.sourceId))
     .map((source) => source.sourceId));
-  const deferredMemories = Math.max(0, evidenceMatches.length - evidenceMemoryIds.size);
+  const deferredMemories = Math.max(0, memoryMatchSet.report.candidatesMatched - evidenceMemoryIds.size);
   const totalCharacters = payload.prompt.length + (previousDraft?.length ?? 0) + carriedInstructions.length + sources.reduce((total, source) => total + source.text.length, 0);
   const estimatedTokens = estimateAITokens(payload.prompt) + estimateAITokens(previousDraft ?? '') + estimateAITokens(carriedInstructions) +
     sources.reduce((total, source) => total + (source.estimatedTokens ?? estimateAITokens(source.text)), 0);
@@ -831,6 +928,8 @@ export async function prepareAIContext(
       : undefined;
   return completePreparation({
     id: preparationId,
+    ...(conversationReadback ? { conversationReadback } : {}),
+    stableMemoryOrientation: stableMemoryContext({ sources, memoryConflicts } as AIPreparedContext, scopedMemoryIndexes),
     ...(taskInstructions?.length ? { taskInstructions } : {}),
     ...(retrievalDetails ? { retrievalDetails: { ...retrievalDetails, contributions: [] } } : {}),
     sessionId: session.id,
@@ -874,6 +973,7 @@ export async function prepareAIContext(
       staleCandidates: staleMemoryMatches.length,
       staleCandidatesRecovered: staleCandidatesRecovered.size,
     },
+    ...(memoryTopicCoverage ? { memoryTopicRecall: memoryTopicCoverage } : {}),
   }, { destinationId, readIds, clarify, contentTargetId: contentBinding?.ids.length === 1 ? contentBinding.ids[0] : undefined,
     explicitCanvasIds, canvasDraftBound });
 }
@@ -887,7 +987,7 @@ export function deriveAIContextBudget(contextWindowTokens?: number): Readonly<AI
   return Object.freeze({
     tokenLimit,
     characterLimit,
-    transcriptWindow: clamp(Math.floor(characterLimit / 3), 1_600, 12_000),
+    transcriptWindow: clamp(Math.floor(characterLimit * 0.65), 1_600, 48_000),
     minimumMemoryWindow: clamp(Math.floor(characterLimit * 0.04), 240, 1_200),
   });
 }

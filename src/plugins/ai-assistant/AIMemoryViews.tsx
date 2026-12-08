@@ -1,5 +1,4 @@
 'use client';
-
 import { useRef, useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type {
@@ -20,42 +19,6 @@ import {
 import { chooseAIMemoryDirectory } from './memory-directory-picker.ts';
 import type { AIAssistantState } from './types.ts';
 
-export function AIMemoryShortcut({
-  client,
-  assistantId,
-  catalog,
-  selectedSourceIds,
-  contextMode,
-}: {
-  client: ViewClient;
-  assistantId: string;
-  catalog: AIMemoryCatalogSnapshot;
-  selectedSourceIds: ReadonlySet<string>;
-  contextMode: AIContextMode;
-}) {
-  const available = catalog.entries.filter((entry) => entry.status === 'ready' && entry.memory.enabled !== false);
-  const selectedTitles = available
-    .filter((entry) => selectedSourceIds.has(entry.memory.sourceId))
-    .map((entry) => entry.memory.title);
-  const explicitOnly = contextMode === 'explicit-only';
-  return (
-    <button
-      type="button"
-      className={`icon-button ai-memory-picker${selectedTitles.length > 0 || explicitOnly ? ' is-active' : ''}`}
-      aria-label="选择本轮记忆，前往记忆中心"
-      title={selectedTitles.length > 0
-        ? `已选择：${selectedTitles.join('、')}。点击前往记忆中心调整。`
-        : explicitOnly
-          ? '当前仅读取明确选择或 @ 引用的记忆。点击前往记忆中心调整。'
-          : '当前会自动检索可用记忆。点击前往记忆中心选择本轮记忆。'}
-      onClick={() => void client.dispatch('ai.setView', { assistantId, view: 'memory' })}
-    >
-      <Icon name="at" size={14} />
-      <span className="sr-only">选择记忆 · {selectedTitles.length > 0 ? `${selectedTitles.length} 份` : explicitOnly ? '仅明确' : '自动'}</span>
-    </button>
-  );
-}
-
 export function AIMemoryCenter({
   client,
   catalog,
@@ -69,6 +32,7 @@ export function AIMemoryCenter({
   status,
   onSaveSession,
   onCorrectMemory,
+  onOpenOriginal,
   error,
   onError,
 }: {
@@ -84,6 +48,7 @@ export function AIMemoryCenter({
   status: AIStatusSignal;
   onSaveSession: () => void;
   onCorrectMemory: (directive: string) => void;
+  onOpenOriginal?:()=>void;
   error: string;
   onError: (message: string) => void;
 }) {
@@ -203,21 +168,18 @@ export function AIMemoryCenter({
           title={savingCurrentSession ? '正在保存原文并建立索引，请稍候' : currentMemory ? '更新当前对话原文和检索索引' : '保存当前对话原文并建立检索索引'}
         >{savingCurrentSession && <ProcessingIndicator size={10} />}{savingCurrentSession ? '正在保存…' : currentMemory ? '保存更新' : '保存本轮对话'}</button>
       </section>
-      {(selectedSourceIds.size > 0 || contextMode === 'explicit-only') && <div className="ai-memory-selection-summary" role="status">
-        <span>{selectedSourceIds.size > 0
-          ? `当前助手只会从已选择的 ${selectedSourceIds.size} 份记忆中检索原文。`
-          : '当前助手仅使用 @ 引用，不会自动检索全部历史。'}</span>
-        <span className="ai-memory-selection-actions">
-          {selectedSourceIds.size > 0 && <button
-            type="button"
-            onClick={() => void dispatch('ai.assistant.setMemories', { assistantId, sourceIds: [] })}
-          >恢复自动检索</button>}
-          {contextMode === 'explicit-only' && <button
-            type="button"
-            onClick={() => void dispatch('ai.assistant.setContextMode', { assistantId, mode: 'automatic' })}
-          >允许自动检索</button>}
-        </span>
-      </div>}
+      <div className="ai-memory-scope-note">
+        <p className="ai-field-help" role="status">{selectedSourceIds.size > 0
+          ? `已额外授权本助手读取勾选的 ${selectedSourceIds.size} 份记忆。`
+          : '本助手记忆独立，未授权读取其他助手的记忆。'}</p>
+        {(selectedSourceIds.size > 0 || contextMode === 'explicit-only') && <>
+          <p className="ai-field-help">勾选只开放该卡保存的原文；取消授权会停止后续读取，不会清除已有聊天内容。</p>
+          <span className="ai-memory-selection-actions">
+            {selectedSourceIds.size > 0 && <button type="button" onClick={() => void dispatch('ai.assistant.setMemories', { assistantId, sourceIds: [] })}>取消额外记忆授权</button>}
+            {contextMode === 'explicit-only' && <button type="button" onClick={() => void dispatch('ai.assistant.setContextMode', { assistantId, mode: 'automatic' })}>在授权范围内自动检索</button>}
+          </span>
+        </>}
+      </div>
       {pendingCandidates.length > 0 && <section className="ai-memory-center-candidates" aria-label="待确认的长期决定">
         <header><strong>待确认的长期决定</strong><em>{pendingCandidates.length} 项</em></header>
         {pendingCandidates.map((candidate) => (
@@ -341,7 +303,7 @@ export function AIMemoryCenter({
                       title: memory.title,
                     }));
                   }}
-                  onClick={() => void dispatch('editor.open', { id: memory.sourceId })}
+                  onClick={() => {void dispatch('editor.open', { id: memory.sourceId });onOpenOriginal?.();}}
                 ><Icon name="file" size={14} />打开原文</button>
                 {memory.indexNodeId && <button
                   type="button"
@@ -373,11 +335,11 @@ export function AIMemoryCenter({
                 <label className="ai-memory-card-use">
                   <input
                     type="checkbox"
-                    checked={selectedSourceIds.has(memory.sourceId)}
-                    disabled={memory.enabled === false || status !== 'ready'}
+                    checked={memory.sessionId === currentSessionId || selectedSourceIds.has(memory.sourceId)}
+                    disabled={memory.sessionId === currentSessionId || memory.enabled === false || status !== 'ready'}
                     onChange={(event) => setMemoryUsage(memory.sourceId, event.target.checked)}
                   />
-                  <span>本轮使用</span>
+                  <span>{memory.sessionId === currentSessionId ? '本助手记忆' : '授权本助手读取'}</span>
                 </label>
                 {memory.sessionId !== currentSessionId && (
                   <span className="ai-memory-primary-actions">

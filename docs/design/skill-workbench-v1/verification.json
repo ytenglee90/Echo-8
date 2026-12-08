@@ -1,0 +1,113 @@
+{
+  "version": 2,
+  "scope": "交互设计预览；未修改正式应用运行时代码；使用本地示例数据",
+  "checks": [
+    "设置只有两个栏目，无重复任务框、引用列表或连线画布页",
+    "统一多文件栏目、入口路由、跨文件草稿与显示名称同步；开关不会自动运行",
+    "工具关闭仍可执行连线任务；候选未保存不报成功；保存重试不增加生成、不复制节点",
+    "卡片、会话、设置逐字同步状态、身份及图标；成果入口共用同一节点 ID",
+    "定位成果选中原画布节点并打开完整正文",
+    "进度询问与讨论不覆盖任务、不触发执行",
+    "已有输出节点复用身份；待交接已有正文，但状态未提前完成",
+    "暂停保持步骤；输入变更暂停重核对；新尝试与停止不删除既有成果",
+    "只读摘要随原画布实虚线关系自动更新",
+    "四种宽度及深色显示无横向溢出"
+  ],
+  "observedStates": [
+    "待执行 · 等待任务",
+    "进行中 · 正在读取资料",
+    "进行中 · 正在读取技能规则",
+    "进行中 · 正在生成成果",
+    "进行中 · 正在保存成果",
+    "失败 · 保存成果失败",
+    "进行中 · 正在交付成果",
+    "已完成 · 成果已交付",
+    "待交接 · 成果已保存",
+    "已暂停 · 读取资料",
+    "已停止 · 保留已生成成果"
+  ],
+  "browserErrors": [],
+  "externalRequests": [],
+  "layouts": [
+    {
+      "width": 1056,
+      "screen": "conversation",
+      "overflow": 0
+    },
+    {
+      "width": 1056,
+      "screen": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 1056,
+      "screen": "process",
+      "overflow": 0
+    },
+    {
+      "width": 1056,
+      "screen": "editor",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "screen": "conversation",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "screen": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "screen": "process",
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "screen": "editor",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "screen": "conversation",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "screen": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "screen": "process",
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "screen": "editor",
+      "overflow": 0
+    },
+    {
+      "width": 320,
+      "screen": "conversation",
+      "overflow": 0
+    },
+    {
+      "width": 320,
+      "screen": "settings",
+      "overflow": 0
+    },
+    {
+      "width": 320,
+      "screen": "process",
+      "overflow": 0
+    },
+    {
+      "width": 320,
+      "screen": "editor",
+      "overflow": 0
+    }
+  ]
+}

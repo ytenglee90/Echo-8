@@ -1,4 +1,5 @@
 import { stripOperationCommands } from './command-parser.ts';
+import { conversationMentionRequest } from './conversation-mention-query.ts';
 
 const STOP_TERMS = new Set([
   '请你', '帮我', '这个', '这些', '那个', '一个', '进行', '内容', '根据', '需要', '然后', '以及',
@@ -24,6 +25,14 @@ export function memoryTermOccurrences(text: string): Array<{ term: string; index
       continue;
     }
     occurrences.push({ term: raw.toLocaleLowerCase('zh-CN'), index: match.index });
+    // Chinese prose often touches a number or a Latin name without spaces.
+    // Keep its Han terms searchable instead of treating the whole mixed run as one opaque token.
+    for (const han of raw.matchAll(/\p{Script=Han}{2,}/gu)) {
+      if (han[0].length <= 12) occurrences.push({ term: han[0], index: match.index + han.index });
+      for (let index = 0; index < han[0].length - 1; index++) occurrences.push({
+        term: han[0].slice(index, index + 2), index: match.index + han.index + index,
+      });
+    }
   }
   return occurrences;
 }
@@ -33,7 +42,8 @@ export function extractTerms(prompt: string): string[] {
     .replace(/@\[[^\]]+\]\(node:[a-z0-9:-]+\)/giu, ' ')
     .replace(/@\[[^\]]+\]/gu, ' ')
     .replace(/@(node:[a-z0-9:-]+)/giu, ' ');
-  return [...new Set(memoryTermOccurrences(clean).map((occurrence) => occurrence.term))]
+  const query = conversationMentionRequest(clean)?.topic ?? clean;
+  return [...new Set(memoryTermOccurrences(query).map((occurrence) => occurrence.term))]
     .filter((term) => !STOP_TERMS.has(term.toLocaleLowerCase('zh-CN')))
     .slice(0, 8);
 }

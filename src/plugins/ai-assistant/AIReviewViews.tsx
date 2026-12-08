@@ -31,6 +31,12 @@ export function AIContextReview({
         <em>{prepared.fullSummary?.sources.length ?? prepared.sources.length} 个来源</em>
       </header>
       {prepared.memoryRetrieval && <MemoryRetrievalReport prepared={prepared} />}
+      {prepared.memoryTopicRecall && <div className="ai-retrieval-report" role="status">
+        <strong>历史原文回查</strong>
+        <span>已检查 {prepared.memoryTopicRecall.originalsRead}/{prepared.memoryTopicRecall.originals} 份原文，
+          本轮提供 {prepared.memoryTopicRecall.evidenceEntries}/{prepared.memoryTopicRecall.relevantEntries} 条匹配记录。</span>
+        {!prepared.memoryTopicRecall.complete && <em>覆盖尚未完成，不能据此断言总次数、没有其他版本或不存在冲突。</em>}
+      </div>}
       {prepared.localMemoryDirective && <pre>{prepared.localMemoryDirective}</pre>}
       {prepared.fullSummary && <ul>{prepared.fullSummary.sources.map(source => (
         <li key={source.sourceId}>{source.title} · {source.length.toLocaleString()} 字符</li>
@@ -99,7 +105,7 @@ function MemoryRetrievalReport({ prepared }: { prepared: AIPreparedContext }) {
         已读取 {retrieval.evidenceMemories} 份相关原文
         {retrieval.deferredMemories > 0
           ? `，另有 ${retrieval.deferredMemories} 份相关资料未放入本次上下文`
-          : '，相关资料已全部放入本次上下文'}。
+          : '，本轮选取的证据已放入上下文；这不代表已核验全部历史'}。
       </span>
       {retrieval.contextBudgetExhausted && <em>本次上下文容量已满，未放入的资料不会被悄悄截断。</em>}
       {(retrieval.incompleteBlocksSkipped ?? 0) > 0 && (
@@ -130,7 +136,7 @@ function MemoryRetrievalReport({ prepared }: { prepared: AIPreparedContext }) {
           )}
           <span>
             候选上限 {retrieval.candidateLimit} 份
-            {retrieval.exhaustiveRequested ? ' · 本次执行了全面检索' : ''}
+            {retrieval.exhaustiveRequested ? ' · 本次请求全面检索，实际覆盖以读取记录为准' : ''}
           </span>
           {prepared.contextBudget && (
             <span>

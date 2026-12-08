@@ -7,7 +7,7 @@ export type NativeCanvasIntent =
   | ConnectionColorIntent
   | { kind: 'connection-inspect' }
   | { kind: 'action'; label: string }
-  | { kind: 'view'; action: 'zoom-in' | 'zoom-out' | 'reset-zoom' | 'focus' | 'select-all' | 'clear-selection' | 'minimap-open' | 'minimap-close' }
+  | { kind: 'view'; action: 'zoom-in' | 'zoom-out' | 'reset-zoom' | 'focus' | 'focus-all' | 'select-all' | 'clear-selection' | 'minimap-open' | 'minimap-close' }
   | { kind: 'preset'; id: 'bright' | 'dark' | 'eye-care' }
   | { kind: 'copy' | 'cut'; expectedCount?: number; expectedKind?: 'text-node' | 'group' }
   | { kind: 'paste' | 'undo' | 'redo' }
@@ -38,6 +38,8 @@ export function nativeCanvasIntent(prompt: string): NativeCanvasIntent | undefin
   const connectionColor = connectionColorIntent(text);
   if (connectionColor) return connectionColor;
   const views: Array<[RegExp, Extract<NativeCanvasIntent, { kind: 'view' }>['action']]> = [
+    [/^(?:聚焦|定位)(?:到|至)?(?:当前画布(?:上|中)?的?)?(?:(?:所有|全部)(?:的)?)?(?:节点|卡片)(?:的)?(?:中间|中央|中心)$/u, 'focus-all'],
+    [/^(?:聚焦|定位)(?:到|至)?(?:所有|全部)(?:的)?(?:节点|卡片)$/u, 'focus-all'],
     [/^(?:放大|放大画布|画布放大)(?:一点|一级)?$/u, 'zoom-in'],
     [/^(?:缩小|缩小画布|画布缩小)(?:一点|一级)?$/u, 'zoom-out'],
     [/^(?:重置缩放|恢复(?:原始|默认)缩放|(?:缩放|画布缩放)(?:恢复|改为|设为)100%)$/u, 'reset-zoom'],

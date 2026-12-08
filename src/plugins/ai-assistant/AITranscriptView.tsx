@@ -39,6 +39,12 @@ export function AITranscriptView({
     <div className="ai-chat-transcript" role="log" aria-label="AI 对话记录" tabIndex={0}>
       {messages.map((message) => (
         <article className={`ai-chat-bubble ${message.role}`} key={message.key}>
+          {message.memoryRecall && <details className="ai-reasoning-block">
+            <summary>本轮原文回查</summary>
+            <p>已检查 {message.memoryRecall.originalsRead}/{message.memoryRecall.originals} 份允许的原文，
+              提供 {message.memoryRecall.evidenceEntries}/{message.memoryRecall.relevantEntries} 条匹配记录。</p>
+            <p>{message.memoryRecall.complete ? '匹配范围内的记录已回读；已保存原文的引用可点击查看。' : '覆盖未完成，本轮不能确认完整总次数或断言不存在其他版本。'}</p>
+          </details>}
           {message.retrieval && <details className="ai-reasoning-block">
             <summary>本轮检索方式</summary>
             <p>关键词检索{message.retrieval.attempted.map(kind => kind === 'local' ? ' · 尝试本地语义' : ' · 尝试云端补查').join('')}</p>

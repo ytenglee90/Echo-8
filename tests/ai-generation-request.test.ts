@@ -158,6 +158,19 @@ test('mechanical canvas prompts advertise a smaller tool set but descriptive bod
   assert.ok(JSON.stringify(simple).length < JSON.stringify(described).length * 0.75);
 });
 
+test('JSON-only canvas connections receive actual scoped tool schemas instead of guessing argument names',async()=>{
+  const context={capabilities:{requestAll:async()=>[],request:async(key:string)=>{
+    if(key==='ai.provider.catalog@1')return {activeId:'provider:1',options:[{id:'provider:1',structuredOutputSupported:true}]};
+    if(key==='canvasControl.context@3')return {instruction:'',objectDirectory:''};
+    assert.equal(key,'canvasControl.agentQuery@1');return {nodes:[],groups:[],connections:[],total:0,available:{nodes:true,groups:true,connections:true}};
+  }},diagnostics:{warn(){}}} as unknown as PluginContext;
+  const request=await buildGenerateRequest(context,{...preparedContext(),operation:'canvas-control',prompt:'把写着铜片的卡片移动到人物卡上方',sources:[],memoryRetrieval:undefined},{templates:[]});
+  assert.equal(request.canvasAgentTransport,'json');assert.equal(request.tools,undefined);
+  const schemas=request.messages.find(message=>message.content.startsWith('当前 JSON 工具参数目录'))!.content;
+  assert.match(schemas, /"required":\["mode"\]/u);assert.match(schemas,/"name":"read_canvas"/u);
+  assert.equal(request.messages.at(-1)!.content,'用户要求（原文）：\n把写着铜片的卡片移动到人物卡上方');
+});
+
 test('fresh canvas requests use selection without past plans, while a follow-up sends only concise current status', async () => {
   const modes: string[] = [];
   const context = { capabilities: { requestAll: async () => [], request: async (key: string, input?: { query?: { mode: string } }) => {
@@ -205,7 +218,7 @@ test('filling a named card sends one card and the previous draft, with the norma
   assert.equal(request.messages.filter(message => message.content.startsWith('<untrusted-canvas-objects>')).length, 1);
   assert.match(wire, /姓名|身份|人物卡设计内容/u);
   assert.doesNotMatch(wire, /无关武器卡|旧摆放|重复目录|width|记忆执行协议/u);
-  assert.deepEqual(request.tools?.map(tool => tool.function.name), ['query_canvas', 'read_canvas', 'propose_canvas_plan']);
+  assert.deepEqual(request.tools?.map(tool => tool.function.name), ['replace_canvas_text', 'query_canvas', 'read_canvas', 'propose_canvas_plan']);
   assert.doesNotMatch(JSON.stringify(request.tools), /"placements"|"setting"/u);
 });
 

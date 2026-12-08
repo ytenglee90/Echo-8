@@ -2,6 +2,8 @@ import { workspaceSimpleControl } from './workspace-controls.ts';
 import { workspaceRequestText } from './workspace-request-intent.ts';
 import type { WorkspacePlanStep } from '../protocols/workspace-actions.ts';
 import { readWorkspaceSelectionReference, type WorkspaceSelectionReference } from './workspace-selection-reference.ts';
+import { workspaceRequirements } from './workspace-semantic-plan.ts';
+import { isRecord } from '../core/contracts.ts';
 
 export { workspaceSurfaceAction } from './workspace-controls.ts';
 
@@ -10,6 +12,7 @@ const DECIMAL = '[0-9０-９]+(?:[.．][0-9０-９]+)?';
 const NUMBER = DECIMAL + '|[零〇一二两三四五六七八九十百点]+';
 const NODE = /(?:空白|空|文字|文本)?(?:卡片?|节点|文本框)$/u;
 const NODE_TYPE = /(?:卡片?|节点|文本框)$/u;
+const EDITOR_SURFACE = '(?:编辑器|编辑区(?:域)?|编辑窗格|编辑面板|编辑窗口|编辑页|写作区)';
 const VIEW = '(?:(?:当前|现在|现有|原来)(?:的)?)?(?:画布|视图|视口|画面)?(?:的)?';
 const ZOOM = '(?:缩放(?:比例|倍率)?|倍率|比例)';
 const PERCENT = '(?:百分之(' + NUMBER + ')|(' + NUMBER + ')\\s*[%％])';
@@ -49,28 +52,53 @@ const zoomQuestion = /^(?:(?:告诉我|查询|查看|查(?:看)?一下|读(?:出
 export interface WorkspaceLanguageStep extends WorkspacePlanStep {
   selection?: WorkspaceSelectionReference;
   group?: { title: string };
+  /** Parser-only quotation provenance; removed before submitting the public plan. */
+  literalTargets?: string[];
 }
 type Action = Omit<WorkspaceLanguageStep, 'id' | 'dependsOn' | 'when'>;
 type Title = (value: string) => string;
 
-/** Bind singular pronouns only to an explicit earlier node in the same complete local request. */
-export function bindLocalWorkspacePronouns<T extends Pick<WorkspacePlanStep, 'action' | 'arguments'>>(
-  input: T[], previous?: Record<string, unknown>, literal = false,
-): { steps: T[]; target?: Record<string, unknown> } | undefined {
+const singularReference = /^(?:它|其|这个|这张卡|这张卡片|刚才那张|刚才打开的(?:卡片|节点))$/u;
+const pairReference = /^(?:前者|后者)$/u;
+/** Bind only within the current request. Two explicit operands support 前者/后者, never an ambiguous 它. */
+export function bindLocalWorkspacePronouns<T extends Pick<WorkspaceLanguageStep, 'action' | 'arguments' | 'literalTargets'>>(
+  input: T[], previous?: Record<string, unknown>, literal = false, previousPair?: Record<string, unknown>[],
+): { steps: T[]; target?: Record<string, unknown>; pair?: Record<string, unknown>[] } | undefined {
   let target = previous;
+  let pair = previousPair;
   const steps: T[] = [];
   for (const step of input) {
-    const candidate = step.arguments?.target as Record<string, unknown> | undefined;
-    let bound = step;
-    if (candidate && typeof candidate.title === 'string' && !literal && /^(?:它|这张卡|这张卡片|刚才那张|刚才打开的(?:卡片|节点))$/u.test(candidate.title)) {
-      if (!target) return undefined;
-      bound = { ...step, arguments: { ...step.arguments, target: { ...target } } };
+    const args = { ...step.arguments };
+    let usedPair = false;
+    for (const key of ['target', 'from', 'to']) {
+      const candidate = args[key];
+      if (!isRecord(candidate) || typeof candidate.title !== 'string' || literal || step.literalTargets?.includes(key)) continue;
+      if (singularReference.test(candidate.title) || pairReference.test(candidate.title)) {
+        const antecedent = pairReference.test(candidate.title) ? pair?.[candidate.title === '前者' ? 0 : 1] : target;
+        if (!antecedent) return undefined;
+        usedPair ||= pairReference.test(candidate.title);
+        args[key] = { ...antecedent };
+      }
     }
-    if (bound.arguments?.target) target = bound.arguments.target as Record<string, unknown>;
-    else if (bound.arguments?.targets || bound.arguments?.from || bound.arguments?.to) target = undefined;
+    const bound = step.arguments ? { ...step, arguments: args } : step;
+    const operands = Array.isArray(args.targets) ? args.targets.filter(isRecord) :
+      [args.from, args.to].filter(isRecord);
+    if (operands.length) {
+      target = operands.length === 1 ? operands[0] : undefined;
+      pair = operands.length === 2 ? operands : undefined;
+    } else if (isRecord(args.target)) {
+      target = args.target;
+      if (!usedPair) pair = undefined;
+    }
     steps.push(bound);
   }
-  return { steps, target };
+  if (input.length === 2 && input.every(step => isRecord(step.arguments?.target) &&
+    typeof step.arguments.target.title === 'string' && (step.literalTargets?.includes('target') ||
+      !singularReference.test(step.arguments.target.title) && !pairReference.test(step.arguments.target.title)))) {
+    pair = steps.map(step => step.arguments!.target as Record<string, unknown>);
+    target = undefined;
+  }
+  return { steps, target, pair };
 }
 
 function objectAction(text: string, title: Title, literal: Title): Action | undefined {
@@ -106,9 +134,9 @@ function objectAction(text: string, title: Title, literal: Title): Action | unde
   }
   const immersive = /^(?:全屏(?:阅读|编辑)\s*(.+)|(?:进入|切到|打开|切换到)\s*(.+?)\s*的(?:沉浸(?:式)?(?:编辑|写作)|(?:专注|全屏)写作)(?:模式)?|打开\s*(.+?)[，,]\s*(?:进入|切到)?\s*(?:沉浸(?:式)?(?:编辑|写作)|专注写作)(?:模式)?|(?:让|把|将)\s*(.+?)\s*(?:进入|切换到)(?:沉浸(?:式)?(?:编辑|写作)|专注写作)(?:模式)?)$/u.exec(text);
   if (immersive) return { action: 'editor.immersive.enter', arguments: target(immersive[1] ?? immersive[2] ?? immersive[3] ?? immersive[4]!) };
-  const reversedEditor = /^(?:把|将)\s*(.+?)(?:的)?(?:正文|编辑器|编辑窗格)\s*(打开|关掉|关闭)$/u.exec(text);
+  const reversedEditor = new RegExp('^(?:把|将)\\s*(.+?)(?:的)?(?:正文|'+EDITOR_SURFACE+')\\s*(打开|关掉|关闭)$','u').exec(text);
   if (reversedEditor) return { action: reversedEditor[2] === '打开' ? 'editor.open' : 'editor.close', arguments: target(reversedEditor[1]!) };
-  const namedEditor = /^(?:打开|展开|进入|编辑|阅读)\s*(.+?)(?:的)?(?:正文|编辑器|编辑窗格|编辑页)$/u.exec(text);
+  const namedEditor = new RegExp('^(?:打开|展开|进入|编辑|阅读)\\s*(.+?)(?:的)?(?:正文|'+EDITOR_SURFACE+')$','u').exec(text);
   if (namedEditor && /^(?:当前)?选中/u.test(namedEditor[1]!)) return undefined;
   if (namedEditor) return { action: 'editor.open', arguments: target(namedEditor[1]!) };
   const explicitNode = /^(打开|编辑|阅读|关闭|关掉)\s*(.+)$/u.exec(text);
@@ -116,7 +144,7 @@ function objectAction(text: string, title: Title, literal: Title): Action | unde
     (/^\uE000\d+\uE001$/u.test(explicitNode[2]!) || /^(?:空白\s*[0-9０-９]+|未命名(?:节点|卡片)|.+(?:节点|卡片))$/u.test(explicitNode[2]!))) {
     return { action: /关闭|关掉/u.test(explicitNode[1]!) ? 'editor.close' : 'editor.open', arguments: target(explicitNode[2]!) };
   }
-  const close = /^(?:关闭\s*(.+?)(?:的)?(?:编辑窗格|编辑器|编辑页)|把(?:右侧)?\s*(.+?)(?:那个|的)?编辑器关掉|不再显示\s*(.+?)编辑页)$/u.exec(text);
+  const close = new RegExp('^(?:关闭\\s*(.+?)(?:的)?'+EDITOR_SURFACE+'|把(?:右侧)?\\s*(.+?)(?:那个|的)?'+EDITOR_SURFACE+'关掉|不再显示\\s*(.+?)'+EDITOR_SURFACE+')$','u').exec(text);
   if (close) return { action: 'editor.close', arguments: target(close[1] ?? close[2] ?? close[3]!) };
   const open = /^(?:(?:在|用)(?:右侧|右边|编辑区|编辑器|编辑窗格)(?:中|里)?(?:打开|阅读|编辑)\s*(.+)|(?:把|将)\s*(.+?)\s*(?:显示|打开|放)在(?:右侧|右边|编辑区|编辑窗格)(?:中|里)?|(?:打开|编辑)\s*(.+?)\s*(?:到|至|在)(?:右侧|右边|编辑区|编辑窗格)(?:中|里)?)$/u.exec(text);
   if (open) return { action: 'editor.open', arguments: target(open[1] ?? open[2] ?? open[3]!) };
@@ -125,7 +153,7 @@ function objectAction(text: string, title: Title, literal: Title): Action | unde
   const annotation = /^(?:给|在)\s*(.+?)(?:上|旁边)?\s*(?:加(?:上|个|一条)?|添加(?:一条)?|记(?:个|一条)?)\s*(?:标注|注释|批注)\s*[：:]?\s*(.+)$/u.exec(text);
   if (annotation) return { action: 'annotation.add', arguments: { ...target(annotation[1]!), body: literal(annotation[2]!) } };
   const ungroup = /^(?:解(?:散|除)\s*(.+?)(?:但保留(?:成员|卡片))?|(?:把|将)\s*(.+?)\s*解组)$/u.exec(text);
-  if (ungroup && /组$/u.test(ungroup[1] ?? ungroup[2]!)) {
+  if (ungroup && /组$/u.test(ungroup[1] ?? ungroup[2]!) && !/^(?:群组|分组|组)$/u.test(ungroup[1] ?? ungroup[2]!)) {
     return { action: 'group.ungroup', group: { title: literal(ungroup[1] ?? ungroup[2]!) } };
   }
   const connection = /^(?:把|将)\s*(.+?)\s*用(虚线|实线)(?:连(?:接)?到|指向)\s*(.+)$/u.exec(text);
@@ -229,9 +257,9 @@ export function compileWorkspaceLanguage(prompt: string, knownTitles: ReadonlySe
   const literal = (value: string) => value.trim().replace(/\uE000(\d+)\uE001/gu, (_match, index: string) => quotes[Number(index)]!);
   const title = (value: string) => {
     const raw = literal(value);
-    if (knownTitles.has(workspaceNameKey(raw))) return raw;
     const unwrapped = value.trim().replace(/^(?:那[张个]|这[张个]|一[张个])?\s*(?:叫做?|名为|名叫|标题为|名称为)?\s*/u, '');
-    if (/^\uE000\d+\uE001/u.test(unwrapped)) return literal(unwrapped.replace(/\s*(?:的|这张|那张)?\s*(?:卡片?|节点|文本框)?$/u, ''));
+    if (/^\uE000\d+\uE001/u.test(unwrapped)) return unwrapped.replace(/\s*(?:的|这张|那张)?\s*(?:卡片?|节点|文本框)?$/u, '');
+    if (knownTitles.has(workspaceNameKey(raw))) return raw;
     if (knownTitles.has(workspaceNameKey(unwrapped))) return unwrapped;
     const stripped = unwrapped.replace(NODE_TYPE, '').replace(/(?:的|这张|那张|那个)$/u, '').trim();
     return stripped || raw;
@@ -240,6 +268,17 @@ export function compileWorkspaceLanguage(prompt: string, knownTitles: ReadonlySe
     .replace(/^(?:(?:麻烦|请|帮我|给我|我要|我想要|先|再|让我|带我)\s*)+/u, '')
     .replace(/^(?:仍然用|继续用)(?=\s*(?:[0-9０-９]|百分之))/u, '保持')
     .replace(/(?:一下|吧)$/u, '').trim(), title, literal);
+  const decode = (action: Action): Action => {
+    const literalTargets = ['target', 'from', 'to'].filter(key => {
+      const value = action.arguments?.[key];
+      return isRecord(value) && typeof value.title === 'string' && /\uE000/u.test(value.title) &&
+        (singularReference.test(literal(value.title)) || pairReference.test(literal(value.title)));
+    });
+    const restore = (value: unknown): unknown => typeof value === 'string' ? literal(value) : Array.isArray(value) ? value.map(restore) :
+      isRecord(value) ? Object.fromEntries(Object.entries(value).map(([key, field]) => [key, restore(field)])) : value;
+    return { ...action, ...(action.arguments ? { arguments: restore(action.arguments) as Record<string, unknown> } : {}),
+      ...(literalTargets.length ? { literalTargets } : {}) };
+  };
   const separator = /[,，;；。]\s*|\s*(?:然后|接着|随后|最后|并且|同时|并|以及|和|(?<!不)再)(?=\s*(?:打开|关闭|开启|展开|收起|关掉|进入|退出|切换|切到|聚焦|缩放|保持|把|将|给|显示|隐藏|删除|移除|修改|设置|保存|新建|创建|撤销|重做|启用|停用|放大|缩小))/u;
   const parseParallel = (value: string): Action[] | undefined => {
     const parallel = /^(打开|展开|关闭|关掉|显示|隐藏)\s*(.+?)(的正文|的编辑器|的编辑窗格|的编辑页)?$/u.exec(workspaceRequestText(value));
@@ -252,24 +291,31 @@ export function compileWorkspaceLanguage(prompt: string, knownTitles: ReadonlySe
         ? { ...action!, arguments: { ...action!.arguments, mode: 'add' } } : action!) : undefined;
   };
   const parallel = !separator.test(text) ? parseParallel(text) : undefined;
-  if (parallel) return parallel.map((action, index) => ({ id: 'parallel-' + index, ...action }));
+  if (parallel) return parallel.map((action, index) => ({ id: 'parallel-' + index, ...decode(action) }));
   // A location pair belongs to one action even when it contains a comma.
   const single = !separator.test(text) || nodeMove.test(text) || relativeTenths.test(text.replace(/^(?:把|将)/u, '')) ||
     /^打开.+[，,]\s*(?:进入|切到)?\s*(?:沉浸(?:式)?(?:编辑|写作)|专注写作)(?:模式)?$/u.test(text) ? parse(text) : undefined;
-  if (single) return [{ id: single.action === 'viewport.set' ? 'viewport' : 'step-1', ...single }];
-  const clauses = text.split(separator).map(clause => clause.trim()).filter(Boolean);
+  if (single) return [{ id: single.action === 'viewport.set' ? 'viewport' : 'step-1', ...decode(single) }];
+  const clauses = workspaceRequirements(text).map(req => req.text);
   if (clauses.length < 2 || clauses.length > 24) return undefined;
   const actions: Action[] = [];
   let previousTarget: Record<string, unknown> | undefined;
+  let previousPair: Record<string, unknown>[] | undefined;
   for (const clause of clauses) {
     if (noMovement.test(clause.trim())) continue;
     const multiple = parseParallel(clause);
-    if (multiple) { actions.push(...multiple); previousTarget = undefined; continue; }
+    if (multiple) {
+      actions.push(...multiple); previousTarget = undefined;
+      const operands = multiple.map(action => action.arguments?.target).filter(isRecord);
+      previousPair = operands.length === 2 ? operands : undefined;
+      continue;
+    }
     const parsed = parse(clause);
     if (!parsed) return undefined;
-    const bound = bindLocalWorkspacePronouns([parsed], previousTarget, /\uE000/u.test(clause));
+    const bound = bindLocalWorkspacePronouns([parsed], previousTarget, false, previousPair);
     if (!bound) return undefined;
     previousTarget = bound.target;
+    previousPair = bound.pair;
     const action = bound.steps[0]!;
     const last = actions.at(-1);
     if (last?.action === 'viewport.set' && action.action === 'viewport.set' &&
@@ -281,6 +327,6 @@ export function compileWorkspaceLanguage(prompt: string, knownTitles: ReadonlySe
     actions.some(action => !['viewport.set', 'viewport.read', 'minimap.open', 'minimap.close', 'minimap.read'].includes(action.action))) return undefined;
   return actions.length ? actions.map((action, index) => ({
     id: action.action === 'viewport.set' && index === 0 ? 'viewport' : action.action.startsWith('minimap.') &&
-      actions.filter(item => item.action.startsWith('minimap.')).length === 1 ? 'minimap' : 'step-' + (index + 1), ...action,
+      actions.filter(item => item.action.startsWith('minimap.')).length === 1 ? 'minimap' : 'step-' + (index + 1), ...decode(action),
   })) : undefined;
 }

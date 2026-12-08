@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
 import type { DomainSnapshot } from '../src/core/contracts.ts';
 import { createContentStorage } from '../src/plugins/text-node/content-storage.ts';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
 import { PROJECT_FILE_EXTENSION, type ProjectSource } from '../src/protocols/files.ts';
+import { waitForCanvasCommands } from '../e2e/helpers/canvas-ready.ts';
 
 const NODE_COUNT = 2_000;
 const CONNECTION_COUNT = 1_600;
@@ -11,7 +13,7 @@ const OPEN_BUDGET_MS = 15_000;
 const FULL_SELECTION_BUDGET_MS = 5_000;
 const EDITOR_BUDGET_MS = 5_000;
 
-test('a real browser opens, culls and edits the supported extreme canvas envelopes', async ({ page }) => {
+test('a real browser opens, culls and edits the supported extreme canvas envelopes', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const failures: string[] = [];
   page.on('pageerror', (error) => failures.push(error.message));
@@ -25,6 +27,9 @@ test('a real browser opens, culls and edits the supported extreme canvas envelop
   await openProjectBlob(page, project);
   const hugeNode = page.getByRole('article', { name: '文本节点：浏览器极限节点 0000' });
   await expect(hugeNode).toBeVisible({ timeout: OPEN_BUDGET_MS });
+  // The import paints before its recovery checkpoint releases the formal lane.
+  // Count that readiness work as opening, rather than charging it to the next map click.
+  await waitForCanvasCommands(page);
   const openMs = performance.now() - openedAt;
   expect(openMs).toBeLessThan(OPEN_BUDGET_MS);
 
@@ -34,7 +39,8 @@ test('a real browser opens, culls and edits the supported extreme canvas envelop
   const mapOpenedAt = performance.now();
   await page.getByRole('button', { name: '打开小地图', exact: true }).click();
   await expect(page.locator('[data-map-node]')).toHaveCount(NODE_COUNT);
-  expect(performance.now() - mapOpenedAt).toBeLessThan(FULL_SELECTION_BUDGET_MS);
+  const mapMs = performance.now() - mapOpenedAt;
+  expect(mapMs).toBeLessThan(FULL_SELECTION_BUDGET_MS);
   // Keep the navigator open through selection, panning and the huge-document edit below.
 
   const zoomStatus = page.locator('.canvas-zoom-status input');
@@ -54,7 +60,8 @@ test('a real browser opens, culls and edits the supported extreme canvas envelop
   await expect(page.locator('.selection-lasso')).toBeVisible();
   await page.mouse.up();
   await expect(page.locator('.selection-lasso')).toHaveCount(0);
-  expect(performance.now() - lassoAt).toBeLessThan(FULL_SELECTION_BUDGET_MS);
+  const lassoMs = performance.now() - lassoAt;
+  expect(lassoMs).toBeLessThan(FULL_SELECTION_BUDGET_MS);
 
   await zoomStatus.fill('100');
   await zoomStatus.press('Enter');
@@ -79,7 +86,8 @@ test('a real browser opens, culls and edits the supported extreme canvas envelop
       timeout: FULL_SELECTION_BUDGET_MS,
     },
   );
-  expect(performance.now() - selectedAt).toBeLessThan(FULL_SELECTION_BUDGET_MS);
+  const selectionMs = performance.now() - selectedAt;
+  expect(selectionMs).toBeLessThan(FULL_SELECTION_BUDGET_MS);
 
   // Dense connection rendering uses transparent hit geometry around thin
   // curves. A visibly separated point must remain canvas background rather
@@ -118,12 +126,14 @@ test('a real browser opens, culls and edits the supported extreme canvas envelop
   await hugeNode.dblclick();
   const editor = page.locator('.editor-writing-area').first();
   await expect(editor).toBeVisible({ timeout: EDITOR_BUDGET_MS });
-  expect(performance.now() - editorAt).toBeLessThan(EDITOR_BUDGET_MS);
+  const editorMs = performance.now() - editorAt;
+  expect(editorMs).toBeLessThan(EDITOR_BUDGET_MS);
   await editor.focus();
   const inputAt = performance.now();
   await page.keyboard.insertText('可编辑');
   await expect(editor).toContainText('可编辑');
-  expect(performance.now() - inputAt).toBeLessThan(EDITOR_BUDGET_MS);
+  const inputMs = performance.now() - inputAt;
+  expect(inputMs).toBeLessThan(EDITOR_BUDGET_MS);
   const editorMetrics = page.locator('.editor-metrics').first();
   await expect(editorMetrics).not.toContainText('统计中', { timeout: OPEN_BUDGET_MS });
   const editorCount = (await editorMetrics.textContent())?.match(/字数\s+([\d,]+)/u)?.[1];
@@ -132,6 +142,10 @@ test('a real browser opens, culls and edits the supported extreme canvas envelop
     timeout: OPEN_BUDGET_MS,
   });
   expect(failures).toEqual([]);
+  const metrics = JSON.stringify({nodes:NODE_COUNT,connections:CONNECTION_COUNT,textCharacters:HUGE_TEXT_LENGTH,openMs,mapMs,lassoMs,selectionMs,editorMs,inputMs});
+  const metricsPath = testInfo.outputPath('performance-metrics.json');
+  await writeFile(metricsPath, metrics);
+  await testInfo.attach('performance-metrics', {contentType:'application/json',path:metricsPath});
 });
 
 async function openApplication(page: Page): Promise<void> {

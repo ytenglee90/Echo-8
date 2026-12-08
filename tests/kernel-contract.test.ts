@@ -2565,7 +2565,7 @@ test('object-level appearance migrations keep legacy records inheriting global c
     await annotationMigration.migrate({ annotations: { [legacyAnnotation.id]: legacyAnnotation } }),
     { annotations: { [legacyAnnotation.id]: legacyAnnotation } },
   );
-  assert.equal(connections.manifest.dataVersion, 14);
+  assert.equal(connections.manifest.dataVersion, 19);
   assert.equal(groups.manifest.dataVersion, 2);
   assert.equal(annotations.manifest.dataVersion, 2);
 });
@@ -2612,7 +2612,7 @@ test('global palette persists one contrast-safe connection curve color through t
 
   const source = await kernel.router.ask<ProjectSource>('system.project.source', undefined, 'core.test');
   const descriptor = source.plugins.find((plugin) => plugin.id === 'connections');
-  assert.equal(descriptor?.dataVersion, 14);
+  assert.equal(descriptor?.dataVersion, 19);
   assert.deepEqual(descriptor?.namespaces.sort(), ['connectionAppearance', 'connectionJunction', 'connections']);
 
   const reopened = new ApplicationKernel([
@@ -4882,7 +4882,7 @@ test('title-bar connections stay pinned to title endpoints through movement and 
   assert.deepEqual([resizedConnection.labelWidth, resizedConnection.labelHeight, resizedConnection.revision], [286, 96, 3]);
 
   const source = await harness.router.ask<ProjectSource>('system.project.source', undefined, 'core.test');
-  assert.equal(source.plugins.find((plugin) => plugin.id === 'connections')?.dataVersion, 14);
+  assert.equal(source.plugins.find((plugin) => plugin.id === 'connections')?.dataVersion, 19);
   const reopened = new ApplicationKernel([
     textNodePlugin,
     createSelectionPlugin(),
@@ -8421,7 +8421,8 @@ test('AI assistant streams ordinary answers without creating a write-back propos
               yield { type: 'delta' as const, delta: '逐字' };
               await Promise.resolve();
               yield { type: 'delta' as const, delta: '生成完成 [来源 1]' };
-              yield { type: 'complete' as const, usage: { outputTokens: 6 } };
+              yield { type: 'complete' as const, usage: { outputTokens: 6 },
+                providerContinuation: { version: 1 as const, reasoningContent: 'request-local-provider-continuation-sentinel' } };
             })(),
           };
         },
@@ -8483,6 +8484,7 @@ test('AI assistant streams ordinary answers without creating a write-back propos
   assert.equal(deltas.join(''), '逐字生成完成 [来源 1]');
   assert.equal(reasoningDeltas.join(''), '内部分析');
   assert.equal(generated.proposals.length, 0);
+  assert.doesNotMatch(JSON.stringify(harness.store.snapshot()), /request-local-provider-continuation-sentinel|providerContinuation/u);
   assert.equal(generated.responseDetails.some((detail) =>
     detail.sessionId === state.activeSessionId && detail.reasoning === '内部分析'), true);
   assert.deepEqual(
@@ -8505,10 +8507,10 @@ test('AI assistant streams ordinary answers without creating a write-back propos
 
   await harness.plugins.stop('ai-assistant');
   await harness.plugins.start('ai-assistant');
-  assert.equal(
-    (await harness.router.ask<AIPromptTemplateCatalog>('ai.promptTemplates', undefined, 'core.test')).activeTemplateId,
-    savedTemplate.id,
-  );
+  const migratedCatalog=await harness.router.ask<AIPromptTemplateCatalog>('ai.promptTemplates',undefined,'core.test');
+  assert.equal(migratedCatalog.activeTemplateId,undefined);
+  assert.ok(migratedCatalog.templates.some(template=>template.id===savedTemplate.id));
+  assert.ok(Object.values(harness.store.snapshot().workspace.namespaces.aiSkillPackages??{}).some(skill=>(skill as {name?:string}).name==='结构审查'));
 });
 
 test('AI assistant retries a failed send and repeats a successful answer without duplicating the original question', async () => {
@@ -8693,11 +8695,9 @@ test('AI assistant retry survives an unchanged current-conversation memory range
     const memories = await harness.router.ask<AIMemoryIndexRecord[]>('ai.memoryIndexes', undefined, 'core.test');
     return memories.find((item) => item.sessionId === initial.session.id);
   });
-  await waitFor(async () => {
-    const state = await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test');
-    return state.assistants.find((item) => item.id === initial.assistant.id)
-      ?.memorySourceIds?.includes(memory.sourceId) ? true : undefined;
-  });
+  const afterSave = await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test');
+  assert.equal(afterSave.assistants.find(item => item.id === initial.assistant.id)?.memorySourceIds?.includes(memory.sourceId) ?? false, false);
+  await harness.router.dispatch('ai.assistant.setMemories', { assistantId: initial.assistant.id, sourceIds: [memory.sourceId] }, 'core.test');
 
   prepared = undefined;
   await harness.router.dispatch('ai.context.prepare', {
@@ -8845,20 +8845,22 @@ test('AI evidence keeps complete Markdown tables and lists and estimates Chinese
   await harness.router.dispatch('ai.context.prepare', {
     sessionId: state.activeSessionId,
     prompt: 'ProjectZephyr 当前状态是什么',
+    references: [{ sourceId: table.id, token: 'ProjectZephyr' }],
     operation: 'general',
   }, 'core.test');
   const tableContext = await waitFor(async () => latest?.sources.some((source) => source.sourceId === table.id) ? latest : undefined);
-  assert.equal(tableContext.sources.find((source) => source.sourceId === table.id)?.boundary, 'markdown-table');
+  assert.equal(tableContext.sources.find((source) => source.sourceId === table.id)?.text, '| 环境 | 项目 | 状态 |\n| --- | --- | --- |\n| 生产 | ProjectZephyr | 已上线 |');
   assert.equal(tableContext.sources.find((source) => source.sourceId === table.id)?.complete, true);
   assert.ok(tableContext.estimatedTokens > 0);
   latest = undefined;
   await harness.router.dispatch('ai.context.prepare', {
     sessionId: state.activeSessionId,
     prompt: 'ProjectNimbus 回滚步骤是什么',
+    references: [{ sourceId: list.id, token: 'ProjectNimbus' }],
     operation: 'general',
   }, 'core.test');
   const listContext = await waitFor(async () => latest?.sources.some((source) => source.sourceId === list.id) ? latest : undefined);
-  assert.equal(listContext.sources.find((source) => source.sourceId === list.id)?.boundary, 'markdown-list');
+  assert.equal(listContext.sources.find((source) => source.sourceId === list.id)?.text, '- 停止 ProjectNimbus 流量\n- 恢复上一版本\n  - 核对数据库版本\n- 重新放量');
   assert.equal(listContext.sources.find((source) => source.sourceId === list.id)?.complete, true);
   remove();
 });
@@ -9324,7 +9326,8 @@ test('AI keeps exact transcript, creates reviewable proposals and accepts output
     .find((item) => item.sourceId === memoryIndex.sourceId)?.enabled, true);
   const viewHistoryBefore = harness.history.getState().undoCount;
   await harness.router.dispatch('ai.setView', 'memory', 'core.test');
-  assert.equal((await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test')).view, 'memory');
+  assert.equal((await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test')).view, 'chat');
+  assert.equal((await harness.router.ask<{section:string}>('ai.agent.options@1',undefined,'core.test')).section,'memory');
   assert.equal(harness.history.getState().undoCount, viewHistoryBefore);
   await harness.router.dispatch('ai.setComposerHeight', { height: 240 }, 'core.test');
   assert.equal(
@@ -9960,8 +9963,9 @@ test('AI inline @ commands and references resolve without UI dropdown state', ()
   ]);
   assert.equal(nodeMatches[0].token.includes('node:exact'), false);
   assert.notEqual(nodeMatches[0].token, nodeMatches[1].token);
-  assert.equal(buildAIMentionSuggestions('润', sources)[0]?.label, '@润色');
-  assert.equal(buildAIMentionSuggestions('改善表达', sources)[0]?.label, '@润色');
+  assert.deepEqual(buildAIMentionSuggestions('润', sources), []);
+  assert.deepEqual(buildAIMentionSuggestions('改善表达', sources), []);
+  assert.ok(buildAIMentionSuggestions('', sources).every(item => item.kind === 'source'));
   assert.equal(buildAIMentionSuggestions('完全不存在', sources).length, 0);
   assert.equal(buildAIMentionSuggestions('', sources, 3).length, 3);
 });

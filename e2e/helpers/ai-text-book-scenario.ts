@@ -27,9 +27,7 @@ export function aiTextBookScenarios(url: string): void {
     }
     await page.getByRole('article', { name: /文本节点：正文｜第001卷·第001章/u }).hover();
     const hint = page.getByRole('tooltip').filter({ hasText: '关联连线' });
-    await expect(hint).toContainText('关联连线 · 3 条');
-    await expect(hint).toContainText('实线 · 下一章 · 指向正文｜第001卷·第002章');
-    await expect(hint).toContainText('虚线 · 引用 · 来自配角｜沈青');
+    await expect(hint).toHaveCount(0);
     await expect(page.locator('.connection-path.related-hover')).toHaveCount(3);
     await expect(page.locator('.connection-path.related-hover.title-connection')).toHaveCount(1);
     await expect(page.locator('.connection-path.selected')).toHaveCount(0);

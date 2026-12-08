@@ -1,0 +1,27 @@
+'use client';
+import {useEffect,useState} from 'react';
+import type {ViewClient} from '../../core/contracts.ts';
+import type {AssistantContextView as ContextView,AssistantContextCategory,AssistantContextItem} from '../../protocols/assistant-context.ts';
+
+const categories:Record<AssistantContextCategory,string>={task:'当前任务',rules:'必读规则',flow:'上游成果',reference:'参考资料',memory:'授权记忆',protocol:'工具与封装'};
+const statuses:Record<AssistantContextItem['status'],string>={included:'完整采用',excerpt:'采用节选',omitted:'未采用',lazy:'按需附件',checked:'应用已校验',missing:'缺少资料',waiting:'等待上游',blocked:'未通过检查'};
+const tokens=(n:number)=>n.toLocaleString('zh-CN');
+export function AssistantContextView({client,cardId,initialOpen=false}:{client:ViewClient;cardId:string;initialOpen?:boolean}){
+  const [view,setView]=useState<ContextView>(),[error,setError]=useState(''),[offset,setOffset]=useState(0),[mode,setMode]=useState<'preview'|'actual'>('preview'),[open,setOpen]=useState(initialOpen);
+  useEffect(()=>{let alive=true,sequence=0;const refresh=()=>{const id=++sequence;void client.ask<ContextView>('ai.context.state@1',{cardId,offset}).then(next=>{if(alive&&id===sequence){setView(next);if(next.preparing||next.error){setOpen(true);setMode('preview');}}}).catch(error=>{if(alive)setError(String(error));});};refresh();const stops=['ai.context.changed@1','ai.collaboration.telemetry@1','ai.collaboration.changed@1'].map(type=>client.subscribeSignal(type,refresh));return()=>{alive=false;stops.forEach(stop=>stop());};},[client,cardId,offset]);
+  const report=mode==='actual'?view?.actual:view?.preview;
+  const preview=()=>{setError('');setMode('preview');setOffset(0);void client.dispatch('ai.context.preview@1',{version:1,cardId}).catch(error=>{if(!/abort|cancel|取消/iu.test(String(error)))setError(String(error instanceof Error?error.message:error));});};
+  return <details className="ai-context-section" open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary>运行前检查</summary><section className="ai-context-inspector" aria-label="上下文装配与试运行">
+    <div className="ai-context-actions"><h3>资料与预算</h3>{view?.preparing?<button type="button" onClick={()=>void client.dispatch('ai.context.cancel@1',{id:view.preparing!.id}).catch(e=>setError(String(e)))}>取消预检</button>:<button type="button" onClick={preview}>试运行预检</button>}</div>
+    <p className="ai-field-help">检查任务、资料和模型是否准备好，不调用模型。</p>
+    {view?.preparing&&<p role="status">正在装配上下文并检查缺项…</p>}
+    {(view?.preview||view?.actual)&&<div className="ai-context-actions" aria-label="上下文记录"><button type="button" aria-pressed={mode==='preview'} onClick={()=>{setMode('preview');setOffset(0);}}>试运行结果</button><button type="button" disabled={!view?.actual} aria-pressed={mode==='actual'} onClick={()=>{setMode('actual');setOffset(0);}}>实际首次装配</button></div>}
+    {report?<>
+      <p role={view?.preparing?'note':'status'}>{report.stale?'预检已过期，请重新预检':report.status==='ready'?'上下文就绪':report.status==='waiting'?'等待上游后重新核对':'预检未通过'}{report.model?` · ${report.model.model}`:''}</p>
+      <div className="ai-context-budget" aria-label="上下文预算"><strong>模型窗口 {tokens(report.budget.windowTokens)} Token</strong><span>已装配输入 {tokens(report.budget.inputTokens)} · 输出预留 {tokens(report.budget.outputTokens)} · 安全余量 {tokens(report.budget.reserveTokens)} · 剩余 {tokens(report.budget.remainingTokens)}</span><div className="ai-context-budget-bar" role="img" aria-label="预算分配比例">{report.allocations.map(a=><span key={a.category} title={`${categories[a.category]} ${tokens(a.tokens)} Token`} style={{flexGrow:a.tokens}}/>)}<span title="输出预留" style={{flexGrow:report.budget.outputTokens}}/><span title="安全余量和剩余" style={{flexGrow:report.budget.reserveTokens+report.budget.remainingTokens}}/></div><dl>{report.allocations.map(a=><div key={a.category}><dt>{categories[a.category]}</dt><dd>{tokens(a.tokens)} Token</dd></div>)}</dl><small>采用资料 {tokens(report.budget.sourceCharacters)}/{tokens(report.budget.sourceCharacterLimit)} 字符。Token 为本机估算，包含首次工具协议开销；等待项与未读取正文不计作零成本的完整输入。</small></div>
+      {report.issues.length>0&&<ul className="ai-context-issues" aria-label="缺项与冲突">{report.issues.map((issue,index)=><li key={index}><strong>{issue.severity==='error'?'缺项或冲突':issue.severity==='waiting'?'等待':'提示'}</strong> · {issue.message}</li>)}</ul>}
+      <details className="ai-context-sources"><summary>资料来源与采用范围 · {report.totalItems} 项</summary><ul>{report.items.map(item=><li key={item.key}><div><strong>{item.title}{item.path?' / '+item.path:''}</strong><span>{categories[item.category]} · {statuses[item.status]}{item.revision!==undefined?' · 修订 '+item.revision:''}</span></div><small>{item.id}{item.ranges.length?' · 范围 '+item.ranges.map(r=>`${r.start}–${r.start+r.length}`).join('、'):''} · {tokens(item.includedCharacters)}/{tokens(item.characters)} 字符{['included','excerpt'].includes(item.status)?` · 约 ${tokens(item.estimatedTokens)} Token`:''}{item.required?' · 必需':''}</small>{item.reason&&<small>{item.reason}</small>}</li>)}</ul><div className="ai-context-actions">{offset>0&&<button type="button" onClick={()=>setOffset(Math.max(0,offset-20))}>上一批来源</button>}{report.nextOffset!==undefined&&<button type="button" onClick={()=>setOffset(report.nextOffset!)}>下一批来源</button>}</div></details>
+    </>:!view?.preparing&&<p className="ai-field-help">运行前可检查；执行后可查看本次首次装配的来源、范围与预算记录。</p>}
+    {(error||view?.error)&&<p role="alert" className="ai-error">{error||view?.error}</p>}
+  </section></details>;
+}

@@ -41,7 +41,12 @@ export function naturalMemoryDirective(prompt: string): string | undefined {
   const text = prompt.trim().replace(/^请\s*/u, '').replace(/[。！!]$/u, '');
   const field = (value: string) => value.trim();
   const clean = (value: string | undefined) => Boolean(value && !/[\r\n@：:｜|→]/u.test(value));
+  const explicit = prompt.trim();
   let match: RegExpExecArray | null;
+  if (/^@确认\s+(?:(.{1,80}?)[｜|]\s*)?(.{1,120}?)[：:]\s*(.{1,500})$/u.test(explicit) ||
+    /^@修改\s+(?:(.{1,80}?)[｜|]\s*)?(.{1,120}?)[：:]\s*(.{1,500}?)\s*(?:→|->|=>|改为)\s*(.{1,500})$/u.test(explicit) ||
+    /^@废弃\s+(?:(.{1,80}?)[｜|]\s*)?(.{1,120}?)(?:[：:]\s*(.{1,500}))?$/u.test(explicit) ||
+    /^@分支\s+(.{1,80}?)[｜|]\s*(.{1,120}?)[：:]\s*(.{1,500})$/u.test(explicit)) return explicit;
   if ((match = /^(?:记住|正式确认|记为正式设定)[：:\s]*(.{1,120}?)[：:]\s*(.{1,500})$/u.exec(text)) && clean(match[1])) {
     return `@确认 ${field(match[1]!)}：${field(match[2]!)}`;
   }

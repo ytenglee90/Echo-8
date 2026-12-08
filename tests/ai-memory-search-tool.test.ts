@@ -45,7 +45,7 @@ test('memory search tool accepts only its small query schema', () => {
 test('memory search tool returns only revision-matched, untrusted bounded evidence', async () => {
   const result = await executeMemorySearchToolCalls(
     context(),
-    { contextIntent: 'memory-recall' },
+    { sessionId: 'session:1', contextIntent: 'memory-recall' },
     { [index.sourceId]: index },
     [{ id: 'call:1', name: 'search_memory', arguments: '{"query":"发布窗口"}' }],
     new AbortController().signal,

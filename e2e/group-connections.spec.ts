@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitForCanvasCommands } from './helpers/canvas-ready.ts';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
 import { createContentStorage } from '../src/plugins/text-node/content-storage.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
@@ -38,6 +39,7 @@ async function openGroups(page: Page, routedCopy = false, routedTitle = false, s
   await notice.getByRole('button', { name: '不保存，继续选择书籍' }).click();
   await (await chooser).setFiles({ name: '群组连线.e8', mimeType: blob.type, buffer: Buffer.from(await blob.arrayBuffer()) });
   await expect(notice).toHaveCount(0);
+  await waitForCanvasCommands(page);
   await expect(page.locator('.group-frame')).toHaveCount(2);
 }
 
@@ -116,6 +118,8 @@ for (const start of ['point', 'node', 'box', 'group']) test(`mixed selection mov
   const clickCount = start === 'point' ? 2 : 1;
   await page.mouse.move(from.x, from.y); await page.mouse.down({ clickCount });
   await page.mouse.move(from.x + 120, from.y + 80, { steps: 10 });
+  // Point movement and member previews settle on separate coalesced frames.
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const movedTogether = async () => {
     const current = await mixedPositions(page), dx = current.point[0] - before.point[0], dy = current.point[1] - before.point[1];
     if (Math.abs(dx) < 60) return false;
@@ -455,7 +459,7 @@ for (const zoom of [40, 100]) test(`group source and target ports retain expande
   const input = page.locator('.canvas-zoom-status input');
   const setZoom = async (value: number) => {
     await input.fill(String(value)); await input.press('Enter');
-    for (const world of ['.group-world', '.canvas-world']) await expect.poll(() => page.locator(world).first().evaluate(e => new DOMMatrix(getComputedStyle(e).transform).a)).toBe(value / 100);
+    for (const world of ['.group-world', '.canvas-world']) await expect.poll(() => page.locator(world).first().evaluate(e => new DOMMatrix(getComputedStyle(e).transform).a)).toBeCloseTo(value / 100,6);
   };
   await setZoom(zoom);
   const from = page.locator('.group-frame[data-group-id="g1"] .group-connection-port.right');

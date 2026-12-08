@@ -12,6 +12,7 @@ export const AI_UI_NAMESPACE = 'aiAssistantUI';
 export const DEFAULT_AI_RECT: FloatingPanelRect = { x: 720, y: 76, width: 520, height: 720 };
 
 export interface AssistantSessionSettings {
+  agentOptions?: import('../../protocols/ai-agent.ts').AIAgentOptions;
   providerProfileId?: string;
   webSearchEnabled?: boolean;
   promptTemplateId?: string;
@@ -71,6 +72,7 @@ export function readAssistantInstancesFromWorkspace(
           memorySourceIds: assistant.memorySourceIds ?? settings.memorySourceIds,
           contextMode: assistant.contextMode ?? settings.contextMode,
           autoMemoryCandidates: assistant.autoMemoryCandidates ?? settings.autoMemoryCandidates,
+          agentOptions: assistant.agentOptions ?? settings.agentOptions,
         };
       });
   }
@@ -116,6 +118,7 @@ export function buildAssistantWorkspacePatches(
       ...(assistant.memorySourceIds?.length ? { memorySourceIds: assistant.memorySourceIds } : {}),
       ...(assistant.contextMode === 'explicit-only' ? { contextMode: assistant.contextMode } : {}),
       ...(assistant.autoMemoryCandidates ? { autoMemoryCandidates: true } : {}),
+      ...(assistant.agentOptions ? { agentOptions: assistant.agentOptions } : {}),
     };
   }
   return [

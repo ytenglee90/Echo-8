@@ -6,9 +6,12 @@ import { estimateAITokens } from './evidence-boundaries.ts';
 import { withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
 import { OPERATION_LOG_STAGE_V2, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import { compileWorkspaceLanguage } from '../../services/workspace-language.ts';
+import { preservesKnownWorkspaceActions } from '../../services/workspace-known-actions.ts';
+import type { AIWorkflowBudget } from './workflow-budget.ts';
+import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
 
 export async function decomposeSemanticRequest(context: PluginContext, prepared: AIPreparedContext & { usageTaskId?: string; userTurn?: number },
-  contextWindowTokens: number | undefined, signal: AbortSignal): Promise<{ graph: SemanticIntentGraph; usages: AIGenerateResult['usage'][]; calls: number; response: AIGenerateResult }> {
+  contextWindowTokens: number | undefined, signal: AbortSignal, budget?: AIWorkflowBudget, native = false): Promise<{ graph: SemanticIntentGraph; usages: AIGenerateResult['usage'][]; calls: number; response: AIGenerateResult }> {
   const requirements = workspaceRequirements(prepared.prompt);
   const log = (state: OperationStageUpdateV2['state'], count?: number) => context.signals.emit(OPERATION_LOG_STAGE_V2, {
     id: prepared.id + ':decompose', relatedId: prepared.id, phase: 'ai-workspace-plan', state, count,
@@ -31,29 +34,33 @@ export async function decomposeSemanticRequest(context: PluginContext, prepared:
       { role: 'user', content: JSON.stringify({ stage: 'decompose', request: prepared.prompt, requirements }) },
     ] };
   const usages: AIGenerateResult['usage'][] = [];
-  for (let calls = 1; calls <= 2; calls++) {
+  let calls = 0;
+  const completed = await runWorkflowTool(context, prepared, request, async active => {
     signal.throwIfAborted();
-    const tokens = estimateAITokens(request.messages.map(message => message.content).join('\n'));
-    if (contextWindowTokens && tokens + request.maxOutputTokens > contextWindowTokens) throw new Error('当前模型上下文不足以拆解这份请求，未发送后续操作。');
-    const response = await context.capabilities.request<AIGenerateResult>('ai.generate@1', request, signal);
+    const tokens = estimateAITokens(JSON.stringify(active.messages)) + estimateAITokens(JSON.stringify(active.tools ?? []));
+    if (contextWindowTokens && tokens + active.maxOutputTokens > contextWindowTokens) throw new Error('当前模型上下文不足以拆解这份请求，未发送后续操作。');
+    calls++;
+    const response = await context.capabilities.request<AIGenerateResult>('ai.generate@1', active, signal);
     signal.throwIfAborted();
     usages.push(withTokenUsageEstimates(response.usage, tokens, estimateAITokens(response.text)));
-    if (response.toolCalls?.length || response.finishReason === 'length' || response.text.length > 32000) throw new Error('自然语言动作拆解未完整返回，未执行任何操作。');
-    try {
-      const graph = readSemanticIntents(JSON.parse(response.text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu, '$1')), requirements);
+    if (response.text.length > 32000) throw new Error('自然语言动作拆解未完整返回，未执行任何操作。');
+    return response;
+  }, signal, { budget, native, corrections: 1,
+    tool: workflowTool('submit_task_breakdown', '提交原任务的完整意图、来源、目标及依赖；不执行画布操作。', { type: 'object', required: ['version', 'intents', 'coverage', 'clarification'],
+      properties: { version: { const: 1 }, intents: { type: 'array', maxItems: 24, items: { type: 'object' } }, coverage: { type: 'array', maxItems: 24, items: { type: 'object' } }, clarification: { type: 'string', maxLength: 800 } } }),
+    legacy: jsonWorkflowValue,
+    execute: value => {
+      const graph = readSemanticIntents(value, requirements);
       if (!graph.clarification) for (const row of graph.coverage) {
         const original = requirements.find(req => req.id === row.requirementId)!;
         const known = compileWorkspaceLanguage(original.text) ?? [];
         const mapped = row.intentIds.flatMap(id => compileWorkspaceLanguage(graph.intents.find(intent => intent.id === id)!.request) ?? []);
-        if (known.some(step => !mapped.some(candidate => candidate.action === step.action))) throw new Error('拆解遗漏或改变了原句已确定的动作，请完整保留。');
+        if (!preservesKnownWorkspaceActions(known, mapped)) throw new Error('拆解遗漏或改变了原句已确定的动作、对象或参数，请完整保留。');
       }
       log('completed', graph.intents.length);
-      return { graph, usages, calls, response };
-    } catch (error) {
-      if (calls === 2) throw error;
-      request.messages.push({ role: 'assistant', content: response.text }, { role: 'user', content: `拆解校验失败：${error instanceof Error ? error.message : '格式错误'}。保留整句所有动作、来源和依赖，重新返回完整结构。没有执行任何操作。` });
-    }
-  }
-  throw new Error('自然语言动作拆解失败，未执行任何操作。');
+      return graph;
+    },
+  });
+  return { graph: completed.value, usages, calls, response: completed.response };
   } catch (error) { log(signal.aborted ? 'cancelled' : 'failed'); throw error; }
 }

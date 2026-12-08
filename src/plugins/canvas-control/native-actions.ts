@@ -1,12 +1,19 @@
 import type { PluginContext, RegisteredAction } from '../../core/contracts.ts';
-import { MAX_ANNOTATION_BODY_LENGTH, type AnnotationRecord, type AnnotationTarget } from '../../protocols/annotations.ts';
+import {
+  MAX_ANNOTATION_BODY_LENGTH,
+  type AnnotationRecord,
+  type AnnotationTarget,
+} from '../../protocols/annotations.ts';
 import type { AIContextCatalogContribution } from '../../protocols/ai.ts';
-import type { AppearanceReadContribution } from '../../protocols/appearance.ts';
-import { PALETTE_PRESET_LABELS } from '../../protocols/appearance.ts';
+import { type AppearanceReadContribution, PALETTE_PRESET_LABELS } from '../../protocols/appearance.ts';
 import type { CanvasControlNativeRequest } from '../../protocols/canvas-control.ts';
 import { isTitleConnection, type ConnectionGraphSnapshot } from '../../protocols/connections.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
-import type { SelectionResolution, SelectionSnapshot } from '../../protocols/selection.ts';
+import type {
+  SelectionResolution,
+  SelectionSnapshot,
+  SelectionCatalogContribution,
+} from '../../protocols/selection.ts';
 import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
 import type { NativeCanvasIntent } from '../../services/native-canvas-intent.ts';
 import { readTaskMarkers } from './task-state.ts';
@@ -47,11 +54,24 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     });
   }
   if (intent.kind === 'view') {
+    if (intent.action === 'focus-all') return action('聚焦所有节点中央', async () => {
+      const catalogs = await context.capabilities.requestAll<SelectionCatalogContribution>('selection.entities@1');
+      const nodes = catalogs.flatMap(catalog => catalog.entities).flatMap(entity => entity.kind === 'text-node' && entity.bounds ? [entity.bounds] : []);
+      if (!nodes.length) return '当前画布没有可聚焦的节点。';
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+      for (const node of nodes) {
+        left = Math.min(left, node.x); top = Math.min(top, node.y);
+        right = Math.max(right, node.x + node.width); bottom = Math.max(bottom, node.y + node.height);
+      }
+      await context.commands.invoke('canvas.viewport.set@1', { center: { x: (left + right) / 2, y: (top + bottom) / 2 } });
+      return `已聚焦到 ${nodes.length} 个节点的中央，保留当前缩放和选区。`;
+    });
     const commands = { 'zoom-in': 'canvas.zoomIn', 'zoom-out': 'canvas.zoomOut', 'reset-zoom': 'canvas.resetZoom',
       focus: 'canvas.focusSelection', 'select-all': 'selection.all', 'clear-selection': 'selection.clear',
       'minimap-open': 'minimap.open', 'minimap-close': 'minimap.close' } as const;
+    const command = commands[intent.action];
     return action('调整画布视图或选区', async () => {
-      await context.commands.invoke(commands[intent.action]);
+      await context.commands.invoke(command);
       return '已更新画布视图或选区。';
     });
   }

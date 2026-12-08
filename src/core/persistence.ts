@@ -93,6 +93,9 @@ export class PersistenceService {
   private readonly tasks: TaskScheduler;
   private readonly workers?: WorkerService;
   private database?: IDBDatabase;
+  private journalFlushTail:Promise<void> = Promise.resolve();
+  private journalAccepted = 0;
+  private journalDurable = 0;
   private journalTimer?: ReturnType<typeof setTimeout>;
   private autosaveTimer?: ReturnType<typeof setTimeout>;
   private checkpointTimer?: ReturnType<typeof setTimeout>;
@@ -182,6 +185,7 @@ export class PersistenceService {
       await clearPreviousSession(this.database);
       this.persistedContentChunkIds.clear();
       this.pendingRecords = [];
+      this.journalDurable = this.journalAccepted;
       this.projectPlugins = [];
       const baseline = await this.buildPersistedApplication();
       await writeCheckpoint(
@@ -254,6 +258,7 @@ export class PersistenceService {
     database.close();
     if (database === this.database) this.database = undefined;
     this.pendingRecords = [];
+    this.journalDurable = this.journalAccepted;
     this.projectPlugins = [];
     this.persistedContentChunkIds.clear();
     this.autosaveDirty = false;
@@ -264,12 +269,18 @@ export class PersistenceService {
   enqueue(record: TransactionCommitRecord): void {
     const next = this.workspacePersistence.scrubRecord(structuredClone(record));
     if (!next) return;
-    const previous = this.pendingRecords.at(-1);
-    const merged = previous ? mergePendingJournalRecords(previous, next) : undefined;
-    if (merged) {
-      this.pendingRecords[this.pendingRecords.length - 1] = merged;
-    } else {
-      this.pendingRecords.push(next);
+    this.journalAccepted++;
+    // Session-only hosts have no journal writer. Store/history own the live
+    // document; retaining an unwritable second copy of every commit leaks memory.
+    // An available but failing database still keeps every pending record below.
+    if (this.database) {
+      const previous = this.pendingRecords.at(-1);
+      const merged = previous ? mergePendingJournalRecords(previous, next) : undefined;
+      if (merged) {
+        this.pendingRecords[this.pendingRecords.length - 1] = merged;
+      } else {
+        this.pendingRecords.push(next);
+      }
     }
     if (next.forward.some((patch) => patch.domain === 'document')) {
       this.autosaveDirty = true;
@@ -279,6 +290,19 @@ export class PersistenceService {
     if (!this.database) return;
     if (this.journalTimer) clearTimeout(this.journalTimer);
     this.journalTimer = setTimeout(() => void this.flush(), 320);
+  }
+
+  /** Wait for all records admitted before this call, including an already active flush. */
+  async barrier(): Promise<{version:1;mode:'journal'|'session';revision:number}> {
+    const target=this.journalAccepted;
+    if(!this.database)return {version:1,mode:'session',revision:target};
+    while(this.journalDurable<target){
+      await this.flushJournal(false);
+      await this.ioTail;
+      if(this.status.state==='error')throw new Error(this.status.error??'Recovery journal failed');
+      if(this.journalDurable<target&&this.pendingRecords.length===0)throw new Error('Recovery journal acknowledgement is incomplete');
+    }
+    return {version:1,mode:'journal',revision:target};
   }
 
   async flush(): Promise<void> {
@@ -301,15 +325,22 @@ export class PersistenceService {
     await this.writeCheckpointNow(this.database);
   }
 
-  private async flushJournal(allowAutomaticCheckpoint: boolean): Promise<void> {
+  private flushJournal(allowAutomaticCheckpoint:boolean):Promise<void> {
+    const next=this.journalFlushTail.then(()=>this.flushJournalBatch(allowAutomaticCheckpoint));
+    this.journalFlushTail=next.catch(()=>undefined);return next;
+  }
+
+  private async flushJournalBatch(allowAutomaticCheckpoint: boolean): Promise<void> {
     if (!this.database || this.pendingRecords.length === 0) return;
     if (this.journalTimer) clearTimeout(this.journalTimer);
     this.journalTimer = undefined;
     const records = this.pendingRecords;
+    const through = this.journalAccepted;
     this.pendingRecords = [];
     this.setStatus({ ...this.status, state: 'saving', error: undefined });
     try {
       await this.queueIO(() => writeJournal(this.database!, records));
+      this.journalDurable = Math.max(this.journalDurable, through);
       const savedAt = Date.now();
       const journalEntries = this.status.journalEntries + records.length;
       this.setStatus({ ...this.status, state: 'saved', lastSavedAt: savedAt, journalEntries, error: undefined });
@@ -318,11 +349,11 @@ export class PersistenceService {
         savedAt,
         RECOVERY_CHECKPOINT_INTERVAL_MS,
       )) {
-        try {
-          await this.scheduleCheckpoint();
-        } catch {
-          // scheduleCheckpoint records the failure and keeps the journal intact.
-        }
+        // A queued checkpoint may need the slots held by callers of barrier().
+        // The journal is already durable; never pin its lane to that queued task.
+        void this.scheduleCheckpoint().catch((error) => {
+          this.diagnostics.record('error', 'core.persistence', 'Automatic recovery checkpoint failed', error);
+        });
       } else if (allowAutomaticCheckpoint) {
         this.scheduleCheckpointDeadline();
       }
@@ -591,7 +622,20 @@ export class PersistenceService {
     }
   }
 
-  private async writeCheckpointNow(
+  private writeCheckpointNow(
+    database: IDBDatabase,
+    signal?: AbortSignal,
+    report: (progress: number) => void = () => undefined,
+  ): Promise<void> {
+    // Acquire the journal lane only when the checkpoint actually starts. Keep
+    // snapshot capture and journal clearing together, so newer journal writes
+    // cannot be erased by an older snapshot.
+    const next = this.journalFlushTail.then(() => this.writeCheckpointSnapshot(database, signal, report));
+    this.journalFlushTail = next.catch(() => undefined);
+    return next;
+  }
+
+  private async writeCheckpointSnapshot(
     database: IDBDatabase,
     signal?: AbortSignal,
     report: (progress: number) => void = () => undefined,
@@ -687,7 +731,7 @@ export class PersistenceService {
     const savedAt = Date.now();
     const preserved = new Set([CONTENT_CHUNK_NAMESPACE]);
     const storePromise = this.store.snapshotAsync(signal, { preserveImmutableNamespaces: preserved });
-    const historyPromise = this.history.exportAsync(signal, { preserveImmutableNamespaces: preserved });
+    const historyPromise = this.history.exportAsync(signal, { preserveImmutableNamespaces: preserved,shareValues:true });
     const [store, history] = await Promise.all([storePromise, historyPromise]);
     // snapshotAsync/exportAsync already return private deep clones. Scrub them
     // in place so a checkpoint does not clone every large immutable chunk and

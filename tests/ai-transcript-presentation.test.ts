@@ -8,6 +8,15 @@ import {
   splitAIResponseCitations,
 } from '../src/plugins/ai-assistant/transcript-presentation.ts';
 
+test('history coverage remains visible after reload while malformed legacy metadata is ignored', () => {
+  const transcript = '[用户]\n配角换过几次武器？\n[助手]\n已核验两次更换。';
+  const memoryRecall = { version: 1 as const, topic: '武器', subject: '配角', originals: 4, originalsRead: 3, relevantEntries: 7, evidenceEntries: 4, complete: false };
+  const messages = parseTranscriptMessages(transcript, 2, new Map([[2, { memoryRecall }]]));
+  assert.deepEqual(messages[1]?.memoryRecall, memoryRecall);
+  const invalid = parseTranscriptMessages(transcript, 2, new Map([[2, { memoryRecall: { ...memoryRecall, originalsRead: -1 } }]]));
+  assert.equal(invalid[1]?.memoryRecall, undefined);
+});
+
 test('AI transcript presentation preserves roles, metadata, and assistant reasoning', () => {
   const transcript = [
     '[用户 · 2026/9/9 10:00:00]',

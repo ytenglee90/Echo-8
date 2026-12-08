@@ -2,6 +2,8 @@
 
 一个可直接携带的单 HTML 无限画布，同时保留可维护的微内核与内置插件源码。
 
+专业文字技能库已内置 32 项角色与技能，其中新增 13 项任务技能和 7 个专业角色；可在助手设置中搜索、选择和修改。职责、方法和验收由技能定义，流程继续由画布连接决定。见 [技能清单与使用说明](docs/AI-PROFESSIONAL-SKILLS.zh-CN.md)。
+
 AI 每轮回复底部显示输入/输出 Token，平台未返回的部分明确标为估算。用户气泡下的文件图标悬停提示“查看发送内容”，点击可查看实际请求正文与参数；密钥隐藏，点击空白或 Esc 关闭。请求记录仅保留在当前打开期间，不随书籍保存。见 [ADR-0140](docs/ADR-0140-AI-ROUND-USAGE-AND-REQUEST-INSPECTION.md)。
 
 ## 直接使用
@@ -27,6 +29,14 @@ AI 每轮回复底部显示输入/输出 Token，平台未返回的部分明确�
 - AI 检索按预算提取相关片段并显示实际来源；普通回答只进入独立对话，明确编辑一个节点时才生成可审阅、可撤销的写回提案。
 
 完整边界、协议和设计决策见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) 与 [`docs/ADR-INDEX.md`](docs/ADR-INDEX.md)。
+
+## 功能与规则目录
+
+[功能与规则总册](docs/FEATURE-MANUAL-2026-11-28.zh-CN.md) 按工具、对象与具体操作细分画布功能，包含选择、移动、编辑、保存、AI 技能、协作与循环验收。[完整指令索引](docs/FEATURE-REFERENCE-2026-11-28.zh-CN.md) 列出全部内置插件、命令、查询、能力、本地动作与快捷键；[JSON 目录](docs/FEATURE-CATALOG-2026-11-28.json) 保留参数与源码位置。运行 `node scripts/export-feature-catalog.mjs` 可重新提取源码目录；数量不代表逐项运行验收。
+
+[覆盖审计与交互入口](docs/FEATURE-COVERAGE-2026-11-28.zh-CN.md) 另列条件入口、控件回调及动态注册未证明集合；运行 `node scripts/audit-feature-coverage.mjs` 可重新扫描源码位置。
+
+[深度复核与对象字段索引](docs/FEATURE-DEEP-2026-11-28.zh-CN.md) 补充实际运行注册、对象字段与测试场景。`node scripts/verify-feature-runtime.mjs` 在禁止网络、隔离内存环境中核对全量及托管注册；`node scripts/export-feature-deep-reference.mjs` 生成字段与场景索引。
 
 ## 开发与验收
 

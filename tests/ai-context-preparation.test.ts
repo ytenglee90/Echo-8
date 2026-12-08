@@ -90,6 +90,19 @@ function memory(sourceId: string, title: string, keywords: string[] = []): AIMem
   };
 }
 
+test('a nearby follow-up range-reads the middle of a single long turn while preserving the original and explicit scope', async () => {
+  const text = '[用户]\n' + 'Ordinary background notes. '.repeat(450) + '\n桥梁验收代号为 BR-8Q2。\n' + 'Unrelated tail notes. '.repeat(450);
+  const context = preparationContext({ 'node:transcript': { title: '当前会话', text }, 'private-other': { title: '其他资料', text: 'PRIVATE-NOT-ADMITTED' } });
+  const prepared = await prepareAIContext(context, { ...session(), turns: 1 }, {}, {
+    sessionId: session().id, operation: 'general', contextMode: 'explicit-only', prompt: '继续，请告诉我桥梁验收代号。',
+  }, new AbortController().signal, () => {});
+  assert.ok(prepared.sources.some(item => item.reason === 'conversation-readback' && item.text.includes('BR-8Q2')));
+  assert.ok(prepared.sources.every(item => item.sourceId === 'node:transcript'));
+  assert.equal(prepared.conversationReadback?.version, 1);
+  assert.equal(prepared.conversationReadback?.complete, true);
+  assert.ok(prepared.totalCharacters <= (prepared.contextBudget?.evidenceCharacterLimit ?? 12_000));
+});
+
 test('the local turn classification distinguishes advice, action, mixed work, and manual routing', () => {
   for (const [prompt, category] of [
     ['人物卡怎么设计？', 'chat'], ['这两张卡怎么连更合理？', 'chat'], ['把人物卡改成蓝色', 'operation'],
@@ -364,7 +377,7 @@ test('an explicit historical callback reads verified matching memory without ope
     'node:other': { title: '历史交通记录', text: '无关原文。' },
   });
   const indexes = {
-    'node:decision': { ...memory('node:decision', '人物卡正式设定', ['人物卡']), scope: '人物卡' },
+    'node:decision': { ...memory('node:decision', '人物卡正式设定', ['人物卡']), sessionId: session().id, scope: '人物卡' },
     'node:other': memory('node:other', '历史交通记录', ['渡轮']),
   };
   const prepare = (contextMode?: 'explicit-only') => prepareAIContext(context, session(), indexes, {
@@ -450,7 +463,7 @@ test('AI context budgets scale conservatively from a provider-declared model win
   assert.deepEqual(deriveAIContextBudget(undefined), {
     characterLimit: 12_000,
     tokenLimit: 6_000,
-    transcriptWindow: 4_000,
+    transcriptWindow: 7_800,
     minimumMemoryWindow: 480,
   });
   assert.deepEqual(deriveAIContextBudget(16_000), deriveAIContextBudget(undefined));
@@ -459,7 +472,7 @@ test('AI context budgets scale conservatively from a provider-declared model win
   assert.equal(small.tokenLimit, 1_500);
   assert.equal(large.tokenLimit, 36_000);
   assert.equal(large.characterLimit, 72_000);
-  assert.equal(large.transcriptWindow, 12_000);
+  assert.equal(large.transcriptWindow, 46_800);
 });
 
 test('intent routing keeps ordinary chat fast while preserving explicit and recall requests', () => {
@@ -654,7 +667,7 @@ test('a confirmed second draft remains verbatim and scoped after 100 unrelated e
   assert.deepEqual(turnAssembly(prepared).conversationDraft, { firstSentence: '午夜的钟响了。', maxCharacters: 200 });
 });
 
-test('a nearby follow-up reads only the latest exchange and canvas status uses its local receipt', async () => {
+test('a nearby follow-up preserves continuous exchanges within budget and canvas status uses its local receipt', async () => {
   const transcript = '[用户]\n旧问题\n[助手]\n旧回答\n[用户]\n什么是反讽？\n[助手]\n字面与实际的意思有反差。';
   const local = preparationContext({ 'node:transcript': { title: '对话', text: transcript } });
   const originalRead = local.capabilities.requestAll.bind(local.capabilities);
@@ -675,7 +688,7 @@ test('a nearby follow-up reads only the latest exchange and canvas status uses i
     { sessionId: 'session:1', prompt, operation: 'general', memorySourceIds: ['memory:unrelated'] }, AbortSignal.timeout(5000), () => undefined);
   const followup = await prepare('举个例子说明一下');
   assert.equal(followup.contextMode, 'explicit-only');
-  assert.deepEqual(followup.sources.map(item => item.text), ['[用户]\n什么是反讽？\n[助手]\n字面与实际的意思有反差。']);
+  assert.deepEqual(followup.sources.map(item => item.text), [transcript]);
   assert.ok(calls.every(key => key === 'context.read@1' || key === 'ai.provider.catalog@1'));
   calls.length = 0;
   const receipt = await prepare('刚才那批到底执行了吗');

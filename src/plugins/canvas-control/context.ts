@@ -7,7 +7,9 @@ import type { SelectionResolution, SelectionSnapshot, SelectionCatalogContributi
 import { CANVAS_CONTROL_MAX_OBJECTS } from '../../services/canvas-control-validation.ts';
 
 export interface ControlSnapshot extends CanvasControlAdmission {
+  ownedOperation?:{version:2};
   localDirect?: boolean;
+  membershipOnly?: boolean;
   expiresAt: number;
   execution?: 'direct' | 'review';
   writable: Set<string>;
@@ -19,6 +21,10 @@ export interface ControlSnapshot extends CanvasControlAdmission {
   graph: ConnectionGraphSnapshot;
   available: { groups: boolean; connections: boolean };
   origin: { x: number; y: number };
+  allocateCreationTitles?:boolean;
+  initialLabelSizes?:Record<string,{width:number;height:number}>;
+  connectionControls?:Record<string,import('../../protocols/connections.ts').ConnectionLoopControl>;
+  externalTargets?:import('../../protocols/connections.ts').ConnectionTargetV2[];
 }
 
 export function deletionImpact(ids: Set<string>, groups: GroupRecord[], graph: ConnectionGraphSnapshot): string {
@@ -72,7 +78,12 @@ export async function captureControlSnapshot(context: PluginContext, request: Ca
   for (const id of writable) if (!supported.has(id)) writable.delete(id);
   // Placement uses local geometry. Discovery sends only scoped metadata, never neighboring bodies.
   const occupied = entities.flatMap(entity => entity.bounds ? [entity.bounds] : []);
-  const origin = occupied.length ? { x: Math.max(...occupied.map(rect => rect.x + rect.width)) + 100, y: Math.min(...occupied.map(rect => rect.y)) } : { x: 120, y: 120 };
+  const anchors = nodes.length ? nodes : occupied;
+  const center = !nodes.length ? await context.capabilities.request<{ x: number; y: number }>('canvas.viewportCenter@1', undefined, signal).catch(error => {
+    if (error instanceof Error && error.message === '画布视图尚未完成布局') return undefined;
+    return optionalControlOwner(error);
+  }) : undefined;
+  const origin = center ?? (anchors.length ? { x: Math.max(...anchors.map(rect => rect.x + rect.width)) + 100, y: Math.min(...anchors.map(rect => rect.y)) } : { x: 120, y: 120 });
   return { ...request, expiresAt: Date.now() + 10 * 60_000, writable, relatedLineIds, namedTargetIds, nodes, groups: visibleGroups, available: { groups: Boolean(owners.groups), connections: Boolean(owners.graph) },
     graph: { version: 1, connections: visibleEdges, junctions: graph.junctions.filter(point => readable.has(point.id)) }, origin };
 }

@@ -1,0 +1,361 @@
+<div id="echo8-unified-skill" aria-label="Echo-8 统一技能与执行过程设计">
+  <div class="u-preview-label">交互方案 · 原画布与助手面板 · 示例数据</div>
+  <div class="u-app">
+    <header class="u-app-header"><strong>Echo-8</strong><span>雾港创作画布</span></header>
+    <div class="u-layout">
+      <section class="u-original-canvas" aria-label="原画布">
+        <div class="u-canvas-title"><h2>原画布</h2><span>实线输入 · 虚线参考</span></div>
+        <div id="u-world">
+          <svg id="u-lines" role="img" aria-label="原画布的真实连接关系"><defs><marker id="u-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M 0 0 L 7 3.5 L 0 7 Z"></path></marker></defs><g></g></svg>
+          <div class="u-source-row" id="u-source-nodes"></div>
+          <article class="u-assistant" id="u-assistant-card" aria-label="创作助手卡">
+            <div class="u-assistant-title"><button type="button" id="u-open-chat">创作助手</button><span>AI 助手</span></div>
+            <span class="u-port u-left"></span><span class="u-port u-right"></span>
+            <div id="u-card-status" class="u-status-host" aria-live="polite"></div>
+            <div class="u-card-footer"><span id="u-card-skill">大纲创作</span><button type="button" id="u-card-run">运行</button></div>
+          </article>
+          <div id="u-result-nodes"></div>
+          <p id="u-result-placeholder" class="u-result-placeholder">完成后，成果文字节点直接出现在这里。</p>
+        </div>
+      </section>
+      <section class="u-assistant-pane" aria-label="当前助手">
+        <header class="u-pane-header"><div><strong id="u-pane-title">创作助手</strong><span id="u-pane-subtitle">当前助手会话</span></div><div class="u-actions"><button type="button" id="u-back-chat" hidden>返回对话</button><button type="button" id="u-open-settings">助手设置</button></div></header>
+
+        <section id="u-chat-screen" aria-label="助手对话">
+          <div class="u-chat-list" id="u-chat-list"></div>
+          <div class="u-chat-execution" id="u-chat-execution"><div id="u-chat-status" class="u-status-host"></div><div id="u-chat-result"></div></div>
+          <form id="u-composer"><label for="u-message">与当前助手对话</label><textarea id="u-message" rows="3" placeholder="交代任务、修改要求，或询问执行进度……"></textarea><div class="u-composer-footer"><span>输入和参考资料来自原画布连线。</span><button type="submit" class="u-primary">发送</button></div></form>
+        </section>
+
+        <section id="u-settings-screen" aria-label="助手设置" hidden>
+          <nav class="u-settings-tabs" aria-label="设置栏目"><button type="button" data-setting="skills" aria-pressed="true">技能设置</button><button type="button" data-setting="process" aria-pressed="false">执行过程</button></nav>
+          <div id="u-skills-setting">
+            <div class="u-setting-block"><h3>使用的技能</h3><div class="u-skill-row"><div><strong id="u-selected-skill">大纲创作</strong><p id="u-skill-description">规划故事主线、人物变化与结局。</p></div><button type="button" id="u-edit-skill">编辑技能</button></div></div>
+            <div class="u-setting-block u-tool-row"><div><h3>允许操控画布</h3><p>允许助手按当前任务使用画布和协作工具。</p></div><label class="u-switch"><input type="checkbox" role="switch" id="u-tools" checked aria-label="允许操控画布"><span id="u-tool-label">已开启</span></label></div>
+            <p class="u-subtle u-access-description" id="u-access-description">开启只提供工具，不会自动启动任务。</p>
+            <details class="u-bindings" open><summary>已连接对象 <span id="u-binding-count"></span></summary><div id="u-bound-objects"></div><p>连接关系直接读取原画布，这里只供查看与定位。</p></details>
+          </div>
+          <div id="u-process-setting" hidden>
+            <div class="u-current-state"><h3>当前状态</h3><div id="u-panel-status" class="u-status-host" aria-live="polite"></div><p id="u-state-detail"></p></div>
+            <div class="u-process-controls"><button type="button" id="u-panel-run" class="u-primary">运行</button><button type="button" id="u-panel-stop" disabled>停止</button></div>
+            <h3 class="u-section-heading">执行步骤</h3><ol id="u-steps" class="u-steps"></ol>
+            <div class="u-receipts"><div><h3>实际使用的资料</h3><div id="u-read-sources"></div></div><div><h3>已读取的技能内容</h3><div id="u-read-files"></div></div></div>
+            <div class="u-process-results"><h3>成果</h3><div id="u-panel-results"></div></div>
+          </div>
+        </section>
+
+        <section id="u-skill-editor" aria-label="技能编辑" hidden>
+          <div class="u-editor-heading"><button type="button" id="u-return-settings">返回技能设置</button><button type="button" id="u-save-skill" class="u-primary">保存技能</button></div>
+          <div class="u-editor-layout"><nav class="u-file-nav" aria-label="技能文件栏目"><button type="button" data-file="info" aria-pressed="true">技能说明</button><button type="button" data-file="workflow">执行步骤</button><button type="button" data-file="output">输出要求</button><button type="button" data-file="examples">输入输出示例</button><button type="button" data-file="gotchas">注意事项</button><button type="button" data-file="assets">模板与素材</button></nav><div class="u-editor-content"><div class="u-document-heading"><div><h3 id="u-file-title">技能说明</h3><p id="u-file-hint"></p></div><button type="button" id="u-source-mode" aria-pressed="false">源文件</button></div><div id="u-file-content"></div><div class="u-editor-footer"><span id="u-read-policy"></span><span id="u-save-status">已保存 · 修订 2</span></div></div></div>
+        </section>
+
+        <section id="u-native-editor" aria-label="原生文字编辑器" hidden>
+          <div class="u-native-editor-heading"><span id="u-native-kind">文字节点</span><button type="button" id="u-save-node">保存文字</button></div><h2 id="u-native-title"></h2><label class="u-subtle" for="u-native-body">节点完整正文</label><textarea id="u-native-body" rows="19"></textarea><p id="u-native-revision"></p>
+        </section>
+      </section>
+    </div>
+  </div>
+</div>
+<style>
+#echo8-unified-skill{--ub:light-dark(#f7f7f6,#18181b);--us:light-dark(#fff,#242427);--ut:light-dark(#262629,#ededf0);--um:light-dark(#64646b,#b2b2ba);--ul:light-dark(#dedee1,#424248);--ua:light-dark(#ededf0,#35353c);--up:light-dark(#252528,#ededf0);--ui:light-dark(#fff,#242427);--ug:light-dark(#356148,#a9d4b8);--ur:light-dark(#a04444,#e5a9a9);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ut);min-width:0;width:100%}
+#echo8-unified-skill *{box-sizing:border-box}
+#echo8-unified-skill [hidden]{display:none!important}
+#echo8-unified-skill h2,#echo8-unified-skill h3,#echo8-unified-skill p{margin:0}
+#echo8-unified-skill h2{font-size:17px;font-weight:500}
+#echo8-unified-skill h3,#echo8-unified-skill strong{font-size:14px;font-weight:500}
+#echo8-unified-skill button,#echo8-unified-skill input,#echo8-unified-skill textarea{font:inherit;color:inherit}
+#echo8-unified-skill button{background:var(--us);border:1px solid var(--ul);border-radius:8px;padding:7px 10px;min-height:34px;cursor:default}
+#echo8-unified-skill button:hover:not(:disabled){background:var(--ua)}
+#echo8-unified-skill button:disabled{opacity:.45}
+#echo8-unified-skill button.u-primary{background:var(--up);border-color:var(--up);color:var(--ui)}
+#echo8-unified-skill button.u-primary:hover:not(:disabled){background:var(--up);color:var(--ui);opacity:.9}
+#echo8-unified-skill input[type=text],#echo8-unified-skill textarea{border:1px solid var(--ul);border-radius:8px;background:var(--us);padding:10px 11px;line-height:1.7;width:100%;min-width:0;resize:vertical}
+#echo8-unified-skill .u-preview-label{font-size:12px;color:var(--um);margin:0 100px 11px 0}
+#echo8-unified-skill .u-app{border:1px solid var(--ul);border-radius:14px;overflow:hidden;background:var(--us)}
+#echo8-unified-skill .u-app-header{display:flex;align-items:center;gap:15px;padding:14px 18px;border-bottom:1px solid var(--ul)}
+#echo8-unified-skill .u-app-header>span{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-layout{display:grid;grid-template-columns:minmax(290px,.8fr) minmax(0,1.3fr);align-items:stretch}
+#echo8-unified-skill .u-original-canvas{min-width:0;background:var(--ub);border-right:1px solid var(--ul);padding:18px 16px}
+#echo8-unified-skill .u-canvas-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px}
+#echo8-unified-skill .u-canvas-title h2{font-size:14px}
+#echo8-unified-skill .u-canvas-title>span{font-size:11px;color:var(--um)}
+#echo8-unified-skill #u-world{position:relative;min-height:590px}
+#echo8-unified-skill #u-lines{position:absolute;inset:0;width:100%;height:100%;color:var(--um);pointer-events:none}
+#echo8-unified-skill #u-lines g path{fill:none;stroke:currentColor;stroke-width:1.4}
+#echo8-unified-skill #u-lines marker path{fill:currentColor}
+#echo8-unified-skill .u-source-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#echo8-unified-skill .u-native-node{position:relative;z-index:1;background:var(--us);border:1px solid var(--ul);border-radius:9px;padding:13px;min-width:0}
+#echo8-unified-skill .u-native-node[data-focused=true]{outline:2px solid var(--ut);outline-offset:3px}
+#echo8-unified-skill .u-native-node>small{font-size:11px;color:var(--um)}
+#echo8-unified-skill .u-native-node>button{display:block;border:0;text-align:left;padding:3px 0;background:transparent;max-width:100%;font-weight:500;overflow-wrap:anywhere}
+#echo8-unified-skill .u-native-node>p{font-size:12px;color:var(--um);white-space:pre-line;overflow-wrap:anywhere;margin-top:5px}
+#echo8-unified-skill .u-assistant{position:relative;z-index:1;margin:46px 9px 0;border:1px solid var(--ul);border-radius:10px;padding:13px 14px;background:var(--us);box-shadow:0 3px 10px light-dark(#00000009,#00000025)}
+#echo8-unified-skill .u-assistant-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#echo8-unified-skill .u-assistant-title>button{padding:0;background:transparent;border:0;text-align:left;font-weight:500;min-height:24px}
+#echo8-unified-skill .u-assistant-title>span{font-size:11px;color:var(--um)}
+#echo8-unified-skill .u-port{position:absolute;width:7px;height:7px;border-radius:50%;top:50%;transform:translateY(-50%);background:var(--ut)}
+#echo8-unified-skill .u-left{left:-4px}
+#echo8-unified-skill .u-right{right:-4px}
+#echo8-unified-skill .u-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+#echo8-unified-skill .u-card-footer>span{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-card-footer>button{font-size:12px;padding:4px 10px;min-height:28px}
+#echo8-unified-skill #u-result-nodes{margin:45px 9px 0;display:grid;gap:15px}
+#echo8-unified-skill #u-result-nodes .u-native-node{padding:15px}
+#echo8-unified-skill .u-result-placeholder{font-size:12px;color:var(--um);text-align:center;max-width:230px;margin:60px auto 0;position:relative}
+#echo8-unified-skill .u-assistant-pane{min-width:0;background:var(--us)}
+#echo8-unified-skill .u-pane-header{padding:16px 18px;border-bottom:1px solid var(--ul);display:flex;align-items:center;justify-content:space-between;gap:13px}
+#echo8-unified-skill .u-pane-header>div:first-child{display:flex;flex-direction:column;gap:3px}
+#echo8-unified-skill .u-pane-header span{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#echo8-unified-skill .u-actions button{font-size:12px}
+#echo8-unified-skill #u-chat-screen{padding:20px 18px}
+#echo8-unified-skill .u-chat-list{display:grid;gap:20px}
+#echo8-unified-skill .u-message{display:grid;gap:6px}
+#echo8-unified-skill .u-message>small{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-message p{white-space:pre-wrap;overflow-wrap:anywhere}
+#echo8-unified-skill .u-chat-execution{margin:25px 0;padding:15px 0;border-block:1px solid var(--ul)}
+#echo8-unified-skill #u-chat-result:not(:empty){margin-top:11px}
+#echo8-unified-skill #u-composer{margin-top:30px}
+#echo8-unified-skill #u-composer label{display:block;font-weight:500;margin-bottom:8px}
+#echo8-unified-skill .u-composer-footer{display:flex;justify-content:space-between;gap:15px;align-items:center;margin-top:9px}
+#echo8-unified-skill .u-composer-footer>span{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-settings-tabs{display:flex;gap:8px;padding:13px 18px;border-bottom:1px solid var(--ul)}
+#echo8-unified-skill .u-settings-tabs button{border-color:transparent}
+#echo8-unified-skill .u-settings-tabs button[aria-pressed=true]{background:var(--up);color:var(--ui)}
+#echo8-unified-skill #u-skills-setting,#echo8-unified-skill #u-process-setting{padding:20px 18px}
+#echo8-unified-skill .u-setting-block{padding-bottom:22px;margin-bottom:20px;border-bottom:1px solid var(--ul)}
+#echo8-unified-skill .u-skill-row{display:flex;align-items:center;gap:15px;justify-content:space-between;margin-top:12px}
+#echo8-unified-skill .u-skill-row p,#echo8-unified-skill .u-tool-row p{font-size:12px;color:var(--um);margin-top:5px}
+#echo8-unified-skill .u-skill-row>button{flex-shrink:0;font-size:12px}
+#echo8-unified-skill .u-tool-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;border-bottom:0;padding-bottom:0;margin-bottom:9px}
+#echo8-unified-skill .u-switch{display:flex;gap:7px;align-items:center;flex-shrink:0;font-size:12px}
+#echo8-unified-skill .u-switch input{appearance:none;width:35px;height:21px;border:1px solid var(--ul);border-radius:20px;background:var(--ua);position:relative;margin:0}
+#echo8-unified-skill .u-switch input::before{content:"";position:absolute;width:13px;height:13px;left:3px;top:3px;background:var(--um);border-radius:50%}
+#echo8-unified-skill .u-switch input:checked{background:var(--up);border-color:var(--up)}
+#echo8-unified-skill .u-switch input:checked::before{transform:translateX(14px);background:var(--ui)}
+#echo8-unified-skill .u-subtle{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-access-description{margin-bottom:27px}
+#echo8-unified-skill .u-bindings{border-top:1px solid var(--ul);padding-top:17px}
+#echo8-unified-skill .u-bindings summary{font-weight:500}
+#echo8-unified-skill .u-bindings summary>span{font-size:12px;color:var(--um);margin-left:7px;font-weight:400}
+#echo8-unified-skill .u-bindings>p{font-size:12px;color:var(--um);margin-top:16px}
+#echo8-unified-skill .u-binding-group{margin-top:17px}
+#echo8-unified-skill .u-binding-group>strong{font-size:12px}
+#echo8-unified-skill .u-object-link{display:inline-flex;border:0;background:var(--ua);border-radius:6px;padding:4px 7px;font-size:12px;margin:7px 6px 0 0;min-height:28px;max-width:100%;overflow-wrap:anywhere}
+#echo8-unified-skill .u-status{display:flex;align-items:center;gap:8px;min-width:0}
+#echo8-unified-skill .u-status-symbol{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;font-size:12px;background:var(--ua);border-radius:50%;font-weight:500;color:var(--ut)}
+#echo8-unified-skill .u-status-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#echo8-unified-skill .u-status[data-status=completed] .u-status-symbol{color:var(--ug)}
+#echo8-unified-skill .u-status[data-status=failed] .u-status-symbol{color:var(--ur)}
+#echo8-unified-skill .u-status-host>button{border:0;background:transparent;text-align:left;padding:0;min-height:25px;max-width:100%}
+#echo8-unified-skill .u-current-state>h3{margin-bottom:12px}
+#echo8-unified-skill .u-current-state>p{font-size:12px;color:var(--um);margin-top:9px;overflow-wrap:anywhere}
+#echo8-unified-skill .u-process-controls{display:flex;gap:8px;margin:17px 0 25px;flex-wrap:wrap}
+#echo8-unified-skill .u-section-heading{margin-bottom:12px}
+#echo8-unified-skill .u-steps{list-style:none;margin:0;padding:0}
+#echo8-unified-skill .u-steps>li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding:8px 0;align-items:start}
+#echo8-unified-skill .u-step-mark{width:19px;height:19px;border-radius:50%;background:var(--ua);display:grid;place-items:center;font-size:11px}
+#echo8-unified-skill .u-steps small{display:block;font-size:12px;color:var(--um);margin-top:3px}
+#echo8-unified-skill .u-receipts{border-top:1px solid var(--ul);margin-top:20px;padding-top:17px;display:grid;gap:16px}
+#echo8-unified-skill .u-receipts h3{font-size:12px;margin-bottom:5px}
+#echo8-unified-skill .u-receipts span{display:inline-block;background:var(--ua);border-radius:6px;font-size:12px;padding:4px 7px;margin:4px 5px 0 0}
+#echo8-unified-skill .u-process-results{margin-top:20px;border-top:1px solid var(--ul);padding-top:16px}
+#echo8-unified-skill .u-process-results>h3{margin-bottom:7px}
+#echo8-unified-skill .u-empty{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-editor-heading{display:flex;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--ul)}
+#echo8-unified-skill .u-editor-heading button{font-size:12px}
+#echo8-unified-skill .u-editor-layout{display:grid;grid-template-columns:118px minmax(0,1fr);min-height:550px}
+#echo8-unified-skill .u-file-nav{display:flex;flex-direction:column;gap:4px;padding:11px 7px;background:var(--ub);border-right:1px solid var(--ul)}
+#echo8-unified-skill .u-file-nav button{border-color:transparent;background:transparent;font-size:12px;padding:8px;text-align:left}
+#echo8-unified-skill .u-file-nav button[aria-pressed=true]{background:var(--ua)}
+#echo8-unified-skill .u-editor-content{padding:16px;min-width:0}
+#echo8-unified-skill .u-document-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:19px}
+#echo8-unified-skill .u-document-heading p{font-size:12px;color:var(--um);margin-top:5px}
+#echo8-unified-skill .u-document-heading>button{font-size:12px;flex-shrink:0}
+#echo8-unified-skill .u-field{display:flex;flex-direction:column;gap:7px;margin-bottom:16px}
+#echo8-unified-skill .u-field>label{font-weight:500;font-size:12px}
+#echo8-unified-skill .u-field>small{font-size:12px;color:var(--um)}
+#echo8-unified-skill .u-source-text{font:12px/1.65 ui-monospace,Consolas,"Microsoft YaHei",monospace;min-height:355px}
+#echo8-unified-skill .u-editor-footer{font-size:11px;color:var(--um);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
+#echo8-unified-skill #u-native-editor{padding:20px 18px}
+#echo8-unified-skill .u-native-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--um);margin-bottom:17px}
+#echo8-unified-skill #u-native-title{margin-bottom:14px}
+#echo8-unified-skill #u-native-editor>label{display:block;margin-bottom:7px}
+#echo8-unified-skill #u-native-revision{font-size:12px;color:var(--um);margin-top:8px}
+@media(max-width:820px){#echo8-unified-skill .u-layout{grid-template-columns:minmax(245px,.8fr) minmax(0,1.2fr)}#echo8-unified-skill .u-original-canvas{padding:15px 12px}#echo8-unified-skill .u-source-row{gap:9px}#echo8-unified-skill .u-native-node{padding:10px}#echo8-unified-skill .u-pane-header{flex-wrap:wrap}#echo8-unified-skill .u-editor-layout{grid-template-columns:1fr}#echo8-unified-skill .u-file-nav{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--ul);padding:7px}#echo8-unified-skill .u-document-heading{flex-wrap:wrap}}
+@media(max-width:600px){#echo8-unified-skill .u-layout{display:block}#echo8-unified-skill .u-original-canvas{border-right:0;border-bottom:1px solid var(--ul);padding:14px}#echo8-unified-skill #u-world{min-height:0;padding-bottom:20px}#echo8-unified-skill .u-result-placeholder{margin-top:35px}#echo8-unified-skill .u-assistant{margin-top:32px}#echo8-unified-skill #u-result-nodes{margin-top:32px}#echo8-unified-skill .u-tool-row{flex-wrap:wrap}#echo8-unified-skill .u-pane-header{padding:15px 14px}#echo8-unified-skill #u-skills-setting,#echo8-unified-skill #u-process-setting,#echo8-unified-skill #u-chat-screen{padding:18px 14px}#echo8-unified-skill .u-skill-row{align-items:flex-start;flex-wrap:wrap}#echo8-unified-skill .u-actions{justify-content:flex-start}#echo8-unified-skill .u-assistant .u-status-label{white-space:normal}#echo8-unified-skill input[type=text],#echo8-unified-skill textarea{font-size:16px}}
+@media(pointer:coarse){#echo8-unified-skill button{min-height:44px}#echo8-unified-skill .u-card-footer>button{min-height:40px}}
+</style>
+<script>
+(() => {
+  const root=document.getElementById('echo8-unified-skill');
+  const $=id=>root.querySelector('#'+id);
+  const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const saved=window.openai?.widgetState||{};
+  const restored=saved.privateContent||{};
+  const fields={info:['技能说明','名称、用途和适用范围','选用后必读'],workflow:['执行步骤','说明怎样完成任务，不填写当前对象','执行前必读'],output:['输出要求','规定成果内容与格式，目标由连线确定','执行前必读'],examples:['输入输出示例','填写典型请求与期望成果','按需读取'],gotchas:['注意事项','业务边界、常见错误和异常处理','执行前必读'],assets:['模板与素材','可复用的模板及附件','按任务使用']};
+  const state={screen:['chat','settings','editor','object'].includes(restored.screen)?restored.screen:'chat',setting:restored.setting==='process'?'process':'skills',file:fields[restored.file]?restored.file:'info',sourceMode:false,tools:saved.modelContent?.toolsEnabled??true,skillRevision:2,dirty:false,task:'请根据已连接的创作要求和虚线设定，完成《雾港》的故事大纲。',phase:'idle',kind:'idle',sequence:0,attempt:0,stepIndex:0,steps:[],reads:[],loaded:[],outputs:[],snapshot:null,candidate:null,timer:null,stale:false,detail:'',selectedObject:null,generations:0,failNextWrite:false};
+  const objects=new Map([
+    ['requirements',{id:'requirements',title:'创作要求',kind:'文字节点',revision:1,body:'写一个发生在雾港的悬疑故事。主角是修钟学徒。大纲应交代核心冲突、关键转折、人物变化与结局。'}],
+    ['world',{id:'world',title:'世界设定',kind:'文字节点',revision:1,body:'雾港每晚子时封锁港口。旧钟楼负责报时。数年前，一批航海记录随失踪的守钟人一起消失。'}]
+  ]);
+  const edges=[{from:'requirements',to:'assistant',line:'solid'},{from:'world',to:'assistant',line:'dashed'}];
+  let displayName='大纲创作',description='根据创作要求和参考设定规划故事主线、人物变化与结局。',when='规划故事的核心冲突、关键转折和结局。\n修改用户指定范围的大纲。';
+  const documents={
+    workflow:'# 执行步骤\n\n## 开始前检查\n明确本次对话要求，读取实线输入和虚线参考。缺少关键资料时说明缺项。\n\n## 处理流程\n1. 梳理主角目标与核心冲突。\n2. 安排递进事件、关键揭示和人物变化。\n3. 确认结局回应主线，核对设定一致性。\n\n## 完成与交接\n按输出要求交付本次范围内的完整大纲。',
+    output:'# 输出要求\n\n## 交付内容\n本次要求的故事大纲。\n\n## 内容结构\n故事目标、核心冲突、主要阶段、人物变化与结局。\n\n## 格式要求\n按清晰的标题分段；完整内容保存在成果文字节点。\n\n## 完成标准\n因果连续，关键事件明确，结局回应主要矛盾。',
+    examples:'# 输入输出示例\n\n## 输入\n根据已连接的创作要求，参考虚线连接的世界设定，规划悬疑故事。\n\n## 期望输出\n形成完整故事结构，说明主角目标、冲突升级、关键揭示与结局。',
+    gotchas:'# 注意事项\n\n## 适用边界\n只完成用户要求的范围，不擅自扩写正文。\n\n## 常见错误\n不要把参考设定逐条堆进大纲；不要改写已经确定的事实。\n\n## 缺项与失败\n明确说明关键资料缺失或冲突，保留已完成成果。',
+    assets:'# 故事标题\n\n## 主角与目标\n\n## 核心冲突\n\n## 故事阶段\n\n## 人物变化\n\n## 结局'
+  };
+  const paths={info:'SKILL.md',workflow:'references/workflow.md',output:'references/output.md',examples:'references/examples.md',gotchas:'references/gotchas.md',assets:'assets/大纲模板.txt'};
+  const messages=[{role:'你',text:state.task},{role:'助手',text:'已收到要求。将使用实线连接的创作要求和虚线参考，完成后把大纲保存为画布上的文字节点。'}];
+  const kinds=[['sources','读取资料'],['skills','读取技能规则'],['generate','生成成果'],['save','保存成果'],['deliver','交付成果']];
+  function entry(){return '---\nname: outline-writing\ndescription: '+JSON.stringify(description)+'\nmetadata:\n  echo8-layout: "1"\n  display-name: '+JSON.stringify(displayName)+'\n---\n\n# '+displayName+'\n\n'+description+'\n\n## 适用场景 (When to Use)\n\n'+when.split('\n').filter(Boolean).map(v=>'- '+v).join('\n')+'\n\n## 执行步骤 (Workflow)\n\n开始前读取 [执行步骤](references/workflow.md) 和 [输出要求](references/output.md)。\n\n## 示例 (Examples)\n\n需要时读取 [输入输出示例](references/examples.md)。\n\n## 注意事项 (Gotchas)\n\n开始前读取 [注意事项](references/gotchas.md)。';}
+  function persist(){window.openai?.setWidgetState?.({modelContent:{design:'统一多文件技能 v2',screen:state.screen,setting:state.setting,section:fields[state.file][0],toolsEnabled:state.tools},privateContent:{screen:state.screen,setting:state.setting,file:state.file}}).catch(()=>{});}
+  function statusModel(){
+    const step=kinds.find(item=>item[0]===state.kind)?.[1]||'当前步骤';
+    const map={idle:['○','待执行 · 等待任务'],waiting:['○','等待中 · 等待上游成果'],review:['○','待交接 · 成果已保存'],completed:['✓','已完成 · 成果已交付'],cancelled:['■','已停止 · 保留已生成成果'],failed:['!','失败 · '+step+'失败']};
+    if(state.phase==='paused')return {symbol:'Ⅱ',text:'已暂停 · '+step,status:'paused'};
+    if(state.phase==='running')return {symbol:'●',text:'进行中 · 正在'+step,status:'running'};
+    const value=map[state.phase]||map.idle;return {symbol:value[0],text:value[1],status:state.phase};
+  }
+  function statusMarkup(){const vm=statusModel();return '<div class="u-status" data-status="'+vm.status+'" data-execution="'+state.attempt+':'+state.sequence+'"><span class="u-status-symbol" aria-hidden="true">'+vm.symbol+'</span><span class="u-status-label">'+esc(vm.text)+'</span></div>';}
+  function renderSharedStatus(){
+    const markup=statusMarkup();
+    $('u-card-status').innerHTML='<button type="button" aria-label="'+esc(statusModel().text)+'">'+markup+'</button>';
+    $('u-card-status').querySelector('button').onclick=()=>openSettings('process');
+    $('u-panel-status').innerHTML=markup;$('u-chat-status').innerHTML=markup;
+    $('u-state-detail').textContent=state.detail;
+    const label=state.phase==='running'?'暂停':state.phase==='paused'?(state.stale?'重新运行':'继续'):state.phase==='review'?'交接成果':state.phase==='failed'&&state.candidate?'重试保存':'运行';
+    for(const id of ['u-card-run','u-panel-run']){$(id).textContent=label;$(id).disabled=false;}
+    $('u-panel-stop').disabled=!['running','paused'].includes(state.phase);
+  }
+  function bump(phase,kind,detail=''){state.phase=phase;state.kind=kind;state.detail=detail;state.sequence++;renderExecution();}
+  function setScreen(screen,remember=true){state.screen=screen;for(const [key,id] of [['chat','u-chat-screen'],['settings','u-settings-screen'],['editor','u-skill-editor'],['object','u-native-editor']])$(id).hidden=key!==screen;$('u-back-chat').hidden=screen==='chat';$('u-open-settings').hidden=screen==='settings'||screen==='editor';$('u-pane-title').textContent=screen==='settings'?'助手设置':screen==='editor'?'技能编辑':screen==='object'?'文字编辑器':'创作助手';$('u-pane-subtitle').textContent=screen==='settings'?'当前助手：创作助手':screen==='editor'?'所有技能共用同一结构':screen==='object'?'原画布中的真实文字节点':'当前助手会话';if(screen==='editor')renderEditor();if(screen==='object')renderNativeEditor();requestAnimationFrame(drawConnections);if(remember)persist();}
+  function openSettings(setting){state.setting=setting;renderSetting();setScreen('settings');}
+  function renderSetting(){root.querySelectorAll('[data-setting]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.setting===state.setting)));$('u-skills-setting').hidden=state.setting!=='skills';$('u-process-setting').hidden=state.setting!=='process';renderExecution();renderBindings();}
+  function renderMessages(){$('u-chat-list').innerHTML=messages.slice(-5).map(message=>'<div class="u-message"><small>'+message.role+'</small><p>'+esc(message.text)+'</p></div>').join('');}
+  function renderNodes(){
+    $('u-source-nodes').innerHTML=['requirements','world'].map(id=>{const o=objects.get(id);return '<article class="u-native-node" data-object="'+id+'" data-focused="'+String(state.selectedObject===id)+'"><small>'+o.kind+'</small><button type="button" data-open-object="'+id+'">'+esc(o.title)+'</button><p>'+esc(o.body.slice(0,35))+'…</p><span class="u-port u-right"></span></article>';}).join('');
+    const results=[...objects.values()].filter(object=>object.result);
+    $('u-result-nodes').innerHTML=results.map(o=>'<article class="u-native-node" data-object="'+o.id+'" data-focused="'+String(state.selectedObject===o.id)+'"><small>文字节点 · 已保存成果</small><button type="button" data-open-object="'+o.id+'">'+esc(o.title)+'</button><p>'+esc(o.body.slice(0,120))+'…</p><span class="u-port u-left"></span></article>').join('');
+    $('u-result-placeholder').hidden=results.length>0;
+    root.querySelectorAll('[data-open-object]').forEach(b=>b.onclick=()=>locate(b.dataset.openObject));
+    requestAnimationFrame(drawConnections);
+  }
+  function locate(id){if(!objects.has(id))return;state.selectedObject=id;renderNodes();setScreen('object');}
+  function renderNativeEditor(){const o=objects.get(state.selectedObject);if(!o){setScreen('chat',false);return;}$('u-native-title').textContent=o.title;$('u-native-kind').textContent=o.kind;$('u-native-body').value=o.body;$('u-native-revision').textContent='原画布节点 · 修订 '+o.revision;}
+  function drawConnections(){
+    const host=$('u-world'),box=host.getBoundingClientRect();if(!box.width)return;$('u-lines').setAttribute('viewBox','0 0 '+box.width+' '+box.height);
+    const node=id=>id==='assistant'?$('u-assistant-card'):root.querySelector('[data-object="'+id+'"]');
+    $('u-lines').querySelector('g').innerHTML=edges.map(edge=>{const from=node(edge.from),to=node(edge.to);if(!from||!to)return '';const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),x1=a.right-box.left,y1=a.top+a.height/2-box.top,x2=b.left-box.left,y2=b.top+b.height/2-box.top,c=18;return '<path d="M '+x1+' '+y1+' C '+(x1+c)+' '+y1+', '+(x2-c)+' '+y2+', '+x2+' '+y2+'" '+(edge.line==='dashed'?'stroke-dasharray="4 5"':'')+' marker-end="url(#u-arrow)"></path>';}).join('');
+  }
+  function renderBindings(){
+    const ins=edges.filter(e=>e.to==='assistant'&&e.line==='solid'),refs=edges.filter(e=>e.to==='assistant'&&e.line==='dashed'),outs=edges.filter(e=>e.from==='assistant');
+    $('u-binding-count').textContent='输入 '+ins.length+' · 参考 '+refs.length;
+    $('u-bound-objects').innerHTML=[['主要输入',ins.map(e=>e.from)],['引用资料',refs.map(e=>e.from)],['成果去向',outs.map(e=>e.to)]].map(([label,ids])=>'<div class="u-binding-group"><strong>'+label+'</strong><div>'+(ids.length?ids.map(id=>'<button type="button" class="u-object-link" data-locate="'+id+'">'+esc(objects.get(id)?.title||id)+'</button>').join(''):'<p class="u-subtle">'+(label==='成果去向'?'未连接，完成后自动创建文字节点':'未连接')+'</p>')+'</div></div>').join('');
+    $('u-bound-objects').querySelectorAll('[data-locate]').forEach(b=>b.onclick=()=>locate(b.dataset.locate));
+  }
+  function resultLinks(){return state.outputs.filter(r=>objects.has(r.id)).map(r=>'<button type="button" class="u-object-link" data-result="'+r.id+'">查看成果 · '+esc(objects.get(r.id).title)+'</button>').join('');}
+  function renderExecution(){
+    renderSharedStatus();
+    $('u-steps').innerHTML=state.steps.length?state.steps.map((step,index)=>'<li><span class="u-step-mark">'+(step.status==='completed'?'✓':step.status==='failed'?'!':index+1)+'</span><div><strong>'+step.label+'</strong><small>'+(step.status==='completed'?'已完成':step.status==='running'?(state.phase==='paused'?'已暂停':'进行中'):step.status==='failed'?'失败':step.status==='cancelled'?'已取消':'等待中')+(step.note?' · '+esc(step.note):'')+'</small></div></li>').join(''):'<li><span class="u-step-mark">○</span><div><strong>等待明确任务启动</strong><small>运行后按实际操作显示步骤。</small></div></li>';
+    $('u-read-sources').innerHTML=state.reads.length?state.reads.map(id=>'<span>'+esc(objects.get(id)?.title||id)+'</span>').join(''):'<p class="u-empty">等待读取</p>';
+    $('u-read-files').innerHTML=state.loaded.length?state.loaded.map(key=>'<span>'+fields[key][0]+'</span>').join(''):'<p class="u-empty">等待读取</p>';
+    $('u-panel-results').innerHTML=resultLinks()||'<p class="u-empty">'+(state.phase==='cancelled'?'本次未生成新成果，画布已有成果保持原样。':'成果保存后在这里显示定位入口。')+'</p>';
+    const oldCardResult=$('u-assistant-card').querySelector('[data-result]');if(oldCardResult)oldCardResult.remove();if(state.outputs.length)$('u-assistant-card').insertAdjacentHTML('beforeend',resultLinks());
+    $('u-chat-result').innerHTML=resultLinks();
+    root.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>locate(b.dataset.result));
+  }
+  function invalidate(reason){if(['running','paused','review'].includes(state.phase)){clearTimeout(state.timer);state.stale=true;bump('paused',state.kind,reason+'，请重新运行以核对新版本。');}}
+  function assignTask(input){state.task=input;if(['running','paused'].includes(state.phase)){invalidate('对话中的任务要求已修改');return;}state.steps=[];state.outputs=[];state.reads=[];state.loaded=[];state.snapshot=null;state.candidate=null;state.stale=false;bump('idle','idle','新要求已记录，等待启动。');}
+  function capture(){const ids=[...new Set(edges.filter(e=>e.to==='assistant').map(e=>e.from))];const targets=edges.filter(e=>e.from==='assistant').map(e=>e.to);return {sources:ids.map(id=>({id,revision:objects.get(id)?.revision})),targets:targets.map(id=>({id,revision:objects.get(id)?.revision})),skillRevision:state.skillRevision,task:state.task,autoPublish:!/(暂不交接|先不交接)/.test(state.task)};}
+  function validSnapshot(){return state.snapshot.skillRevision===state.skillRevision&&[...state.snapshot.sources,...state.snapshot.targets].every(r=>objects.get(r.id)?.revision===r.revision);}
+  function commit(){
+    if(state.failNextWrite){state.failNextWrite=false;throw new Error('写入暂时失败，候选已保留，可重试保存。');}
+    if(!validSnapshot())throw new Error('资料或目标已改变，未覆盖新内容。');
+    let target=state.snapshot.targets[0]?.id;let o=target&&objects.get(target);
+    if(!o){target='result-'+state.attempt;o={id:target,title:'雾港故事大纲',kind:'文字节点',body:'',revision:0,result:true};objects.set(target,o);edges.push({from:'assistant',to:target,line:'solid'});}
+    o.body=state.candidate;o.revision++;o.result=true;
+    state.outputs=[{id:o.id,revision:o.revision}];
+    state.snapshot.targets=[{id:o.id,revision:o.revision}];
+    renderNodes();renderBindings();
+    return {nodeId:o.id,revision:o.revision,saved:true};
+  }
+  function stepWork(kind){
+    if(kind==='sources'){state.reads=state.snapshot.sources.map(r=>r.id);return {note:state.reads.map(id=>objects.get(id).title).join('、')};}
+    if(kind==='skills'){state.loaded=['info','workflow','output','gotchas'];return {note:'四份核心文件已读取，修订 '+state.skillRevision};}
+    if(kind==='generate'){state.generations++;state.candidate='# 雾港故事大纲\n\n## 主角与目标\n修钟学徒林渊收到一封署名父亲的来信。父亲失踪多年，信中却预告了明夜港口的事故。\n\n## 核心冲突\n林渊必须在封港前查出旧钟楼与失踪航海记录的关系；守钟会试图阻止他接近钟心。\n\n## 故事阶段\n第一阶段：追查来信，发现旧钟每天慢了一分钟。\n第二阶段：联合记录员沈青找到被篡改的航海账册，确认事故并非意外。\n第三阶段：在钟楼停摆前公开证据，阻止以封港为名转移危险货物。\n\n## 人物变化\n林渊从只想找回父亲，转向承担保护港城的责任。沈青选择公开自己曾经隐瞒的记录。\n\n## 结局\n封港警报恢复正常，旧账册公之于众。林渊在钟心找到父亲留下的最后一段航线，完成本次主线，并保留后续探索的方向。';return {note:'完整候选已生成并暂存'};}
+    if(kind==='save'){const receipt=commit();return {note:'已写入 '+objects.get(receipt.nodeId).title};}
+    return {note:'实际成果已交付，下游可读取'};
+  }
+  function schedule(){
+    clearTimeout(state.timer);if(state.phase!=='running')return;
+    const attempt=state.attempt;
+    state.timer=setTimeout(()=>{
+      if(state.phase!=='running'||state.attempt!==attempt)return;
+      const current=state.steps[state.stepIndex];
+      try{
+        if(!validSnapshot())throw new Error('资料或目标版本已变化，请重新核对。');
+        const receipt=stepWork(current.kind);current.status='completed';current.note=receipt.note;
+        state.stepIndex++;
+        if(current.kind==='save'&&!state.snapshot.autoPublish){bump('review','deliver','成果已保存在原画布，等待交接。');return;}
+        if(state.stepIndex>=state.steps.length){bump('completed','deliver','成果已保存并交付，可定位原画布文字节点。');return;}
+        state.steps[state.stepIndex].status='running';bump('running',state.steps[state.stepIndex].kind);schedule();
+      }catch(error){current.status='failed';current.note=error.message;bump('failed',current.kind,error.message);}
+    },650);
+  }
+  function begin(){
+    clearTimeout(state.timer);state.attempt++;state.sequence=0;state.stale=false;state.snapshot=capture();state.candidate=null;state.outputs=[];state.reads=[];state.loaded=[];state.stepIndex=0;
+    state.steps=kinds.map(([kind,label],index)=>({kind,label,status:index?'waiting':'running',note:''}));bump('running','sources');schedule();
+  }
+  function control(){
+    if(state.phase==='running'){clearTimeout(state.timer);bump('paused',state.kind,'已暂停后续步骤，保留当前进度。');}
+    else if(state.phase==='paused'&&!state.stale){bump('running',state.kind);schedule();}
+    else if(state.phase==='review'){if(!validSnapshot()){invalidate('资料或目标版本已变化');return;}const step=state.steps.find(s=>s.kind==='deliver');step.status='completed';step.note='已交付实际成果';bump('completed','deliver','成果已交付，下游可读取。');}
+    else if(state.phase==='failed'&&state.candidate&&validSnapshot()){const index=state.steps.findIndex(s=>s.kind==='save');state.stepIndex=index;state.steps[index].status='running';state.steps[index].note='';bump('running','save','使用原候选重试，不重复生成。');schedule();}
+    else begin();
+  }
+  function stop(){clearTimeout(state.timer);state.steps.filter(s=>['running','waiting'].includes(s.status)).forEach(s=>{s.status='cancelled';s.note='执行已停止';});bump('cancelled',state.kind,'保留已经写入的成果，不自动重放请求。');}
+  function renderAccess(){$('u-tools').checked=state.tools;$('u-tool-label').textContent=state.tools?'已开启':'已关闭';$('u-access-description').textContent=state.tools?'开启只提供工具，不会自动启动任务。':'主动工具已关闭，已连接资料的普通任务仍可按要求生成成果。';}
+  function dirty(){state.dirty=true;$('u-save-status').textContent='有未保存修改';}
+  function renderEditor(){
+    const field=fields[state.file];$('u-file-title').textContent=field[0];$('u-file-hint').textContent=field[1];$('u-read-policy').textContent=field[2];
+    root.querySelectorAll('[data-file]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.file===state.file)));
+    $('u-source-mode').setAttribute('aria-pressed',String(state.sourceMode));$('u-source-mode').textContent=state.sourceMode?'返回填写':'源文件';
+    if(state.sourceMode){$('u-file-content').innerHTML='<div class="u-field"><label>'+paths[state.file]+'</label><textarea id="u-source-body" class="u-source-text" rows="17" '+(state.file==='info'?'readonly':'')+'>'+esc(state.file==='info'?entry():documents[state.file])+'</textarea></div>';if(state.file!=='info')$('u-source-body').oninput=e=>{documents[state.file]=e.target.value;dirty();};return;}
+    if(state.file==='info'){
+      $('u-file-content').innerHTML='<div class="u-field"><label for="u-skill-name">技能名称</label><input type="text" id="u-skill-name" value="'+esc(displayName)+'"><small>名称可自由修改，不决定权限或角色类型。</small></div><div class="u-field"><label for="u-description">一句话用途</label><textarea id="u-description" rows="3">'+esc(description)+'</textarea></div><div class="u-field"><label for="u-when">适用场景</label><textarea id="u-when" rows="5">'+esc(when)+'</textarea></div>';
+      $('u-skill-name').oninput=e=>{displayName=e.target.value;dirty();};$('u-description').oninput=e=>{description=e.target.value;dirty();};$('u-when').oninput=e=>{when=e.target.value;dirty();};
+    }else{$('u-file-content').innerHTML='<div class="u-field"><label for="u-template-body">'+(state.file==='assets'?'大纲模板.txt':field[0])+'</label><textarea id="u-template-body" rows="18">'+esc(documents[state.file])+'</textarea><small>沿用模板标题，直接填写你的要求。</small></div>';$('u-template-body').oninput=e=>{documents[state.file]=e.target.value;dirty();};}
+  }
+  function saveSkill(){if(!displayName.trim()||!description.trim()){$('u-save-status').textContent='请填写名称和用途';return;}state.skillRevision++;state.dirty=false;$('u-save-status').textContent='已保存 · 修订 '+state.skillRevision;$('u-card-skill').textContent=displayName;$('u-selected-skill').textContent=displayName;$('u-skill-description').textContent=description;invalidate('技能已更新');persist();}
+  $('u-open-chat').onclick=()=>setScreen('chat');$('u-back-chat').onclick=()=>setScreen('chat');$('u-open-settings').onclick=()=>openSettings('skills');
+  root.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>{state.setting=b.dataset.setting;renderSetting();persist();});
+  $('u-edit-skill').onclick=()=>setScreen('editor');$('u-return-settings').onclick=()=>openSettings('skills');$('u-save-skill').onclick=saveSkill;
+  root.querySelectorAll('[data-file]').forEach(b=>b.onclick=()=>{state.file=b.dataset.file;renderEditor();persist();});
+  $('u-source-mode').onclick=()=>{state.sourceMode=!state.sourceMode;renderEditor();persist();};
+  $('u-tools').onchange=()=>{state.tools=$('u-tools').checked;renderAccess();persist();};
+  $('u-card-run').onclick=control;$('u-panel-run').onclick=control;$('u-panel-stop').onclick=stop;
+  $('u-composer').onsubmit=event=>{event.preventDefault();const input=$('u-message').value.trim();if(!input)return;messages.push({role:'你',text:input});$('u-message').value='';
+    if(/^(停止|停止执行|取消执行)[。！!]*$/.test(input)){stop();messages.push({role:'助手',text:'已停止，保留已经生成的成果。'});}
+    else if(/^(开始|开始执行|运行)[。！!]*$/.test(input)){if(!['running','review'].includes(state.phase))control();messages.push({role:'助手',text:statusModel().text+'。'});}
+    else if(/^(暂停|暂停执行)[。！!]*$/.test(input)){if(state.phase==='running')control();messages.push({role:'助手',text:statusModel().text+'。'});}
+    else if(/^(继续|继续执行)[。！!]*$/.test(input)){if(state.phase==='paused')control();messages.push({role:'助手',text:statusModel().text+'。'});}
+    else if(/^(交接成果|发布成果)[。！!]*$/.test(input)){if(state.phase==='review')control();messages.push({role:'助手',text:statusModel().text+'。'});}
+    else if(/(进度|状态|完成了吗|完成了没有)/.test(input)){messages.push({role:'助手',text:statusModel().text+'。具体步骤与成果位置可在执行过程查看。'});}
+    else if(/(先讨论|只讨论|先不运行)/.test(input)){messages.push({role:'助手',text:'先按讨论范围交流，不启动执行。'});}
+    else{assignTask(input);messages.push({role:'助手',text:'已记录本次要求。资料仍取自原画布连线，运行后保存真实成果节点。'});}
+    renderMessages();persist();
+  };
+  $('u-save-node').onclick=()=>{const o=objects.get(state.selectedObject);if(!o)return;o.body=$('u-native-body').value;o.revision++;renderNodes();renderNativeEditor();invalidate('画布对象内容已变化');};
+  root.addEventListener('echo8-demo-write-failure',()=>{state.failNextWrite=true;});
+  root.addEventListener('echo8-demo-connections',event=>{edges.splice(0,edges.length,...event.detail);renderBindings();renderNodes();invalidate('原画布连接已变化');});
+  root.addEventListener('echo8-demo-source-change',event=>{const o=objects.get(event.detail);if(o){o.revision++;invalidate('输入资料已变化');}});
+  root.demoState=()=>({phase:state.phase,kind:state.kind,attempt:state.attempt,sequence:state.sequence,generations:state.generations,outputs:state.outputs.map(r=>({...r,body:objects.get(r.id)?.body})),objects:[...objects.values()].map(o=>({...o})),steps:state.steps.map(s=>({...s}))});
+  window.addEventListener('openai:set_globals',event=>{const p=event.detail?.globals?.widgetState?.privateContent;if(!p)return;if(fields[p.file])state.file=p.file;if(['skills','process'].includes(p.setting))state.setting=p.setting;if(['chat','settings','editor'].includes(p.screen))state.screen=p.screen;renderSetting();renderEditor();setScreen(state.screen,false);});
+  new ResizeObserver(drawConnections).observe($('u-world'));
+  renderMessages();renderNodes();renderBindings();renderAccess();renderSetting();renderEditor();setScreen(state.screen,false);
+})();
+</script>

@@ -18,6 +18,7 @@ import type {
 import { useLocalTextHistory } from '../../ui/use-local-text-history.ts';
 import { canCompileLocalCreation } from './local-turn-routing.ts';
 import { classifyAITurn } from './turn-route.ts';
+import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
 import type { AIComposerProps } from './AIComposer.tsx';
 import {
   activeInlineReferences,
@@ -71,11 +72,22 @@ export function useAIComposerController({
   pendingWritebackId?: string;
 }) {
   const [prompt, setPrompt] = useState('');
+  const promptRevision = useRef(0);
+  const composerActive = useRef(true);
+  useEffect(() => {
+    composerActive.current = true;
+    return () => { composerActive.current = false; };
+  }, []);
+  const updatePrompt = useCallback((next: string) => {
+    promptRevision.current++;
+    setPrompt(next);
+  }, []);
   const acceptsWriteback = Boolean(pendingWritebackId && /^(?:就用这版[，,]\s*)?(?:替换进去|用这版替换原文|应用这份草稿)[。！!]?$/u.test(prompt.trim()));
-  const route = useMemo(() => classifyAITurn(prompt, explicitAtOperation(prompt)), [prompt]);
+  const route = useMemo(() => !explicitAtOperation(prompt) && collaborationConversation(assistant?.agentOptions,assistant?.automationEnabled===true,prompt,selectedProviderId)
+    ? collaborationManagerRoute(prompt) : classifyAITurn(prompt, explicitAtOperation(prompt)), [prompt,assistant?.agentOptions,assistant?.automationEnabled,selectedProviderId]);
   const canRunLocally = Boolean(route.operation === 'general' || route.operation === 'canvas-control' || acceptsWriteback || route.local || route.native || route.repeatCreation || route.applyItems || route.clarification ||
     route.fieldTask && route.fieldTask.kind !== 'complete' || naturalMemoryDirective(prompt) || canCompileLocalCreation(prompt, route));
-  const promptHistory = useLocalTextHistory(prompt, setPrompt);
+  const promptHistory = useLocalTextHistory(prompt, updatePrompt);
   const {
     change: changePrompt,
     startComposition: startPromptComposition,
@@ -117,6 +129,8 @@ export function useAIComposerController({
   useEffect(() => {
     if (!assistant || draftRestoredRef.current) return;
     draftRestoredRef.current = true;
+    // The window may paint before its workspace snapshot arrives. Early typing takes precedence.
+    if (promptRevision.current > 0) return;
     const draft = assistant.draft ?? '';
     resetPrompt(draft);
     setCaret(draft.length);
@@ -186,10 +200,9 @@ export function useAIComposerController({
   }, [insertSourceReferences]);
 
   const chooseMentionSuggestion = useCallback((suggestion: (typeof mentionSuggestions)[number]) => {
-    if (suggestion.kind === 'source') insertSourceReference(suggestion.sourceId, true);
-    else applyPromptInsertion(suggestion.token);
+    insertSourceReference(suggestion.sourceId, true);
     setDismissedMentionKey('');
-  }, [applyPromptInsertion, insertSourceReference]);
+  }, [insertSourceReference]);
 
   const submit = useCallback(async () => {
     if (status === 'preparing' || status === 'generating') return;
@@ -203,6 +216,7 @@ export function useAIComposerController({
       if (!selectedProviderConfigured && !canRunLocally) throw new Error('当前助手的模型连接尚未配置，请点击 KEY 按钮完成配置');
       setPrepared(undefined);
       onSubmitted();
+      const submittedRevision = promptRevision.current;
       if (acceptsWriteback && pendingWritebackId) {
         await client.dispatch('ai.proposal.accept', { proposalId: pendingWritebackId });
       } else await client.dispatch('ai.context.prepare', {
@@ -217,9 +231,13 @@ export function useAIComposerController({
         references: activeInlineReferences(prompt, inlineReferences),
         autoStart: true,
       });
-      resetPrompt('');
-      client.emit('ai.composer.draft.preview', { assistantId, draft: '' });
-      setInlineReferences([]);
+      // A local completion signal can arrive before dispatch settles. Preserve edits made in that interval,
+      // including a retyped identical draft or a second submission that has already started.
+      if (composerActive.current && promptRevision.current === submittedRevision) {
+        resetPrompt('');
+        client.emit('ai.composer.draft.preview', { assistantId, draft: '' });
+        setInlineReferences([]);
+      }
     });
   }, [
     acceptsWriteback,

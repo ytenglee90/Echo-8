@@ -8,7 +8,6 @@ import type {
 } from '../../protocols/appearance.ts';
 import type {
   CameraState,
-  CanvasOverviewEntity,
   CanvasPointerSnapshot,
   CanvasToolMode,
   CanvasViewportCenter,
@@ -20,6 +19,7 @@ import type {
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { SelectionCatalogContribution, SelectionSnapshot } from '../../protocols/selection.ts';
 import { viewportCenterInWorld } from '../../protocols/viewport.ts';
+import { readCanvasOverview } from '../../services/canvas-overview.ts';
 import { defineManifest } from '../manifest.ts';
 import { CanvasSurface } from './CanvasSurface.tsx';
 import { CanvasToolbarStatus } from './CanvasToolbarStatus.tsx';
@@ -46,6 +46,7 @@ export const canvasPlugin: PluginDefinition = {
       'content.summariesById@1',
       'content.canvasSummariesById@1',
       'canvas.overview@1',
+      'canvas.overview@2',
       'selection.read@1',
       'selection.resolve@1',
       'selection.entities@1',
@@ -53,6 +54,7 @@ export const canvasPlugin: PluginDefinition = {
       'connections.targetAt@1',
       'connections.graph@1',
       'connections.targets@1',
+      'connections.targets@2',
       'group.dropTarget@1',
       'layout.snap@1',
       'layout.resizeSnap@1',
@@ -253,7 +255,7 @@ export const canvasPlugin: PluginDefinition = {
     });
 
     context.commands.register({
-      type: 'canvas.focusSelection',
+      type: 'canvas.focusSelection', operationLog: { version: 1, completed: true },
       handle: async () => {
         const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
         const all = selection.ids.length === 0;
@@ -296,9 +298,9 @@ export const canvasPlugin: PluginDefinition = {
       handle: async (payload) => {
         const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
         const entity = nodes.find((summary) => summary.id === payload.id) ??
-          (await context.capabilities.requestAll<CanvasOverviewEntity[]>('canvas.overview@1', {
+          (await readCanvasOverview(context.capabilities, {
             nodes: nodes.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
-          })).flat().find(entity => entity.id === payload.id);
+          })).find(entity => entity.id === payload.id);
         if (!entity) return { result: false };
         context.signals.emit('canvas.focus.requested', {
           bounds: { x: entity.x, y: entity.y, width: entity.width, height: entity.height },

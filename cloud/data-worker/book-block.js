@@ -15,7 +15,8 @@ export async function encodeBlock(bytes) {
   const hash = await hashBytes(bytes);
   const text = decoder.decode(bytes);
   if (bytes.length >= 512) {
-    const compressed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    // Buffer-backed streams stay independent of document-owned Blob URLs during reload.
+    const compressed = new Uint8Array(await new Response(new Response(bytes).body.pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
     if (compressed.length * 4 / 3 < bytes.length * .9) {
       let binary = '';
       for (const value of compressed) binary += String.fromCharCode(value);
@@ -32,7 +33,7 @@ export async function decodeBlock(block) {
   if (block.encoding === 'utf8') bytes = encoder.encode(block.data);
   else if (block.encoding === 'gzip-base64') {
     const compressed = Uint8Array.from(atob(block.data), value => value.charCodeAt(0));
-    const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    const reader = new Response(compressed).body.pipeThrough(new DecompressionStream('gzip')).getReader();
     const parts = [];
     let size = 0;
     try {

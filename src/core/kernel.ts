@@ -1,3 +1,4 @@
+import {ExecutionLeases} from './execution-leases.ts';
 import {
   type DomainSnapshot,
   type PluginDefinition,
@@ -84,6 +85,7 @@ export class ApplicationKernel {
   readonly persistence: PersistenceService;
   readonly plugins: PluginManager;
   readonly uiSurfaces: UISurfaceArbiter;
+  private readonly executionLeases = new ExecutionLeases();
   private readonly definitions: PluginDefinition[];
   private readonly persistenceLaunchPolicy: PersistenceLaunchPolicy;
   private readonly writeToken = Symbol('kernel-store-write');
@@ -137,6 +139,17 @@ export class ApplicationKernel {
     });
     this.uiSurfaces = new UISurfaceArbiter(this.router, this.ui, this.diagnostics);
     this.uiSurfaces.start();
+    this.capabilities.register('core.execution', {key:'execution.lease@1',invoke:async(input,signal)=>{
+      if(!isRecord(input)||typeof input.key!=='string'||!input.key||input.key.length>450||!['acquire','check','release'].includes(String(input.action)))throw new Error('Invalid execution lease request');
+      if(input.action==='acquire')return this.executionLeases.acquire(input.key,signal);
+      if(typeof input.id!=='string'||!this.executionLeases.check(input.id,input.key))return false;
+      if(input.action==='release')await this.executionLeases.release(input.id);return true;
+    }});
+    this.capabilities.register('core.execution',{key:'execution.capacity@1',invoke:()=>({version:1,taskSlots:this.tasks.capacity(),generationSlots:this.network.limits('generate').maxConcurrent,generationRequestsPerMinute:this.network.limits('generate').maxRequestsPerMinute,generationQueueLimit:64})});
+    this.capabilities.register('core.persistence', {key:'persistence.barrier@1',invoke:async(input,signal)=>{
+      if(input!==undefined)throw new Error('Persistence barrier is payload-free');
+      signal?.throwIfAborted();const receipt=await this.persistence.barrier();signal?.throwIfAborted();return receipt;
+    }});
     this.capabilities.register<TextAssetReadRequest, TextAssetReadResult>('core.assets', {
       key: 'assets.readText@1',
       invoke: async (input, signal) => {
@@ -365,11 +378,11 @@ export class ApplicationKernel {
       },
     });
     this.router.registerCommand('core.history', {
-      type: 'history.undo',
+      type: 'history.undo', operationLog: { version: 1, running: true },
       handle: async (_payload, envelope) => ({ result: await this.transactions.undo(envelope.id) }),
     });
     this.router.registerCommand('core.history', {
-      type: 'history.redo',
+      type: 'history.redo', operationLog: { version: 1, running: true },
       handle: async (_payload, envelope) => ({ result: await this.transactions.redo(envelope.id) }),
     });
     this.router.registerCommand('core.plugins', {
@@ -527,7 +540,7 @@ export class ApplicationKernel {
     });
     this.router.registerQuery<undefined, DocumentRevisionSnapshot>('core.persistence', {
       type: 'system.document.revision',
-      handle: () => ({ revision: this.store.getDomainRevision('document') }),
+      handle: () => ({ revision: this.store.getDomainRevision('document'),identity:this.transactions.getDocumentIdentity() }),
     });
     this.router.registerQuery<PersonalPreferenceReadRequest, unknown>('core.preferences', {
       type: 'system.preferences.get',

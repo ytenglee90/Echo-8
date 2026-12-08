@@ -3,7 +3,7 @@
 import { createContext, useContext, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { AppearancePreview } from '../protocols/appearance.ts';
 import type { CameraState } from '../protocols/canvas.ts';
-import type { ConnectionSide } from '../protocols/connections.ts';
+import type { ConnectionSide, ConnectionNodeGeometry } from '../protocols/connections.ts';
 import type { ContentSummary, NodePosition } from '../protocols/content.ts';
 
 export interface CanvasEntityCharacterCount {
@@ -33,6 +33,7 @@ export interface CanvasEntityLayerRuntime {
   selected: ReadonlySet<string>;
   connectionTargetId?: string;
   beginNodeDrag(event: ReactPointerEvent<HTMLElement>, node: ContentSummary): void;
+  beginEntityDrag(event: ReactPointerEvent<HTMLElement>, entity: ConnectionNodeGeometry & { kind: 'assistant' }): void;
   handleConnectionPort(
     event: ReactPointerEvent<HTMLButtonElement>,
     node: ContentSummary,

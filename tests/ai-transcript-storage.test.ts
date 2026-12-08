@@ -83,6 +83,16 @@ test('imported transcripts split into ordered bounded chunks', () => {
   assert.equal(chunks.map((item) => item.chunk.text).join(''), text);
 });
 
+test('a long generated transcript append stays chunked and reads exactly across new chunk boundaries', async () => {
+  const text = '第一段'.repeat(24000) + '🧭第二段'.repeat(14000), current = session();
+  const plan = await planTranscriptAppend(readContext(current, {}), current, text, current.transcriptRevision!);
+  const records = Object.fromEntries(plan.patches.map(p => [p.key, p.value as AITranscriptChunkRecord]));
+  assert.ok(Object.values(records).length > 1); assert.ok(Object.values(records).every(c => c.text.length <= 64 * 1024));
+  const saved = { ...current, transcriptLength: plan.length, transcriptEntries: plan.entries, transcriptRevision: plan.revision };
+  const read = readInternalTranscript(readContext(saved, records), current.id, { sourceId: internalTranscriptSourceId(current.id), start: 65530, length: 50 });
+  assert.equal(read.text, text.slice(65530, 65580)); assert.equal(plan.length, text.length);
+});
+
 test('internal transcript range reads retain the preceding intersecting chunk', () => {
   const imported = chunkImportedTranscript('session:1', `${'甲'.repeat(64 * 1024)}乙丙丁`);
   const records = Object.fromEntries(imported.map((item) => [item.key, item.chunk]));

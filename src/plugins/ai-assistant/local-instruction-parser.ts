@@ -10,6 +10,7 @@ const strip = (text: string) => text.trim().replace(/^(?:(?:请你?|帮我|给�
 const quote = (text: string) => `「${text}」`;
 const literal = (text: string) => text.trim().replace(/^[「『“"]|[」』”"]$/gu, '').trim();
 export const LOCAL_GROUP_CLAUSE = /^(.+?)(?:一起)?(?:分组|打(?:一|1)?个?组|成组|建组|(?:组成(?:一个)?|合成(?:一个)?)?群组|归到一块儿?|归到一起|归成一组|放到一组|放在同一组|合在一组|合成一组|编成一组|归在一组|分在一堆|收进一组)$/u;
+export const LOCAL_GROUP_PARTITION = new RegExp(`^(?:把|将)?(.+?)(?:平均|均匀)分成\\s*(${NUMBER})\\s*(?:个)?(?:群)?组$`,'u');
 
 function localNumber(text: string): number | undefined {
   if (/^\d+$/u.test(text)) return Number(text);
@@ -103,6 +104,7 @@ export function compileLocalClause(raw: string, kind: LocalIntentKind, context: 
     if (!title || title.length > 100 || /[\r\n]/u.test(title) || !named && /(?:并|再)(?:写|填|设计|补)|正文|内容|写上|填上|带上/u.test(title) ||
       !/[「『“"]/u.test(match[3]!) && /连接|连到|指向|打(?:一|1)?个?组|分组|改成|改为|用虚线/u.test(title)) return undefined;
     const requestedTitle = title;
+    if(!named&&/^(?:空白(?:的)?)?(?:群组|分组|组)$/u.test(title))return undefined;
     if (!named && /^(?:空白(?:的)?|空白(?:的)?(?:卡片?|节点)|卡片?|节点)$/u.test(title)) title = /空白/u.test(title) ? '空白' : '新节点';
     const titles: string[] = [];
     for (let index = 0; index < count; index++) {
@@ -116,6 +118,15 @@ export function compileLocalClause(raw: string, kind: LocalIntentKind, context: 
     context.aliases.set(title, [...(context.aliases.get(title) ?? []), ...titles]);
     if (requestedTitle !== title) context.aliases.set(requestedTitle, [...(context.aliases.get(requestedTitle) ?? []), ...titles]);
     return titles.map(name => /^(?:角色卡|人物卡)$/u.test(name) ? `新建一张${name}` : `新建一个叫${quote(name)}的${presentation}`);
+  }
+  if(kind==='group'){
+    const partition=LOCAL_GROUP_PARTITION.exec(text),count=partition&&localNumber(partition[2]!);
+    const names=partition&&operands(partition[1]!.trim().replace(/^(?:新建|刚建)(?:的)?/u,''),context);
+    if(partition){
+      if(!count||!names||names.length<count*2||names.length%count!==0||names.some(name=>!context.created.includes(name)))return undefined;
+      const size=names.length/count;
+      return Array.from({length:count},(_,index)=>`${renderOperands(names.slice(index*size,(index+1)*size))}组成一个群组，名为${quote('新群组 '+(index+1))}`);
+    }
   }
   // Existing exact grammars retain their own semantics and target boundaries.
   const exact = naturalCanvasOperation(text);

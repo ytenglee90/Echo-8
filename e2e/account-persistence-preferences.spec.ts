@@ -225,6 +225,7 @@ test('three verified horizontal arrangements suggest an account preference witho
     await panel.getByRole('tab', { name: '我的用语', exact: true }).click();
     await panel.getByRole('switch', { name: '从反馈学习' }).click();
     const read = () => JSON.parse(String(a.assistant()?.body_json));
+    await expect.poll(() => a.assistant()?.body_json).toBeTruthy();
     await expect.poll(() => read().learning).toBe(true);
     await panel.getByRole('button', { name: '关闭指令与偏好' }).click();
     await page.getByRole('button', { name: /^打开 AI 助手/u }).click();

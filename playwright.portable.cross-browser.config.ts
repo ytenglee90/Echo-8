@@ -1,7 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
+import {firefoxTestOptions} from './scripts/lib/firefox-test-options.ts';
 
 export default defineConfig({
   testDir: './portable-e2e',
+  outputDir: './test-results/portable-cross-browser',
   fullyParallel: false,
   timeout: 30_000,
   expect: { timeout: 8_000 },
@@ -14,7 +16,7 @@ export default defineConfig({
   projects: [
     {
       name: 'firefox-file',
-      use: { ...devices['Desktop Firefox'], launchOptions: { timeout: 20_000 } },
+      use: { ...devices['Desktop Firefox'], launchOptions: { timeout: 20_000,...firefoxTestOptions() } },
     },
     {
       name: 'webkit-file',
