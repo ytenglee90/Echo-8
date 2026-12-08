@@ -160,7 +160,13 @@ test('point drags switch left/right live and attach to nodes, text boxes and gro
     const y = box!.y + box!.height / 2;
     await page.mouse.move(x, y, { steps: 8 });
     if (i % 2 === 0) await expect.poll(outwardX).toBeLessThan(0); else await expect.poll(outwardX).toBeGreaterThan(0);
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    // The approach and the target can be on the same side. Wait for the drawn
+    // endpoint to reach the port's vertical center before capturing the path.
+    await expect.poll(() => draft.evaluate((element, targetAtStart) => {
+      const curve = element as SVGPathElement;
+      const endpoint = curve.getPointAtLength(targetAtStart ? 0 : curve.getTotalLength());
+      return endpoint.matrixTransform(curve.getScreenCTM()!).y;
+    }, i % 2 === 0)).toBeCloseTo(y, 0);
     const preview = await draft.getAttribute('d');
     if (i === 0) await page.screenshot({ path: info.outputPath('left-input-preview.png') });
     await page.mouse.up(); await expect(draft).toHaveCount(0); await expect(page.locator('.connection-hit-area')).toHaveCount(4);
