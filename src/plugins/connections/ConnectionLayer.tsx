@@ -43,6 +43,7 @@ import type { SelectionMode } from '../../protocols/selection.ts';
 import { boundsIntersect, worldViewport } from '../../protocols/viewport.ts';
 import { useConnectionGesture } from '../../ui/use-connection-gesture.ts';
 import { useConnectionTargets } from '../../ui/use-connection-targets.ts';
+import { entitySelectionMode } from '../../ui/selection-modifiers.ts';
 import { useNonPassiveWheel } from '../../ui/use-non-passive-wheel.ts';
 import { useCanvasLayerEnvironment } from '../../ui/use-canvas-layer-environment.ts';
 import { Icon } from '../../ui/Icon.tsx';
@@ -558,7 +559,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
     pendingSelection.current = {
       id: connection.id,
       part,
-      mode: modifierMode(event),
+      mode: entitySelectionMode(event),
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -571,7 +572,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
   const beginConnectionBackground = (event: ReactPointerEvent<SVGSVGElement>) => {
     pendingSelection.current = undefined;
     pendingBackground.current = {
-      mode: modifierMode(event),
+      mode: entitySelectionMode(event),
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -1171,13 +1172,6 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
     </svg>}
     </>
   );
-}
-
-function modifierMode(event: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): SelectionMode {
-  if (event.altKey) return 'remove';
-  if (event.shiftKey) return 'add';
-  if (event.ctrlKey || event.metaKey) return 'toggle';
-  return 'replace';
 }
 
 function connectionBounds(

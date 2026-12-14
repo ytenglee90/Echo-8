@@ -8,10 +8,11 @@ import { canvasTitleAliases } from '../../services/canvas-titles.ts';
 import { naturalNames } from '../../services/natural-canvas-rules.ts';
 import type { TextFormattingSnapshot } from '../../protocols/formatting.ts';
 import type { WorkspaceActionIndex, WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
-import type { CatalogIntent } from '../../services/workspace-catalog-intent.ts';
-import { compileWorkspaceLanguage, bindLocalWorkspacePronouns, workspaceNameKey, type WorkspaceLanguageStep } from '../../services/workspace-language.ts';
+import type { CatalogIntent } from './language/workspace-catalog-intent.ts';
+import { compileWorkspaceLanguage, bindLocalWorkspacePronouns, workspaceNameKey, type WorkspaceLanguageStep } from './language/workspace-language.ts';
 import { selectedWorkspaceName } from '../../services/workspace-selection-reference.ts';
 import { isCapabilityUnavailable } from './runtime-errors.ts';
+import { indexWorkspaceActions, workspaceActionNames } from '../../services/workspace-action-index.ts';
 
 class MissingWorkspaceArgument extends Error {}
 class UnavailableWorkspaceResource extends Error {}
@@ -204,9 +205,9 @@ async function bindCatalogArguments(
     }
     return { sourceIds: [node.id], expectedKind: 'text-node' };
   }
-  if (binding === 'format' || binding === 'range-format' || binding === 'range-reveal') {
+  if (binding === 'format' || binding === 'format-clear' || binding === 'range-format' || binding === 'range-reveal') {
     const { start, end } = step.arguments ?? {};
-    if (binding !== 'format' && (typeof end !== 'number' || end > node.length)) {
+    if ((binding === 'range-format' || binding === 'range-reveal') && (typeof end !== 'number' || end > node.length)) {
       throw new MissingWorkspaceArgument('指定的字符范围超出了这张卡片的正文。');
     }
     if (binding === 'range-reveal') return { target, revision: node.revision };
@@ -215,7 +216,7 @@ async function bindCatalogArguments(
     }, signal);
     if (format.contentRevision !== node.revision) throw new MissingWorkspaceArgument('正文已变化，请重新发送。');
     return { target, expectedRevision: format.revision,
-      ...(binding === 'range-format' ? { expectedContentRevision: format.contentRevision } : {}) };
+      ...(binding === 'range-format' || binding === 'format-clear' ? { expectedContentRevision: format.contentRevision } : {}) };
   }
   const size = 16_384;
   const range = await context.capabilities.request<{ text: string; revision: number }>(
@@ -242,14 +243,14 @@ export async function prepareCatalogIntent(
     throw error;
   });
   signal.throwIfAborted();
-  const available = new Set(index?.actions.filter(action => action.status === 'available').map(action => action.id));
+  const available = new Set(index?.actions.filter(action => action.status === 'available').flatMap(workspaceActionNames));
   if (intent.steps.some(step => !available.has(step.action)) || intent.binding === 'range-reveal' && !available.has('editor.activate')) {
     return { clarify: '本地工作区动作当前无法使用，请检查对应功能是否启用。' };
   }
   if (intent.parts) {
-    const effects = new Map(index?.actions.map(action => [action.id, action.effect]));
-    if (intent.steps.some(step => effects.get(step.action) === 'file')) return { clarify: '文件操作需要从对应功能界面完成授权，组合尚未执行。' };
-    if (intent.steps.some(step => effects.get(step.action) === 'document')) return { needsModel: true };
+    const effects = indexWorkspaceActions(index?.actions ?? []);
+    if (intent.steps.some(step => effects.get(step.action)?.effect === 'file')) return { clarify: '文件操作需要从对应功能界面完成授权，组合尚未执行。' };
+    if (intent.steps.some(step => effects.get(step.action)?.effect === 'document')) return { needsModel: true };
     const prepared = await Promise.all(intent.parts.map(part =>
       prepareCatalogIntent(context, part, sessionId, assistantId, selectedIds, signal)));
     const clarification = prepared.find(part => part.clarify)?.clarify;

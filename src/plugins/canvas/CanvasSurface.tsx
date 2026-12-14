@@ -701,7 +701,7 @@ export function CanvasSurface({
     const controller = new AbortController();
     const expectedRevisions = new Map(nodeMetricTargets.map((node) => [node.id, node.revision]));
     const frame = globalThis.requestAnimationFrame?.(() => {
-      void client.request<ContentMetricsSnapshotV2>('content.metrics@2', {
+      void client.request<ContentMetricsSnapshotV2>('content.metrics@4', {
         nodeIds: [...expectedRevisions.keys()],
       }, controller.signal).then((snapshot) => {
         if (controller.signal.aborted) return;

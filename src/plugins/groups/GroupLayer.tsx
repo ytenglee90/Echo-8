@@ -23,11 +23,9 @@ import type {
 import type { ContentSummary, NodePosition } from '../../protocols/content.ts';
 import type { GroupMembershipPreview, GroupRecord } from '../../protocols/groups.ts';
 import { CONNECTION_GROUP_PORT_SCREEN_WIDTH, CONNECTION_GROUP_PORT_SCREEN_HEIGHT, type ConnectionGraphSnapshot, type ConnectionNodeGeometry } from '../../protocols/connections.ts';
-import type {
-  SelectionMode,
-  SelectionResolution,
-} from '../../protocols/selection.ts';
+import type { SelectionResolution } from '../../protocols/selection.ts';
 import { boundsIntersect, clientPointInWorld, worldViewport } from '../../protocols/viewport.ts';
+import { entitySelectionMode } from '../../ui/selection-modifiers.ts';
 import { useNonPassiveWheel } from '../../ui/use-non-passive-wheel.ts';
 import { useCanvasLayerEnvironment } from '../../ui/use-canvas-layer-environment.ts';
 import { canvasContrastVariables } from '../../ui/canvas-contrast.ts';
@@ -257,7 +255,7 @@ export function GroupLayer({ client }: { client: ViewClient }) {
     };
     pendingDrag.current = request;
     event.currentTarget.setPointerCapture(event.pointerId);
-    const mode = duplicateOnCommit ? 'replace' : modifierMode(event);
+    const mode = duplicateOnCommit ? 'replace' : entitySelectionMode(event);
     void client.dispatch('interaction.begin', { mode: 'dragging-node' }).then(() =>
       client.request<SelectionResolution>('selection.resolve@1', {
         items: [{ id: group.id, kind: 'group' }],
@@ -484,7 +482,7 @@ export function GroupLayer({ client }: { client: ViewClient }) {
                 event.preventDefault();
                 void client.dispatch('selection.set', {
                   items: [{ id: group.id, kind: 'group' }],
-                  mode: modifierMode(event),
+                  mode: entitySelectionMode(event),
                 });
               }}
             >
@@ -537,11 +535,4 @@ function GroupLabel({ group, number, zoom, client }: { group: GroupRecord; numbe
       title={`${group.title} · ${group.memberIds.length} 个节点 · 群组 ${number}。点击修改名称`}
       onClick={() => { setError(''); setEdit({ title: group.title, revision: group.revision }); }}>{group.title}</button>}
   </div>;
-}
-
-function modifierMode(event: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): SelectionMode {
-  if (event.altKey) return 'remove';
-  if (event.shiftKey) return 'add';
-  if (event.ctrlKey || event.metaKey) return 'toggle';
-  return 'replace';
 }

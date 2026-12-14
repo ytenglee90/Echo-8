@@ -1,4 +1,5 @@
 import {ExecutionLeases} from './execution-leases.ts';
+import { PLUGIN_CATALOG_CHANGED } from '../protocols/ui.ts';
 import {
   type DomainSnapshot,
   type PluginDefinition,
@@ -14,6 +15,7 @@ import {
   AUTOSAVE_INTERVAL_OPTIONS,
   PROJECT_KIND,
   type DocumentRevisionSnapshot,
+  type CheckedProjectOpenPayload,
   type PersistenceSnapshot,
   type ProjectOpenPayload,
   type ProjectPluginDescriptor,
@@ -173,6 +175,7 @@ export class ApplicationKernel {
       },
     });
     this.router.setAdmissionChecker(this.plugins.isAdmitted);
+    this.plugins.subscribe(() => this.router.emitSignal(PLUGIN_CATALOG_CHANGED, { version: 1 }, 'core.plugins'));
     this.transactions.setPersistenceSink((record) => this.persistence.enqueue(record));
     this.transactions.setNamespaceOwnerResolver(this.plugins.resolveNamespaceOwner);
     this.transactions.setWriteAuthorizer(this.plugins.canWriteOwnStore);
@@ -457,10 +460,15 @@ export class ApplicationKernel {
     this.router.registerCommand<{ owner: string; id: string }, { queued: true }>('core.actions', {
       type: 'system.action.execute',
       validate: (payload): payload is { owner: string; id: string } =>
-        isRecord(payload) && typeof payload.owner === 'string' && typeof payload.id === 'string',
+        isRecord(payload) && Object.keys(payload).every(key => ['owner', 'id'].includes(key)) &&
+        typeof payload.owner === 'string' && typeof payload.id === 'string',
       handle: (payload, envelope) => {
         const action = this.ui.getAction(payload.owner, payload.id);
         if (!action) throw new Error(`Action unavailable: ${payload.owner}:${payload.id}`);
+        if (!this.plugins.canDispatch(action.owner, action.command) ||
+          !this.router.validateCommandPayload(action.command, undefined)) {
+          throw new Error(`Action command unavailable or requires parameters: ${action.command}`);
+        }
         this.router.defer(action.command, undefined, action.owner, envelope);
         return { result: { queued: true } };
       },
@@ -468,6 +476,7 @@ export class ApplicationKernel {
     const localActionCommand = (owner: string, id: string): string | undefined => {
       const action = this.ui.getAction(owner, id);
       if (!action?.localTool) return undefined;
+      if (!this.plugins.canDispatch(owner, action.command)) return undefined;
       if (action.localTool.version === 1) return action.command;
       const command = action.localTool.command;
       return this.router.messageCatalog().commands.some(entry => entry.type === command && entry.owner === owner && entry.available)
@@ -498,6 +507,14 @@ export class ApplicationKernel {
     this.router.registerQuery('core.actions', {
       type: 'system.actionCatalog@1',
       handle: () => ({ version: 1, ...this.router.messageCatalog(), capabilities: this.capabilities.list() }),
+    });
+    this.router.registerQuery<{ owner: string; command: string; arguments?: unknown }, { valid: boolean }>('core.actions', {
+      type: 'system.command.validate@1',
+      validate: (payload): payload is { owner: string; command: string; arguments?: unknown } =>
+        isRecord(payload) && Object.keys(payload).every(key => ['owner', 'command', 'arguments'].includes(key)) &&
+        typeof payload.owner === 'string' && payload.owner.length > 0 && payload.owner.length <= 200 &&
+        typeof payload.command === 'string' && payload.command.length > 0 && payload.command.length <= 200,
+      handle: payload => ({ valid: this.router.validateCommandPayload(payload.command, payload.arguments, payload.owner) }),
     });
     this.router.registerQuery('core.history', {
       type: 'history.state',
@@ -679,6 +696,23 @@ export class ApplicationKernel {
           targetRedoEntries: recovery.history.redo.length,
           targetPluginCount: recovery.projectPlugins?.length ?? 0,
         };
+      },
+    });
+    this.router.registerCommand<CheckedProjectOpenPayload, { id: string }>('core.persistence', {
+      type: 'system.document.replaceChecked@1',
+      validate: (input): input is CheckedProjectOpenPayload => isProjectOpenPayload(input) &&
+        isRecord(input) && isRecord(input.expectedCurrent) && Object.keys(input.expectedCurrent).length === 2 &&
+        Number.isSafeInteger(input.expectedCurrent.revision) && Number(input.expectedCurrent.revision) >= 0 &&
+        isRecord(input.expectedCurrent.identity) && Object.keys(input.expectedCurrent.identity).length === 2 &&
+        input.expectedCurrent.identity.version === 1 && Number.isSafeInteger(input.expectedCurrent.identity.epoch) && Number(input.expectedCurrent.identity.epoch) >= 0,
+      handle: async (input, envelope) => {
+        const current = this.transactions.getDocumentIdentity();
+        if (input.expectedCurrent.revision !== this.store.getDomainRevision('document') || current.epoch !== input.expectedCurrent.identity.epoch) {
+          throw new Error('打开书籍前当前画布已变化，请重新确认后打开');
+        }
+        const { expectedCurrent: _expected, ...project } = input;
+        void _expected;
+        return { result: await this.router.invoke('system.document.replace', project, 'core.persistence', envelope) };
       },
     });
     this.router.registerCommand<ProjectOpenPayload, { id: string }>('core.persistence', {

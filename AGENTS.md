@@ -5,7 +5,7 @@
 ## 开始工作前
 
 1. 完整阅读 `.agents/skills/infinite-canvas-architecture/SKILL.md`。
-2. 按该技能的路由要求，完整阅读本次修改涉及的 `references/` 文件。
+2. 按该技能的 [任务表](.agents/skills/infinite-canvas-architecture/maps/task-routing.md) 选择模式和相关主题，完整阅读本次修改涉及的 `references/` 文件。可用 `node .agents/skills/infinite-canvas-architecture/scripts/route.mjs --help` 查看只读导航。
 3. 阅读 `docs/ARCHITECTURE.md` 以及与本次修改相关的 `docs/ADR-*.md`。
 4. 先确认功能的拥有者是哪个插件或强制系统服务，再动代码。
 5. 不得直接修改 `artifacts/Echo-8.html`；它只能由源码重新构建生成。
@@ -50,7 +50,8 @@
 - 新功能放入拥有它的插件；只有确实跨领域且具备独立职责的能力，才进入强制系统服务。
 - 依赖语义能力而不是具体插件。公开协议必须小、强类型、带版本；大数据接口必须可取消并采用范围、游标或流。
 - 修改公共协议、文件格式、权限、迁移或关键性能策略时，必须新增或更新 ADR，并补充协议测试。
-- 不得手改 `src/plugins/text-assist/pycorrector-data.generated.ts`；需要更新时运行正式生成脚本，并保留 `vendor/pycorrector` 中的许可证和来源说明。
+- 不得手改纠错生成物（包括旧版 `src/plugins/text-assist/pycorrector-data.generated.ts` 与当前 `public/Echo-8-text-assist-rules.txt`）。更新时运行 `pnpm run generate:text-assist-data`，保留 `src/plugins/text-assist/vendor/pycorrector` 中的许可证和来源说明。
+- 新增或替代 ADR、插件、测试入口时检查架构技能的主题归属，必要时更新 `scripts/catalog.mjs`（相对技能目录）并运行 `pnpm run architecture:maps`。普通测试已包含 `pnpm run test:architecture-skill`。
 - 不得删除或覆盖与当前任务无关的文件和修改。
 
 ## 每次交付前的最低验证

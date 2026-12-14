@@ -2,9 +2,6 @@
 .plugin-center,
 .cloud-sync-panel { position: relative; min-width: 320px; max-width: 1800px; padding: 18px; }
 .search-panel { padding: 18px; border-bottom: 1px solid var(--border); background: var(--panel); }
-.panel-heading { justify-content: space-between; gap: 12px; }
-.search-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.search-heading h2 { margin: 2px 0 0; font-size: 15px; letter-spacing: -0.02em; }
 
 .search-field { display: grid; gap: 5px; margin-top: 12px; }
 .search-field > span,
@@ -72,7 +69,6 @@
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   pointer-events: none;
 }
-.panel-heading h2 { margin: 2px 0 0; font-size: 15px; letter-spacing: -0.02em; }
 
 .eyebrow {
   display: block;
@@ -82,19 +78,6 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
-
-.architecture-badge,
-.live-indicator {
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--muted);
-  background: var(--panel);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.live-indicator { gap: 6px; }
 .panel-copy { margin: 13px 0 16px; color: var(--muted); font-size: 12px; line-height: 1.65; }
 .plugin-toggle-error {
   margin: -6px 0 12px;

@@ -18,8 +18,8 @@ import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
 import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import { isTitleConnection } from '../src/protocols/connections.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { workspaceCatalogIntent } from '../src/services/workspace-catalog-intent.ts';
-import { readWorkspaceSequence } from '../src/services/workspace-sequence-intent.ts';
+import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
+import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
 import { isRecord, type PluginDefinition } from '../src/core/contracts.ts';
 import { createImportExportPlugin } from '../src/plugins/import-export/model.ts';
@@ -521,7 +521,7 @@ test('[A02 A04 A06 X06 X13] deterministic viewport requests produce one scoped s
 });
 
 test('workspace phrasing keeps quoted titles intact and treats layout pronouns as selection operands', async () => {
-  const { compileWorkspaceLanguage, workspaceNameKey } = await import('../src/services/workspace-language.ts');
+  const { compileWorkspaceLanguage, workspaceNameKey } = await import('../src/plugins/ai-assistant/language/workspace-language.ts');
   const steps = compileWorkspaceLanguage('请把当前视图设成百分之七十五，再聚焦「群组，关闭小地图」，接着展开迷你地图');
   assert.deepEqual(steps?.map(step => step.arguments), [
     { zoom: 0.75, target: { title: '群组，关闭小地图' } }, undefined,

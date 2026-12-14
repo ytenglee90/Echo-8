@@ -1,4 +1,4 @@
-import { createId, type PluginContext, type TaskHandle, type CommandOutcome } from '../../core/contracts.ts';
+import { createId, type PluginContext, type TaskHandle, type CommandOutcome, type TransactionProposal } from '../../core/contracts.ts';
 import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2, type OperationStageUpdate, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import type {
   AIGenerateResult,
@@ -11,7 +11,7 @@ import type {
 import { explicitAtOperation } from './command-parser.ts';
 import { classifyAITurn, isCanvasReceiptTurn } from './turn-route.ts';
 import { canvasCommandText } from '../../services/ai-task-route.ts';
-import { catalogUsesSelection } from '../../services/workspace-catalog-intent.ts';
+import { catalogUsesSelection } from './language/workspace-catalog-intent.ts';
 import { naturalWritebackIntent } from './natural-writeback.ts';
 import { naturalMemoryDirective } from './memory-suggestion.ts';
 import { LOCAL_LANGUAGE_TIMEOUT_MS, mayUseLocalLanguage } from './local-turn-routing.ts';
@@ -39,6 +39,7 @@ import {
   AI_SESSION_NAMESPACE,
   formatAITranscriptEntry,
   planTranscriptAppend,
+  type TranscriptMutationPlan,
   sessionTranscriptSourceId,
 } from './transcript-storage.ts';
 import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
@@ -322,36 +323,12 @@ export function registerAIRequestRuntime(
       prepared.userEntryStart = append.start;
       prepared.userEntryLength = userEntry.length;
       prepared.userTurn = session.turns + 1;
-      const nextSession: AISessionRecord = {
-        ...session,
-        continuity: advanceConversationState(session, currentRevision, append.revision),
-        transcriptRevision: append.revision,
-        transcriptLength: append.length,
-        transcriptEntries: append.entries,
-        revision: session.revision + 1,
-        turns: session.turns + 1,
-        updatedAt: Date.now(),
-      };
-      const outcome:CommandOutcome<{queued:true}> = {
+      const bypassHistory = isCanvasReceiptTurn(prepared) ||
+        roleCapabilities(context, prepared.agentOptions, prepared.sessionId).some(capability =>
+          capability === 'history-undo' || capability === 'history-redo');
+      const outcome: CommandOutcome<{ queued: true }> = {
         result: { queued: true },
-        transaction: {
-          label: '记录 AI 用户消息',
-          ...(isCanvasReceiptTurn(prepared)||roleCapabilities(context,prepared.agentOptions,prepared.sessionId).some(capability=>capability==='history-undo'||capability==='history-redo') ? { history: false } : {}),
-          patches: [
-            ...append.patches,
-            {
-              op: 'set',
-              domain: 'document',
-              namespace: AI_SESSION_NAMESPACE,
-              key: session.id,
-              value: nextSession,
-            },
-          ],
-          events: [
-            ...(append.events ?? []),
-            { type: 'ai.generation.requested', payload: { preparationId: prepared.id } },
-          ],
-        },
+        transaction: userTurnTransaction(session, currentRevision, append, prepared.id, '记录 AI 用户消息', bypassHistory),
       };
       return options.bindCanvasTask?options.bindCanvasTask(prepared,outcome):outcome;
     },
@@ -417,36 +394,13 @@ export function registerAIRequestRuntime(
       options.generationActionBySession.delete(session.id);
       options.generationStateBySession.delete(session.id);
       context.signals.emit('ai.state.invalidated');
-      const nextSession: AISessionRecord = {
-        ...session,
-        continuity: advanceConversationState(session, currentRevision, append.revision),
-        transcriptRevision: append.revision,
-        transcriptLength: append.length,
-        transcriptEntries: append.entries,
-        revision: session.revision + 1,
-        turns: session.turns + 1,
-        updatedAt: Date.now(),
-      };
       return {
         result: { queued: true, mode: action.kind },
-        transaction: {
-          label: action.kind === 'repeat' ? '记录 AI 再来一次请求' : '记录 AI 重试请求',
-          ...(isCanvasReceiptTurn(prepared) ? { history: false } : {}),
-          patches: [
-            ...append.patches,
-            {
-              op: 'set',
-              domain: 'document',
-              namespace: AI_SESSION_NAMESPACE,
-              key: session.id,
-              value: nextSession,
-            },
-          ],
-          events: [
-            ...(append.events ?? []),
-            { type: 'ai.generation.requested', payload: { preparationId: prepared.id } },
-          ],
-        },
+        transaction: userTurnTransaction(
+          session, currentRevision, append, prepared.id,
+          action.kind === 'repeat' ? '记录 AI 再来一次请求' : '记录 AI 重试请求',
+          isCanvasReceiptTurn(prepared),
+        ),
       };
     },
   });
@@ -515,6 +469,35 @@ function recordRequestError(
     expiresAt: Date.now() + AI_GENERATION_ACTION_TTL_MS,
   });
   context.signals.emit('ai.state.invalidated');
+}
+
+function userTurnTransaction(
+  session: AISessionRecord,
+  currentRevision: number,
+  append: TranscriptMutationPlan,
+  preparationId: string,
+  label: string,
+  bypassHistory: boolean,
+): TransactionProposal {
+  const nextSession: AISessionRecord = {
+    ...session,
+    continuity: advanceConversationState(session, currentRevision, append.revision),
+    transcriptRevision: append.revision,
+    transcriptLength: append.length,
+    transcriptEntries: append.entries,
+    revision: session.revision + 1,
+    turns: session.turns + 1,
+    updatedAt: Date.now(),
+  };
+  return {
+    label,
+    ...(bypassHistory ? { history: false } : {}),
+    patches: [
+      ...append.patches,
+      { op: 'set', domain: 'document', namespace: AI_SESSION_NAMESPACE, key: session.id, value: nextSession },
+    ],
+    events: [...append.events, { type: 'ai.generation.requested', payload: { preparationId } }],
+  };
 }
 
 export function requirePreparedContext(

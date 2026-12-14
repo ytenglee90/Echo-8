@@ -10,9 +10,9 @@ import {
   type FileDirectoryTarget,
   type FileOperationStatus,
   type FileRuntimeState,
+  type FileOpenOperation,
   type FileSaveTarget,
   type LibraryProjectOpenPayload,
-  type ProjectOpenPayload,
   type ProjectSource,
   isEcho8ProjectFile,
   PROJECT_FILE_EXTENSION,
@@ -25,6 +25,7 @@ import {
   yieldToMainThread as nextTaskTurn,
 } from '../../services/async-control.ts';
 import { defineManifest } from '../manifest.ts';
+import { CallerOperations, isOperationReference } from '../../services/caller-operations.ts';
 import { parseProject, serializeProject } from './codec.ts';
 import {
   chooseNativeDirectoryNearProject,
@@ -88,7 +89,7 @@ export function createImportExportPlugin(
   let pendingOpenFile: (Blob & { name?: string }) | undefined;
   let pendingOpenDestination: FileSaveTarget | undefined;
   let pendingOpen: FileRuntimeState['pendingOpen'];
-  let openAuthorization: { id: string; expiresAt: number } | undefined;
+  let openAuthorization: { id: string; expiresAt: number; operationId?: string; revision: number; identity?: string } | undefined;
   let pendingOpenedDocumentRevision: number | undefined;
   const textExportBindings = new Map<string, TextExportBinding>();
   return {
@@ -120,6 +121,7 @@ export function createImportExportPlugin(
         'file.saveProject',
         'file.saveProjectAs',
         'file.chooseOpenProject',
+        'file.beginOpen@1', 'file.cancelOpen@1',
         'file.openProjectFromLibrary',
         'file.requestOpenProject',
         'file.openProject',
@@ -137,7 +139,7 @@ export function createImportExportPlugin(
         'file.restoreRecovery',
       ],
       dispatches: [
-        'system.document.replace',
+        'system.document.replace', 'system.document.replaceChecked@1',
         'system.persistence.checkpoint',
         'system.persistence.setAutosaveInterval',
         'system.storage.cleanup',
@@ -153,6 +155,7 @@ export function createImportExportPlugin(
         'cloudSync.saveCurrentAsProject',
       ],
       events: ['document.replaced', 'node.renamed'],
+      queries: ['file.openResult@1'],
       asks: [
         'system.project.source', 'system.document.revision', 'system.persistence',
         'system.recovery.list', 'system.recovery.preview', 'cloudSync.state',
@@ -176,7 +179,6 @@ export function createImportExportPlugin(
       shortcuts: [
         'file.choose-open-shortcut',
         'file.open-panel-shortcut',
-        'file.close-shortcut',
         'file.save-shortcut',
         'file.save-as-shortcut',
         'file.export-current-text-shortcut',
@@ -197,6 +199,14 @@ export function createImportExportPlugin(
     }),
 
     start(context) {
+      const openOperations = new CallerOperations<FileOpenOperation>();
+      let openOperationId: string | undefined;
+      context.resources.track('other', () => openOperations.clear());
+      const finishOpenOperation = (state: FileOpenOperation['state']) => {
+        const operation = openOperations.get(openOperationId);
+        if (operation && ['waiting', 'opening'].includes(operation.state)) operation.state = state;
+        openOperationId = undefined;
+      };
       activeTask = undefined;
       autosaveTask = undefined;
       automaticCloudSave = undefined;
@@ -235,7 +245,8 @@ export function createImportExportPlugin(
           ...(pendingOpen ?? {}),
         });
       };
-      const clearPendingOpen = () => {
+      const clearPendingOpen = (handoff = false) => {
+        if (!handoff) finishOpenOperation('superseded');
         pendingOpenFile = undefined;
         pendingOpenDestination = undefined;
         pendingOpen = undefined;
@@ -316,31 +327,42 @@ export function createImportExportPlugin(
         const current = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
         return lastProjectSavedRevision === undefined || lastProjectSavedRevision !== current.revision;
       };
-      const createOpenAuthorization = (requestedId?: string) => {
+      const createOpenAuthorization = async (requestedId?: string) => {
         const id = requestedId ?? crypto.randomUUID();
-        openAuthorization = { id, expiresAt: Date.now() + 2 * 60_000 };
+        const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        openAuthorization = { id, expiresAt: Date.now() + 2 * 60_000, operationId: openOperationId,
+          revision: snapshot.revision, identity: JSON.stringify(snapshot.identity) };
         return id;
       };
-      const consumeOpenAuthorization = (id: string | undefined) => {
+      const consumeOpenAuthorization = async (id: string | undefined) => {
         if (!id || !openAuthorization || openAuthorization.id !== id || openAuthorization.expiresAt < Date.now()) {
-          return false;
+          return undefined;
         }
+        const authorization = openAuthorization;
         openAuthorization = undefined;
-        return true;
+        const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        return snapshot.revision === authorization.revision && JSON.stringify(snapshot.identity) === authorization.identity ? authorization : undefined;
       };
-      const scheduleProjectOpen = (
+      const scheduleProjectOpen = async (
         file: Blob & { name?: string },
         options: {
           saveCurrent: boolean;
           saveCurrentTo?: FileSaveTarget;
           openedProjectDestination?: FileSaveTarget;
+          operationId?: string;
         },
-      ) => scheduleOperation(
+      ) => {
+        const sourceIdentity = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        return scheduleOperation(
         context,
         'project-open',
         options.saveCurrent ? '正在保存当前书籍并打开新书籍' : `正在校验 ${file.name ?? '书籍文件'}`,
         async (signal) => {
           await nextTaskTurn();
+          const admitted = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+          if (sourceIdentity.revision !== admitted.revision || JSON.stringify(sourceIdentity.identity) !== JSON.stringify(admitted.identity)) {
+            throw new Error('打开书籍前当前画布已变化，请重新确认后打开');
+          }
           if (options.saveCurrent) {
             const source = await context.queries.ask<ProjectSource>('system.project.source');
             const saveProgress = (progress: number) => emitProgress(
@@ -369,12 +391,20 @@ export function createImportExportPlugin(
             '正在读取并校验新书籍文件',
             (options.saveCurrent ? 0.45 : 0) + progress * (options.saveCurrent ? 0.55 : 1),
           ));
+          const currentIdentity = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+          if (sourceIdentity.revision !== currentIdentity.revision ||
+            JSON.stringify(sourceIdentity.identity) !== JSON.stringify(currentIdentity.identity)) {
+            throw new Error('打开书籍期间当前画布已变化，请重新确认后打开');
+          }
+          assertNotAborted(signal);
           pendingOpenedDocumentRevision = project.manifest.documentRevision + 1;
           try {
-            await context.commands.dispatch('system.document.replace', {
+            if (!sourceIdentity.identity) throw new Error('书籍身份不可用，未执行替换');
+            await context.commands.dispatch('system.document.replaceChecked@1', {
               ...project,
               origin: 'file',
-            } satisfies ProjectOpenPayload);
+              expectedCurrent: { revision: sourceIdentity.revision, identity: sourceIdentity.identity },
+            });
           } catch (error) {
             pendingOpenedDocumentRevision = undefined;
             throw error;
@@ -382,15 +412,18 @@ export function createImportExportPlugin(
           // `document.replaced` clears the previous target. Rebind the opened
           // native handle afterwards so it belongs to the new active book.
           projectDestination = options.openedProjectDestination;
-          clearPendingOpen();
+          clearPendingOpen(true);
           context.signals.emit('file.save-state.changed', fileState());
           return `已打开 ${file.name ?? '书籍文件'}`;
         },
         (task) => {
           activeTask?.cancel();
           activeTask = task;
+          const operation = openOperations.get(options.operationId);
+          if (operation?.state === 'waiting') { operation.state = 'opening'; operation.taskId = task.id; }
         },
-      );
+        );
+      };
       const setOpen = (open: boolean) => ({
         transaction: {
           label: open ? '打开文件面板' : '关闭文件面板',
@@ -514,6 +547,7 @@ export function createImportExportPlugin(
       context.commands.register({
         type: 'file.chooseOpenProject',
         handle: async () => {
+          finishOpenOperation('superseded');
           const request = await context.commands.invoke('file.requestOpenProject');
           if (!request.openPicker) return { result: request };
           try {
@@ -535,9 +569,49 @@ export function createImportExportPlugin(
         },
       });
 
+      context.commands.register({ type: 'file.beginOpen@1',
+        validate: (input): input is undefined => input === undefined,
+        handle: async (_input, envelope) => {
+          clearPendingOpen();
+          openAuthorization = undefined;
+          const operation = openOperations.create(envelope.sourcePlugin, { version: 1, state: 'waiting' });
+          openOperationId = operation.operationId;
+          pendingOpen = { kind: 'picker', phase: await currentCanvasIsDirty() ? 'needs-decision' : 'ready-to-choose' };
+          publishPendingOpen();
+          return { result: structuredClone(operation) };
+        },
+      });
+      context.queries.register({ type: 'file.openResult@1', validate: isOperationReference,
+        handle: (input, envelope) => {
+          const operation = openOperations.owned(input.operationId, envelope.sourcePlugin);
+          if (!operation) return undefined;
+          if (operation.state !== 'opening' || !operation.taskId) return structuredClone(operation);
+          const task = readFileTaskResult(context, operation.taskId);
+          return { ...operation, state: task?.state === 'running' ? 'opening' as const : task?.state === 'ready' ? 'opened' as const
+            : task?.state === 'cancelled' ? 'cancelled' as const : 'failed' as const,
+            ...(task?.message ? { message: task.message } : {}) };
+        },
+      });
+      context.commands.register({ type: 'file.cancelOpen@1', validate: isOperationReference,
+        handle: (input, envelope) => {
+          const operation = openOperations.owned(input.operationId, envelope.sourcePlugin);
+          if (!operation || openOperationId !== operation.operationId || !['waiting', 'opening'].includes(operation.state)) {
+            return { result: { requested: false } };
+          }
+          const task = operation.taskId && readFileTaskResult(context, operation.taskId);
+          if (task && task.state === 'running' && !cancelFileTask(context, task.taskId)) return { result: { requested: false } };
+          if (operation.state === 'opening' && task && task.state === 'ready') return { result: { requested: false } };
+          if (openAuthorization?.operationId === operation.operationId) openAuthorization = undefined;
+          finishOpenOperation('cancelled');
+          clearPendingOpen(true);
+          return { result: { requested: true } };
+        },
+      });
+
       context.commands.register({
         type: 'file.requestOpenProject',
         handle: async () => {
+          finishOpenOperation('superseded');
           if (!await currentCanvasIsDirty()) {
             clearPendingOpen();
             return { result: { openPicker: true } };
@@ -560,7 +634,7 @@ export function createImportExportPlugin(
           clearPendingOpen();
           await disconnectActiveCloudProject();
           return {
-            result: scheduleProjectOpen(payload.file, {
+            result: await scheduleProjectOpen(payload.file, {
               saveCurrent: false,
               openedProjectDestination: payload.destination,
             }),
@@ -576,7 +650,9 @@ export function createImportExportPlugin(
           (payload.authorizationId === undefined || typeof payload.authorizationId === 'string'),
         handle: async (payload) => {
           if (!isEcho8ProjectFile(payload.file)) throw new Error(`请选择 ${PROJECT_FILE_EXTENSION} 书籍文件`);
-          if (!consumeOpenAuthorization(payload.authorizationId) && await currentCanvasIsDirty()) {
+          const authorization = await consumeOpenAuthorization(payload.authorizationId);
+          if (!authorization?.operationId || authorization.operationId !== openOperationId) finishOpenOperation('superseded');
+          if (!authorization && await currentCanvasIsDirty()) {
             pendingOpenFile = payload.file;
             pendingOpenDestination = payload.destination;
             pendingOpen = {
@@ -587,12 +663,13 @@ export function createImportExportPlugin(
             publishPendingOpen();
             return { result: { pending: true, fileName: payload.file.name } };
           }
-          clearPendingOpen();
+          clearPendingOpen(true);
           await disconnectActiveCloudProject();
           return {
-            result: scheduleProjectOpen(payload.file, {
+            result: await scheduleProjectOpen(payload.file, {
               saveCurrent: false,
               openedProjectDestination: payload.destination,
+              operationId: authorization?.operationId,
             }),
           };
         },
@@ -604,8 +681,10 @@ export function createImportExportPlugin(
             (payload.destination === undefined || isFileSaveTarget(payload.destination))),
         handle: async (payload = {}, envelope) => {
           const intent = pendingOpen;
+          const operationId = openOperationId;
           if (!intent) throw new Error('没有等待处理的打开请求');
           if (payload.destination === undefined && await saveActiveCloudProject(envelope)) {
+            if (pendingOpen !== intent || openOperationId !== operationId) throw new Error('本次打开请求已取消或被替换');
             if (intent.kind === 'file') {
               const file = pendingOpenFile;
               if (!file) throw new Error('等待打开的书籍文件已经失效');
@@ -613,7 +692,7 @@ export function createImportExportPlugin(
               clearPendingOpen();
               await disconnectActiveCloudProject();
               return {
-                result: scheduleProjectOpen(file, { saveCurrent: false, openedProjectDestination }),
+                result: await scheduleProjectOpen(file, { saveCurrent: false, openedProjectDestination }),
               };
             }
             pendingOpen = { kind: 'picker', phase: 'ready-to-choose' };
@@ -621,11 +700,12 @@ export function createImportExportPlugin(
             return { result: { openPicker: false } };
           }
           const destination = payload.destination ?? projectDestination ?? await chooseNativeProjectSave();
+          if (pendingOpen !== intent || openOperationId !== operationId) throw new Error('本次打开请求已取消或被替换');
           if (intent.kind === 'file') {
             const file = pendingOpenFile;
             if (!file) throw new Error('等待打开的书籍文件已经失效');
             return {
-              result: scheduleProjectOpen(file, {
+              result: await scheduleProjectOpen(file, {
                 saveCurrent: true,
                 saveCurrentTo: destination,
                 openedProjectDestination: pendingOpenDestination,
@@ -650,6 +730,8 @@ export function createImportExportPlugin(
                   blob,
                 }, undefined, signal, fileWrites);
               }
+              assertNotAborted(signal);
+              if (pendingOpen !== intent || openOperationId !== operationId) throw new DOMException('本次打开请求已取消或被替换', 'AbortError');
               lastProjectSavedRevision = source.document.revision;
               saveLocationRequired = false;
               void context.commands.dispatch('system.persistence.confirmBackup',{documentRevision:source.document.revision}).catch(()=>undefined);
@@ -660,6 +742,8 @@ export function createImportExportPlugin(
             }, (task) => {
               activeTask?.cancel();
               activeTask = task;
+              const operation = openOperations.get(operationId);
+              if (operation?.state === 'waiting') operation.taskId = task.id;
             }),
           };
         },
@@ -678,7 +762,7 @@ export function createImportExportPlugin(
             const openedProjectDestination = pendingOpenDestination;
             clearPendingOpen();
             await disconnectActiveCloudProject();
-            scheduleProjectOpen(file, { saveCurrent: false, openedProjectDestination });
+            await scheduleProjectOpen(file, { saveCurrent: false, openedProjectDestination });
             return {
               result: {
                 openPicker: false,
@@ -691,8 +775,8 @@ export function createImportExportPlugin(
             publishPendingOpen();
             return { result: { openPicker: false } };
           }
-          const authorizationId = createOpenAuthorization(payload?.authorizationId);
-          clearPendingOpen();
+          const authorizationId = await createOpenAuthorization(payload?.authorizationId);
+          clearPendingOpen(true);
           return { result: { openPicker: true, authorizationId } };
         },
       });
@@ -700,7 +784,11 @@ export function createImportExportPlugin(
         type: 'file.cancelPendingOpen',
         handle: () => {
           const cancelled = Boolean(pendingOpen);
-          if (cancelled) clearPendingOpen();
+          if (cancelled) {
+            const operation = openOperations.get(openOperationId);
+            if (operation?.taskId) cancelFileTask(context, operation.taskId);
+            finishOpenOperation('cancelled'); clearPendingOpen(true);
+          }
           return { result: { cancelled } };
         },
       });
@@ -913,6 +1001,10 @@ export function createImportExportPlugin(
       });
 
       context.events.subscribe<{ origin: DocumentOrigin }>('document.replaced', (message) => {
+        for (const operation of openOperations.values()) operation.state = 'expired';
+        openOperationId = undefined;
+        openAuthorization = undefined;
+        clearPendingOpen(true);
         autosaveTask?.cancel();
         autosaveTask = undefined;
         automaticCloudSave = undefined;
@@ -1218,12 +1310,6 @@ export function createImportExportPlugin(
         id: 'file.open-panel-shortcut',
         command: 'file.openPanel',
         label: '打开书籍与恢复面板',
-      });
-      context.ui.shortcut({
-        id: 'file.close-shortcut',
-        command: 'file.closePanel',
-        label: '关闭书籍与恢复面板',
-        category: '文件',
       });
       context.ui.shortcut({
         id: 'file.save-shortcut',

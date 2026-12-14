@@ -6,6 +6,7 @@ import { withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import type { AIWorkflowBudget } from './workflow-budget.ts';
 import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
+import { resumeWorkspacePlan } from './workspace-plan-operations.ts';
 
 /** A failed command might already have taken effect. Only explicit, repeat-safe destinations may resume. */
 export function canResumeWorkspaceStep(step: WorkspacePlanStep, action?: WorkspaceActionDescriptor): boolean {
@@ -78,7 +79,7 @@ export async function continueWorkspaceExecution(context: PluginContext,
       // The user may edit or cancel while the model is deciding. Recheck immediately before resuming.
       await revalidate(); signal.throwIfAborted();
       const before = new Set(receipt.steps.filter(step => step.status === 'completed').map(step => step.id));
-      const resumed = await context.commands.dispatch('workspace.plan.resume@1', { id: plan.id, retryFailed: true });
+      const resumed = await resumeWorkspacePlan(context, { id: plan.id, retryFailed: true }, signal);
       signal.throwIfAborted();
       await onReceipt?.('workspace.plan.resume@1', resumed.status === 'completed' ? 'applied' : resumed.status === 'waiting' ? 'pending' : 'failed',
         `继续原计划第 ${attempt + 1} 次，所有者返回：${resumed.status}；已完成步骤未重放`);

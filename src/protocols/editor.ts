@@ -1,9 +1,31 @@
 import type { TextDocumentFormat } from './formatting.ts';
 import type { AnnotationClipboardItem } from './annotations.ts';
+import type { OperationReference } from './operations.ts';
+import type { CommandContract } from './commands.ts';
 
 export const EDITOR_OPEN_REQUESTED_EVENT = 'editor.open.requested';
 
 export type EditorOpenMode = 'replace' | 'add';
+
+export const EDITOR_MARKDOWN_ACTIONS = [
+  'heading-1', 'heading-2', 'heading-3', 'heading-4', 'heading-5', 'heading-6',
+  'bold', 'italic', 'strike', 'quote', 'unordered-list', 'ordered-list', 'task-list',
+  'link', 'code', 'code-block', 'divider', 'preview',
+] as const;
+export type EditorMarkdownAction = typeof EDITOR_MARKDOWN_ACTIONS[number];
+export type EditorMarkdownFormatAction = Exclude<EditorMarkdownAction, 'preview'>;
+export type EditorMarkdownShortcutCommand = `editor.markdown.${EditorMarkdownFormatAction}@1`;
+type EditorMarkdownShortcutCommands = { [K in EditorMarkdownShortcutCommand]: CommandContract<undefined, boolean> };
+export interface EditorMarkdownRequest {
+  id?: string;
+  action: EditorMarkdownAction;
+}
+export interface EditorMarkdownIntent extends EditorMarkdownRequest {
+  id: string;
+  /** Exactly one mounted view owns an intent, including during immersive writing. */
+  immersive: boolean;
+}
+
 
 export interface EditorOpenRequest {
   id: string;
@@ -20,6 +42,25 @@ export interface EditorOpenRequest {
 export interface EditorOpenResult {
   status: 'opened' | 'activated' | 'replaced' | 'limit';
   openPanes: string[];
+}
+
+export interface EditorOpenOperation extends OperationReference {
+  version: 1;
+  targetId: string;
+  state: 'waiting' | 'opened' | 'cancelled' | 'superseded' | 'expired';
+}
+
+declare module './commands.ts' {
+  interface ApplicationCommandMap extends EditorMarkdownShortcutCommands {
+    'editor.markdown@1': CommandContract<EditorMarkdownRequest, boolean>;
+    'editor.openTracked@1': CommandContract<EditorOpenRequest, EditorOpenOperation>;
+    'editor.cancelOpen@1': CommandContract<OperationReference, { requested: boolean }>;
+  }
+}
+declare module './messages.ts' {
+  interface ApplicationQueryMap {
+    'editor.openResult@1': import('./messages.ts').MessageContract<OperationReference, EditorOpenOperation | undefined>;
+  }
 }
 
 export interface EditorOpenRequested {

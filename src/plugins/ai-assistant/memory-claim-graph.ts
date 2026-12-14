@@ -199,7 +199,7 @@ function scopesAreCompatible(left: ClaimReference, right: ClaimReference): boole
   return !left.scopeKey || !right.scopeKey || left.scopeKey === right.scopeKey;
 }
 
-function relationWeight(kind: MemoryClaimRelationKind): number {
+export function relationWeight(kind: MemoryClaimRelationKind): number {
   if (kind === 'same-subject') return 7;
   if (kind === 'same-value') return 6;
   return 5;

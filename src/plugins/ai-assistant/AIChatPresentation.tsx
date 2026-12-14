@@ -52,7 +52,7 @@ export function AIGenerationFollowupButton({
       type="button"
       className="ai-generation-followup"
       disabled={disabled}
-      title={kind === 'retry' ? '重新发送上一次失败的内容' : '针对上一个问题重新生成一份回答'}
+      title={kind === 'retry' ? '继续上一次未完成的任务' : '针对上一个问题重新生成一份回答'}
       aria-label={kind === 'retry' ? '重试上一次发送' : '针对上一个问题再来一次'}
       onClick={onClick}
     ><Icon name={kind === 'retry' ? 'reset' : 'sparkles'} size={15} /></button>

@@ -32,8 +32,7 @@
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.icon-button, .primary-icon-button),
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .floating-panel-actions > .icon-button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; border-radius: var(--ai-control-radius); }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .floating-panel-actions { gap: 4px; }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-field, .ai-provider-profile-toolbar, .ai-model-selector) :is(input, select),
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-memory-filter, .ai-memory-scope) input {
+:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-field, .ai-provider-profile-toolbar, .ai-model-selector) :is(input, select) {
   width: 100%;
   min-width: 0;
   height: var(--ai-control-height);
@@ -82,12 +81,10 @@
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-memory-daily-action > div { flex: 1 1 180px; gap: 4px; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-memory-daily-action > button { flex: 0 0 auto; width: auto; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-memory-daily-action strong { font-size: 12px; font-weight: 600; }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-memory-maintenance, .ai-memory-center-candidates, .ai-memory-center-entry, .ai-memory-candidate-card) { border-color: var(--border); border-radius: var(--ai-card-radius); }
+:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-memory-center-candidates, .ai-memory-center-entry, .ai-memory-candidate-card) { border-color: var(--border); border-radius: var(--ai-card-radius); }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-memory-center-entry { padding: 12px; gap: 12px; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-memory-title-copy strong { font-size: 13px; font-weight: 600; line-height: 1.5; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-memory-center-list { margin-top: 16px; gap: 12px; }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-settings-host { padding: var(--ai-page-padding); gap: var(--ai-section-gap); }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-settings-host > .ui-contribution-root:has(.ai-provider-panel) > .ai-provider-panel { margin: 0; padding: 0; gap: var(--ai-section-gap); border: 0; border-radius: 0; background: transparent; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-provider-transfer-actions, .ai-provider-connection-module) { padding: 12px; border-color: var(--border); border-radius: var(--ai-card-radius); }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-transfer-actions { flex-wrap: wrap; gap: 12px; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-transfer-actions > div { flex: 1 1 auto; }
@@ -96,11 +93,9 @@
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-setup-intro p { line-height: 1.6; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-profile-toolbar { margin-top: 12px; gap: 8px; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-state { margin: 8px 0 0; padding: 8px 10px; font-size: 12px; font-weight: 500; line-height: 1.5; }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-retrieval-module { margin: 0; border-color: var(--border); border-radius: var(--ai-card-radius); }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-retrieval-module .local-semantic-provider-settings { padding: 12px; gap: 12px; }
 :is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .local-semantic-hero h2 { font-size: 14px; line-height: 1.5; }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-provider-advanced, .ai-provider-manual-details, .ai-provider-remote-semantic-details, .local-semantic-maintenance) { padding: 10px 12px; border-color: var(--border); border-radius: var(--ai-card-radius); background: var(--control-surface); }
-:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-provider-advanced, .local-semantic-maintenance) > summary { font-weight: 550; }
+:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) :is(.ai-provider-advanced, .ai-provider-manual-details) { padding: 10px 12px; border-color: var(--border); border-radius: var(--ai-card-radius); background: var(--control-surface); }
+:is(.ai-floating-panel, .settings-center .ai-provider-panel, .ai-agent-options) .ai-provider-advanced > summary { font-weight: 550; }
 .ai-floating-panel .ai-chat-topbar { flex: 0 1 auto; max-width: calc(100% - 38px); flex-wrap: nowrap; padding: 0; gap: 4px; }
 .ai-floating-panel .ai-model-controls { flex: 0 1 auto; min-width: 0; grid-template-columns: minmax(0, 1fr) 28px; gap: 4px; }
 .ai-floating-panel .ai-model-selector { position: relative; display: inline-grid; overflow: visible; grid-template-columns: minmax(0, 1fr); }

@@ -142,7 +142,7 @@ test('local storage cleanup preserves recovery records, pending drafts and short
   await expect(rows).toHaveCount(1);
   await page.getByRole('button',{name:'清理已备份的多余恢复副本',exact:true}).click();
   await expect(rows).toHaveCount(1);
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
 });
 
 

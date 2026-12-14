@@ -3,6 +3,7 @@ import type { AIUsageAttempt } from '../../protocols/ai-usage.ts';
 import { providerTokenUsage } from './provider-transport.ts';
 import { AIUsageLedger } from './usage-ledger.ts';
 import {networkRequestWasNotSent} from '../../services/network-request-error.ts';
+import {geminiFailureUsage} from './gemini-response-state.ts';
 
 /** One record per actual HTTP attempt, including transport retries and aborted streams. */
 export function observeProviderUsage(ledger: AIUsageLedger, request: AIGenerateRequest, provider: string, model: string,
@@ -48,7 +49,7 @@ export function observeProviderUsage(ledger: AIUsageLedger, request: AIGenerateR
         complete = true;
         finish(hasAnswer ? 'complete' : 'failed', usage, output);
       } catch (error) {
-        finish(error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed', usage);
+        finish(error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed', geminiFailureUsage(error)??usage);
         throw error;
       } finally {
         if (!complete) finish('cancelled', usage);

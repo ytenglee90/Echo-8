@@ -10,7 +10,7 @@ import type {
   AIProposalTarget,
 } from '../../protocols/ai.ts';
 import type { FileDirectoryTarget, FileReadWriteTarget, FileSaveTarget } from '../../protocols/files.ts';
-import type { FloatingPanelRect } from '../../protocols/floating.ts';
+import { isFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
 import { isAIOperation } from './operations.ts';
 import { tokenCount } from '../../services/ai-token-usage.ts';
 import { isAIAgentOptions } from '../../protocols/ai-agent.ts';
@@ -99,7 +99,7 @@ export interface AssistantMemoriesPayload {
   sourceIds: string[];
 }
 
-export interface AssistantWebSearchPayload {
+export interface AssistantTogglePayload {
   assistantId: string;
   enabled: boolean;
 }
@@ -107,11 +107,6 @@ export interface AssistantWebSearchPayload {
 export interface AssistantContextModePayload {
   assistantId: string;
   mode: AIContextMode;
-}
-
-export interface AssistantAutoMemoryCandidatesPayload {
-  assistantId: string;
-  enabled: boolean;
 }
 
 export interface MemoryCandidateExtractPayload {
@@ -231,7 +226,7 @@ export function isAssistantResourcePayload(value: unknown): value is AssistantRe
     (value.resourceId === undefined || (typeof value.resourceId === 'string' && value.resourceId.length <= 200));
 }
 
-export function isAssistantWebSearchPayload(value: unknown): value is AssistantWebSearchPayload {
+export function isAssistantTogglePayload(value: unknown): value is AssistantTogglePayload {
   return isRecord(value) && typeof value.assistantId === 'string' && value.assistantId.length > 0 &&
     typeof value.enabled === 'boolean';
 }
@@ -239,11 +234,6 @@ export function isAssistantWebSearchPayload(value: unknown): value is AssistantW
 export function isAssistantContextModePayload(value: unknown): value is AssistantContextModePayload {
   return isRecord(value) && typeof value.assistantId === 'string' && value.assistantId.length > 0 &&
     (value.mode === 'automatic' || value.mode === 'explicit-only');
-}
-
-export function isAssistantAutoMemoryCandidatesPayload(value: unknown): value is AssistantAutoMemoryCandidatesPayload {
-  return isRecord(value) && typeof value.assistantId === 'string' && value.assistantId.length > 0 &&
-    typeof value.enabled === 'boolean';
 }
 
 export function isMemoryCandidateExtractPayload(value: unknown): value is MemoryCandidateExtractPayload {
@@ -482,10 +472,6 @@ function isProposalTarget(value: unknown): value is AIProposalTarget {
   if (value.mode === 'append') return true;
   return Number.isInteger(value.start) && Number.isInteger(value.end) &&
     Number(value.start) >= 0 && Number(value.end) >= Number(value.start);
-}
-
-export function isFloatingRect(value: unknown): value is FloatingPanelRect {
-  return isRecord(value) && ['x', 'y', 'width', 'height'].every((key) => typeof value[key] === 'number');
 }
 
 function isAssistantView(value: unknown): value is AIAssistantState['view'] {

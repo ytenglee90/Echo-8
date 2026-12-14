@@ -1,6 +1,5 @@
-import { isRecord, type PluginContext, type PluginDefinition, type PluginSnapshot, type RegisteredAction } from '../../core/contracts.ts';
+import { createId, isRecord, type PluginContext, type PluginDefinition, type PluginSnapshot, type RegisteredAction } from '../../core/contracts.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import type { LocalFileTaskResult } from '../../protocols/files.ts';
 import type { CanvasReviewReceipt } from '../../protocols/canvas-control.ts';
 import type {
   WorkspaceActionIndex, WorkspaceRuntimeCatalog, WorkspacePlan, WorkspacePlanReceipt, WorkspacePlanResume, WorkspacePlanStep, WorkspaceStepReceipt, WorkspaceTarget,
@@ -11,7 +10,15 @@ import { batchableActions, compileDocumentBatch } from './document-batch.ts';
 import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { bindResults, resultDependencies } from './result-references.ts';
 import { buildCoverage } from './coverage.ts';
-import { cancelWorkspaceQuery, clearWorkspaceQueries, readWorkspaceQuery } from './query-tasks.ts';
+import { clearWorkspaceQueries, readWorkspaceQuery } from './query-tasks.ts';
+import { indexLocalActions, mergeRegisteredActions, registeredCommand } from './registry.ts';
+import { cancelFileOperation, settleFileOperation } from './completion.ts';
+import { cancelAction, settleAction } from './continuations.ts';
+import type { DocumentRevisionSnapshot } from '../../protocols/files.ts';
+
+interface ExecutionScope { owner: string; key: string; current(): Promise<boolean> }
+interface PlanRecord { signature: string; plan: WorkspacePlan; receipt: WorkspacePlanReceipt;
+  bindings: Record<string, Record<string, unknown>>; owner: string; executionId: string; documentIdentity: string | undefined }
 
 const command = 'workspace.plan.run@1';
 const query = 'workspace.actions@1';
@@ -79,20 +86,63 @@ function dependencies(step: WorkspacePlanStep): string[] {
 function actionAvailable(action: LocalAction, catalog: WorkspaceRuntimeCatalog, active: ReadonlySet<string>): boolean {
   return active.has(action.descriptor.owner) &&
     action.commands.every(type => catalog.commands.some(entry => entry.type === type && entry.available &&
-      (!action.requiresCommandOwner || entry.owner === action.descriptor.owner))) &&
+      (action.commandOwners?.[type] ? entry.owner === action.commandOwners[type] :
+        !action.requiresCommandOwner || entry.owner === action.descriptor.owner))) &&
     action.queries.every(type => catalog.queries.some(entry => entry.type === type && entry.available)) &&
     action.capabilities.every(key => catalog.capabilities.some(entry => entry.key === key && entry.providers.length));
 }
 
-async function preflight(context: PluginContext, plan: WorkspacePlan, byId: Map<string, LocalAction>): Promise<void> {
+function usesCanvasReview(step: WorkspaceStepReceipt, plan: WorkspacePlan, byId: Map<string, LocalAction>): boolean {
+  if (step.waitingFor === 'target') return false;
+  const action = byId.get(step.action);
+  return action?.continuation === 'canvas-review' || action?.descriptor.effect === 'document' &&
+    batchableActions.has(step.action) && plan.steps.filter(item => byId.get(item.action)?.descriptor.effect === 'document').length > 1;
+}
+
+async function cancelWaiting(context: PluginContext, record: PlanRecord, byId: Map<string, LocalAction>,
+  catalog: WorkspaceRuntimeCatalog, active: ReadonlySet<string>): Promise<void> {
+  const dismissed = new Set<string>();
+  for (const step of record.receipt.steps) if (step.status === 'waiting') {
+    if (step.waitingFor === 'target') continue;
+    const action = byId.get(step.action);
+    try {
+      if (usesCanvasReview(step, record.plan, byId) && isRecord(step.result) && typeof step.result.reviewId === 'string') {
+        const id = step.result.reviewId;
+        const review = await context.queries.ask<CanvasReviewReceipt | undefined>('canvasControl.reviewReceipt@1', { id });
+        if (review?.status === 'applied') {
+          const binding = step.result.binding;
+          step.status = review.verification && review.verification.status !== 'verified' ? 'failed' : 'completed';
+          step.result = { ...review, ...(typeof binding === 'string' ? { id: review.created[binding] ?? binding } : {}) };
+          continue;
+        }
+        if (!dismissed.has(id) && catalog.commands.some(command => command.type === 'canvasControl.dismiss@1' &&
+          command.owner === 'canvas-control' && command.available)) {
+          await context.commands.invoke('canvasControl.dismiss@1', { id }); dismissed.add(id);
+        }
+      } else if (action?.continuation === 'workspace-query' || action && actionAvailable(action, catalog, active)) {
+        step.message = await cancelAction(context, action!, step.result) ?? step.message;
+      } else step.message = '所属操作当前不可用；已取消剩余计划';
+    } catch (error) {
+      step.message = '剩余计划已停止；所属操作取消未完成：' + (error instanceof Error ? error.message : '未知错误');
+    }
+  }
+}
+
+async function preflight(context: PluginContext, plan: WorkspacePlan, byId: Map<string, LocalAction>, previous: WorkspaceStepReceipt[] = []): Promise<void> {
   const catalog = await context.queries.ask<WorkspaceRuntimeCatalog>('system.actionCatalog@1');
   const active = new Set((await context.queries.ask<PluginSnapshot[]>('system.plugins')).filter(p => p.status === 'active').map(p => p.id));
   const preceding = new Map<string, string>();
   let documentSteps = 0;
   for (const step of plan.steps) {
     const action = byId.get(step.action);
+    const prior = previous.find(row => row.id === step.id);
+    if (prior?.status === 'completed') {
+      if (action?.descriptor.effect === 'document') documentSteps += 1;
+      preceding.set(step.id, step.action); continue;
+    }
     if (!action || !actionAvailable(action, catalog, active)) throw new Error('本地动作不可用：' + step.action);
-    if (!action.validate(step.arguments ?? {}) || action.preflight && !resultDependencies(step.arguments).length && !await action.preflight(context, step.arguments ?? {})) {
+    if (!action.validate(step.arguments ?? {}) || prior?.status !== 'waiting' &&
+      action.preflight && !resultDependencies(step.arguments).length && !await action.preflight(context, step.arguments ?? {})) {
       throw new Error('本地动作参数无效：' + step.action);
     }
     if (preceding.has(step.id) || dependencies(step).some(id => !preceding.has(id))) {
@@ -117,16 +167,18 @@ async function preflight(context: PluginContext, plan: WorkspacePlan, byId: Map<
       const step = plan.steps[i]!;
       return step.action === 'node.create' && (step.arguments?.x === undefined || step.arguments?.y === undefined);
     })) throw new Error('组合创建节点时请提供明确的画布坐标');
-    if (!catalog.commands.some(entry => entry.type === 'canvasControl.workspacePreview@1' && entry.available)) throw new Error('原子文档预览当前不可用');
+    if (indices.some(i => previous.find(row => row.id === plan.steps[i]!.id)?.status !== 'completed') &&
+      !catalog.commands.some(entry => entry.type === 'canvasControl.workspacePreview@1' && entry.owner === 'canvas-control' && entry.available)) throw new Error('原子文档预览当前不可用');
     const members = new Set(indices.map(i => plan.steps[i]!.id));
     if (indices.some(i => resultDependencies(plan.steps[i]!.arguments).some(dep => members.has(dep)))) {
       throw new Error('原子文档组中的新对象请使用目标 from 引用');
     }
   }
-  for (const check of plan.verify ?? []) {
+  for (const [index, check] of (plan.verify ?? []).entries()) {
+    if (previous.find(row => row.id === '$verify.' + (index + 1))?.status === 'completed') continue;
     const action = byId.get(check.action);
     if (!action || action.descriptor.effect !== 'query' || !actionAvailable(action, catalog, active) || !action.validate(check.arguments ?? {}) ||
-      action.preflight && !await action.preflight(context, check.arguments ?? {})) {
+      action.preflight && !resultDependencies(check.arguments).length && !await action.preflight(context, check.arguments ?? {})) {
       throw new Error('结果核验必须使用可用的只读动作');
     }
     if ([...resultDependencies(check.arguments), ...resultDependencies(check.equals)].some(id => !preceding.has(id))) {
@@ -201,11 +253,19 @@ function chooseArgument(args: Record<string, unknown>, choice?: NonNullable<Work
 async function execute(
   context: PluginContext, plan: WorkspacePlan, byId: Map<string, LocalAction>, previous: WorkspaceStepReceipt[] = [],
   choices: WorkspacePlanResume['choices'] = {}, retryFailed = false,
+  execution?: ExecutionScope,
 ): Promise<WorkspacePlanReceipt> {
   const results = new Map<string, WorkspaceStepReceipt>();
+  const expired = (): WorkspacePlanReceipt => ({ id: plan.id, status: 'expired', steps: [...results.values()] });
   const documentSteps = plan.steps.filter(step => byId.get(step.action)?.descriptor.effect === 'document');
   for (const step of plan.steps) {
+    if (execution && !await execution.current()) return expired();
     if (results.has(step.id)) continue;
+    if (previous.find(row => row.id === step.id)?.status !== 'completed' && byId.get(step.action)?.descriptor.effect !== 'query' &&
+      [...results.values()].some(row => row.status === 'waiting' && row.waitingFor === 'confirmation')) {
+      results.set(step.id, { id: step.id, action: step.action, status: 'skipped', message: '等待前面的操作确认' });
+      continue;
+    }
     if (documentSteps.length > 1 && step.id === documentSteps[0]!.id) {
       const old = previous.filter(item => documentSteps.some(step => step.id === item.id));
       if (old.length === documentSteps.length && old.every(item => item.status === 'completed') ||
@@ -240,8 +300,9 @@ async function execute(
           return resolveTarget(context, target, results);
         });
         const outcome = await documentPreview(context, batch);
+        if (execution && !await execution.current()) return expired();
         for (const member of included) results.set(member.id, {
-          id: member.id, action: member.action, ...outcome, status: 'waiting',
+          id: member.id, action: member.action, ...outcome, status: 'waiting', waitingFor: 'review',
           result: { ...(isRecord(outcome.result) ? outcome.result : {}), binding: bindings[member.id] },
         });
       } catch (error) {
@@ -250,6 +311,7 @@ async function execute(
           status: error instanceof ChooseTarget ? member.id === resolvingStep ? 'waiting' : 'skipped' : 'failed',
           message: error instanceof Error ? error.message : '文档组合预检失败',
           ...(error instanceof ChooseTarget && member.id === resolvingStep ? {
+            waitingFor: 'target' as const,
             result: { ...candidateLocation(included.find(step => step.id === member.id)?.arguments ?? {}, error.target),
               candidates: error.matches.map(({ id, title, x, y }) => ({ id, title, x, y })) },
           } : {}),
@@ -279,8 +341,12 @@ async function execute(
           const choice = choices[step.id];
           const args = chooseArgument(bindResults(step.arguments ?? {}, results) as Record<string, unknown>, choice);
           if (!action.validate(args) || action.preflight && !await action.preflight(context, args)) throw new Error('前置结果与动作参数不匹配');
-          const result = await action.run(context, args, target => resolveTarget(context, target, results));
+          const result = await action.run(context, args, target => resolveTarget(context, target, results),
+            execution && { owner: execution.owner, key: execution.key + ':' + step.id });
           outcome = { ...result, status: result.status ?? 'completed' };
+          if (result.status === 'waiting') outcome.waitingFor = action.descriptor.resultMode === 'confirmation' ||
+            action.continuation === 'editor-open' || action.continuation === 'file-open'
+            ? 'confirmation' : action.continuation === 'canvas-review' ? 'review' : 'task';
           if (action.descriptor.effect === 'workspace' && typeof requestAnimationFrame === 'function') {
             await new Promise<void>(resolve => {
               let frame = 0; let done = false;
@@ -293,23 +359,33 @@ async function execute(
         }
       } catch (error) {
         outcome = error instanceof ChooseTarget ? {
-          status: 'waiting', message: error.message,
+          status: 'waiting', waitingFor: 'target', message: error.message,
           result: { ...candidateLocation(step.arguments ?? {}, error.target), candidates: error.matches.map(({ id, title, x, y }) => ({ id, title, x, y })) },
         } : { status: 'failed', message: error instanceof Error ? error.message : '本地动作执行失败' };
       }
     }
     results.set(step.id, { id: step.id, action: step.action, ...outcome });
   }
+  if (execution && !await execution.current()) return expired();
   if ([...results.values()].every(step => step.status === 'completed' || step.status === 'skipped')) {
     for (const [index, check] of (plan.verify ?? []).entries()) {
       const id = '$verify.' + (index + 1);
+      const prior = previous.find(step => step.id === id);
+      if (prior?.status === 'completed' || prior?.status === 'failed' && !retryFailed) {
+        results.set(id, prior); continue;
+      }
       try {
         const action = byId.get(check.action)!;
         const args = bindResults(check.arguments ?? {}, results) as Record<string, unknown>;
         if (!action.validate(args) || action.preflight && !await action.preflight(context, args)) throw new Error('核验动作的结果参数无效');
-        const outcome = await action.run(context, args, target => resolveTarget(context, target, results));
+        const completion = prior?.status === 'waiting' ? await settleAction(context, action, prior.result) : undefined;
+        if (prior?.status === 'waiting' && !completion) { results.set(id, prior); continue; }
+        if (completion?.status === 'failed') throw new Error(completion.message ?? '异步核验失败');
+        const outcome = completion ?? await action.run(context, args, target => resolveTarget(context, target, results),
+          execution && { owner: execution.owner, key: execution.key + ':' + id });
+        if (execution && !await execution.current()) return expired();
         if (outcome.status === 'waiting') {
-          results.set(id, { id, action: check.action, ...outcome, status: 'waiting' });
+          results.set(id, { id, action: check.action, ...outcome, status: 'waiting', waitingFor: 'verification' });
           continue;
         }
         const { result } = outcome;
@@ -354,15 +430,16 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
     context.commands.register({ type: 'workspace.actions.close@1', handle: () => setOpen(false) });
     context.queries.register({ type: 'workspace.actions.state@1', handle: () => ({ open: context.store.readValue<boolean>(WORKSPACE_ACTIONS_NAMESPACE, 'open') ?? false }) });
     context.ui.contribute({ id: 'workspace-actions.panel', slot: 'right.primary', kind: 'view', label: '开发者工具：工作区动作', component: panel, priority: 82 });
-    const receipts = new Map<string, { signature: string; plan: WorkspacePlan; receipt: WorkspacePlanReceipt;
-      bindings: Record<string, Record<string, unknown>> }>();
+    const receipts = new Map<string, PlanRecord>();
+    context.resources.track('other', () => { receipts.clear(); clearWorkspaceQueries(context); });
+    const execution = (record: PlanRecord): ExecutionScope => ({ owner: record.owner, key: record.executionId,
+      current: async () => record.receipt.status !== 'expired' &&
+        JSON.stringify((await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity) === record.documentIdentity,
+    });
     context.events.subscribe('document.replaced', () => {
       clearWorkspaceQueries(context);
       for (const entry of receipts.values()) {
         entry.receipt.status = 'expired';
-        for (const step of entry.receipt.steps) if (isRecord(step.result) && typeof step.result.workspaceTaskId === 'string') {
-          cancelWorkspaceQuery(context, step.result.workspaceTaskId);
-        }
       }
     });
     const activeOwners = async () => new Set((await context.queries.ask<PluginSnapshot[]>('system.plugins'))
@@ -371,7 +448,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
       const registered = await context.queries.ask<RegisteredAction[]>('system.actions');
       const contributions: LocalAction[] = registered.filter(entry => entry.localTool).map(entry => {
         const tool = entry.localTool!;
-        const effectiveCommand = tool.version === 2 ? tool.command : entry.command;
+        const effectiveCommand = registeredCommand(entry);
         const noArguments = tool.inputSchema.type === 'null';
         const input = (args: Record<string, unknown>) => ({ owner: entry.owner, id: entry.id,
           ...(noArguments ? {} : { arguments: args }) });
@@ -385,13 +462,16 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
           requiresCommandOwner: tool.version === 2,
           validate: args => !noArguments || Object.keys(args).length === 0,
           preflight: async (ctx, args) => (await ctx.queries.ask<{ valid: boolean }>('system.action.validate@1', input(args))).valid,
+          ...(entry.owner === 'import-export' && effectiveCommand === 'file.saveLocal@1' &&
+            tool.effect === 'file' && tool.resultMode === 'waiting'
+            ? { settle: settleFileOperation, cancel: cancelFileOperation } : {}),
           run: async (ctx, args) => ({
             result: await ctx.commands.invoke('system.action.invoke@1', input(args)),
             ...(tool.resultMode === 'waiting' ? { status: 'waiting' as const, message: '等待功能所有者完成操作' } : {}),
           }),
         };
       });
-      return [...localActions, ...contributions];
+      return mergeRegisteredActions(localActions, contributions);
     };
     context.queries.register<undefined, WorkspaceActionIndex>({ type: query, handle: async () => {
       const active = await activeOwners();
@@ -401,9 +481,9 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
         status: actionAvailable(action, registry, active) ? 'available' : 'inactive',
       }));
       const registered = await context.queries.ask<RegisteredAction[]>('system.actions');
-      const commands = new Set<string>(localActions.flatMap(action => action.commands));
+      const commands = new Set(localActions.flatMap(action => action.commands.map(command => JSON.stringify([action.descriptor.owner, command]))));
       for (const entry of registered) {
-        if (!active.has(entry.owner) || entry.localTool || commands.has(entry.command)) continue;
+        if (!active.has(entry.owner) || entry.localTool || commands.has(JSON.stringify([entry.owner, entry.command]))) continue;
         actions.push({
           id: 'manual:' + entry.owner + ':' + entry.id, owner: entry.owner, label: entry.label,
           category: entry.category, effect: 'workspace', parameters: {}, status: 'manual',
@@ -415,14 +495,14 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
     context.queries.register({ type: 'workspace.coverage@1', handle: async () =>
       buildCoverage(await context.queries.ask<WorkspaceActionIndex>(query), await runtimeActions()) });
     context.queries.register({ type: 'workspace.plan.validate@1', validate: isPlan, handle: async input => {
-      const byId = new Map((await runtimeActions()).map(action => [action.descriptor.id, action]));
+      const byId = indexLocalActions(await runtimeActions());
       if (JSON.stringify(input).length > 256 * 1024) throw new Error('计划超过验证上限');
       await preflight(context, input, byId);
       return { steps: input.steps.map(step => ({ label: byId.get(step.action)!.descriptor.label, effect: byId.get(step.action)!.descriptor.effect })) };
     } });
     context.commands.register<WorkspacePlan, WorkspacePlanReceipt>({ type: command, validate: isPlan, handle: async (input, envelope) => {
-      const key = envelope.sourcePlugin + ':' + input.id;
-      const byId = new Map((await runtimeActions()).map(action => [action.descriptor.id, action]));
+      const key = JSON.stringify([envelope.sourcePlugin, input.id]);
+      const byId = indexLocalActions(await runtimeActions());
       const signature = JSON.stringify(input);
       if (signature.length > 256 * 1024) throw new Error('本地计划过大，请分批处理');
       const previous = receipts.get(key);
@@ -431,40 +511,51 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
         return { result: structuredClone(previous.receipt) };
       }
       await preflight(context, input, byId);
+      const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
       const revision = input.constraints?.documentRevision;
-      if (revision !== undefined && (await context.queries.ask<{ revision: number }>('system.document.revision')).revision !== revision) {
+      if (revision !== undefined && snapshot.revision !== revision) {
         throw new Error('书籍内容已变化，请重新准备计划');
       }
       const plan = structuredClone(input);
-      const receipt = await execute(context, plan, byId);
-      receipts.set(key, { signature, plan, receipt: structuredClone(receipt), bindings: {} });
-      while (receipts.size > 64) receipts.delete(receipts.keys().next().value!);
+      const record: PlanRecord = { signature, plan, receipt: { id: plan.id, status: 'waiting', steps: [] },
+        bindings: {}, owner: envelope.sourcePlugin, executionId: createId('workspace-plan'), documentIdentity: JSON.stringify(snapshot.identity) };
+      receipts.set(key, record);
+      while (receipts.size > 64) {
+        const oldest = receipts.keys().next().value!;
+        const retiring = receipts.get(oldest)!;
+        await cancelWaiting(context, retiring, byId, await context.queries.ask<WorkspaceRuntimeCatalog>('system.actionCatalog@1'), await activeOwners());
+        receipts.delete(oldest);
+      }
+      const receipt = await execute(context, plan, byId, [], {}, false, execution(record));
+      record.receipt = structuredClone(receipt);
       return { result: receipt };
     } });
     context.queries.register<{ id: string }, WorkspacePlanReceipt | undefined>({
       type: 'workspace.plan.receipt@1', validate: isPlanId,
       handle: (input, envelope) => {
-        const receipt = receipts.get(envelope.sourcePlugin + ':' + input.id)?.receipt;
+        const receipt = receipts.get(JSON.stringify([envelope.sourcePlugin, input.id]))?.receipt;
         return receipt && structuredClone(receipt);
       },
     });
     context.queries.register({ type: 'workspace.plan.latest@1', handle: (_input, envelope) => {
-      const entry = [...receipts.entries()].reverse().find(([key]) => key.startsWith(envelope.sourcePlugin + ':'))?.[1];
+      const entry = [...receipts.values()].reverse().find(entry => entry.owner === envelope.sourcePlugin);
       return entry ? structuredClone({ plan: entry.plan, receipt: entry.receipt }) : undefined;
     } });
     context.queries.register({ type: 'workspace.queryTask@1', validate: isPlanId,
-      handle: ({ id }: { id: string }) => readWorkspaceQuery(context, id) });
+      handle: ({ id }: { id: string }, envelope) => readWorkspaceQuery(context, id, envelope.sourcePlugin) });
     context.commands.register<WorkspacePlanResume, WorkspacePlanReceipt>({
       type: 'workspace.plan.resume@1', validate: isResume, handle: async (input, envelope) => {
-        const record = receipts.get(envelope.sourcePlugin + ':' + input.id);
+        const record = receipts.get(JSON.stringify([envelope.sourcePlugin, input.id]));
         if (!record || record.receipt.status === 'expired' || record.receipt.status === 'cancelled') {
           throw new Error('这份本地计划已失效');
         }
-        const byId = new Map((await runtimeActions()).map(action => [action.descriptor.id, action]));
-        await preflight(context, record.plan, byId);
+        if (!await execution(record).current()) { record.receipt.status = 'expired'; throw new Error('这份本地计划已失效'); }
+        if (record.receipt.status === 'completed') return { result: structuredClone(record.receipt) };
+        const byId = indexLocalActions(await runtimeActions());
+        await preflight(context, record.plan, byId, record.receipt.steps);
         const chosenBindings: Record<string, Record<string, unknown>> = {};
         for (const [stepId, choice] of Object.entries(input.choices ?? {})) {
-          const waiting = record.receipt.steps.find(step => step.id === stepId && step.status === 'waiting');
+          const waiting = record.receipt.steps.find(step => step.id === stepId && step.status === 'waiting' && step.waitingFor === 'target');
           const candidates = isRecord(waiting?.result) && waiting.result.candidates;
           const args = record.bindings[stepId] ?? record.plan.steps.find(step => step.id === stepId)?.arguments ?? {};
           const raw = args[choice.argument];
@@ -476,75 +567,64 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
           }
           chosenBindings[stepId] = chooseArgument(args, choice);
         }
-        Object.assign(record.bindings, chosenBindings);
         const apply = input.apply ?? [];
         if (new Set(apply).size !== apply.length) throw new Error('应用步骤不可重复');
         const awaiting = apply.map(id => {
           const step = record.receipt.steps.find(item => item.id === id && item.status === 'waiting' &&
-            byId.get(item.action)?.descriptor.effect === 'document');
+            usesCanvasReview(item, record.plan, byId));
           if (!step || !isRecord(step.result) || typeof step.result.reviewId !== 'string') throw new Error('没有对应的文档预览');
           return { step, reviewId: step.result.reviewId };
         });
+        Object.assign(record.bindings, chosenBindings);
         for (const reviewId of new Set(awaiting.map(item => item.reviewId))) {
           try {
             const before = await context.queries.ask<CanvasReviewReceipt | undefined>('canvasControl.reviewReceipt@1', { id: reviewId });
             if (before?.status !== 'applied') await context.commands.invoke('canvasControl.apply@1', { id: reviewId });
           } catch (error) {
-            for (const step of record.receipt.steps) if (step.status === 'waiting' && isRecord(step.result) && step.result.reviewId === reviewId) {
+            for (const step of record.receipt.steps) if (step.status === 'waiting' && usesCanvasReview(step, record.plan, byId) &&
+              isRecord(step.result) && step.result.reviewId === reviewId) {
               step.status = 'failed'; step.message = error instanceof Error ? error.message : '文档预览应用失败';
             }
           }
         }
         for (const step of record.receipt.steps) {
-          if (step.status !== 'waiting' || !isRecord(step.result) || typeof step.result.reviewId !== 'string') continue;
+          if (step.status !== 'waiting' || !usesCanvasReview(step, record.plan, byId) ||
+            !isRecord(step.result) || typeof step.result.reviewId !== 'string') continue;
           const review = await context.queries.ask<CanvasReviewReceipt | undefined>('canvasControl.reviewReceipt@1', { id: step.result.reviewId });
           if (review?.status === 'applied') {
             const binding = step.result.binding;
             step.status = review.verification && review.verification.status !== 'verified' ? 'failed' : 'completed';
             step.result = { ...review, ...(typeof binding === 'string' ? { id: review.created[binding] ?? binding } : {}) };
             delete step.message;
-          } else if (review && ['expired', 'dismissed', 'changed', 'undone', 'failed'].includes(review.status)) {
-            step.status = 'failed'; step.message = review.error ?? '文档预览已失效或结果已改变';
+          } else if (!review || ['expired', 'dismissed', 'changed', 'undone', 'failed'].includes(review.status)) {
+            step.status = 'failed'; step.message = review?.error ?? '文档预览已失效或结果已改变';
           }
         }
         for (const step of record.receipt.steps) {
-          if (step.status === 'waiting' && isRecord(step.result) && typeof step.result.workspaceTaskId === 'string') {
-            const task = readWorkspaceQuery(context, step.result.workspaceTaskId);
-            if (task?.state === 'running') continue;
-            step.status = task?.state === 'completed' ? 'completed' : 'failed';
-            step.result = task?.result;
-            step.message = task?.message ?? (task ? undefined : '本地查询结果已过期');
-            continue;
-          }
-          if (step.status !== 'waiting' || !isRecord(step.result) || typeof step.result.taskId !== 'string') continue;
-          const task = await context.capabilities.request<LocalFileTaskResult | undefined>('file.operationResult@1', { taskId: step.result.taskId });
-          if (!task || task.state === 'running') continue;
-          step.status = task.state === 'ready' ? 'completed' : 'failed';
-          step.result = task;
-          step.message = task.message;
+          if (step.status !== 'waiting' || step.waitingFor === 'target' ||
+            !record.plan.steps.some(item => item.id === step.id) || usesCanvasReview(step, record.plan, byId)) continue;
+          try {
+            const action = byId.get(step.action);
+            const completion = action && await settleAction(context, action, step.result);
+            if (completion) Object.assign(step, { message: undefined }, completion);
+          } catch (error) { step.status = 'failed'; step.message = error instanceof Error ? error.message : '动作续接失败'; }
         }
         const boundPlan = { ...record.plan, steps: record.plan.steps.map(step => ({ ...step,
           ...(record.bindings[step.id] ? { arguments: record.bindings[step.id] } : {}) })) };
-        const receipt = await execute(context, boundPlan, byId, record.receipt.steps, input.choices, input.retryFailed);
+        const receipt = await execute(context, boundPlan, byId, record.receipt.steps, input.choices, input.retryFailed, execution(record));
         record.receipt = structuredClone(receipt);
         return { result: receipt };
       },
     });
     context.commands.register<{ id: string }, WorkspacePlanReceipt>({
       type: 'workspace.plan.cancel@1', validate: isPlanId, handle: async (input, envelope) => {
-        const record = receipts.get(envelope.sourcePlugin + ':' + input.id);
+        const record = receipts.get(JSON.stringify([envelope.sourcePlugin, input.id]));
         if (!record || record.receipt.status === 'expired') throw new Error('这份本地计划已失效');
-        for (const step of record.receipt.steps) if (isRecord(step.result) && typeof step.result.workspaceTaskId === 'string') {
-          cancelWorkspaceQuery(context, step.result.workspaceTaskId);
-        }
-        for (const step of record.receipt.steps) if (step.status === 'waiting' && isRecord(step.result) && typeof step.result.taskId === 'string') {
-          const requested = await context.commands.invoke('file.cancelOperation@1', { taskId: step.result.taskId });
-          step.message = requested.requested ? '已请求取消本地文件任务；已完成的写入不会撤回' : '文件任务已结束，请按实际文件结果核对';
-        }
-        for (const step of record.receipt.steps) if (step.status === 'waiting' &&
-          isRecord(step.result) && typeof step.result.reviewId === 'string') {
-          await context.commands.invoke('canvasControl.dismiss@1', { id: step.result.reviewId });
-        }
+        if (['cancelled', 'completed'].includes(record.receipt.status)) return { result: structuredClone(record.receipt) };
+        const byId = indexLocalActions(await runtimeActions());
+        const catalog = await context.queries.ask<WorkspaceRuntimeCatalog>('system.actionCatalog@1');
+        const active = await activeOwners();
+        await cancelWaiting(context, record, byId, catalog, active);
         record.receipt.status = 'cancelled';
         for (const step of record.receipt.steps) if (step.status !== 'completed') {
           step.status = 'skipped';

@@ -19,3 +19,8 @@ export function computeGroupBounds(nodes: readonly ConnectionNodeGeometry[]): Gr
     height: bottom - top + 50,
   };
 }
+
+export function pointInsideBounds(point: { x: number; y: number }, bounds: GroupLayoutBounds): boolean {
+  return point.x >= bounds.x && point.x <= bounds.x + bounds.width &&
+    point.y >= bounds.y && point.y <= bounds.y + bounds.height;
+}

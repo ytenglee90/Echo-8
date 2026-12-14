@@ -13,6 +13,7 @@ import {
   type EditorOpenRequest,
   type EditorOpenRequested,
   type EditorOpenResult,
+  type EditorOpenOperation,
   type EditorRevealRequest,
   type EditorMetricsRequest,
   type EditorMetricsSnapshot,
@@ -21,10 +22,15 @@ import {
   type WritingActivityRequest,
   type WritingMetricsSnapshot,
   EDITOR_OPEN_REQUESTED_EVENT,
+  EDITOR_MARKDOWN_ACTIONS,
+  type EditorMarkdownRequest,
 } from '../../protocols/editor.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { defineManifest } from '../manifest.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
+import { CallerOperations, isOperationReference } from '../../services/caller-operations.ts';
+import { MARKDOWN_OPERATIONS } from './markdown-operations.ts';
 import {
   DEFAULT_EDITOR_DOCK_WIDTH,
   EDITOR_PANE_DIVIDER_WIDTH,
@@ -33,6 +39,10 @@ import {
   MIN_EDITOR_DOCK_WIDTH,
   minimumEditorDockWidth,
 } from './constants.ts';
+
+const additionalOperations = defineOperations(MARKDOWN_OPERATIONS.map(({ id, command, label }) => ({
+  id, command, label, category: 'Markdown 写作', allowInEditable: true,
+})));
 
 const EDITOR_NAMESPACE = 'editor';
 const EDITOR_METRICS_NAMESPACE = 'editorMetrics';
@@ -73,7 +83,7 @@ export function createEditorPlugin(
       requiresCapabilities: [
         'content.summaries@1',
         'content.summariesById@1',
-        'content.metrics@3',
+        'content.metrics@4',
         'content.read@1',
         'content.formatting@2',
       ],
@@ -92,7 +102,10 @@ export function createEditorPlugin(
         'editor.metrics@1',
       ],
       commands: [
+        'editor.markdown@1',
+        ...MARKDOWN_OPERATIONS.map(operation => operation.command),
         'editor.open',
+        'editor.openTracked@1', 'editor.cancelOpen@1',
         'editor.openSelected',
         'editor.closeActive',
         'editor.closeAll',
@@ -159,9 +172,10 @@ export function createEditorPlugin(
         'history.changed',
         'document.replaced',
       ],
-      queries: ['editor.openPanes', 'editor.state'],
+      queries: ['editor.openPanes', 'editor.state', 'editor.openResult@1'],
       asks: ['editor.openPanes', 'editor.state'],
       signals: [
+        'editor.markdown.requested@1',
         'editor.body.preview',
         'editor.title.preview',
         'editor.format.preview',
@@ -184,24 +198,11 @@ export function createEditorPlugin(
       ],
       ui: ['editor.dock', 'editor.immersive', 'editor.replacePrompt'],
       shortcuts: [
-        'editor.close-active-shortcut',
+        ...additionalOperations.shortcuts,
         'editor.open-selected-shortcut',
         'editor.previous-pane-shortcut',
         'editor.next-pane-shortcut',
         'editor.toggle-immersive-shortcut',
-        'editor.format-brush-shortcut',
-        'editor.font-size-increase-shortcut',
-        'editor.font-size-decrease-shortcut',
-        'editor.font-weight-increase-shortcut',
-        'editor.font-weight-decrease-shortcut',
-        'editor.line-height-increase-shortcut',
-        'editor.line-height-decrease-shortcut',
-        'editor.letter-spacing-increase-shortcut',
-        'editor.letter-spacing-decrease-shortcut',
-        'editor.first-indent-increase-shortcut',
-        'editor.first-indent-decrease-shortcut',
-        'editor.paragraph-spacing-increase-shortcut',
-        'editor.paragraph-spacing-decrease-shortcut',
       ],
       permissions: [
         'store.own.read',
@@ -214,6 +215,14 @@ export function createEditorPlugin(
     }),
 
     start(context) {
+      const operations = new CallerOperations<EditorOpenOperation>();
+      let pendingOperationId: string | undefined;
+      context.resources.track('other', () => operations.clear());
+      const finishPendingOperation = (state: EditorOpenOperation['state']) => {
+        const operation = operations.get(pendingOperationId);
+        if (operation?.state === 'waiting') operation.state = state;
+        pendingOperationId = undefined;
+      };
       runtimeSessionId = createId('writing-session');
       selections = new Map();
       const openPanes = () => readOpenPanes(context.store.readValue(EDITOR_NAMESPACE, 'openPanes'));
@@ -270,6 +279,7 @@ export function createEditorPlugin(
         type: 'editor.open',
         validate: isEditorOpenRequest,
         handle: (payload, envelope) => {
+          finishPendingOperation('superseded');
           activateEditorDock();
           const current = openPanes();
           const recency = paneRecency();
@@ -386,6 +396,38 @@ export function createEditorPlugin(
         },
       });
 
+      context.commands.register({
+        type: 'editor.openTracked@1', validate: isEditorOpenRequest,
+        handle: async (input, envelope) => {
+          const result = await context.commands.invoke('editor.open', input);
+          const operation = operations.create(envelope.sourcePlugin, { version: 1, targetId: input.id,
+            state: result.status === 'limit' ? 'waiting' : 'opened' });
+          if (operation.state === 'waiting') pendingOperationId = operation.operationId;
+          return { result: structuredClone(operation) };
+        },
+      });
+      context.queries.register({ type: 'editor.openResult@1', validate: isOperationReference,
+        handle: (input, envelope) => {
+          const operation = operations.owned(input.operationId, envelope.sourcePlugin);
+          if (!operation) return undefined;
+          if (operation.state === 'waiting' && (pendingOperationId !== operation.operationId || pendingPane() !== operation.targetId)) {
+            return { ...operation, state: 'expired' as const };
+          }
+          // A completed open cannot authorize reopening a pane that the user has since closed.
+          return structuredClone(operation.state === 'opened' && !openPanes().includes(operation.targetId)
+            ? { ...operation, state: 'expired' as const } : operation);
+        },
+      });
+      context.commands.register({ type: 'editor.cancelOpen@1', validate: isOperationReference,
+        handle: async (input, envelope) => {
+          const operation = operations.owned(input.operationId, envelope.sourcePlugin);
+          if (operation?.state !== 'waiting' || pendingOperationId !== input.operationId || pendingPane() !== operation.targetId) {
+            return { result: { requested: false } };
+          }
+          return { result: { requested: Boolean(await context.commands.invoke('editor.cancelReplace')) } };
+        },
+      });
+
       context.signals.subscribe<EditorOpenRequested>(EDITOR_OPEN_REQUESTED_EVENT, (message) => {
         if (!message.payload || typeof message.payload.id !== 'string') return;
         void Promise.resolve()
@@ -423,6 +465,7 @@ export function createEditorPlugin(
           if (!requested) return { result: false };
           const replaceIndex = current.indexOf(payload.replaceId);
           if (replaceIndex < 0) throw new Error('要替换的编辑器已经关闭');
+          finishPendingOperation('opened');
           const next = [...current];
           next[replaceIndex] = requested;
           const recency = paneRecency();
@@ -468,6 +511,7 @@ export function createEditorPlugin(
         type: 'editor.cancelReplace',
         handle: () => {
           if (!pendingPane()) return { result: false };
+          finishPendingOperation('cancelled');
           context.ui.deactivateSurface('overlay.modal', 'editor.replacePrompt');
           return {
             result: true,
@@ -846,6 +890,25 @@ export function createEditorPlugin(
         context.signals.emit(type, { id, ...payload });
         return { result: true };
       };
+      context.commands.register<EditorMarkdownRequest, boolean>({
+        type: 'editor.markdown@1',
+        validate: (payload): payload is EditorMarkdownRequest => isRecord(payload) &&
+          (payload.id === undefined || typeof payload.id === 'string') &&
+          EDITOR_MARKDOWN_ACTIONS.includes(payload.action as EditorMarkdownRequest['action']),
+        handle: (payload) => {
+          const id = payload.id ?? immersivePane() ?? activePane();
+          if (!id || !openPanes().includes(id) || immersivePane() && immersivePane() !== id) return { result: false };
+          context.signals.emit('editor.markdown.requested@1', { ...payload, id, immersive: Boolean(immersivePane()) });
+          return { result: true };
+        },
+      });
+      for (const operation of MARKDOWN_OPERATIONS) {
+        context.commands.register<undefined, boolean>({
+          type: operation.command,
+          validate: (payload): payload is undefined => payload === undefined,
+          handle: async () => ({ result: await context.commands.invoke('editor.markdown@1', { action: operation.action }) }),
+        });
+      }
       context.commands.register<{ id?: string }>({
         type: 'editor.toggleFormatBrush',
         validate: isOptionalNodeIdPayload,
@@ -995,6 +1058,8 @@ export function createEditorPlugin(
       });
       context.events.subscribe('history.changed', () => invalidateDocuments({ all: true }));
       context.events.subscribe('document.replaced', () => {
+        for (const operation of operations.values()) operation.state = 'expired';
+        pendingOperationId = undefined;
         invalidateDocuments({ all: true });
         void context.commands.dispatch('editor.resetDocumentViews');
       });
@@ -1028,13 +1093,7 @@ export function createEditorPlugin(
         label: '选择要替换的文本编辑器',
         component: replacementView,
       });
-      context.ui.shortcut({
-        id: 'editor.close-active-shortcut',
-        command: 'editor.closeActive',
-        label: '关闭当前文本编辑区',
-        category: '文本编辑',
-        allowInEditable: true,
-      });
+      additionalOperations.register(context);
       context.ui.shortcut({
         id: 'editor.open-selected-shortcut',
         command: 'editor.openSelected',
@@ -1062,30 +1121,6 @@ export function createEditorPlugin(
         category: '文本编辑',
         allowInEditable: true,
       });
-      const editorShortcuts = [
-        ['editor.format-brush-shortcut', 'editor.toggleFormatBrush', '格式刷'],
-        ['editor.font-size-increase-shortcut', 'editor.increaseFontSize', '增大字号'],
-        ['editor.font-size-decrease-shortcut', 'editor.decreaseFontSize', '减小字号'],
-        ['editor.font-weight-increase-shortcut', 'editor.increaseFontWeight', '增大字重'],
-        ['editor.font-weight-decrease-shortcut', 'editor.decreaseFontWeight', '减小字重'],
-        ['editor.line-height-increase-shortcut', 'editor.increaseLineHeight', '增大行距'],
-        ['editor.line-height-decrease-shortcut', 'editor.decreaseLineHeight', '减小行距'],
-        ['editor.letter-spacing-increase-shortcut', 'editor.increaseLetterSpacing', '增大字距'],
-        ['editor.letter-spacing-decrease-shortcut', 'editor.decreaseLetterSpacing', '减小字距'],
-        ['editor.first-indent-increase-shortcut', 'editor.increaseFirstLineIndent', '增大首行缩进'],
-        ['editor.first-indent-decrease-shortcut', 'editor.decreaseFirstLineIndent', '减小首行缩进'],
-        ['editor.paragraph-spacing-increase-shortcut', 'editor.increaseParagraphSpacing', '增大段后空行'],
-        ['editor.paragraph-spacing-decrease-shortcut', 'editor.decreaseParagraphSpacing', '减小段后空行'],
-      ] as const;
-      for (const [id, command, label] of editorShortcuts) {
-        context.ui.shortcut({
-          id,
-          command,
-          label,
-          category: '文本格式',
-          allowInEditable: true,
-        });
-      }
       if (immersivePane()) {
         context.ui.activateSurface('overlay.modal', 'editor.immersive', 'editor.exitImmersive');
       } else if (pendingPane()) {

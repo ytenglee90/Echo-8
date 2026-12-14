@@ -2,11 +2,16 @@ import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import type {ViewClient} from '../src/core/contracts.ts';
 import {useAIComposerController} from '../src/plugins/ai-assistant/use-ai-composer-controller.ts';
+import {emptyCollaborationGraph} from '../src/protocols/ai-collaboration.ts';
 
 const requests:string[]=[],pending:Array<{resolve:()=>void;reject:()=>void}>=[];
 let notify=()=>{};
 let clearNotifications=0;
 const client={
+ ask:async(type:string)=>{
+  if(type!=='ai.collaboration.state@1')throw Error('Unexpected fixture query: '+type);
+  return {graph:emptyCollaborationGraph()};
+ },
  dispatch:async(_type:string,input:{prompt:string})=>{
   requests.push(input.prompt);notify();
   await new Promise<void>((resolve,reject)=>pending.push({resolve,reject:()=>reject(Error('synthetic acknowledgement failure'))}));

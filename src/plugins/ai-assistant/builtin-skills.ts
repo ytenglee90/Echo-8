@@ -1,8 +1,10 @@
 import { MANAGER_AUTOMATION, MANAGER_ROLE, roleInstructions } from './role-definitions.ts';
-import {createSkillBundle} from './skill-bundle-layout.ts';
+import {createSkillBundle,updateSkillBody} from './skill-bundle-layout.ts';
 import {parseStandardSkill} from './skill-package-format.ts';
 import {PROFESSIONAL_SKILLS} from './skill-library/index.ts';
 import {coreExam} from './skill-library/core-exams.ts';
+import {MANAGER_SKILL_FILES,MANAGER_SKILL_ENTRY} from './skill-library/collaboration-manager.ts';
+import {NOVEL_CHAPTER_LENGTH_SKILL} from './skill-library/novel-chapter-length.ts';
 /** Shared built-in catalog; instructions load only when their skill is selected. */
 const ROLE_SKILLS = [
   {id:'builtin/task-execution',name:'通用任务',description:'按照明确任务与输入资料处理文字或结构化数据。',instructions:'明确任务和输出范围，读取实际输入，按用户要求完成文字、提取、分析或结构化成果。需要检查时按任务明确标准核对，缺少依据则说明缺项。只宣称有真实回执的操作。输出只包含本次要求的成果，不自行启动其他助手或改动流程。'},
@@ -14,7 +16,7 @@ const ROLE_SKILLS = [
   { id: 'builtin/chapter-outline', name: '章纲', description: '把指定卷纲细化为可用于写作的章节安排。',
     instructions: '按明确任务和对应卷纲编写章纲，使用已选设定和前文状态。列清本章场景、视角、目标、冲突、人物行动、关键揭示与结束状态，给正文留下可执行的结构。严格区分相邻章的事件范围；承接上一章地点、去向、知识、伤势与物品归属。只输出当前要求的章纲，不提前写完后续章节，不把参考资料全文堆入章纲。' },
   { id: 'builtin/prose-writing', name: '正文', description: '依据章纲与前文写作连续、完整的正文。',
-    instructions: '依据明确任务、当前章纲、选定设定和前文写正文。保持人物身份、时间、地点、物品、已知信息与伤势连续；只完成当前章节范围，关键事件必须实际发生。遵守用户字数、视角和风格要求，不以重复背景凑篇幅。正文只呈现故事内的行动、对话和感受，不写任务说明、参考文档措辞或验收标记。仅在用户要求时附写作说明，不编造已经通过的统计或检查。' },
+    instructions: '依据明确任务、当前章纲、选定设定和前文写当前章的新正文。大纲、章纲和前文是创作依据，不能原样交为本章，不能用sourceIds把这些输入资料投影成新成果。逐章任务以当前唯一成果标题定位本章，从第1章开始也必须实际写故事场景，不能先重新交一次全书大纲。保持人物身份、时间、地点、物品、已知信息与伤势连续；只完成当前章节范围，关键事件必须实际发生。遵守用户字数、视角和风格要求，不以重复背景凑篇幅。正文只呈现故事内的行动、对话和感受，不写任务说明、参考文档措辞或验收标记。正常直接输出本章完整纯正文；应用按所选技能实际计数，欠字时依据实测反馈补写，不为计数把正文包成工具或JSON。需要工具时每次只交一个完整调用，正文不能与调用混在同一响应。仅在用户要求时附写作说明，不编造已经通过的统计或检查。' },
   { id: 'builtin/polish', name: '润色', description: '改善原文表达、节奏和可读性，保留原意与事实。',
     instructions: '根据用户指定的风格和修改范围润色已有文字，改善措辞、句法、节奏与衔接。保留原意、事实、人物关系、数据和必要术语，不擅自增删情节或改变结论。区分文字问题与事实不明，不能替资料补造事实。按要求返回润色稿或修改说明；修改画布原文仍须通过已有指令和修订校验，选用本技能本身不授权写入。' },
   { id: 'builtin/compare', name: '对比', description: '比较资料或版本的异同、冲突与变化。',
@@ -35,12 +37,14 @@ const BUILTIN_DEFINITIONS = [
 
 export const BUILTIN_SKILLS = [...BUILTIN_DEFINITIONS.map(skill => {
   const bundle = createSkillBundle(skill.id, skill.name, skill.description, skill.instructions);
+  if(skill.id==='collaboration-manager')bundle.markdown=updateSkillBody(bundle.markdown,MANAGER_SKILL_ENTRY);
+  if(skill.id==='collaboration-manager')for(const file of MANAGER_SKILL_FILES){const target=bundle.files.find(item=>item.path===file.path);if(target)target.text=file.text;else bundle.files.push({...file});}
   const parsed = parseStandardSkill(bundle.markdown);
-  const review=skill.id==='builtin/content-review',metadata={...parsed.metadata,'echo8-evaluation':'references/examples.md',...review?{'echo8-output-contract':'references/format.json'}:{}};
+  const review=skill.id==='builtin/content-review',metadata={...parsed.metadata,'echo8-evaluation':'references/examples.md',...skill.id==='collaboration-manager'?{'echo8-resource-directory':'linked-v1'}:{},...review?{'echo8-output-contract':'references/format.json'}:{}};
   bundle.files.find(f=>f.path==='references/examples.md')!.text+='\n\n## 固定验收考题 v1\n<!-- echo8-evaluation -->\n'+JSON.stringify(coreExam(skill.id),null,2);
   if(review)bundle.files.push({path:'references/format.json',text:JSON.stringify({version:2,kind:'text',acceptance:{version:1,materials:[{purpose:'current',binding:'current',minSources:1},{purpose:'comparison',binding:'connected',minSources:0}],checks:[{id:'task-requirements',requirement:'逐项核对当前任务中的全部明确必须项；引用当前稿和对照依据，区分确定问题、建议与无法判断。'}]}})});
-  return {...skill, instructions: parsed.instructions, files: bundle.files, metadata,revision:review?2:1};
-}),...PROFESSIONAL_SKILLS];
+  return {...skill, instructions: parsed.instructions, files: bundle.files, metadata,revision:skill.id==='collaboration-manager'?7:review||skill.id==='builtin/prose-writing'?2:1};
+}),NOVEL_CHAPTER_LENGTH_SKILL,...PROFESSIONAL_SKILLS];
 
 export const BUILTIN_SKILL_IDS: readonly string[] = BUILTIN_SKILLS.map(skill=>skill.id);
 export const builtinSkillRevision=(skill:typeof BUILTIN_SKILLS[number]|undefined|false):number=>skill&&'revision'in skill?skill.revision:1;

@@ -161,6 +161,8 @@ function AIAssistantWindow({
   const activeSessionTurns = activeSession?.turns ?? 0;
   const windowOpen = state.open;
   const assistantInstance = state.assistants.find((assistant) => assistant.id === assistantId);
+  const managesWorkflow = isCollaborationManager(assistantInstance?.agentOptions, assistantInstance?.automationEnabled);
+  const showWorkflowProgress = managesWorkflow || isCollaborationManager(assistantInstance?.agentOptions);
   const preferredProviderId=assistantInstance?.providerProfileId??providerCatalog.activeId;
   const selectedProviderId=preferredProviderId===LOCAL_COMMAND_PROVIDER||providerCatalog.options.some(p=>p.id===preferredProviderId&&p.configured)?preferredProviderId!:LOCAL_COMMAND_PROVIDER;
   const selectedProvider = providerCatalog.options.find((option) => option.id === selectedProviderId);
@@ -283,7 +285,7 @@ function AIAssistantWindow({
       />}
     >
       {state.view === 'chat' ? <section
-        className="ai-chat-shell"
+        className={`ai-chat-shell${showWorkflowProgress ? ' ai-chat-shell-with-workflow' : ''}`}
         aria-label="AI 对话"
         style={{ '--ai-composer-height': `${composerHeight}px` } as CSSProperties}
       >
@@ -297,10 +299,8 @@ function AIAssistantWindow({
             data-native-clipboard="true"
           >
           {!activeSession && <AIChatEmptyState />}
-          {isCollaborationManager(assistantInstance?.agentOptions,assistantInstance?.automationEnabled)
-            ? <AICollaborationManagerProgress client={client} onError={setError}/>
-            : activeSessionId&&<AIExecutionProcess client={client} sessionId={activeSessionId} compact/>}
-          <AICollaborationExecutionView client={client} sessionId={activeSessionId} manager={isCollaborationManager(assistantInstance?.agentOptions,assistantInstance?.automationEnabled)}/>
+          {!managesWorkflow&&activeSessionId&&<AIExecutionProcess client={client} sessionId={activeSessionId} compact/>}
+          <AICollaborationExecutionView client={client} sessionId={activeSessionId} manager={managesWorkflow}/>
           {activeSession && (
             <>
               {hasConversation ? (
@@ -411,6 +411,7 @@ function AIAssistantWindow({
           <AIChatScrollbar feedId={`ai-chat-feed-${assistantId}`} feedRef={feedRef} />
         </div>
 
+        {showWorkflowProgress && <div className="ai-chat-workflow-progress"><AICollaborationManagerProgress client={client} onError={setError}/></div>}
         <div className="ai-chat-input-area">
         {memorySuggestion && dismissedMemorySuggestion !== memorySuggestion.id && (
           <AIMemorySuggestionNotice

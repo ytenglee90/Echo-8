@@ -22,6 +22,7 @@ const EMPTY_STATE: PalettePanelState = {
     toolbarBackground: '#fafaf9',
     annotationColor: '#b9812e',
     groupBackground: '#75808d',
+    assistantBackground: '#ffffff',
   },
 };
 
@@ -50,6 +51,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
   const [toolbarDraft, setToolbarDraft] = useState(EMPTY_STATE.preferences.toolbarBackground);
   const [annotationDraft, setAnnotationDraft] = useState(EMPTY_STATE.preferences.annotationColor);
   const [groupDraft, setGroupDraft] = useState(EMPTY_STATE.preferences.groupBackground);
+  const [assistantDraft, setAssistantDraft] = useState(EMPTY_STATE.preferences.assistantBackground ?? '#ffffff');
   const [reloadToken, setReloadToken] = useState(0);
   const [error, setError] = useState<string>();
   const [applyingPreset, setApplyingPreset] = useState<PalettePresetId>();
@@ -65,6 +67,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
       setToolbarDraft(next.preferences.toolbarBackground);
       setAnnotationDraft(next.preferences.annotationColor);
       setGroupDraft(next.preferences.groupBackground);
+      setAssistantDraft(next.preferences.assistantBackground ?? '#ffffff');
     });
     return () => {
       current = false;
@@ -174,6 +177,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
       'themeId' | 'editorBackground' | 'editorChromeBackground' | 'toolbarBackground'
       | 'annotationColor'
       | 'groupBackground'
+      | 'assistantBackground'
     >>,
   ) => {
     try {
@@ -187,6 +191,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
       setToolbarDraft(preferences.toolbarBackground);
       setAnnotationDraft(preferences.annotationColor);
       setGroupDraft(preferences.groupBackground);
+      setAssistantDraft(preferences.assistantBackground ?? '#ffffff');
       previewPreferences({ clear: true });
       setError(undefined);
     } catch (reason) {
@@ -195,6 +200,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
       setToolbarDraft(state.preferences.toolbarBackground);
       setAnnotationDraft(state.preferences.annotationColor);
       setGroupDraft(state.preferences.groupBackground);
+      setAssistantDraft(state.preferences.assistantBackground ?? '#ffffff');
       previewPreferences({ clear: true });
       setError(errorMessage(reason));
     }
@@ -211,6 +217,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
       setToolbarDraft(preferences.toolbarBackground);
       setAnnotationDraft(preferences.annotationColor);
       setGroupDraft(preferences.groupBackground);
+      setAssistantDraft(preferences.assistantBackground ?? '#ffffff');
       setReloadToken((value) => value + 1);
       setError(undefined);
     } catch (reason) {
@@ -234,6 +241,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
       setToolbarDraft(preferences.toolbarBackground);
       setAnnotationDraft(preferences.annotationColor);
       setGroupDraft(preferences.groupBackground);
+      setAssistantDraft(preferences.assistantBackground ?? '#ffffff');
       setReloadToken((value) => value + 1);
       setError(undefined);
     } catch (reason) {
@@ -349,6 +357,13 @@ export function PalettePanel({ client }: { client: ViewClient }) {
             previewPreferences({ clear: true });
           }}
         />
+      </PaletteSetting>
+
+      <PaletteSetting title="助手卡底色" description="设置助手卡的默认底色，文字自动适配明暗；单卡颜色可单独调整。">
+        <ColorRow client={client} label="助手卡底色" color={assistantDraft}
+          onPreview={color => { setAssistantDraft(color); previewPreferences({ assistantBackground: color }); }}
+          onCommit={color => void applyPreferences({ assistantBackground: color })}
+          onCancel={() => { setAssistantDraft(state.preferences.assistantBackground ?? '#ffffff'); previewPreferences({ clear: true }); }} />
       </PaletteSetting>
 
       <PaletteSetting title="文本编辑区背景" description="应用到普通编辑区和沉浸写作。">
@@ -497,5 +512,5 @@ function presetMatches(
   if (connectionColor !== preset.connectionColor || junctionColor !== preset.junctionColor) return false;
   if (!canvasColor || canvasColor.toLowerCase() !== preset.canvasBackground) return false;
   return (Object.keys(preset.preferences) as Array<keyof typeof preset.preferences>)
-    .every((key) => preferences[key].toLowerCase() === preset.preferences[key].toLowerCase());
+    .every((key) => preferences[key]?.toLowerCase() === preset.preferences[key]?.toLowerCase());
 }

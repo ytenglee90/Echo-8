@@ -166,9 +166,9 @@ test('a script can submit its exact computed JSON through the existing executor 
 for(const native of [false,true])test('scoped workflow stages support actual skill computation before their final submission ('+(native?'native':'JSON')+')',async t=>{
  const h=await host(t);let calls=0;
  const result=await runWorkflowTool(h.context,h.prepared,h.request,async r=>{
-  calls++;if(calls===1)return {text:'',provider:'fixture',model:'fixture',toolCalls:[{id:'script-1',name:'run_skill_script',arguments:JSON.stringify({id:skillId,script:'inspect-text',text:'甲乙'})}]};
-  assert(r.messages.some(m=>m.role==='tool'&&m.content.includes('hanCodePoints')));
-  return {text:'',provider:'fixture',model:'fixture',toolCalls:[{id:'submit-1',name:'submit_stage',arguments:JSON.stringify({value:2})}]};
+  calls++;if(calls===1)return native?{text:'',provider:'fixture',model:'fixture',toolCalls:[{id:'script-1',name:'run_skill_script',arguments:JSON.stringify({id:skillId,script:'inspect-text',text:'甲乙'})}]}:{text:JSON.stringify({agent_tool:{name:'run_skill_script',arguments:{id:skillId,script:'inspect-text',text:'甲乙'}}}),provider:'fixture',model:'fixture'};
+  assert(r.messages.some(m=>m.role===(native?'tool':'user')&&m.content.includes('hanCodePoints')));
+  return native?{text:'',provider:'fixture',model:'fixture',toolCalls:[{id:'submit-1',name:'submit_stage',arguments:JSON.stringify({value:2})}]}:{text:JSON.stringify({agent_tool:{name:'submit_stage',arguments:{value:2}}}),provider:'fixture',model:'fixture'};
  },signal(),{skills:true,native,managedGeneration:true,reportStatus:false,tool:workflowTool('submit_stage','测试提交',{type:'object'}),legacy:()=>assert.fail('unexpected legacy'),execute:v=>v});
  assert.deepEqual(result.value,{value:2});assert.equal(calls,2);
 });

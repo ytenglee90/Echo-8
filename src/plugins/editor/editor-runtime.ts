@@ -5,6 +5,7 @@ import {
   countWritingUnits,
   updateWritingUnitCount,
 } from '../../services/text-metrics.ts';
+import { countMarkdownCharacters, markdownPlainText } from '../../services/markdown-text.ts';
 import type { ContentMetricsSnapshotV3 } from '../../protocols/content.ts';
 import type { AppearancePreview } from '../../protocols/appearance.ts';
 import type { AnnotationClipboardItem } from '../../protocols/annotations.ts';
@@ -204,10 +205,10 @@ export function useEditorRuntime(client: ViewClient) {
         const metricsPending = tooLarge && !reusableMetrics;
         const characters = reusableMetrics
           ? existing.characters
-          : tooLarge ? 0 : countNonWhitespaceGraphemes(body);
+          : tooLarge ? 0 : countMarkdownCharacters(body);
         const writingUnits = reusableMetrics
           ? existing.writingUnits
-          : tooLarge ? 0 : countWritingUnits(body);
+          : tooLarge ? 0 : countWritingUnits(markdownPlainText(body));
         const resolvedFormat = formatPending && existing
           ? { revision: existing.formatRevision, format: existing.format, marks: existing.marks }
           : format;
@@ -307,7 +308,7 @@ export function useEditorRuntime(client: ViewClient) {
     if (documents.length === 0) return;
     const controller = new AbortController();
     const frame = globalThis.requestAnimationFrame?.(() => {
-      void client.request<ContentMetricsSnapshotV3>('content.metrics@3', {
+      void client.request<ContentMetricsSnapshotV3>('content.metrics@4', {
         nodeIds: documents.map((document) => document.id),
       }, controller.signal).then((snapshot) => {
         if (controller.signal.aborted) return;
@@ -459,13 +460,15 @@ export function useEditorRuntime(client: ViewClient) {
     marks?: TextFormatMark[],
   ) => {
     const delta = preparedDelta ?? calculateTextDelta(previous, body);
+    const hasMarkdown = /[*_~`[\]\\#>|]|^\s*(?:[-+]\s|\d+[.)]\s|---)/mu.test(previous + '\n' + body);
     const characters = Math.max(
       0,
-      (characterCounts.current.get(id) ?? 0) - countNonWhitespaceGraphemes(delta.deletedText) +
-        countNonWhitespaceGraphemes(delta.insert),
+      (characterCounts.current.get(id) ?? 0) - (hasMarkdown ? countMarkdownCharacters(previous) : countNonWhitespaceGraphemes(delta.deletedText)) +
+        (hasMarkdown ? countMarkdownCharacters(body) : countNonWhitespaceGraphemes(delta.insert)),
     );
     characterCounts.current.set(id, characters);
-    const writingUnits = updateWritingUnitCount(
+    const writingUnits = hasMarkdown ? Math.max(0,
+      (writingUnitCounts.current.get(id) ?? 0) - countWritingUnits(markdownPlainText(previous)) + countWritingUnits(markdownPlainText(body))) : updateWritingUnitCount(
       writingUnitCounts.current.get(id) ?? 0,
       previous,
       body,

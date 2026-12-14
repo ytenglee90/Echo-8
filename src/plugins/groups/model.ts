@@ -35,7 +35,7 @@ import type {
 import type { StatisticsContribution } from '../../protocols/statistics.ts';
 import { defineManifest } from '../manifest.ts';
 import { resolveGroupDropTarget } from './drop-target.ts';
-import { computeGroupBounds } from './layout.ts';
+import { computeGroupBounds, pointInsideBounds } from './layout.ts';
 import { groupMembershipSelection } from './membership-selection.ts';
 import { registerGroupControlPlans } from './control-plans.ts';
 
@@ -159,7 +159,6 @@ export function createGroupsPlugin(
         'groups.create-shortcut',
         'groups.membership-shortcut',
         'groups.ungroup-shortcut',
-        'groups.membership-close-shortcut',
       ],
       permissions: [
         'store.own.read', 'store.own.write', 'ui.canvas.contribute', 'ui.top.contribute',
@@ -974,26 +973,12 @@ export function createGroupsPlugin(
         command: 'group.ungroupSelection',
         label: '取消群组',
       });
-      context.ui.shortcut({
-        id: 'groups.membership-close-shortcut',
-        command: 'group.membership.close',
-        label: '关闭群组成员管理',
-        category: '群组',
-      });
     },
   };
 }
 
 function isGroupIdPayload(payload: unknown): payload is GroupIdPayload {
   return isRecord(payload) && typeof payload.id === 'string';
-}
-
-function pointInsideBounds(
-  point: { x: number; y: number },
-  bounds: { x: number; y: number; width: number; height: number },
-): boolean {
-  return point.x >= bounds.x && point.x <= bounds.x + bounds.width &&
-    point.y >= bounds.y && point.y <= bounds.y + bounds.height;
 }
 
 function isGroupMembershipPayload(payload: unknown): payload is GroupMembershipPayload {

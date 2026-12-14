@@ -4,9 +4,14 @@ import type { RetrievalMode, RetrievalSettingsState, SemanticRetrievalRequest, S
 import { isAbortError } from '../../services/abort.ts';
 import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { defineManifest } from '../manifest.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
 
 const NAMESPACE = 'retrievalSettings';
 const modes: readonly RetrievalMode[] = ['keyword', 'local', 'cloud-fallback'];
+const operations = defineOperations([
+  { id: 'retrieval-settings.open-shortcut', command: 'retrieval.open@1', label: '打开检索设置', category: '设置',
+    action: { id: 'retrieval-settings.open-action', keywords: ['检索', '语义', '关键词', 'retrieval'], priority: 72 } },
+]);
 
 /** Owns retrieval policy and its settings; providers retain their models, keys and indexes. */
 export function createRetrievalSettingsPlugin(panel?: unknown): PluginDefinition {
@@ -16,9 +21,11 @@ export function createRetrievalSettingsPlugin(panel?: unknown): PluginDefinition
       commands: ['retrieval.open@1', 'retrieval.close@1', 'retrieval.configure@1'], queries: ['retrieval.state@1'],
       optionalCapabilities: ['context.localSemanticSearch@1', 'context.remoteSemanticSearch@1', 'context.localSemanticSearch@2', 'context.remoteSemanticSearch@2'], providesCapabilities: ['context.semanticSearch@2', 'context.semanticSearch@3'],
       events: ['retrieval.settings.changed@1', UI_SURFACE_REVEALED_EVENT], ui: ['retrieval-settings.panel'],
-      permissions: ['store.own.read', 'store.own.write', 'content.context.read', 'ui.right.contribute'],
+      actions: operations.actions, shortcuts: operations.shortcuts,
+      permissions: ['store.own.read', 'store.own.write', 'content.context.read', 'ui.right.contribute', 'ui.action.register', 'ui.shortcut.register'],
     }),
     start(context) {
+      operations.register(context);
       const mode = (): RetrievalMode => {
         const stored = context.store.readValue<RetrievalMode>(NAMESPACE, 'mode');
         return stored && modes.includes(stored) ? stored : 'local';
@@ -35,7 +42,9 @@ export function createRetrievalSettingsPlugin(panel?: unknown): PluginDefinition
         context.ui.deactivateSurface('right.primary', 'retrieval-settings.panel');
         return { transaction: { label: '关闭检索设置', history: false, patches: [patch('open', false)] } };
       } });
-      context.commands.register({ type: 'retrieval.configure@1', validate: (input): input is { mode: RetrievalMode } => isRecord(input) && modes.includes(input.mode as RetrievalMode), handle: input => ({
+      context.commands.register({ type: 'retrieval.configure@1', validate: (input): input is { mode: RetrievalMode } =>
+        isRecord(input) && Object.keys(input).length === 1 && modes.includes(input.mode as RetrievalMode), handle: input => ({
+        result: { open: context.store.readValue(NAMESPACE, 'open') === true, mode: input.mode },
         transaction: { label: '设置检索方式', history: false, patches: [patch('mode', input.mode)], events: [{ type: 'retrieval.settings.changed@1', payload: { mode: input.mode } }] },
       }) });
       for (const key of ['context.semanticSearch@2', 'context.semanticSearch@3'] as const) context.capabilities.provide<SemanticRetrievalRequest, SemanticRetrievalResult>({ key, invoke: async (input, signal) => {

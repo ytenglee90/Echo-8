@@ -109,9 +109,9 @@ export class MessageRouter {
     };
   }
 
-  validateCommandPayload(type: string, payload: unknown): boolean {
+  validateCommandPayload(type: string, payload: unknown, owner?: string): boolean {
     const entry = this.commands.get(type);
-    if (!entry || !this.admission(entry.owner)) return false;
+    if (!entry || owner !== undefined && entry.owner !== owner || !this.admission(entry.owner)) return false;
     try { return entry.validate ? entry.validate(payload) : true; } catch { return false; }
   }
 

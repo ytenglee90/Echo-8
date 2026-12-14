@@ -20,7 +20,7 @@ import { Icon, IconButton } from '../../ui/Icon.tsx';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 import { ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
 import type { LocalStorageUsage } from '../../protocols/local-storage.ts';
-import { RecoveryManager } from './RecoveryManager.tsx';
+import { RecoveryManager, formatStorageBytes } from './RecoveryManager.tsx';
 import {
   chooseNativeTextExport,
   chooseNativeTextExportDirectory,
@@ -329,10 +329,6 @@ export function FilePanel({ client }: { client: ViewClient }) {
   );
 }
 
-function formatStorageBytes(bytes:number):string{
-  return bytes>=1_000_000?`${(bytes/1_000_000).toFixed(2)} MB`:`${Math.ceil(bytes/1_000)} KB`;
-}
-
 export function ArtifactDownloadHost({ client }: { client: ViewClient }) {
   const [saveLocationRequired, setSaveLocationRequired] = useState(false);
   const [pendingOpen, setPendingOpen] = useState<FileRuntimeState['pendingOpen']>();
@@ -473,6 +469,7 @@ export function ArtifactDownloadHost({ client }: { client: ViewClient }) {
             label={ready ? '选择书籍文件' : isPicker ? '不保存，继续选择书籍' : '不保存，打开拖入的书籍'}
             onClick={isPicker ? choosePendingBook : () => void client.dispatch('file.proceedPendingOpen')}
           />
+          <IconButton icon="close" label="取消打开书籍" onClick={() => void client.dispatch('file.cancelPendingOpen')} />
         </span>
       </aside>
     );

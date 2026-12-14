@@ -1,5 +1,4 @@
 import type {
-  AIContextMode,
   AIPreparedContext,
   AIContextSource,
   AIMemoryCandidateRecord,
@@ -7,41 +6,14 @@ import type {
   AISessionRecord,
 } from '../../protocols/ai.ts';
 import type { FloatingPanelRect } from '../../protocols/floating.ts';
+import type { AIAssistantInstanceState, AIAssistantView } from '../../protocols/assistant-operations.ts';
+
+export type { AIAssistantInstanceState, AIAssistantView };
 
 export const AI_COMPOSER_HEIGHT_MIN = 76;
 export const AI_COMPOSER_HEIGHT_DEFAULT = 76;
 export const AI_COMPOSER_HEIGHT_MAX = 1_000;
 export const AI_GENERATION_ACTION_TTL_MS = 24 * 60 * 60_000;
-
-export type AIAssistantView = 'chat' | 'memory' | 'prompt' | 'provider';
-
-export interface AIAssistantInstanceState {
-  /** Derived UI routing hint; tool admission always rechecks the owner's live role metadata. */
-  automationEnabled?: boolean;
-  /** Display names from the selected local skills; the session title remains independent. */
-  skillNames?:string[];
-  agentOptions?: import('../../protocols/ai-agent.ts').AIAgentOptions;
-  id: string;
-  sessionId: string;
-  rect: FloatingPanelRect;
-  composerHeight: number;
-  view: AIAssistantView;
-  /** Minimized assistants stay registered in the toolbar and keep their session. */
-  minimized?: boolean;
-  /** Workspace-only composer draft captured through the ephemeral draft channel. */
-  draft?: string;
-  providerProfileId?: string;
-  /** Per-assistant workspace setting; it is not written into the portable canvas document. */
-  webSearchEnabled?: boolean;
-  promptTemplateId?: string;
-  /** Exact saved-original grants. Empty permits only this assistant's own memories. */
-  memorySourceIds?: string[];
-  /** When enabled, automatic memory and full-text retrieval are excluded from requests. */
-  contextMode?: AIContextMode;
-  /** Opt-in: run a separate low-output model call after each completed answer to propose memory candidates. */
-  autoMemoryCandidates?: boolean;
-  createdAt: number;
-}
 
 export interface AIAssistantState {
   open: boolean;

@@ -1,6 +1,9 @@
 import type { EventDeclaration, PatchOperation } from './state.ts';
 import type { SelectionItem } from './selection.ts';
 
+export const DEFAULT_ASSISTANT_COLOR = '#ffffff';
+export const PALETTE_PREFERENCES_CHANGED = 'palette.preferences.changed@1';
+
 export type AppearanceKind =
   | 'canvas-background'
   | 'connection-line'
@@ -118,6 +121,8 @@ export interface PalettePreferences {
   annotationColor: string;
   /** Opaque source color; group views apply the product transparency consistently. */
   groupBackground: string;
+  /** Inherited fill for assistant cards without an explicit document override. */
+  assistantBackground?: string;
 }
 
 export interface PalettePreferencesPatch {
@@ -127,6 +132,7 @@ export interface PalettePreferencesPatch {
   toolbarBackground?: string;
   annotationColor?: string;
   groupBackground?: string;
+  assistantBackground?: string;
 }
 
 export type PalettePresetId = 'bright' | 'dark' | 'eye-care';
@@ -153,6 +159,7 @@ export interface PalettePreferencesPreview {
   toolbarBackground?: string;
   annotationColor?: string;
   groupBackground?: string;
+  assistantBackground?: string;
   clear?: boolean;
 }
 

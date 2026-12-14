@@ -115,12 +115,14 @@ export function IconButton({
   icon,
   label,
   busy = false,
+  busyIcon,
   className = 'icon-button',
   ...props
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'title' | 'aria-label'> & {
   icon: IconName | string;
   label: string;
   busy?: boolean;
+  busyIcon?: IconName;
 }) {
   return (
     <button
@@ -131,7 +133,7 @@ export function IconButton({
       aria-busy={busy || undefined}
       title={label}
     >
-      <Icon name={busy ? 'echo-8' : icon} size={busy ? 13 : 17} motion={busy ? 'processing' : 'none'} />
+      <Icon name={busy ? busyIcon??'echo-8' : icon} size={busy&&!busyIcon ? 13 : 17} motion={busy&&!busyIcon ? 'processing' : 'none'} />
     </button>
   );
 }

@@ -4,7 +4,6 @@ import {
   Fragment,
   type ReactNode,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -18,15 +17,10 @@ import type {
   EditorFormatStepRequest,
   EditorPaneState,
   EditorRevealRequest,
+  EditorMarkdownIntent,
   WritingMetricsSnapshot,
 } from '../../protocols/editor.ts';
-import type { TextDocumentFormat, TextFormatMark } from '../../protocols/formatting.ts';
-import {
-  inferFormatTarget,
-  resolveActiveFormat,
-  resolveMixedFormatFields,
-  resolveFormatRange,
-} from './format-target.ts';
+import type { TextFormatMark } from '../../protocols/formatting.ts';
 import { applyTextColorPreview } from './appearance-preview.ts';
 import {
   EDITOR_PANE_DIVIDER_WIDTH,
@@ -116,10 +110,6 @@ export function EditorDock({ client }: { client: ViewClient }) {
               onBodyEdit={runtime.commitBody}
               onRename={runtime.renameNode}
               onTitleInput={runtime.clearTitleError}
-              onFormat={runtime.commitFormat}
-              formatBrushActive={Boolean(runtime.formatBrush)}
-              onFormatBrush={() => void client.dispatch('editor.toggleFormatBrush', { id: document.id })}
-              onClearFormat={() => void client.dispatch('editor.clearFormat', { id: document.id })}
               onSelection={runtime.previewSelection}
               onWindowChange={runtime.loadWindow}
               onClose={() => void client.dispatch('editor.close', {
@@ -305,7 +295,6 @@ function ActiveImmersiveEditor({
           onBodyEdit={runtime.commitBody}
           onRename={runtime.renameNode}
           onTitleInput={runtime.clearTitleError}
-          onFormat={runtime.commitFormat}
           onSelection={runtime.previewSelection}
           onWindowChange={runtime.loadWindow}
         />
@@ -333,10 +322,6 @@ function EditorPane({
   onBodyEdit,
   onRename,
   onTitleInput,
-  onFormat,
-  formatBrushActive,
-  onFormatBrush,
-  onClearFormat,
   onSelection,
   onWindowChange,
   onClose,
@@ -356,15 +341,17 @@ function EditorPane({
   onBodyEdit: (id: string, edit: BodyEdit) => Promise<void>;
   onRename: (id: string, title: string, previousTitle: string) => void;
   onTitleInput: (id: string) => void;
-  onFormat: (id: string, patch: Partial<TextDocumentFormat>) => void;
-  formatBrushActive?: boolean;
-  onFormatBrush?: () => void;
-  onClearFormat?: () => void;
   onSelection: (id: string, selection: Omit<SelectionPreview, 'id'>, completed?: boolean) => void;
   onWindowChange: (id: string, start: number) => void;
   onClose?: () => void;
 }) {
   const renderedDocument = applyTextColorPreview(document, appearancePreview);
+  const [markdownPreview, setMarkdownPreview] = useState(false);
+  useEffect(() => client.subscribeSignal<EditorMarkdownIntent>('editor.markdown.requested@1', ({ payload }) => {
+    if (payload.id === document.id && payload.immersive === immersive && payload.action === 'preview') {
+      setMarkdownPreview(value => !value);
+    }
+  }), [client, document.id, immersive]);
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(document.title);
   const titleBeforeEdit = useRef(document.title);
@@ -375,12 +362,6 @@ function EditorPane({
     titleBeforeEdit.current = document.title;
   }, [document.title, titleEditing]);
   const textAssist = useTextAssistRuntime(client);
-  const activeFormat = useMemo(() => resolveActiveFormat(document, selection), [document, selection]);
-  const mixedFields = useMemo(() => resolveMixedFormatFields(document, selection), [document, selection]);
-  const formatTarget = inferFormatTarget(document, selection);
-  const formatRange = formatTarget === 'document'
-    ? undefined
-    : resolveFormatRange(document, formatTarget, selection);
   const textExportAvailable = useCommandAvailability(client, 'file.exportText');
   const wordExportAvailable = useCommandAvailability(client, 'file.exportWord');
   const exportAvailable = textExportAvailable && wordExportAvailable;
@@ -476,25 +457,15 @@ function EditorPane({
           )}
         </div>
       )}
-      {!immersive && (
+      {!immersive && <div className="editor-markdown-controls">
         <FormatBar
           client={client}
           nodeId={document.id}
-          textRange={formatRange ? {
-            ...formatRange,
-            scope: formatTarget as 'selection' | 'paragraph',
-            contentRevision: document.revision,
-          } : undefined}
-          format={activeFormat}
-          mixedFields={mixedFields}
-          brushActive={formatBrushActive}
+          preview={markdownPreview}
           textAssist={textAssist}
-          onBrush={onFormatBrush}
-          onClearFormat={onClearFormat}
           onEnterImmersive={enterImmersive}
-          onChange={(patch) => onFormat(document.id, patch)}
         />
-      )}
+      </div>}
       {document.tooLarge ? (
         <LargeDocumentEditor
           client={client}
@@ -505,6 +476,8 @@ function EditorPane({
           onSelection={(selection, completed) => onSelection(document.id, selection, completed)}
           revealRequest={revealRequest}
           textAssist={textAssist}
+          markdownPreview={markdownPreview}
+          immersive={immersive}
         />
       ) : (
         <PlainTextWritingArea
@@ -521,18 +494,18 @@ function EditorPane({
           onSelection={(selection, completed) => onSelection(document.id, selection, completed)}
           revealRequest={revealRequest}
           textAssist={textAssist}
+          markdownPreview={markdownPreview}
+          immersive={immersive}
         />
       )}
       {error && <p className="editor-error" role="alert">{error}</p>}
-      {!immersive && (
-        <EditorMetrics
+      {!immersive && <EditorMetrics
           totalCharacters={document.characters}
           totalCharactersPending={document.metricsPending}
           selectionCharacters={selection?.characters ?? 0}
           metric={metric}
           now={now}
-        />
-      )}
+      />}
     </article>
   );
 }
@@ -546,6 +519,8 @@ function LargeDocumentEditor({
   onSelection,
   revealRequest,
   textAssist,
+  markdownPreview,
+  immersive,
 }: {
   client: ViewClient;
   document: LoadedDocument;
@@ -555,6 +530,8 @@ function LargeDocumentEditor({
   onSelection: (selection: Omit<SelectionPreview, 'id'>, completed?: boolean) => void;
   revealRequest?: EditorRevealRequest;
   textAssist: TextAssistRuntime;
+  markdownPreview: boolean;
+  immersive: boolean;
 }) {
   const pageCount = Math.max(1, Math.ceil(document.length / EDITOR_READ_WINDOW));
   const page = Math.min(pageCount, Math.floor(document.windowStart / EDITOR_READ_WINDOW) + 1);
@@ -581,6 +558,8 @@ function LargeDocumentEditor({
         onWindowBoundary={changeAtBoundary}
         revealRequest={revealRequest}
         textAssist={textAssist}
+        markdownPreview={markdownPreview}
+        immersive={immersive}
       />
     </div>
   );

@@ -11,7 +11,6 @@ export function readGoalAudit(value: unknown): AIConversationTask['goalAudit'] {
   return {version:1,round:Number(value.round),status:value.status as 'running'|'waiting-review'|'complete'|'unknown'};
 }
 
-export const CONVERSATION_STATE_VERSION = 1;
 export const MAX_CONVERSATION_RECEIPTS = 64;
 export const MAX_CHECKPOINT_CHARACTERS = 8_000;
 

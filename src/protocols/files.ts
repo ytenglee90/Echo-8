@@ -1,4 +1,5 @@
 import type { DomainSnapshot, PatchOperation } from './state.ts';
+import type { OperationReference } from './operations.ts';
 
 export const PROJECT_KIND = 'echo-8-project' as const;
 export const PROJECT_FORMAT_VERSION = 2 as const;
@@ -84,6 +85,19 @@ export interface ProjectOpenRequestResult {
   openPicker: boolean;
 }
 
+export interface FileOpenOperation extends OperationReference {
+  version: 1;
+  state: 'waiting' | 'opening' | 'opened' | 'failed' | 'cancelled' | 'superseded' | 'expired';
+  taskId?: string;
+  message?: string;
+}
+
+declare module './messages.ts' {
+  interface ApplicationQueryMap {
+    'file.openResult@1': import('./messages.ts').MessageContract<OperationReference, FileOpenOperation | undefined>;
+  }
+}
+
 export interface PendingProjectOpenProceedResult {
   openPicker: boolean;
   authorizationId?: string;
@@ -135,6 +149,17 @@ export interface ProjectOpenPayload {
   origin?: 'file' | 'cloud' | 'new' | 'recovery' | 'external';
 }
 
+/** Rechecks the admitted source at the serialized replacement boundary. */
+export interface CheckedProjectOpenPayload extends ProjectOpenPayload {
+  expectedCurrent: DocumentRevisionSnapshot & { identity: { version: 1; epoch: number } };
+}
+
+declare module './commands.ts' {
+  interface ApplicationCommandMap {
+    'system.document.replaceChecked@1': CommandContract<CheckedProjectOpenPayload, { id: string }>;
+  }
+}
+
 export interface RecoveryPointSummary {
   id: string;
   label: string;
@@ -177,6 +202,8 @@ declare module './commands.ts' {
     'file.saveLocal@1': CommandContract<undefined, { taskId: string }>;
     'file.saveProjectAs': CommandContract<undefined, unknown>;
     'file.chooseOpenProject': CommandContract<undefined, ProjectOpenRequestResult>;
+    'file.beginOpen@1': CommandContract<undefined, FileOpenOperation>;
+    'file.cancelOpen@1': CommandContract<OperationReference, { requested: boolean }>;
     'file.openProjectFromLibrary': CommandContract<LibraryProjectOpenPayload, { taskId: string }>;
     'file.requestOpenProject': CommandContract<undefined, ProjectOpenRequestResult>;
     'file.proceedPendingOpen': CommandContract<

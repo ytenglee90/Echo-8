@@ -17,8 +17,8 @@
 @import './styles/ai-settings-base.css';
 @import './styles/ai-settings-local.css';
 @import './styles/ai-settings-retrieval.css';
-@import './styles/ai-settings-model.css';
 @import './styles/ai-settings-layout.css';
+@import './styles/workspace-layout.css';
 @import './styles/ai-memory.css';
 @import './styles/ai-memory-cards.css';
 @import './styles/ai-secondary.css';

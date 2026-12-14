@@ -9,6 +9,8 @@ export interface WorkspaceActionDescriptor {
   resultMode?: 'returned' | 'readback' | 'confirmation';
   /** Current formal commands, queries and capabilities used by this adapter. */
   sourceKeys?: string[];
+  /** Compatibility names for the same registered implementation; omitted from separate catalog rows. */
+  aliases?: string[];
   status: 'available' | 'inactive' | 'manual';
 }
 
@@ -63,6 +65,8 @@ export interface WorkspaceStepReceipt {
   id: string;
   action: string;
   status: 'completed' | 'waiting' | 'failed' | 'skipped';
+  /** Executor-owned discriminator; feature result property names never select a continuation. */
+  waitingFor?: 'target' | 'confirmation' | 'task' | 'review' | 'verification';
   result?: unknown;
   message?: string;
 }
@@ -92,6 +96,7 @@ export interface WorkspaceQueryTaskReceipt {
 
 declare module './messages.ts' {
   interface ApplicationQueryMap {
+    'system.command.validate@1': MessageContract<{ owner: string; command: string; arguments?: unknown }, { valid: boolean }>;
     'system.actionCatalog@1': MessageContract<undefined, WorkspaceRuntimeCatalog>;
     'system.action.validate@1': MessageContract<{ owner: string; id: string; arguments?: unknown }, { valid: boolean }>;
     'workspace.actions@1': MessageContract<undefined, WorkspaceActionIndex>;

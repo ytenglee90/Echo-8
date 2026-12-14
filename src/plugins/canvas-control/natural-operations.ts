@@ -12,7 +12,7 @@ import { resolveNaturalBatch } from './natural-batch.ts';
 import { canvasTitleAliases, normalizeCanvasTitle as normalize } from '../../services/canvas-titles.ts';
 import { planRelativeTranslation, type ControlRelativePlacement } from './relative-placement.ts';
 import { auditCanvasNames, findCanvasText, planGroupColumns, shortestCanvasPath } from './structured-operations.ts';
-import { referencedGroup } from '../../services/group-references.ts';
+import { referencedGroup } from './group-references.ts';
 
 export interface NaturalControlState {
   ids: string[]; lineId?: string; groupId?: string; pendingLine?: string; draftTitles?: ReadonlyMap<string, string>;

@@ -88,33 +88,6 @@ export async function chooseNativePersonalAIBackupOpen(): Promise<FileReadWriteT
   return handles[0];
 }
 
-export async function chooseNativePromptTemplateSave(name: string): Promise<FileReadWriteTarget | undefined> {
-  const picker = (globalThis.window as NativeSaveWindow | undefined)?.showSaveFilePicker;
-  if (!picker) return undefined;
-  return picker({
-    suggestedName: `${safeLocalFilename(name || 'Prompt-模板')}.txt`,
-    excludeAcceptAllOption: true,
-    types: [{
-      description: `${PRODUCT_NAME} Prompt 模板`,
-      accept: { 'text/plain': ['.txt'] },
-    }],
-  }) as Promise<FileReadWriteTarget>;
-}
-
-export async function chooseNativePromptTemplateOpen(): Promise<FileReadWriteTarget | undefined> {
-  const picker = (globalThis.window as NativeSaveWindow | undefined)?.showOpenFilePicker;
-  if (!picker) return undefined;
-  const handles = await picker({
-    id: `${PRODUCT_SLUG}-prompt-template`,
-    multiple: false,
-    types: [{
-      description: `${PRODUCT_NAME} Prompt 模板`,
-      accept: { 'text/plain': ['.txt'] },
-    }],
-  });
-  return handles[0];
-}
-
 export async function chooseNativeTextExportDirectory(): Promise<FileDirectoryTarget | undefined> {
   const picker = (globalThis.window as NativeSaveWindow | undefined)?.showDirectoryPicker;
   if (!picker) return undefined;

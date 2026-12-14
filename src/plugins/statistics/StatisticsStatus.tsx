@@ -18,7 +18,7 @@ export function StatisticsStatus({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void client.request<SelectedTextStatistics>('statistics.selected@1', undefined, controller.signal).then((selected) => {
+    void client.request<SelectedTextStatistics>('statistics.selected@2', undefined, controller.signal).then((selected) => {
       if (controller.signal.aborted) return;
       setSelectedTextNodes(selected.nodeCount);
       setSelectedCharacters(selected.nonWhitespaceGraphemes);
@@ -33,7 +33,7 @@ export function StatisticsStatus({ client }: { client: ViewClient }) {
   return (
     <span
       className="toolbar-statistics"
-      title={`已选文字节点总数 ${selectedTextNodes.toLocaleString()}；已选节点正文字数 ${selectedCharacters.toLocaleString()}（包含标点和组合 Emoji，不含空格、制表符和换行）`}
+      title={`已选文字节点总数 ${selectedTextNodes.toLocaleString()}；已选节点正文字数 ${selectedCharacters.toLocaleString()}（排除 Markdown 格式符号、链接地址与空白；包含标点和组合 Emoji）`}
       aria-live="polite"
     >
       {selectedTextNodes.toLocaleString()} / {selectedCharacters.toLocaleString()}

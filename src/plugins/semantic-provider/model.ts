@@ -15,6 +15,9 @@ import {
 import { isAbortError } from '../../services/abort.ts';
 import {
   isOptionalProfileIdPayload,
+  isPersonalConnections,
+  resolveProfile,
+  type PersonalConnectionsPayload,
   isRequiredProfileIdPayload,
   isSessionKeyPayload,
   type ProfileIdPayload,
@@ -84,11 +87,6 @@ export function createSemanticProviderPlugin(): PluginDefinition {
       const readConfiguration = (): SemanticProviderConfiguration => normalizeConfiguration(
         context.store.readValue(SEMANTIC_PROVIDER_NAMESPACE, 'configuration'),
       );
-      const activeProfile = (
-        configuration = readConfiguration(),
-      ): SemanticProviderProfile | undefined => configuration.profiles.find(
-        (profile) => profile.id === configuration.activeProfileId,
-      ) ?? configuration.profiles[0];
       const syncApprovedOrigins = (configuration = readConfiguration()) => {
         context.network.configureOrigins(configuration.profiles.map((profile) => profile.endpoint));
       };
@@ -99,7 +97,7 @@ export function createSemanticProviderPlugin(): PluginDefinition {
       };
       const readState = (): SemanticProviderPanelState => {
         const configuration = readConfiguration();
-        const active = activeProfile(configuration);
+        const active = resolveProfile(configuration);
         return {
           activeProfileId: active?.id,
           profiles: configuration.profiles.map(profileState),
@@ -135,7 +133,7 @@ export function createSemanticProviderPlugin(): PluginDefinition {
           return indexTask;
         }
         indexScope = requestedScope;
-        const profile = activeProfile();
+        const profile = resolveProfile(readConfiguration());
         const hasKey = profile ? Boolean(sessionApiKeys.get(profile.id)) : false;
         if (!profile || !isConfigured(profile, hasKey)) {
           throw new Error('语义检索连接尚未就绪；请检查接口、模型、KEY 和远程内容授权');
@@ -292,7 +290,7 @@ export function createSemanticProviderPlugin(): PluginDefinition {
           return { result: { configured: false } };
         },
       });
-      context.commands.register<SemanticProviderPersonalConnections>({
+      context.commands.register<PersonalConnectionsPayload>({
         type: SEMANTIC_PROVIDER_COMMANDS.restorePersonal,
         validate: isPersonalConnections,
         handle: (payload) => {
@@ -336,7 +334,7 @@ export function createSemanticProviderPlugin(): PluginDefinition {
         priority: 20,
         invoke: async (input, signal) => {
           validateAIContextSearchRequest(input);
-          const profile = activeProfile();
+          const profile = resolveProfile(readConfiguration());
           const hasKey = profile ? Boolean(sessionApiKeys.get(profile.id)) : false;
           if (key === 'context.remoteSemanticSearch@2' && (!profile || !isConfigured(profile, hasKey) || cacheState.status !== 'ready' || (indexScope !== '*' && indexScope !== (input.sourceIds ? [...input.sourceIds].sort().join('\n') : '*')))) return { ...emptyContribution(), ready: false };
           if (!profile || !isConfigured(profile, hasKey)) return emptyContribution();
@@ -688,26 +686,11 @@ function validateProfile(value: SemanticProviderProfileDraft, id: string): Seman
   };
 }
 
-function resolveProfile(
-  configuration: SemanticProviderConfiguration,
-  profileId?: string,
-): SemanticProviderProfile | undefined {
-  return configuration.profiles.find((profile) => profile.id === profileId) ??
-    configuration.profiles.find((profile) => profile.id === configuration.activeProfileId) ??
-    configuration.profiles[0];
-}
-
 function isConfigured(profile: SemanticProviderProfile, hasSessionKey: boolean): boolean {
   return Boolean(profile.endpoint && profile.model && profile.allowRemoteContent &&
     (profile.authentication === 'none' || hasSessionKey));
 }
 
-
-function isPersonalConnections(value: unknown): value is SemanticProviderPersonalConnections {
-  return isRecord(value) && isRecord(value.configuration) && isRecord(value.apiKeys) &&
-    Object.entries(value.apiKeys).every(([profileId, apiKey]) =>
-      profileId.length <= 200 && typeof apiKey === 'string' && apiKey.length <= 4096);
-}
 
 function profileFingerprint(profile: SemanticProviderProfile): string {
   return [profile.id, profile.endpoint, profile.model, profile.apiStyle].join('|');

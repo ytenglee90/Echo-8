@@ -4,6 +4,7 @@ import type {ViewClient} from '../../core/contracts.ts';
 import type {WorkflowHighlight,WorkflowImpact,WorkflowRoute,WorkflowVersionComparison} from '../../protocols/assistant-diagnostics.ts';
 import type {CollaborationState} from '../../protocols/ai-collaboration.ts';
 import {isAcceptanceReport} from '../../protocols/skill-acceptance.ts';
+import {isDailyProviderQuota,DAILY_PROVIDER_QUOTA_HELP} from '../../protocols/assistant-fault.ts';
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 const actionNames={keep:'保持',adopt:'采用人工稿',rerun:'重跑'};
 function highlight(client:ViewClient,ownerId:string,cards:WorkflowHighlight['cards']){client.emit('ai.workflow.highlight@1',{version:1,ownerId,cards} satisfies WorkflowHighlight);}
@@ -41,10 +42,11 @@ export function WorkflowVersionsView({client,runId,cardId,epoch}:{client:ViewCli
 }
 export function WorkflowRecoveryView({client,state,cardId,onInspect,compact=false}:{client:ViewClient;state:CollaborationState;cardId:string;onInspect?:()=>void;compact?:boolean}){
   const task=state.run?.tasks[cardId],failure=task?.failure,[error,setError]=useState('');if(!task||task.status!=='failed')return null;
+  const dailyQuota=isDailyProviderQuota(failure,task.error);
   const budget=failure?.category==='budget',material=failure?.code.startsWith('material-')||failure?.code==='acceptance-undetermined',progress=failure?.code==='workflow-no-progress';
-  const next=task.stale?'先检查改稿影响，再采用人工稿或重跑。':progress?'对照本轮成果和重复检查项，修改稿件或调整无进展阈值，再明确重试。':material?'补齐资料虚线或上游成果，再运行上下文预检。':budget?'调整本流程预算或时限，已发生用量继续累计，再明确重试。':failure?.recovery==='correct-arguments'?'按下方错误修正技能参数或报告结构，再明确重试。':failure?.category==='transient'?'连接恢复后明确重试；已登记用量保留。':'核对来源、连接和当前错误，再明确重试。';
+  const next=task.stale?'先检查改稿影响，再采用人工稿或重跑。':dailyQuota?DAILY_PROVIDER_QUOTA_HELP:progress?'对照本轮成果和重复检查项，修改稿件或调整无进展阈值，再明确重试。':material?'补齐资料虚线或上游成果，再运行上下文预检。':budget?'调整本流程预算或时限，已发生用量继续累计，再明确重试。':failure?.recovery==='correct-arguments'?'按下方错误修正技能参数或报告结构，再明确重试。':failure?.category==='transient'?'连接恢复后明确重试；已登记用量保留。':'核对来源、连接和当前错误，再明确重试。';
   const perform=(p:Promise<unknown>)=>void p.catch(e=>setError(message(e)));
   if(task.stale)return null;
   if(compact){const card=state.graph.cards.find(c=>c.id===cardId);return <section className="ai-workflow-recovery" aria-label="恢复入口"><p>{next}</p>{card&&<button type="button" onClick={()=>perform(client.dispatch('ai.execution.open@1',{sessionId:card.sessionId}))}>查看处理建议</button>}{error&&<p role="alert" className="ai-error">{error}</p>}</section>;}
-  return <section className="ai-workflow-recovery" aria-label="恢复入口"><h3>需要处理</h3><p>{next}</p><div className="ai-execution-actions"><button type="button" onClick={()=>perform(client.dispatch('ai.collaboration.openSettings@1',{cardId}))}>修参数或补资料</button><button type="button" onClick={()=>{onInspect?.();perform(client.dispatch('ai.context.preview@1',{version:1,cardId}));}}>重新检查资料</button>{(budget||progress)&&<button type="button" onClick={()=>client.emit('ai.workflow.policy.focus@1')}>调整预算或无进展阈值</button>}</div><details><summary>查看错误详情</summary><p>{task.error}</p>{failure&&<small>故障码：{failure.code}</small>}</details>{error&&<p role="alert">{error}</p>}</section>;
+  return <section className="ai-workflow-recovery" aria-label="恢复入口"><h3>需要处理</h3><p>{next}</p><div className="ai-execution-actions">{dailyQuota?<button type="button" onClick={()=>perform(client.dispatch('ai.agent.options.close@1').then(()=>client.dispatch('aiProvider.open@1')))}>打开模型连接设置</button>:<><button type="button" onClick={()=>perform(client.dispatch('ai.collaboration.openSettings@1',{cardId}))}>修参数或补资料</button><button type="button" onClick={()=>{onInspect?.();perform(client.dispatch('ai.context.preview@1',{version:1,cardId}));}}>重新检查资料</button>{(budget||progress)&&<button type="button" onClick={()=>client.emit('ai.workflow.policy.focus@1')}>调整预算或无进展阈值</button>}</>}</div><details><summary>查看错误详情</summary><p>{task.error}</p>{failure&&<small>故障码：{failure.code}</small>}</details>{error&&<p role="alert">{error}</p>}</section>;
 }

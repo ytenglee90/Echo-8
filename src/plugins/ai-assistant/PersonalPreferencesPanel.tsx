@@ -9,7 +9,7 @@ import {
   type AssistantPreferenceEntry, type AssistantPreferenceState, type AssistantPreferences,
 } from '../../protocols/assistant-preferences.ts';
 import { isPreferenceCandidate, PERSONAL_PREFERENCES_CHANGED, PREFERENCE_ACTION_LABELS, putPreferenceEntry } from './personal-preferences.ts';
-import { preferenceActionLabel, preferenceInstruction } from '../../services/assistant-instructions.ts';
+import { preferenceActionLabel, preferenceInstruction } from './assistant-instructions.ts';
 import { classifyAITurn } from './turn-route.ts';
 
 type Edit = { id?: string; kind: 'phrase' | 'gap'; phrase: string; action: AssistantPreferenceAction; gap: string; bookId?: string; layout?: 'horizontal' | 'vertical' | 'grid' };

@@ -1,3 +1,4 @@
+import { loadTextNodeFixture } from '../e2e/helpers/text-node-fixture.ts';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -20,7 +21,7 @@ test('portable recovery management clears historical copies and preserves the cu
   await manager.getByRole('button', { name: '清空恢复副本', exact: true }).click();
   await manager.getByRole('button', { name: '确认删除', exact: true }).click();
   await expect(manager.locator('.recovery-row')).toHaveCount(0);
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
   expect(failures).toEqual([]);
 });
 
@@ -83,7 +84,8 @@ test('the generated single HTML starts from the library and edits without extern
   await commandPalette.getByRole('textbox', { name: '搜索命令' }).fill('进入当前画布');
   await expect(commandPalette.getByRole('option', { name: /^进入当前画布/u })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await library.press('Escape');
+  await expect(page.locator('.text-node-card')).toHaveCount(0);
+  await loadTextNodeFixture(page);
   await page.getByRole('button', { name: '打开小地图', exact: true }).click();
   await expect(page.locator('.canvas-minimap')).toBeVisible();
   await expect(page.locator('[data-map-node]')).toHaveCount(2);
@@ -92,9 +94,9 @@ test('the generated single HTML starts from the library and edits without extern
   await expect(page.getByRole('article', { name: /文本节点：/u })).toHaveCount(2);
   await expect(page.getByRole('status').filter({ hasText: '纠错规则尚未导入' })).toBeVisible();
 
-  const sourceNode = page.getByRole('article', { name: '文本节点：AI 助手使用指南', exact: true });
-  const targetNode = page.getByRole('article', { name: '文本节点：画布基本操作指南', exact: true });
-  const titlePort = sourceNode.getByRole('button', { name: '从AI 助手使用指南标题栏右侧连接', exact: true });
+  const sourceNode = page.getByRole('article', { name: '文本节点：AI 助手测试指南', exact: true });
+  const targetNode = page.getByRole('article', { name: '文本节点：画布基本测试指南', exact: true });
+  const titlePort = sourceNode.getByRole('button', { name: '从AI 助手测试指南标题栏右侧连接', exact: true });
   const [titlePortBox, targetNodeBox] = await Promise.all([titlePort.boundingBox(), targetNode.boundingBox()]);
   expect(titlePortBox).not.toBeNull();
   expect(targetNodeBox).not.toBeNull();

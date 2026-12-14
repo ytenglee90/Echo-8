@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Superseded by ADR-0268. The built-in guide bodies and automatic startup seeding have been removed.
 
 ## Problem
 

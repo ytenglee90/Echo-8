@@ -3,22 +3,13 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { PluginSnapshot, RegisteredAction, RegisteredShortcut, ViewClient } from '../../core/contracts.ts';
 import { IconButton } from '../../ui/Icon.tsx';
+import { buildOperationRows, groupOperations, operationSearchText } from './operation-rows.ts';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 import { formatShortcutChord } from '../../ui/shortcut-presentation.ts';
 import { SHORTCUT_CENTER_NAMESPACE } from './model.ts';
 import type { ShortcutCenterState } from './types.ts';
 
 const CLOSED_STATE: ShortcutCenterState = { open: false, overrides: [] };
-
-interface OperationRow {
-  key: string;
-  label: string;
-  category: string;
-  detail: string;
-  owner: string;
-  searchText: string;
-  shortcuts: RegisteredShortcut[];
-}
 
 export function ShortcutCenterPanel({ client }: { client: ViewClient }) {
   const stateVersion = useSyncExternalStore(
@@ -56,12 +47,11 @@ export function ShortcutCenterPanel({ client }: { client: ViewClient }) {
   const operations = useMemo(() => buildOperationRows(actions, shortcuts), [actions, shortcuts]);
   const pluginNames = useMemo(() => new Map(plugins.map(plugin => [plugin.id, plugin.name])), [plugins]);
   const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase('zh-CN');
+    const needle = operationSearchText(query);
     return operations.filter((operation) =>
       (filter !== 'custom' || operation.shortcuts.some(shortcut => shortcut.overridden)) &&
       (filter !== 'unbound' || operation.shortcuts.length === 0 || operation.shortcuts.every(shortcut => !shortcut.chord)) &&
-      (!needle || `${operation.label} ${operation.category} ${operation.detail} ${operation.searchText} ${pluginNames.get(operation.owner) ?? operation.owner}`
-        .toLocaleLowerCase('zh-CN').includes(needle)),
+      (!needle || operationSearchText(`${operation.label} ${operation.category} ${operation.detail} ${operation.searchText} ${pluginNames.get(operation.owner) ?? operation.owner}`).includes(needle)),
     );
   }, [operations, query, filter, pluginNames]);
   const grouped = useMemo(() => groupOperations(filtered), [filtered]);
@@ -98,7 +88,7 @@ export function ShortcutCenterPanel({ client }: { client: ViewClient }) {
 
   return (
     <section className="shortcut-center" aria-label="快捷键中心">
-      <SettingsPageHeader title="命令与快捷键" description="查看命令来源，点按按键框修改快捷键；冲突会自动拦截。"
+      <SettingsPageHeader title="命令与快捷键" description="点按按键框设置快捷键；Esc 统一关闭当前面板或窗口，有弹窗时先关闭弹窗。"
         closeLabel="关闭快捷键中心" onClose={() => void client.dispatch('shortcuts.close')} />
       <div className="shortcut-center-toolbar">
         <span>{operations.length} 项操作 · {shortcuts.filter((item) => item.overridden).length} 项已自定义</span>
@@ -179,94 +169,6 @@ export function ShortcutCenterPanel({ client }: { client: ViewClient }) {
       </div>
     </section>
   );
-}
-
-function buildOperationRows(actions: RegisteredAction[], shortcuts: RegisteredShortcut[]): OperationRow[] {
-  const matched = new Set<string>();
-  const rows = actions.map((action) => {
-    const bindings = shortcuts.filter((shortcut) =>
-      shortcut.owner === action.owner && shortcut.command === action.command,
-    );
-    for (const shortcut of bindings) matched.add(`${shortcut.owner}:${shortcut.id}`);
-    return {
-      key: `action:${action.owner}:${action.id}`,
-      owner: action.owner,
-      searchText: `${action.command} ${(action.keywords ?? []).join(' ')}`,
-      label: action.label,
-      category: shortcutCategory(action.owner, action.category),
-      detail: bindings.some((shortcut) => shortcut.instruction)
-        ? bindings.find((shortcut) => shortcut.instruction)?.instruction ?? '快捷键可自定义'
-        : bindings.length > 0 ? '快捷键可自定义' : '可在命令面板执行',
-      shortcuts: bindings,
-    };
-  });
-  for (const shortcut of shortcuts) {
-    const key = `${shortcut.owner}:${shortcut.id}`;
-    if (matched.has(key)) continue;
-    rows.push({
-      key: `shortcut:${key}`,
-      owner: shortcut.owner,
-      searchText: shortcut.command ?? '',
-      label: shortcut.label,
-      category: shortcutCategory(shortcut.owner, shortcut.category),
-      detail: shortcut.instruction ?? (shortcut.mode === 'hold' ? '按住使用' : '快捷键可自定义'),
-      shortcuts: [shortcut],
-    });
-  }
-  return rows.sort((left, right) => left.category.localeCompare(right.category, 'zh-CN') || left.label.localeCompare(right.label, 'zh-CN'));
-}
-
-function groupOperations(operations: OperationRow[]): Array<[string, OperationRow[]]> {
-  const groups = new Map<string, OperationRow[]>();
-  for (const operation of operations) {
-    const rows = groups.get(operation.category) ?? [];
-    rows.push(operation);
-    groups.set(operation.category, rows);
-  }
-  return [...groups.entries()].sort(([left], [right]) =>
-    categoryRank(left) - categoryRank(right) || left.localeCompare(right, 'zh-CN'),
-  );
-}
-
-const CATEGORY_ORDER = [
-  '画布与视图',
-  '节点与连线',
-  '群组与排列',
-  '选择与编辑',
-  '文本编辑',
-  '文本格式',
-  '查找与写作辅助',
-  '文件与书库',
-  '外观',
-  'AI',
-  '云同步',
-  '系统与面板',
-] as const;
-
-function shortcutCategory(owner: string, category?: string): string {
-  if (category === '文本格式') return '文本格式';
-  if (owner === 'connections' || owner === 'text-node') return '节点与连线';
-  if (owner === 'groups' || owner === 'smart-layout' || category === '群组') return '群组与排列';
-  if (owner === 'selection' || owner === 'clipboard' || owner === 'history-controls' || category === '编辑') {
-    return '选择与编辑';
-  }
-  if (owner === 'editor' || owner === 'annotations' || category === '文本编辑') return '文本编辑';
-  if (owner === 'search-replace' || owner === 'text-assist' || category === '查找') {
-    return '查找与写作辅助';
-  }
-  if (owner === 'book-library' || owner === 'import-export' || category === '文件' || category === '书籍') {
-    return '文件与书库';
-  }
-  if (owner === 'palette' || category === '外观') return '外观';
-  if (owner === 'cloud-sync' || category === '云同步') return '云同步';
-  if (owner.startsWith('ai-') || owner.includes('semantic-provider') || category === 'AI') return 'AI';
-  if (owner === 'canvas' || category === '画布' || category === '画布交互') return '画布与视图';
-  return '系统与面板';
-}
-
-function categoryRank(category: string): number {
-  const rank = CATEGORY_ORDER.indexOf(category as typeof CATEGORY_ORDER[number]);
-  return rank < 0 ? CATEGORY_ORDER.length : rank;
 }
 
 function chordFromCapture(event: React.KeyboardEvent<HTMLInputElement>): string | undefined {

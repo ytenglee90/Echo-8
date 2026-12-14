@@ -13,10 +13,10 @@ import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.t
 import { prepareCatalogIntent, bindWorkspaceLanguage } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
 import { decomposeSemanticRequest } from '../src/plugins/ai-assistant/semantic-decomposition.ts';
 import { positionControlCreations } from '../src/plugins/canvas-control/creation-layout.ts';
-import { compileWorkspaceLanguage } from '../src/services/workspace-language.ts';
-import { readWorkspaceSequence } from '../src/services/workspace-sequence-intent.ts';
+import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
+import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
 import { workspaceRequirements } from '../src/services/workspace-semantic-plan.ts';
-import { preservesKnownWorkspaceActions } from '../src/services/workspace-known-actions.ts';
+import { preservesKnownWorkspaceActions } from '../src/plugins/ai-assistant/language/workspace-known-actions.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 import type { CanvasControlPlan, CanvasControlState, CanvasControlStateV2 } from '../src/protocols/canvas-control.ts';
 import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';

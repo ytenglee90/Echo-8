@@ -18,7 +18,9 @@ import type {
 import { useLocalTextHistory } from '../../ui/use-local-text-history.ts';
 import { canCompileLocalCreation } from './local-turn-routing.ts';
 import { classifyAITurn } from './turn-route.ts';
-import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
+import { collaborationConversation, collaborationManagerRoute, isWorkflowManagementRequest, isShortWorkflowControl, isWorkflowCoordinatorConversation } from './collaboration-manager.ts';
+import type {CollaborationState} from '../../protocols/ai-collaboration.ts';
+import {isStandaloneConversation} from './context-intent.ts';
 import type { AIComposerProps } from './AIComposer.tsx';
 import {
   activeInlineReferences,
@@ -219,7 +221,17 @@ export function useAIComposerController({
       const submittedRevision = promptRevision.current;
       if (acceptsWriteback && pendingWritebackId) {
         await client.dispatch('ai.proposal.accept', { proposalId: pendingWritebackId });
-      } else await client.dispatch('ai.context.prepare', {
+      } else {
+        const state=await client.ask<CollaborationState>('ai.collaboration.state@1');
+        if(state.error)throw new Error(state.error);
+        const card=state.graph.cards.find(card=>card.sessionId===activeSession.id);
+        const taskRoute=classifyAITurn(prompt,explicitAtOperation(prompt));
+        const workflowFollowup=assistant?.automationEnabled&&isShortWorkflowControl(prompt)&&isWorkflowManagementRequest(activeSession.continuity?.task?.prompt??'');
+        const management=(isWorkflowManagementRequest(prompt)||workflowFollowup)&&!taskRoute.local&&!taskRoute.native&&!taskRoute.catalogIntent&&!taskRoute.workspaceSteps;
+        if(management&&!assistant?.automationEnabled)throw new Error('搭建或控制流程需要先在助手设置中开启“自动操作与交接”');
+        if(card&&!state.takeover&&!management&&!isWorkflowCoordinatorConversation(assistant?.agentOptions,prompt)&&!isStandaloneConversation(prompt)&&!explicitAtOperation(prompt)&&taskRoute.disposition==='normal'&&taskRoute.operation!=='canvas-control'&&!taskRoute.local&&!taskRoute.native){
+          await client.dispatch('ai.collaboration.submitTask@1',{cardId:card.id,expectedRevision:state.graph.revision,instruction:prompt.trim(),providerId:selectedProviderId||undefined,inputNodeIds:activeInlineReferences(prompt,inlineReferences).map(ref=>ref.sourceId)});
+        } else await client.dispatch('ai.context.prepare', {
         assistantId,
         sessionId: activeSession.id,
         prompt: prompt.trim(),
@@ -231,6 +243,7 @@ export function useAIComposerController({
         references: activeInlineReferences(prompt, inlineReferences),
         autoStart: true,
       });
+      }
       // A local completion signal can arrive before dispatch settles. Preserve edits made in that interval,
       // including a retyped identical draft or a second submission that has already started.
       if (composerActive.current && promptRevision.current === submittedRevision) {

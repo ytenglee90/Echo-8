@@ -22,12 +22,12 @@ export function EditorMetrics({
   ) : 0;
   return (
     <footer className="editor-metrics">
-      <span title="按 Unicode 可见字符统计：包含标点和组合 Emoji，不含空格、制表符和换行。">
+      <span title="按 Markdown 可读文字统计：排除格式符号、链接地址、代码围栏及空白；包含标点和组合 Emoji，代码内容仍计入。">
         {totalCharactersPending
           ? <ProcessingLabel size={9}>字数统计中…</ProcessingLabel>
           : <>字数 {formatInteger(totalCharacters)}</>}
       </span>
-      <span title="选区使用相同的可见字符统计口径。">
+      <span title="选区使用相同的 Markdown 可读文字口径，选中的格式符号不计字数。">
         选中 {formatInteger(selectionCharacters)}
       </span>
       <span>码字 {formatDuration(activeMs)}</span>

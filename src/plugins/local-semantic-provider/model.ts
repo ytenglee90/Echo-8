@@ -74,15 +74,22 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
   let indexTask: TaskHandle<void> | undefined;
   let modelLoaded = false;
   let cacheState: LocalSemanticProviderPanelState['cache'] = emptyCache('idle');
+  const cancelIndex = () => {
+    indexTask?.cancel();
+    indexTask = undefined;
+  };
+  const clearCache = (status: LocalSemanticProviderPanelState['cache']['status']) => {
+    cancelIndex();
+    cacheBySource.clear();
+    cacheState = emptyCache(status);
+  };
 
   return {
     manifest: localSemanticProviderManifest,
 
     start(context) {
-      cacheBySource = new Map();
-      indexTask = undefined;
       modelLoaded = false;
-      cacheState = emptyCache(readConfiguration(context).enabled ? 'idle' : 'disabled');
+      clearCache(readConfiguration(context).enabled ? 'idle' : 'disabled');
       const notify = (reason: string, detail: Record<string, unknown> = {}) => {
         context.signals.emit(LOCAL_SEMANTIC_PROVIDER_CHANGED_SIGNAL, { reason, ...detail });
       };
@@ -95,10 +102,6 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
         modelLoaded,
         cache: { ...cacheState },
       });
-      const clearCache = (status: LocalSemanticProviderPanelState['cache']['status']) => {
-        cacheBySource = new Map();
-        cacheState = emptyCache(status);
-      };
       const disposeModel = async () => {
         modelLoading?.controller.abort();
         if (!modelLoaded) return;
@@ -212,10 +215,12 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
                 readCache: () => cacheBySource,
                 writeCache: (next) => { assertNotAborted(signal); cacheBySource = next; },
                 updateState: (next) => {
+                  assertNotAborted(signal);
                   cacheState = { ...cacheState, ...next };
                   notify('index-progress');
                 },
               });
+              assertNotAborted(signal);
               const stats = semanticVectorCacheStats(cacheBySource.values());
               cacheState = {
                 ...cacheState,
@@ -228,7 +233,7 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
               };
               notify('index-ready');
             } catch (error) {
-              if (isAbortError(error)) throw error;
+              if (signal.aborted || isAbortError(error)) throw error;
               cacheState = {
                 ...cacheState,
                 status: 'error',
@@ -241,17 +246,19 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
           },
         });
         indexTask = task;
-        void task.result.then(
-          () => { if (indexTask === task) indexTask = undefined; },
-          () => { if (indexTask === task) indexTask = undefined; },
-        );
+        const release = () => { if (indexTask === task) indexTask = undefined; };
+        void task.result.then(release, release);
         return task;
       };
-      const markDirty = (force = false) => {
-        if (!enabled() || (!force && cacheBySource.size === 0)) return;
-        if (indexTask) indexTask.cancel();
-        indexTask = undefined;
-        cacheState = { ...cacheState, status: 'dirty', error: undefined };
+      const markDirty = () => {
+        if (!enabled() || (!indexTask && cacheBySource.size === 0 && cacheState.status !== 'ready')) return;
+        cancelIndex();
+        cacheState = {
+          ...cacheState,
+          status: modelLoaded || cacheBySource.size > 0 ? 'dirty' : 'idle',
+          error: undefined,
+          download: undefined,
+        };
         notify('dirty');
       };
 
@@ -260,8 +267,6 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
         validate: (value): value is { enabled: boolean } => isRecord(value) && typeof value.enabled === 'boolean',
         handle: async ({ enabled: nextEnabled }) => {
           if (!nextEnabled) {
-            indexTask?.cancel();
-            indexTask = undefined;
             clearCache('disabled');
             await disposeModel();
           } else if (cacheState.status === 'disabled') {
@@ -309,8 +314,7 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
         type: LOCAL_SEMANTIC_PROVIDER_COMMANDS.cancelIndex,
         handle: () => {
           if (!indexTask) return { result: { cancelled: false } };
-          indexTask.cancel();
-          indexTask = undefined;
+          cancelIndex();
           cacheState = {
             ...cacheState,
             status: cacheBySource.size > 0 ? 'dirty' : 'idle',
@@ -324,8 +328,6 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
       context.commands.register({
         type: LOCAL_SEMANTIC_PROVIDER_COMMANDS.clearRuntimeCache,
         handle: async () => {
-          indexTask?.cancel();
-          indexTask = undefined;
           clearCache(enabled() ? 'idle' : 'disabled');
           await disposeModel();
           notify('cache-cleared');
@@ -389,11 +391,16 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
           }
         },
       });
-      context.events.subscribe('content.changed', () => markDirty());
-      context.events.subscribe('nodes.deleted', () => markDirty());
-      context.events.subscribe('node.created', () => markDirty());
-      context.events.subscribe('node.renamed', () => markDirty());
-      context.events.subscribe('document.replaced', () => markDirty(true));
+      for (const event of ['content.changed', 'nodes.deleted', 'node.created', 'node.renamed'] as const) {
+        context.events.subscribe(event, markDirty);
+      }
+      context.events.subscribe('document.replaced', () => {
+        // Source IDs and revisions are only unique within a book. A new book
+        // can reuse the model and fingerprint cache, never the live source map.
+        if (!enabled()) return;
+        clearCache(modelLoaded ? 'dirty' : 'idle');
+        notify('document-replaced');
+      });
       if (panel) {
         context.ui.contribute({
           id: 'local-semantic-provider.settings',
@@ -409,10 +416,7 @@ export function createLocalSemanticProviderPlugin(panel?: unknown): PluginDefini
     },
 
     async stop(context) {
-      indexTask?.cancel();
-      indexTask = undefined;
-      cacheBySource = new Map();
-      cacheState = emptyCache('idle');
+      clearCache('idle');
       if (modelLoaded && context.workers.available()) {
         try {
           await context.workers.run(LOCAL_SEMANTIC_DISPOSE_MODEL_JOB);

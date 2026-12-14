@@ -23,6 +23,7 @@ import { asksForCanvasContinuation, canvasCommandText, canvasRequestDisposition,
 import { validateAIContextSearchRequest } from '../../protocols/ai.ts';
 import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
 import { defineManifest } from '../manifest.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
 import { captureControlSnapshot, controlInstruction, controlContextV2, deletionImpact, readControlOwners, type ControlSnapshot } from './context.ts';
 import { controlTaskState, readControlReviewStatus, readTaskMarkers, taskMarkerChanges, type StoredControlReview } from './task-state.ts';
 import { lineStyleFollowup, localLinePlan, localOperation, localPlan } from './local-operations.ts';
@@ -42,6 +43,8 @@ import { controlReviewPresentation } from './review-presentation.ts';
 import { registerGoalAudits, captureGoalBeforeRanges } from './goal-audit.ts';
 
 const CONTROL_UI_NAMESPACE = 'canvasControlUI';
+const additionalOperations = defineOperations([
+]);
 export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
   return {
     manifest: defineManifest('canvas-control', 'AI 画布控制', {
@@ -59,7 +62,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
       asks: ['workspace.plan.validate@1', 'history.state', 'system.actions', 'system.document.revision'],
       events: ['document.replaced', 'history.changed', 'canvas.appearance.changed', 'canvasControl.background.applied@1'], signals: [CANVAS_CONTROL_RESUME, CANVAS_CONTROL_RESULT, 'canvasControl.updated@1', 'appearance.color.preview', OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2],
       ui: ['canvas-control.panel'], actions: ['canvas-control.open-action'],
-      shortcuts: ['canvas-control.open-shortcut'],
+      shortcuts: ['canvas-control.open-shortcut', ...additionalOperations.shortcuts],
       permissions: ['store.own.read', 'store.own.write', 'content.context.read', 'history.manage', 'ui.overlay.contribute', 'ui.action.register', 'ui.action.execute', 'ui.shortcut.register'],
     }),
     start(context) {
@@ -1044,6 +1047,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         localTool: { version: 1, effect: 'workspace', resultMode: 'returned', inputSchema: { type: 'null' } },
       });
       context.ui.shortcut({ id: 'canvas-control.open-shortcut', label: '画布控制', command: 'canvasControl.open@1', category: 'AI' });
+      additionalOperations.register(context);
     },
   };
 }

@@ -687,7 +687,7 @@ test('fan-out honors concurrency, fan-in waits for all parents, and list outputs
   assert.equal(chapter.inputs.length, 3); assert.equal(chapter.outputs.length, 2); assert.deepEqual(prose.inputs.map(s => s.id), chapter.outputs.map(s => s.id));
 });
 
-test('manager plans both branches into task 4 and waits for task 6 to finish and publish before reading both results',async t=>{
+test('manager plans both branches into task 4 and automatically waits for task 6 to publish before reading both results',async t=>{
   const calls:string[]=[];let release!:()=>void;
   const h=await harness(t,async request=>{
     const instruction=request.messages.find(message=>message.content.startsWith('任务要求：'))!.content;
@@ -708,11 +708,8 @@ test('manager plans both branches into task 4 and waits for task 6 to finish and
   await h.wait(s=>!!release&&s.run?.tasks[card('3').id]?.status==='published');
   assert.equal((await h.state()).run!.tasks[card('4').id]!.status,'waiting');assert(!calls.includes('4'));
   release();
-  const review=await h.wait(s=>s.run?.tasks[card('6').id]?.status==='review');
-  assert.equal(review.run!.tasks[card('4').id]!.status,'waiting');assert(!calls.includes('4'));
-  const upstream=review.run!.tasks[card('6').id]!;
-  await call('control_collaboration',{action:'publish',runId:review.run!.id,cardId:upstream.cardId,attempt:upstream.attempt});
   const done=await h.wait(s=>s.run?.state==='completed'),joined=done.run!.tasks[card('4').id]!;
+  assert.equal(done.run!.tasks[card('6').id]!.status,'published');assert.equal(done.run!.automation?.handoff,'automatic');
   assert.equal(calls.filter(name=>name==='4').length,1);
   assert.deepEqual(joined.inputs.map(source=>source.id).sort(),['3','6'].flatMap(name=>done.run!.tasks[card(name).id]!.outputs.map(source=>source.id)).sort());
   const saved=await parseProject(await serializeProject(await h.kernel.router.ask<ProjectSource>('system.project.source',undefined,'core.test')));
@@ -1041,7 +1038,7 @@ test('manager tools require the selected manager skill, honor discussion scope a
   const result = await executeCollaborationTool(context,p,call,new AbortController().signal); assert.match(result.content, /大纲/u);
   assert.equal((await h.state()).graph.cards.length, 2); assert.equal((await h.state()).run, undefined);
   const request = await prepareAgentSkills(context,p,{ messages: [{role:'user',content:p.prompt}],temperature:0,maxOutputTokens:1000 },false,new AbortController().signal);
-  const finished = await runReadOnlyAgent(context,p,request,undefined,async () => output('经理计划说明'),async () => ({messages:[],executed:0}),new AbortController().signal);
+  const finished = await runReadOnlyAgent(context,{...p,prompt:'只说明已经建立的流程，不要修改或运行'},request,undefined,async () => output('经理计划说明'),async () => ({messages:[],executed:0}),new AbortController().signal);
   assert.equal(finished.result.text,'经理计划说明');
 });
 

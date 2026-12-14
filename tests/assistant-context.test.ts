@@ -188,7 +188,7 @@ test('source reports page group members and never enumerate or send unrelated ca
 
 test('actual metadata survives book round-trip, while preview cache does not',async t=>{
   const h=await fixture(t),n=await h.node('资料','SECRET_BODY_KEEP_33Z'),[card]=await h.plan([{...role('输出'),inputNodeIds:[n.id]}]);await h.preview(card!.id);await h.dispatch('ai.collaboration.start@1');await h.wait(s=>s.run?.state==='completed');const before=(await h.view(card!.id)).actual!;
-  const saved=await h.save();assert.equal(saved.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion,26);await h.dispatch('system.document.replace',saved);await delay(20);const restored=await h.view(card!.id);assert.equal(restored.preview,undefined);assert.deepEqual(restored.actual,before);assert.equal(h.calls.length,1);assert.doesNotMatch(JSON.stringify(restored.actual),/SECRET_BODY_KEEP_33Z/u);
+  const saved=await h.save();assert.equal(saved.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion,28);await h.dispatch('system.document.replace',saved);await delay(20);const restored=await h.view(card!.id);assert.equal(restored.preview,undefined);assert.deepEqual(restored.actual,before);assert.equal(h.calls.length,1);assert.doesNotMatch(JSON.stringify(restored.actual),/SECRET_BODY_KEEP_33Z/u);
 });
 
 test('shared memory assembly reads only the selected saved original and never sibling memories',async t=>{

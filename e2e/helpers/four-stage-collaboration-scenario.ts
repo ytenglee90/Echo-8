@@ -1,3 +1,4 @@
+import {controlWorkflow} from './workflow-controls.ts';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ApplicationKernel } from '../../src/core/kernel.ts';
@@ -113,19 +114,19 @@ export function fourStageCollaborationScenario(url: string): void {
       await expect(cards.nth(i).getByRole('status')).toContainText('进行中');
       if(i===0){
         const zoom=page.locator('.canvas-zoom-status input');await zoom.fill('40');await zoom.press('Enter');
-        await cards.first().getByRole('button',{name:'暂停协作',exact:true}).click();await expect(cards.first().getByRole('button',{name:'继续协作',exact:true})).toBeVisible();
+        await controlWorkflow(page,cards.first(),'pause');
         await expect(cards.nth(1).getByRole('status')).toContainText('已暂停');await page.screenshot({path:info.outputPath('paused-40.png')});
-        await cards.first().getByRole('button',{name:'继续协作',exact:true}).click();await zoom.fill('100');await zoom.press('Enter');
+        await controlWorkflow(page,cards.first(),'resume');await zoom.fill('100');await zoom.press('Enter');
       }
       for (let j = i + 1; j < names.length; j++) await expect(cards.nth(j).getByRole('status')).toContainText('等待上游成果');
-      // Three role links stay visible; each finished stage adds producer→text and text→consumer.
-      await expect(page.locator('.connection-hit-area')).toHaveCount(3 + i * 2);
+      // Three role links stay visible; each finished stage adds one result-group connection.
+      await expect(page.locator('.connection-hit-area')).toHaveCount(3 + i);
       await expect(page.locator('.connection-label-display')).toHaveCount(0);
       await page.screenshot({ path: info.outputPath(`stage-${i + 1}-input.png`) });
       releases[i]!();
     }
     await expect(cards.getByRole('status')).toContainText(names.map(()=>'已完成'));
-    await expect(page.locator('.connection-hit-area')).toHaveCount(10);
+    await expect(page.locator('.connection-hit-area')).toHaveCount(7);
     await expect(page.getByRole('article', { name: /文本节点：/u })).toHaveCount(5);
     for (let i = 0; i < names.length; i++) {
       await expect(cards.nth(i).getByRole('status')).toContainText('已完成');
@@ -164,7 +165,7 @@ export function fourStageCollaborationScenario(url: string): void {
       });
       await waitForCanvasCommands(reopened);
       await expect(reopened.getByTestId('ai-collaboration-card')).toHaveCount(4);
-      await expect(reopened.locator('.connection-hit-area')).toHaveCount(10);
+      await expect(reopened.locator('.connection-hit-area')).toHaveCount(7);
       await expect(reopened.locator('.connection-label-display')).toHaveCount(0);
       await expect(reopened.getByRole('article', { name: /文本节点：/u })).toHaveCount(5);
       await expect(reopened.getByTestId('ai-collaboration-card').getByRole('status')).toContainText(names.map(() => '已完成'));

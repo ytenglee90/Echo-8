@@ -58,10 +58,6 @@ const BUILTIN_RULE_OVERLAY_TEXT = `# Echo-8 内置纠错规则由应用按版本
 版本=${DEFAULT_RULE_VERSION}\n`;
 const LEGACY_RESOURCE_KEYS = ['common', 'personal', 'canvas'] as const;
 
-interface MergeDefaultRulesPayload {
-  automatic?: boolean;
-}
-
 interface ContentReadSlice {
   nodeId: string;
   start: number;
@@ -404,7 +400,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
     });
     context.commands.register({
       type: 'textAssist.ensureResources',
-      validate: isEnsureResourcesPayload,
+      validate: isAutomaticRequest,
       handle: async (payload = {}) => {
         const automatic = payload.automatic === true;
         const bindings = readBindings();
@@ -632,9 +628,9 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
         };
       },
     });
-    context.commands.register<MergeDefaultRulesPayload | undefined, { added: number }>({
+    context.commands.register<TextAssistEnsureResourcesRequest | undefined, { added: number }>({
       type: 'textAssist.mergeDefaultRules',
-      validate: isMergeDefaultRulesPayload,
+      validate: isAutomaticRequest,
       handle: async (payload = {}) => {
         const automatic = payload.automatic === true;
         const binding = readBindings().rules;
@@ -985,12 +981,7 @@ function isTextAssistSettings(value: unknown): value is TextAssistSettings {
     typeof value.completionEnabled === 'boolean';
 }
 
-function isEnsureResourcesPayload(value: unknown): value is TextAssistEnsureResourcesRequest | undefined {
-  return value === undefined || (isRecord(value) &&
-    (value.automatic === undefined || typeof value.automatic === 'boolean'));
-}
-
-function isMergeDefaultRulesPayload(value: unknown): value is MergeDefaultRulesPayload | undefined {
+function isAutomaticRequest(value: unknown): value is TextAssistEnsureResourcesRequest | undefined {
   return value === undefined || (isRecord(value) &&
     (value.automatic === undefined || typeof value.automatic === 'boolean'));
 }

@@ -12,7 +12,7 @@ export type NativeCanvasIntent =
   | { kind: 'copy' | 'cut'; expectedCount?: number; expectedKind?: 'text-node' | 'group' }
   | { kind: 'paste' | 'undo' | 'redo' }
   | { kind: 'junction'; scope?: 'canvas'; line?: 'solid' | 'dashed' }
-  | { kind: 'preferences'; property: 'toolbarBackground' | 'annotationColor' | 'editorChromeBackground' | 'editorBackground' | 'groupBackground'; color: string; label: string }
+  | { kind: 'preferences'; property: 'toolbarBackground' | 'annotationColor' | 'editorChromeBackground' | 'editorBackground' | 'groupBackground' | 'assistantBackground'; color: string; label: string }
   | { kind: 'annotation-create'; name?: string; quote?: string; body?: string }
   | { kind: 'annotation-update'; body: string }
   | { kind: 'annotation-delete' }
@@ -60,11 +60,11 @@ export function nativeCanvasIntent(prompt: string): NativeCanvasIntent | undefin
   const canvasJunction = /^(?:给|为|在)?\s*(?:所有|全部)(?:的)?\s*(虚线|实线)(?:连接线|连线)?(?:上)?\s*[，,：:]?\s*(?:添加|增加|加上?|插入)\s*(?:一|1)个\s*(?:共用|共享)?中转点$/u.exec(text);
   if (canvasJunction) return { kind: 'junction', scope: 'canvas', line: canvasJunction[1] === '虚线' ? 'dashed' : 'solid' };
   if (/^(?:在|给)?\s*(?:(?:当前)?选中(?:的)?(?:连接线|连线|线)|这(?:一|几)?条(?:连接线|连线|线))\s*(?:上)?\s*(?:添加|增加|加上?|插入)\s*(?:一?个)?\s*中转点$/u.test(text)) return { kind: 'junction' };
-  const appearance = /^(?:把|将)?\s*(?:全局)?(导航栏|工具栏|顶部栏|编辑器背景|编辑器栏|全局标注|默认标注|全局批注|默认批注|全局注释|默认注释|群组默认底色|默认群组底色)(?:的?(?:背景)?(?:颜色|色))?\s*(?:设为|设置为|改成|改为|调成|换成)\s*([^，。；!?！？\n]+)$/u.exec(text);
+  const appearance = /^(?:把|将)?\s*(?:全局)?(导航栏|工具栏|顶部栏|编辑器背景|编辑器栏|全局标注|默认标注|全局批注|默认批注|全局注释|默认注释|群组默认底色|默认群组底色|助手卡默认底色|默认助手卡底色|助手卡底色|助手卡背景)(?:的?(?:背景)?(?:颜色|色))?\s*(?:设为|设置为|改成|改为|调成|换成)\s*([^，。；!?！？\n]+)$/u.exec(text);
   if (appearance) {
     const label = appearance[1]!;
     const color = naturalColor(appearance[2]!);
-    const property = /标注|批注|注释/u.test(label) ? 'annotationColor' : /群组/u.test(label) ? 'groupBackground' : label === '编辑器背景' ? 'editorBackground'
+    const property = /助手卡/u.test(label) ? 'assistantBackground' : /标注|批注|注释/u.test(label) ? 'annotationColor' : /群组/u.test(label) ? 'groupBackground' : label === '编辑器背景' ? 'editorBackground'
       : label === '编辑器栏' ? 'editorChromeBackground' : 'toolbarBackground';
     if (color) return { kind: 'preferences', property, color, label };
   }

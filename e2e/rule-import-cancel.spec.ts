@@ -31,7 +31,7 @@ test('Escape cancels rule selection before the underlying settings page and it c
   await command(page, '从 TXT 更新纠错规则');
   await notice(page).getByRole('button', { name: '取消导入纠错规则（Esc）', exact: true }).click();
   await expect(notice(page)).toHaveCount(0);
-  await expect(page.getByRole('article', { name: /文本节点：/u })).toHaveCount(2);
+  await expect(page.getByRole('article', { name: /文本节点：/u })).toHaveCount(0);
 });
 
 test('missing-rule prompt can be dismissed and file chooser cancellation releases the surface', async ({ page }) => {

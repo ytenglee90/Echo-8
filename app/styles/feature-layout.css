@@ -155,3 +155,8 @@
 }
 .search-navigation button:hover { background: var(--accent-soft); }
 .search-navigation button:disabled { cursor: not-allowed; opacity: 0.4; }
+
+.file-actions .icon-button,
+.file-actions .primary-icon-button,
+.recovery-row .icon-button,
+.recovery-row .primary-icon-button { width: 32px; height: 32px; }

@@ -89,7 +89,7 @@ test('sequenced loop verdicts survive manual publication, a failed item retry an
  assert.equal(calls.filter(name=>name==='A').length,2);assert.equal(calls.filter(name=>name==='B').length,5);assert.equal(calls.filter(name=>name==='C').length,1);assert.deepEqual((await h.groups())[0],group);
  await h.dispatch('system.document.replace',await h.save());assert.deepEqual((await h.state()).run!.tasks[controller!.id]!.sequence,task.sequence);
  const source=await h.save(),older=createAIAssistantPlugin();older.manifest.dataVersion=17;older.migrations=older.migrations!.filter(m=>m.to<=17);
- const oldKernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),older]);await oldKernel.start();try{await assert.rejects(oldKernel.router.dispatch('system.document.replace',source,'core.test'),/数据版本 26 高于/u);}finally{for(const plugin of oldKernel.plugins.list().reverse())if(plugin.status==='active')await oldKernel.plugins.stop(plugin.id);}
+ const oldKernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),older]);await oldKernel.start();try{await assert.rejects(oldKernel.router.dispatch('system.document.replace',source,'core.test'),/数据版本 28 高于/u);}finally{for(const plugin of oldKernel.plugins.list().reverse())if(plugin.status==='active')await oldKernel.plugins.stop(plugin.id);}
 });
 
 for(const invalid of ['missing-output','missing-verdict'] as const)test(`a ${invalid} loop reply never partially overwrites a group or releases downstream`,async t=>{
@@ -124,7 +124,7 @@ test('overlapping group and direct targets are deduplicated by ID, textbox write
  assert.deepEqual((await h.groups())[0],group);const after=await h.body(a);
  await h.dispatch('history.undo');assert.equal(await h.body(a),'原文甲');assert.equal(await h.body(c),'原文丙');assert.deepEqual((await h.groups())[0],group);
  await h.dispatch('history.redo');assert.equal(await h.body(a),after);assert.deepEqual((await h.groups())[0],group);
- const saved=await h.save();assert.equal(saved.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion,26);await h.dispatch('system.document.replace',saved);assert.equal((await h.state()).run?.state,'completed');assert.equal(h.requests.length,1);assert.deepEqual((await h.groups())[0],group);
+ const saved=await h.save();assert.equal(saved.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion,28);await h.dispatch('system.document.replace',saved);assert.equal((await h.state()).run?.state,'completed');assert.equal(h.requests.length,1);assert.deepEqual((await h.groups())[0],group);
 });
 
 for(const change of ['membership','text','delete'] as const)test(`a ${change} change during group generation blocks every stale output`,async t=>{

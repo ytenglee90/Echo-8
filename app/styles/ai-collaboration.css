@@ -31,13 +31,12 @@
 .ai-collaboration-card.is-compact .ai-execution-current { overflow:hidden; text-overflow:ellipsis; font-size:26px; font-weight:400; }
 .ai-collaboration-card.is-compact .ai-collaboration-run { transform:scale(1.5); transform-origin:center; margin-inline:8px; }
 .ai-collaboration-notice { position:absolute; top:12px; left:50%; transform:translateX(-50%); max-width:80%; padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--panel); color:var(--danger); }
-.ai-collaboration-controls { display:flex; flex-shrink:0; align-items:center; margin-left:auto; }
+.ai-collaboration-controls { display:flex; flex-shrink:0; align-items:center; gap:6px; margin-left:auto; }
+.ai-collaboration-card.is-compact .ai-collaboration-stop { transform:scale(1.5); transform-origin:center; margin-inline:8px; }
 .ai-collaboration-run { align-self:center; touch-action:manipulation; }
 .ai-collaboration-run:focus-visible { outline:2px solid var(--selection); outline-offset:2px; }
 .ai-collaboration-advanced { padding:10px 0; border-top:1px solid var(--border); }
 .ai-collaboration-advanced summary { cursor:pointer; color:var(--muted); }
-.ai-collaboration-choice { display:flex; align-items:flex-start; gap:8px; margin-top:12px; }
-.ai-collaboration-choice small { display:block; color:var(--muted); font-size:11px; }
 .ai-workflow-impact { border: 1px solid var(--border); border-radius: var(--radius-md, 10px); padding: 12px; }
 .ai-workflow-impact small, .ai-workflow-workbench li small { display: block; }
 .ai-workflow-impact ul { max-height: 240px; overflow: auto; }

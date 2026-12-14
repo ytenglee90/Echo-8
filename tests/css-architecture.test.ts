@@ -26,8 +26,8 @@ const expectedImports = [
   "@import './styles/ai-settings-base.css';",
   "@import './styles/ai-settings-local.css';",
   "@import './styles/ai-settings-retrieval.css';",
-  "@import './styles/ai-settings-model.css';",
   "@import './styles/ai-settings-layout.css';",
+  "@import './styles/workspace-layout.css';",
   "@import './styles/ai-memory.css';",
   "@import './styles/ai-memory-cards.css';",
   "@import './styles/ai-secondary.css';",
@@ -39,6 +39,20 @@ const expectedImports = [
 test('global styles keep an explicit cascade order', async () => {
   const source = await readFile(path.join(projectRoot, 'app', 'globals.css'), 'utf8');
   assert.deepEqual(source.trim().split(/\r?\n/u), expectedImports);
+});
+
+test('application chrome does not ship unreadably small fixed pixel text', async () => {
+  // globals.css is the import manifest. Shell styles live in the imported files.
+  const files = ['foundation.css', 'shell-base.css', 'shell.css', 'workspace-layout.css'];
+  const sizes = [];
+  for (const file of files) {
+    const css = await readFile(path.join(stylesDirectory, file), 'utf8');
+    for (const match of css.matchAll(/\bfont(?:-size)?:\s*(?:[\w.-]+\s+)*?([0-9.]+)px\b/gu)) {
+      sizes.push({ file, size: Number(match[1]) });
+    }
+  }
+  assert.ok(sizes.length > 0);
+  assert.deepEqual(sizes.filter(({ size }) => size < 11), []);
 });
 
 test('each stylesheet owner has no duplicate selector blocks', async () => {
@@ -66,6 +80,11 @@ test('shell, editor, feature and AI toolbar selectors stay with their owning sty
   assert.doesNotMatch(editor, /\.(?:search-|plugin-|group-membership|ai-toolbar)/u);
   assert.doesNotMatch(features, /\.(?:editor-|immersive-|ai-toolbar)/u);
   assert.doesNotMatch(aiToolbar, /\.(?:editor-|immersive-|search-|group-membership|plugin-)/u);
+  const assistantFiles = (await readdir(stylesDirectory)).filter(name => name.startsWith('ai-'));
+  for (const name of assistantFiles) {
+    const stylesheet = await readFile(path.join(stylesDirectory, name), 'utf8');
+    assert.doesNotMatch(stylesheet, /\.(?:application-shell|right-rail|editor-dock|file-save-location-notice|task-notice-center)\b/u, name);
+  }
 });
 
 function readSelectorBlocks(source: string): string[] {

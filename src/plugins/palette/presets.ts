@@ -32,6 +32,7 @@ export const PALETTE_PRESETS: readonly PalettePreset[] = [
       toolbarBackground: '#fafaf9',
       annotationColor: '#b9812e',
       groupBackground: '#75808d',
+      assistantBackground: '#ffffff',
     },
   },
   {
@@ -48,6 +49,7 @@ export const PALETTE_PRESETS: readonly PalettePreset[] = [
       toolbarBackground: '#1c1e23',
       annotationColor: '#dfb977',
       groupBackground: '#8294ab',
+      assistantBackground: '#25282e',
     },
   },
   {
@@ -64,6 +66,7 @@ export const PALETTE_PRESETS: readonly PalettePreset[] = [
       toolbarBackground: '#eaf0e2',
       annotationColor: '#8c6b3d',
       groupBackground: '#6d7c64',
+      assistantBackground: '#f1f3e9',
     },
   },
 ];

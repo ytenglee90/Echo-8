@@ -41,7 +41,8 @@ test('minimap visibility is workspace-only, retained on restart and removes all 
   await kernel.router.dispatch('minimap.toggle', undefined, 'core.test');
   assert.deepEqual(kernel.store.snapshot().document, document);
   assert.deepEqual(kernel.history.getState(), history);
-  assert.equal(kernel.ui.listShortcuts().filter((item) => item.owner === 'minimap').length, 1);
+  assert.deepEqual(kernel.ui.listShortcuts().filter((item) => item.owner === 'minimap')
+    .map(item => item.command).sort(), ['minimap.toggle']);
   assert.equal(kernel.listUI('canvas.navigation').length, 1);
   await kernel.plugins.stop('minimap');
   assert.equal(kernel.listUI('canvas.navigation').length, 0);

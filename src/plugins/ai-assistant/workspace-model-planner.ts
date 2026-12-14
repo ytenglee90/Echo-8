@@ -1,4 +1,5 @@
 import { createId, isRecord, type PluginContext } from '../../core/contracts.ts';
+import { runWorkspacePlan } from './workspace-plan-operations.ts';
 import type {
   AIGenerateRequest,
   AIGenerateResult,
@@ -16,18 +17,19 @@ import type {
   WorkspacePlanValidation,
 } from '../../protocols/workspace-actions.ts';
 import { canvasTitleAliases } from '../../services/canvas-titles.ts';
+import { indexWorkspaceActions } from '../../services/workspace-action-index.ts';
 import {
   isWorkspaceModelAction,
   isWorkspaceInterfaceRequest,
   isWorkspaceInterfaceAction,
   workspaceActionNeedsObjects,
-} from '../../services/workspace-model-actions.ts';
+} from './language/workspace-model-actions.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import { aggregateTokenUsage, withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
 import { workspaceReply } from './workspace-reply.ts';
 import { OPERATION_LOG_STAGE_V2, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import { canvasRequestDisposition } from '../../services/ai-task-route.ts';
-import { compileWorkspaceLanguage, workspaceNameKey } from '../../services/workspace-language.ts';
+import { compileWorkspaceLanguage, workspaceNameKey } from './language/workspace-language.ts';
 import {
   IncompleteWorkspacePlan,
   workspaceRequirements,
@@ -42,8 +44,8 @@ import {
   type TextCompositionTask,
 } from './text-composition.ts';
 import { decomposeSemanticRequest } from './semantic-decomposition.ts';
-import { validateIntentMapping } from '../../services/semantic-intents.ts';
-import { preservesKnownWorkspaceActions } from '../../services/workspace-known-actions.ts';
+import { validateIntentMapping } from './language/semantic-intents.ts';
+import { preservesKnownWorkspaceActions } from './language/workspace-known-actions.ts';
 import { verifyWorkflowResult } from './workflow-verification.ts';
 import { agentBudget, agentModeInstruction } from './agent-mode.ts';
 import { prepareAgentSkills, executeLoadSkill, executeReadSkillResource } from './agent-skills.ts';
@@ -94,7 +96,7 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
   ]);
   const actions = allowTextComposition ? [TEXT_COMPOSITION_ACTION] : index.actions.filter(action => isWorkspaceModelAction(action) && (!interfaceOnly || isWorkspaceInterfaceAction(action)));
   if (!actions.length) throw new Error('当前没有可用于模型解析的工作区动作，请启用所需插件。');
-  const allowed = new Map(actions.map(action => [action.id, action]));
+  const allowed = indexWorkspaceActions(actions);
   const selected = new Set(selection.ids);
   const privateIds = new Set(catalogs.flatMap(catalog => catalog.sources).filter(source => source.automaticRetrieval === false && !selected.has(source.sourceId)).map(source => source.sourceId));
   const visibleNodes = nodes.filter(node => !privateIds.has(node.id)).sort((a, b) => Number(selected.has(b.id)) - Number(selected.has(a.id)) ||
@@ -433,7 +435,7 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
       queryRounds++;
       observedPlans.add(signature);
       signal.throwIfAborted();
-      const receipt = await context.commands.dispatch('workspace.plan.run@1', plan);
+      const receipt = await runWorkspacePlan(context, plan, signal);
       signal.throwIfAborted();
       if (receipt.status !== 'completed') return { messages: [], progress: true, terminal: { ...response, toolCalls: undefined, usage, incomplete: true, text: '只读查询尚未全部完成，未执行后续操作。' + await workspaceReply(context, steps, receipt, signal) } };
       const prefix = 'o' + queryRounds + '.';
@@ -453,16 +455,16 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
     }
     for (const observed of observedStates) {
       signal.throwIfAborted();
-      const checked = await context.commands.dispatch('workspace.plan.run@1', {
+      const checked = await runWorkspacePlan(context, {
         version: 1, id: createId('semantic-verify'), steps: observed.steps, constraints: { effectScope: 'read-only' },
-      });
+      }, signal);
       signal.throwIfAborted();
       if (checked.status !== 'completed' || snapshot(checked) !== observed.snapshot) throw new Error('规划期间查询到的状态已变化，请重新解析；未执行后续操作。');
     }
     if (validation.steps.every(step => step.effect === 'query') ||
       canvasRequestDisposition(prepared.prompt) === 'normal' && validation.steps.every(step => step.effect === 'query' || step.effect === 'workspace')) {
       onWorkspacePlan?.(plan);
-      let receipt = await context.commands.dispatch('workspace.plan.run@1', plan);
+      let receipt = await runWorkspacePlan(context, plan, signal);
       await onReceipt?.('workspace.plan.run@1', receipt.status === 'completed' ? 'applied' : receipt.status === 'waiting' ? 'pending' : 'failed',
         `工作区所有者返回状态：${receipt.status}`);
       const continued = await continueWorkspaceExecution(context, prepared, plan, receipt, allowed, objectIds, workflowBudget, signal, async () => {
@@ -482,7 +484,7 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
         actionIds: steps.map(step => step.action), outputCharacters: response.text.length,
       });
       let verification = '';
-      let incomplete = receipt.status !== 'completed' && receipt.status !== 'waiting';
+      let incomplete = receipt.status !== 'completed';
       if (verifyCompleted && receipt.status === 'completed' && steps.length > 1) {
         try {
           const checked = await verifyWorkflowResult(context, { version: 1, sessionId: prepared.sessionId, id: prepared.usageTaskId ?? prepared.id,

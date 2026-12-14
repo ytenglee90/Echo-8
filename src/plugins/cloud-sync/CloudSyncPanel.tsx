@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { CloudProjectSummary, CloudSyncState } from '../../cloud/contracts.ts';
 import { AUTOSAVE_DISABLED_INTERVAL_MS } from '../../protocols/files.ts';
-import { useInlineRename } from '../../ui/use-inline-rename.ts';
+import { BookNameEditor, useInlineRename } from '../../ui/BookNameEditor.tsx';
 import { Icon, IconButton } from '../../ui/Icon.tsx';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
@@ -60,7 +60,7 @@ export function CloudSyncPanel({ client }: { client: ViewClient }) {
     }
   };
 
-  const { editingProjectId, editingProjectName, setEditingProjectName, startRename, finishRename, cancelRename } = useInlineRename(
+  const rename = useInlineRename(
     (projectId, name) => run(`rename:${projectId}`, () => client.dispatch('cloudSync.renameProject', { projectId, name })),
     setLocalError,
   );
@@ -237,43 +237,14 @@ export function CloudSyncPanel({ client }: { client: ViewClient }) {
             </div>
             <div className="cloud-project-list">
               {projects.map((project) => {
-                const editing = editingProjectId === project.id;
+                const editing = rename.editingProjectId === project.id;
                 return (
                   <div
                     className={`cloud-project-row${project.id === state.activeProjectId ? ' active' : ''}`}
                     key={project.id}
                   >
                     <span className="cloud-project-copy">
-                      {editing ? (
-                        <input
-                          aria-label={`修改书籍名称：${project.name}`}
-                          autoFocus
-                          disabled={busy === `rename:${project.id}`}
-                          maxLength={120}
-                          value={editingProjectName}
-                          onBlur={() => void finishRename(project)}
-                          onChange={(event) => setEditingProjectName(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') event.currentTarget.blur();
-                            if (event.key === 'Escape') {
-                              event.preventDefault();
-                              cancelRename();
-                            }
-                          }}
-                        />
-                      ) : (
-                        <button
-                          className="cloud-project-name"
-                          type="button"
-                          aria-label={`重命名书籍：${project.name}`}
-                          title="双击修改名称"
-                          disabled={Boolean(busy)}
-                          onDoubleClick={() => startRename(project)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === 'F2') startRename(project);
-                          }}
-                        >{project.name}</button>
-                      )}
+                      <BookNameEditor project={project} rename={rename} busy={busy} className="cloud-project-name" />
                       <small>云版本 {project.headRevision} · {formatTime(project.updatedAt)}</small>
                     </span>
                     <span className="cloud-project-actions">

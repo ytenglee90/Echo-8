@@ -729,6 +729,7 @@ test('control does not prevent optional owners from stopping and can still creat
 
 test('control directory stays scoped, accepts explicit references and supports read-only replies', async () => {
   const kernel = await harness();
+  await kernel.router.dispatch('node.create', { title: '显式引用测试', body: '范围内正文' }, 'core.test');
   const target = (await nodes(kernel))[0];
   const base: CanvasControlAdmission = { preparationId: 'readonly:1', sessionId: 'query:1', prompt: '@画布操作 查看对象' };
   const empty = await kernel.capabilities.request<{ instruction: string }>('canvasControl.context@1', base);
@@ -849,6 +850,7 @@ test('node metadata and body edits compose with group and connection updates wit
 
 test('out-of-scope and stale plans fail before changing any object', async () => {
   const kernel = await harness();
+  await kernel.router.dispatch('node.create', { title: '修订测试', body: '保留原文' }, 'core.test');
   const target = (await nodes(kernel))[0];
   await assert.rejects(() => offer(kernel, [{ type: 'update-node', id: target.id, text: '不应写入' }]), /范围外/u);
   await kernel.router.dispatch('selection.set', { ids: [target.id], mode: 'replace' }, 'core.test');

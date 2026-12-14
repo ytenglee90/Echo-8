@@ -13,13 +13,13 @@ import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
 import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
 import { classifyAITurn, turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
 import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
-import { compileWorkspaceLanguage } from '../src/services/workspace-language.ts';
+import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
 import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
 import type { KnownCapabilityType } from '../src/protocols/messages.ts';
 import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
 import type { WorkspacePlan } from '../src/protocols/workspace-actions.ts';
 import { workspaceRequirements, readSemanticWorkspacePlan, semanticObservations } from '../src/services/workspace-semantic-plan.ts';
-import { readWorkspaceSequence } from '../src/services/workspace-sequence-intent.ts';
+import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
 import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
 
 const preparation = (prompt: string): AIPreparedContext => ({ id: 'bridge', sessionId: 'bridge-session', prompt, providerProfileId: 'selected',

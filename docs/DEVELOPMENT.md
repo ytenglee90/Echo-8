@@ -67,7 +67,14 @@ pnpm run test:cross-browser
 
 当前验收结果以本次运行记录为准，不沿用旧交接包的测试数量。单 HTML 只能从源码构建，输出到 `artifacts/Echo-8.html`，连同纠错规则与 SHA256 清单分发；不直接修改生成文件。Cloudflare 部署步骤见 [部署说明](CLOUDFLARE-BYOC-DEPLOYMENT.zh-CN.md)。
 
-`src/core` 拥有协调服务，`src/protocols` 拥有公开数据契约，`src/plugins` 拥有功能，`src/ui` 与 `src/shell` 拥有受治理界面。测试位于 `tests`、`e2e`、`portable-e2e`、`browser-performance`；构建与夹具脚本位于 `scripts`。
+## 代码归属
+
+- `src/core` 负责内核协调，`src/protocols` 定义公开数据契约，`src/services` 放跨功能复用的计算、校验和适配逻辑。
+- 功能实现随所属插件放在 `src/plugins`。助手的本地指令解析和分类器在 `ai-assistant/language`，画布控制的群组引用解析在 `canvas-control`。插件间通过内核路由的公开消息与能力协作。
+- `src/ui` 提供共享控件和交互工具，`src/shell` 负责装配界面。书库和云同步共用 `BookNameEditor`，各自提交重命名命令。工作区窄屏布局和通知样式在 `app/styles/workspace-layout.css`。
+- 测试位于 `tests`、`e2e`、`portable-e2e`、`browser-performance` 和 `language-e2e`，构建与夹具脚本位于 `scripts`。
+
+Playwright 启动时会清空当前套件的输出目录。每份配置都要指定独立的 `outputDir`，例如性能测试使用 `test-results/performance/`。需要留存的记录放在这些子目录之外。
 
 ## 本机资料与清理
 

@@ -265,7 +265,7 @@ function TextNodeCanvasLayerView({
                   </strong>
                   <span
                     className="node-count"
-                    title="正文字数：包含标点和组合 Emoji，不含空格、制表符和换行"
+                    title="正文字数：排除 Markdown 格式符号和链接地址；包含标点和组合 Emoji，不含空格、制表符和换行"
                   >
                     {formatNodeCharacterCount(node, nodeCharacterCounts)}
                   </span>

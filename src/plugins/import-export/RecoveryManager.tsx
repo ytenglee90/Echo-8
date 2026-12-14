@@ -120,7 +120,7 @@ export function RecoveryManager({ client, refreshToken, disabled, onChanged, ove
               setSelected(event.target.checked ? [...selected, point.id] : selected.filter((id) => id !== point.id));
               setPending(undefined);
             }} />
-          <span><strong>{point.label}</strong><small>{formatTime(point.createdAt)} · {point.recordCount} 条记录 · {formatBytes(point.storedBytes)}</small></span>
+          <span><strong>{point.label}</strong><small>{formatTime(point.createdAt)} · {point.recordCount} 条记录 · {formatStorageBytes(point.storedBytes)}</small></span>
         </label>
         <div className="recovery-row-actions">
           <IconButton icon={previewId === point.id ? 'check' : 'restore'} label={previewId === point.id ? '确认恢复' : '预览并恢复'}
@@ -168,7 +168,7 @@ export function RecoveryManager({ client, refreshToken, disabled, onChanged, ove
   </section>;
 }
 
-function formatBytes(bytes: number): string {
+export function formatStorageBytes(bytes: number): string {
   return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(2)} MB` : `${Math.ceil(bytes / 1000)} KB`;
 }
 function formatTime(timestamp: number): string {

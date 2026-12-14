@@ -11,6 +11,9 @@ import type { FileReadWriteTarget } from '../../protocols/files.ts';
 import { canReusePersistedFileHandle } from '../../services/native-file-permission.ts';
 import {
   isOptionalProfileIdPayload,
+  isPersonalConnections,
+  resolveProfile,
+  type PersonalConnectionsPayload,
   isRequiredProfileIdPayload,
   isSessionKeyPayload,
   type ProfileIdPayload,
@@ -160,9 +163,6 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
         };
         return { profiles: [profile], activeProfileId: profile.id };
       };
-      const activeProfile = (configuration = readConfiguration()): AIProviderProfile | undefined =>
-        configuration.profiles.find((profile) => profile.id === configuration.activeProfileId) ??
-        configuration.profiles[0];
       const syncApprovedOrigins = (configuration = readConfiguration()) => {
         context.network.configureOrigins(configuration.profiles.map((profile) => profile.endpoint));
       };
@@ -177,7 +177,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
       };
       const readState = (): AIProviderPanelState => {
         const configuration = readConfiguration();
-        const active = activeProfile(configuration);
+        const active = resolveProfile(configuration);
         const activeState = active ? profileState(active) : undefined;
         return {
           ...(active ?? DEFAULT_PREFERENCES),
@@ -277,7 +277,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
         handle: (payload) => {
           const preferences = validatePreferences(payload);
           const configuration = readConfiguration();
-          const current = activeProfile(configuration);
+          const current = resolveProfile(configuration);
           const profile: AIProviderProfile = {
             id: current?.id ?? 'default',
             label: current?.label ?? '默认连接',
@@ -377,7 +377,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
           return { result: { configured: false } };
         },
       });
-      context.commands.register<PersonalConnections>({
+      context.commands.register<PersonalConnectionsPayload>({
         type: 'aiProvider.restorePersonal',
         validate: isPersonalConnections,
         handle: (payload) => {
@@ -460,37 +460,50 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
           };
         },
       });
+      const beginGeneration = (input: AIGenerateRequest, signal?: AbortSignal) => {
+        validateGenerateRequest(input);
+        const profile = resolveProfile(readConfiguration(), input.providerId || undefined);
+        const apiKey = profile && sessionApiKeys.get(profile.id);
+        if (!profile || !isConfigured(profile, Boolean(apiKey))) throw new Error('AI 模型连接尚未配置');
+
+        const accounting = observeProviderUsage(usageLedger, input, profile.id, profile.model, (url, init) =>
+          context.network.fetch(url, init, {
+            version: 1,
+            beforeSend: async () => {
+              await input.dispatchGuard?.beforeSend();
+              requestTrace.capture(input.inspection, String(url), init ?? {}, apiKey ?? '');
+            },
+          }),
+        );
+        const controller = new AbortController();
+        activeRequests.add(controller);
+        const abort = () => controller.abort(signal?.reason);
+        if (signal?.aborted) abort();
+        else signal?.addEventListener('abort', abort, { once: true });
+        const release = () => {
+          signal?.removeEventListener('abort', abort);
+          activeRequests.delete(controller);
+        };
+        const fetchResponse = (stream: boolean) => {
+          const request = buildProviderRequest(profile, apiKey ?? '', input, stream);
+          return fetchWithInitialRetry(
+            accounting.fetch, request.endpoint, { ...request.init, signal: controller.signal },
+            controller.signal, undefined, input.transportPolicy?.maxAttempts,
+          );
+        };
+        return { profile, accounting, controller, release, fetchResponse };
+      };
+
       context.capabilities.provide<AIGenerateRequest, AIGenerateResult>({
         key: 'ai.generate@1',
         invoke: async (input, signal) => {
-          validateGenerateRequest(input);
-          const profile = input.providerId
-            ? resolveProfile(readConfiguration(), input.providerId)
-            : activeProfile();
-          if (!profile || !isConfigured(profile, Boolean(sessionApiKeys.get(profile.id)))) {
-            throw new Error('AI 模型连接尚未配置');
-          }
-          const apiKey = sessionApiKeys.get(profile.id) ?? '';
-          const accounting = observeProviderUsage(usageLedger, input, profile.id, profile.model, (url,init)=>context.network.fetch(url,init,{version:1,beforeSend:async()=>{await input.dispatchGuard?.beforeSend();requestTrace.capture(input.inspection,String(url),init??{},apiKey);}}));
-          const controller = new AbortController();
-          activeRequests.add(controller);
-          const abort = () => controller.abort(signal?.reason);
-          if (signal?.aborted) abort();
-          else signal?.addEventListener('abort', abort, { once: true });
+          const { profile, accounting, controller, release, fetchResponse } = beginGeneration(input, signal);
           try {
-            const request = buildProviderRequest(profile, apiKey, input, false);
-            const response = await fetchWithInitialRetry(
-              accounting.fetch,
-              request.endpoint,
-              { ...request.init, signal: controller.signal },
-              controller.signal,
-              undefined,
-              input.transportPolicy?.maxAttempts,
-            );
+            const response = await fetchResponse(false);
             const payload = await readLimitedJson(response);
             accounting.receivedUsage(providerTokenUsage(payload));
             const parsed = profile.apiStyle === 'gemini'
-              ? parseGeminiCompletion(payload)
+              ? parseGeminiCompletion(payload,input.agentToolTransport==='json'||input.canvasAgentTransport==='json')
               : parseCompletion(payload);
             accounting.finish('complete', parsed.usage, parsed.text + (parsed.reasoning ?? '') + (parsed.toolCalls ? JSON.stringify(parsed.toolCalls) : ''));
             return { ...parsed, provider: profile.id, model: profile.model };
@@ -498,46 +511,20 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
             accounting.finish(controller.signal.aborted ? 'cancelled' : 'failed');
             throw error;
           } finally {
-            signal?.removeEventListener('abort', abort);
-            activeRequests.delete(controller);
+            release();
           }
         },
       });
       context.capabilities.provide<AIGenerateRequest, AIGenerateStream>({
         key: 'ai.generate.stream@1',
         invoke: async (input, signal) => {
-          validateGenerateRequest(input);
-          const profile = input.providerId
-            ? resolveProfile(readConfiguration(), input.providerId)
-            : activeProfile();
-          if (!profile || !isConfigured(profile, Boolean(sessionApiKeys.get(profile.id)))) {
-            throw new Error('AI 模型连接尚未配置');
-          }
-          const apiKey = sessionApiKeys.get(profile.id) ?? '';
-          const accounting = observeProviderUsage(usageLedger, input, profile.id, profile.model, (url,init)=>context.network.fetch(url,init,{version:1,beforeSend:async()=>{await input.dispatchGuard?.beforeSend();requestTrace.capture(input.inspection,String(url),init??{},apiKey);}}));
-          const controller = new AbortController();
-          activeRequests.add(controller);
-          const abort = () => controller.abort(signal?.reason);
-          const release = () => {
-            signal?.removeEventListener('abort', abort);
-            activeRequests.delete(controller);
-          };
-          if (signal?.aborted) abort();
-          else signal?.addEventListener('abort', abort, { once: true });
+          const { profile, accounting, controller, release, fetchResponse } = beginGeneration(input, signal);
           try {
-            const request = buildProviderRequest(profile, apiKey, input, true);
-            const response = await fetchWithInitialRetry(
-              accounting.fetch,
-              request.endpoint,
-              { ...request.init, signal: controller.signal },
-              controller.signal,
-              undefined,
-              input.transportPolicy?.maxAttempts,
-            );
+            const response = await fetchResponse(true);
             return {
               provider: profile.id,
               model: profile.model,
-              events: accounting.events(readCompletionEvents(response, release, profile.apiStyle)),
+              events: accounting.events(readCompletionEvents(response, release, profile.apiStyle,input.agentToolTransport==='json'||input.canvasAgentTransport==='json')),
             };
           } catch (error) {
             accounting.finish(controller.signal.aborted ? 'cancelled' : 'failed');
@@ -933,23 +920,8 @@ function validateProfile(value: AIProviderProfileDraft, id: string): AIProviderP
   return { id, label, platform, ...validatePreferences(value) };
 }
 
-function resolveProfile(
-  configuration: AIProviderConfiguration,
-  profileId?: string,
-): AIProviderProfile | undefined {
-  return configuration.profiles.find((profile) => profile.id === profileId) ??
-    configuration.profiles.find((profile) => profile.id === configuration.activeProfileId) ??
-    configuration.profiles[0];
-}
-
 function isConfigured(profile: AIProviderProfile, hasSessionKey: boolean): boolean {
   return Boolean(profile.endpoint && profile.model && (profile.authentication === 'none' || hasSessionKey));
-}
-
-function isPersonalConnections(value: unknown): value is PersonalConnections {
-  return isRecord(value) && isRecord(value.configuration) && isRecord(value.apiKeys) &&
-    Object.entries(value.apiKeys).every(([profileId, apiKey]) =>
-      profileId.length <= 200 && typeof apiKey === 'string' && apiKey.length <= 4096);
 }
 
 function providerEndpointBase(): string {

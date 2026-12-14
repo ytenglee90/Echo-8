@@ -1,5 +1,5 @@
 import { isRecord } from '../../core/contracts.ts';
-import {AssistantFault} from '../../protocols/assistant-fault.ts';
+import {AssistantFault,isDailyProviderQuotaMessage,DAILY_PROVIDER_QUOTA_HELP} from '../../protocols/assistant-fault.ts';
 import type {
   AIGenerateRequest,
   AIGenerateResult,
@@ -12,6 +12,8 @@ import { abortableDelay, assertNotAborted } from '../../services/async-control.t
 import {networkRequestWasNotSent} from '../../services/network-request-error.ts';
 import { EmbeddedReasoningStream } from './reasoning-stream.ts';
 import { tokenCount } from '../../services/ai-token-usage.ts';
+import {assertGeminiResponse,inspectGeminiResponse,mergeGeminiResponse,throwGeminiResponseFault,type GeminiResponseState} from './gemini-response-state.ts';
+import {normalizeGeminiJSONFunction} from './gemini-json-function.ts';
 
 const MAX_AI_RESPONSE_BYTES = 8 * 1024 * 1024;
 const MAX_AI_STREAM_LINE_CHARACTERS = 1024 * 1024;
@@ -116,6 +118,7 @@ export function buildProviderRequest(
           generationConfig: {
             ...(legacySampling ? { temperature: input.temperature } : {}),
             maxOutputTokens: input.maxOutputTokens,
+            ...geminiThinkingConfig(profile,input),
             ...(input.responseSchema ? { responseMimeType: 'application/json', responseJsonSchema: input.responseSchema } : {}),
           },
           ...(input.webSearch ? { tools: [{ google_search: {} }] } : {}),
@@ -207,6 +210,18 @@ function resolveGeminiEndpoint(endpoint: string, model: string, stream: boolean)
   return url.toString();
 }
 
+/** Auto tool rounds favor a usable action; an explicit enabled setting retains deeper reasoning. */
+function geminiThinkingConfig(profile:AIProviderProfile,input:AIGenerateRequest):{thinkingConfig?:{thinkingLevel?:string;thinkingBudget?:number}}{
+  const tools=Boolean(input.agentToolTransport||input.canvasAgentTransport||input.tools?.length);
+  if((profile.reasoningMode??'auto')==='auto'&&!tools)return {};
+  if(/^gemini-(?:3(?:\.\d+)?|4)(?:-|$)/iu.test(profile.model)){
+    const minimal=/^gemini-(?:3\.5-flash-lite|3\.1-flash-lite(?:-preview)?|3-flash-preview|3\.6-flash)(?:$|-)/iu.test(profile.model);
+    return {thinkingConfig:{thinkingLevel:profile.reasoningMode==='enabled'?'HIGH':minimal?'MINIMAL':'LOW'}};
+  }
+  if(/^gemini-2\.5-(?:flash|pro)(?:-|$)/iu.test(profile.model))return {thinkingConfig:{thinkingBudget:profile.reasoningMode==='enabled'?1024:/^gemini-2\.5-pro/iu.test(profile.model)?128:0}};
+  return {};
+}
+
 export async function fetchWithInitialRetry(
   fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
   endpoint: string,
@@ -223,11 +238,13 @@ export async function fetchWithInitialRetry(
       onRequest?.(endpoint, requestInit);
       const response = await fetcher(endpoint, requestInit);
       if (response.ok) return response;
+      const quota=response.status===429?await describeProviderHttpError(response):undefined;
+      if(quota?.dailyQuota)throw new AssistantFault('provider-quota-daily','模型平台每日请求配额已用尽（HTTP 429）。'+DAILY_PROVIDER_QUOTA_HELP+' 原始错误：'+quota.message,'unavailable','stop');
       if (attempt + 1 < maxAttempts && [408, 425, 429, 500, 502, 503, 504].includes(response.status)) {
         await abortableDelay(450, signal);
         continue;
       }
-      const detail = await describeProviderHttpError(response);
+      const detail = (quota??await describeProviderHttpError(response)).message;
       if (attempt + 1 < maxAttempts && [400, 422].includes(response.status) && /stream_options|include_usage/iu.test(detail) && typeof requestInit.body === 'string') {
         const body: unknown = JSON.parse(requestInit.body);
         if (isRecord(body) && body.stream === true && isRecord(body.stream_options) && body.stream_options.include_usage === true) {
@@ -258,9 +275,10 @@ export async function fetchWithInitialRetry(
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
-async function describeProviderHttpError(response: Response): Promise<string> {
+async function describeProviderHttpError(response: Response): Promise<{message:string;dailyQuota:boolean}> {
   const prefix = `模型服务返回 HTTP ${response.status}`;
-  if (!response.body) return prefix;
+  const plain={message:prefix,dailyQuota:false};
+  if (!response.body) return plain;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const parts: string[] = [];
@@ -270,26 +288,26 @@ async function describeProviderHttpError(response: Response): Promise<string> {
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > 64 * 1024) return prefix;
+      if (bytes > 64 * 1024) return plain;
       parts.push(decoder.decode(chunk.value, { stream: true }));
     }
     parts.push(decoder.decode());
   } catch {
-    return prefix;
+    return plain;
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
   const body = parts.join('').trim();
-  if (!body) return prefix;
+  if (!body) return plain;
   let detail: string | undefined;
   try {
-    detail = providerErrorMessage(JSON.parse(body) as unknown);
+    detail = providerErrorMessage(JSON.parse(body) as unknown,65536);
   } catch {
     const compact = body.replace(/\s+/gu, ' ').trim();
     if (compact && !/[<>]/u.test(compact)) detail = compact;
   }
-  return detail ? `${prefix}：${detail.slice(0, 500)}` : prefix;
+  return {message:detail?`${prefix}：${detail.slice(0,500)}`:prefix,dailyQuota:response.status===429&&!!detail&&isDailyProviderQuotaMessage(detail)};
 }
 
 export function parseCompletion(payload: unknown): Omit<AIGenerateResult, 'provider' | 'model'> {
@@ -325,15 +343,15 @@ export function parseCompletion(payload: unknown): Omit<AIGenerateResult, 'provi
   };
 }
 
-export function parseGeminiCompletion(payload: unknown): Omit<AIGenerateResult, 'provider' | 'model'> {
+export function parseGeminiCompletion(payload: unknown,jsonToolCompatibility=false): Omit<AIGenerateResult, 'provider' | 'model'> {
+  payload=normalizeGeminiJSONFunction(payload,jsonToolCompatibility);
   const candidate = isRecord(payload) && Array.isArray(payload.candidates)
     ? payload.candidates.find(isRecord)
     : undefined;
   const finalized = finalizeReasonedContent(geminiContent(payload));
   const text = finalized.text;
   if (!text) {
-    if (finalized.reasoning) throw new Error('Gemini 只返回了思考过程，没有返回最终答案；请重试');
-    throw new Error('Gemini 返回了空内容或响应格式不正确');
+    throwGeminiResponseFault(inspectGeminiResponse(payload,geminiTokenUsage(isRecord(payload)&&isRecord(payload.usageMetadata)?payload.usageMetadata:undefined)),Boolean(finalized.reasoning));
   }
   if (text.length > 100_000) throw new Error('模型返回内容超过当前提案上限');
   const usageRecord = isRecord(payload) && isRecord(payload.usageMetadata) ? payload.usageMetadata : undefined;
@@ -350,13 +368,14 @@ export async function* readCompletionEvents(
   response: Response,
   release: () => void,
   apiStyle: AIProviderPreferences['apiStyle'],
+  jsonToolCompatibility=false,
 ): AsyncGenerator<AIGenerateStreamEvent> {
   try {
     const contentType = response.headers.get('content-type')?.toLocaleLowerCase() ?? '';
     await assertResponseSize(response);
     if (contentType.includes('application/json') && !contentType.includes('ndjson')) {
       const parsed = apiStyle === 'gemini'
-        ? parseGeminiCompletion(await readLimitedJson(response))
+        ? parseGeminiCompletion(await readLimitedJson(response),jsonToolCompatibility)
         : parseCompletion(await readLimitedJson(response));
       if (parsed.reasoning) yield { type: 'delta', channel: 'reasoning', delta: parsed.reasoning };
       if (parsed.text) yield { type: 'delta', channel: 'answer', delta: parsed.text };
@@ -377,6 +396,8 @@ export async function* readCompletionEvents(
     let eventData: string[] = [];
     let eventDataCharacters = 0;
     let emittedCharacters = 0;
+    let hasAnswer = false;
+    let hasReasoning = false;
     let emittedToolFragments = 0;
     let usage: AIGenerateResult['usage'];
     let finishReason: AIFinishReason | undefined;
@@ -384,6 +405,7 @@ export async function* readCompletionEvents(
     let responseBytes = 0;
     let providerReasoning = '';
     let hasProviderReasoning = false;
+    let geminiState:GeminiResponseState|undefined;
     const embeddedReasoning = new EmbeddedReasoningStream();
 
     const parseData = (raw: string): AIGenerateStreamEvent[] => {
@@ -399,13 +421,18 @@ export async function* readCompletionEvents(
       } catch {
         throw new Error('模型流式响应包含无法解析的数据');
       }
+      if(apiStyle==='gemini'){
+        payload=normalizeGeminiJSONFunction(payload,jsonToolCompatibility);
+        geminiState=mergeGeminiResponse(geminiState,inspectGeminiResponse(payload,geminiTokenUsage(isRecord(payload)&&isRecord(payload.usageMetadata)?payload.usageMetadata:undefined)));
+        assertGeminiResponse(geminiState);
+      }
       const parsed = parseStreamPayload(payload, apiStyle);
       if (parsed.providerReasoningDelta !== undefined) {
         hasProviderReasoning = true;
         providerReasoning += parsed.providerReasoningDelta;
         if (providerReasoning.length > 100_000) throw new Error('平台续轮状态超过长度限制');
       }
-      if (parsed.usage) usage = parsed.usage;
+      if (parsed.usage) usage = apiStyle==='gemini'?geminiState?.usage:parsed.usage;
       if (parsed.finishReason) finishReason = parsed.finishReason;
       const rawDeltas: AIGenerateStreamEvent[] = [
         ...(parsed.reasoningDelta ? [{ type: 'delta' as const, channel: 'reasoning' as const, delta: parsed.reasoningDelta }] : []),
@@ -422,6 +449,8 @@ export async function* readCompletionEvents(
       emittedCharacters += deltas.reduce((total, item) => total +
         (item.type === 'delta' ? item.delta.length : 0), 0);
       emittedToolFragments += deltas.filter((item) => item.type === 'tool-call').length;
+      hasAnswer ||= deltas.some(item=>item.type==='delta'&&item.channel==='answer'&&Boolean(item.delta.trim()));
+      hasReasoning ||= deltas.some(item=>item.type==='delta'&&item.channel==='reasoning'&&Boolean(item.delta.trim()));
       if (emittedCharacters > 100_000) throw new Error('模型返回内容超过当前提案上限');
       return deltas;
     };
@@ -479,13 +508,18 @@ export async function* readCompletionEvents(
       }
       const finalDeltas = embeddedReasoning.flush();
       emittedCharacters += finalDeltas.reduce((total, item) => total + item.delta.length, 0);
+      hasAnswer ||= finalDeltas.some(item=>item.channel==='answer'&&Boolean(item.delta.trim()));
+      hasReasoning ||= finalDeltas.some(item=>item.channel==='reasoning'&&Boolean(item.delta.trim()));
       if (emittedCharacters > 100_000) throw new Error('模型返回内容超过当前提案上限');
       for (const event of finalDeltas) yield event;
     } finally {
       await reader.cancel().catch(() => undefined);
       reader.releaseLock();
     }
-    if (emittedCharacters === 0 && emittedToolFragments === 0) throw new Error('模型返回了空内容');
+    if(apiStyle==='gemini'&&!hasAnswer&&emittedToolFragments===0)throwGeminiResponseFault(geminiState??inspectGeminiResponse(undefined),hasReasoning);
+    if (emittedCharacters === 0 && emittedToolFragments === 0) {
+      throw new Error('模型返回了空内容');
+    }
     if (!completed && !finishReason && emittedToolFragments > 0) throw new Error('模型工具调用流中断，未收到结束标记，未提交工具');
     if (!completed && !finishReason) finishReason = 'length';
     yield { type: 'complete', usage, finishReason,
@@ -578,14 +612,14 @@ function parseStreamPayload(
   };
 }
 
-function providerErrorMessage(payload: unknown): string | undefined {
+function providerErrorMessage(payload: unknown,limit=500): string | undefined {
   if (!isRecord(payload)) return undefined;
   const error = payload.error;
-  if (typeof error === 'string' && error.trim()) return error.trim().slice(0, 500);
+  if (typeof error === 'string' && error.trim()) return error.trim().slice(0, limit);
   if (!isRecord(error)) return undefined;
   const message = [error.message, error.detail, error.code]
     .find((value) => typeof value === 'string' && value.trim());
-  return typeof message === 'string' ? message.trim().slice(0, 500) : undefined;
+  return typeof message === 'string' ? message.trim().slice(0, limit) : undefined;
 }
 
 function readToolCalls(value: unknown): AIChatToolCall[] {
@@ -668,9 +702,9 @@ function normalizeFinishReason(value: unknown): AIFinishReason | undefined {
 }
 
 function geminiContent(payload: unknown): { text: string; reasoning: string } {
-  if (!isRecord(payload) || !Array.isArray(payload.candidates)) return { text: '', reasoning: '' };
-  const candidate = payload.candidates.find(isRecord);
-  if(candidate?.finishReason==='MALFORMED_FUNCTION_CALL')throw new Error('模型工具调用格式无效（MALFORMED_FUNCTION_CALL），未执行工具；请明确重试');
+  if (!isRecord(payload)) return { text: '', reasoning: '' };
+  assertGeminiResponse(inspectGeminiResponse(payload,geminiTokenUsage(isRecord(payload.usageMetadata)?payload.usageMetadata:undefined)));
+  const candidate = Array.isArray(payload.candidates)?payload.candidates.find(isRecord):undefined;
   if (!candidate || !isRecord(candidate.content) || !Array.isArray(candidate.content.parts)) {
     return { text: '', reasoning: '' };
   }

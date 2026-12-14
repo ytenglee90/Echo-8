@@ -20,7 +20,7 @@ for (const expiredAtStartup of [true, false]) test(`Cloudflare reconnect is reac
   await expect(library.getByRole('button', { name: '重新连接', exact: true })).toHaveCount(0);
   await library.press('Escape');
   await page.getByRole('button', { name: '新建文本', exact: true }).click();
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
   await page.getByRole('button', { name: '命令面板', exact: true }).click();
   const palette = page.getByRole('dialog', { name: '命令面板' });
   await palette.getByRole('textbox', { name: '搜索命令' }).fill('云同步设置');
@@ -38,8 +38,8 @@ for (const expiredAtStartup of [true, false]) test(`Cloudflare reconnect is reac
   await expect(page.getByRole('region', { name: 'Echo-8 书库' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Echo-8 书库' }).getByRole('button', { name: '重新连接', exact: true })).toHaveCount(0);
   await page.getByRole('region', { name: 'Echo-8 书库' }).press('Escape');
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
   await page.locator('.canvas-surface').click({ position: { x: 1100, y: 600 } });
   await page.keyboard.press('Control+z');
-  await expect(page.locator('.text-node-card')).toHaveCount(2);
+  await expect(page.locator('.text-node-card')).toHaveCount(0);
 });

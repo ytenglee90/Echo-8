@@ -94,10 +94,22 @@ export interface ContentMetricsSnapshotV3 extends ContentMetricsSnapshotV2 {
   byNode: Record<string, ContentNodeMetricsV3>;
 }
 
+/** Readable Markdown text counts; utf16Units continues to describe raw storage. */
+export interface ContentMetricsSnapshotV4 extends ContentMetricsSnapshotV3 {
+  projection: 'markdown-text@1';
+}
+declare module './messages.ts' {
+  interface ApplicationCapabilityMap {
+    'content.metrics@4': import('./messages.ts').MessageContract<ContentMetricsRequest, ContentMetricsSnapshotV4>;
+  }
+}
+
 export interface NodePosition {
   id: string;
   x: number;
   y: number;
+  /** Optional geometry/entity revision captured by a shared selection move. */
+  expectedRevision?: number;
 }
 
 export interface ContentMovePlanRequest {

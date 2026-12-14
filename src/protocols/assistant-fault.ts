@@ -11,3 +11,12 @@ export class AssistantFault extends Error {
  }
 }
 export const invalidAssistantArgument=(code:string,message:string)=>new AssistantFault(code,message,'invalid-arguments','correct-arguments');
+
+/** Host parser proof: the malformed model response was never admitted as a local tool call. */
+export const isModelToolFormatFault=(error:unknown):error is AssistantFault=>error instanceof AssistantFault&&error.failure.code==='provider-tool-format-invalid';
+
+/** Only explicit daily-limit evidence; a bare 429 may instead be a minute limit. */
+export const isDailyProviderQuotaMessage=(detail:string):boolean=>/GenerateRequestsPerDay|(?:requests?|tokens?)\s+per\s+day\s+(?:limit|quota)\s+(?:was\s+)?(?:exceeded|exhausted)|(?:daily\s+(?:request\s+)?(?:quota|limit))[^.\n]{0,40}(?:exceeded|exhausted)|每日请求配额已(?:用尽|耗尽)/iu.test(detail.slice(0,65536));
+/** Compatible projection of older typed 429 records; this never authorizes a retry. */
+export const isDailyProviderQuota=(failure:AssistantFailure|undefined,detail=''):boolean=>failure?.code==='provider-quota-daily'||failure?.code==='provider-http-429'&&isDailyProviderQuotaMessage(detail);
+export const DAILY_PROVIDER_QUOTA_HELP='模型平台每日请求额度已用尽，已有成果保留。等待平台额度恢复，或更换有可用额度的模型连接后，只重试失败助手。无需重建流程；增加本地 Token 预算不能恢复平台额度。';

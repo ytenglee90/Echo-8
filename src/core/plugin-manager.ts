@@ -588,6 +588,9 @@ export class PluginManager {
         contribute: (contribution: UIContribution) => {
           assertDeclared(manifest.ui, contribution.id, 'UI contribution');
           assertSlotPermission(manifest, contribution.slot);
+          if (contribution.command && !this.canDispatch(owner, contribution.command)) {
+            throw new Error(`${owner} did not declare UI command ${contribution.command}`);
+          }
           if (contribution.settings) {
             assertDeclared(manifest.commands, contribution.settings.openCommand, 'settings open command');
           }
@@ -596,6 +599,9 @@ export class PluginManager {
         action: (contribution: ActionContribution) => {
           assertDeclared(manifest.actions, contribution.id, 'action contribution');
           assertPermission(manifest, 'ui.action.register', `register action ${contribution.id}`);
+          if (!this.canDispatch(owner, contribution.command)) {
+            throw new Error(`${owner} did not declare action command ${contribution.command}`);
+          }
           if (contribution.localTool?.version === 2) {
             assertDeclared(manifest.commands, contribution.localTool.command, 'local action command');
           }
@@ -604,6 +610,9 @@ export class PluginManager {
         shortcut: (shortcut: ShortcutContribution) => {
           assertDeclared(manifest.shortcuts, shortcut.id, 'shortcut');
           assertPermission(manifest, 'ui.shortcut.register', `register shortcut ${shortcut.id}`);
+          if (shortcut.command && !this.canDispatch(owner, shortcut.command)) {
+            throw new Error(`${owner} did not declare shortcut command ${shortcut.command}`);
+          }
           track('shortcut', this.ui.registerShortcut(owner, shortcut));
         },
         validateShortcutOverrides: (overrides: ShortcutOverride[]) =>

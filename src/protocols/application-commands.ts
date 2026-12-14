@@ -15,7 +15,6 @@ declare module './commands.ts' {
     'ai.assistant.continueMemory': ValidatedCommand;
     'ai.assistant.delete': ValidatedCommand;
     'ai.assistant.focus': ValidatedCommand;
-    'ai.assistant.openNew': ValidatedCommand;
     'ai.assistant.openSession': ValidatedCommand;
     'ai.assistant.removeDeletedWindow': ValidatedCommand;
     'ai.assistant.setMemories': ValidatedCommand;

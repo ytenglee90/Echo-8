@@ -72,6 +72,9 @@ export interface CollaborationSequenceItem {
 }
 export interface CollaborationRun {
   version: 1; id: string; graph: CollaborationGraph; createdAt: number;
+  entry?:import('./ai-collaboration-entry.ts').CollaborationTaskEntry;
+  /** V2 starts continuously hand off validated results; groups are display-only, never write targets. */
+  automation?: {version:1;handoff:'automatic';outputGroups:Record<string,string>;submittedCardId?:string};
   state: 'running' | 'completed' | 'cancelled'; paused: boolean;
   definition?:CollaborationDefinition;
   engine?:AssistantEnginePlan;
@@ -81,6 +84,7 @@ export interface CollaborationRun {
 export interface CollaborationLinkLabels { version: 1; revision: number; values: Record<string, string>; sizes?: Record<string, { width: number; height: number }> }
 export interface CollaborationState { graph: CollaborationGraph; run?: CollaborationRun; takeover?:import('./assistant-workbench.ts').WorkflowTakeover;preparation?:{version:1;id:string;cardId?:string};editingId?: string; error?: string; linkLabels?: CollaborationLinkLabels }
 export interface CollaborationTaskKey { runId: string; cardId: string; attempt: string }
+export interface CollaborationStartFromV2 {cardId:string;expectedRevision:number;instruction?:string;providerId?:string;inputNodeIds?:string[]}
 export interface CollaborationInputsRequest { nodes: Array<{ title: string; body: string }> }
 export interface CollaborationReviseFailedRequest extends CollaborationTaskKey { instruction: string }
 export interface CollaborationRoleSync {roles:Array<{sessionId:string;agentOptions:AIAgentOptions;providerId?:string;memorySourceIds:string[]}>}
@@ -109,6 +113,8 @@ export const COLLABORATION_COMMANDS = [
   'ai.collaboration.plan@1',
   'ai.collaboration.syncRoles@1', 'ai.collaboration.applyRoles@1',
   'ai.collaboration.startFrom@1',
+  'ai.collaboration.start@2','ai.collaboration.startFrom@2',
+  'ai.collaboration.submitTask@1',
   'ai.collaboration.deliver@1',
   'ai.collaboration.loop.advance@1',
   'ai.collaboration.inputs@1', 'ai.collaboration.reviseFailed@1',
@@ -184,6 +190,9 @@ declare module './commands.ts' {
     'ai.collaboration.concurrency@1': CommandContract<{ limit: number }>;
     'ai.collaboration.start@1': CommandContract<undefined, string>;
     'ai.collaboration.startFrom@1': CommandContract<{ cardId: string }, string>;
+    'ai.collaboration.start@2': CommandContract<undefined, string>;
+    'ai.collaboration.startFrom@2': CommandContract<CollaborationStartFromV2, string>;
+    'ai.collaboration.submitTask@1': CommandContract<CollaborationStartFromV2 & {instruction:string}, string>;
     'ai.collaboration.prepare.cancel@1':CommandContract<{id:string}>;
     'ai.collaboration.control@1': CommandContract<{ runId: string; action: 'pause' | 'resume' | 'cancel' }>;
     'ai.collaboration.publish@1': CommandContract<CollaborationTaskKey>;

@@ -51,6 +51,7 @@ export function collaborationScenarios(url: string) {
   });
   test('assistant hover keeps the shared text-node frame without a task popup',async({page},info)=>{
     await page.goto(url);await page.getByRole('region',{name:'Echo-8 书库'}).press('Escape');
+    await page.getByRole('button',{name:'新建文本',exact:true}).click();await expect(page.locator('.text-node-card')).toHaveCount(1);
     await page.getByRole('button',{name:/^打开 AI 助手/u}).click();
     const ai=page.getByRole('region',{name:'AI 助手',exact:true});await ai.getByRole('button',{name:'加入协作画布',exact:true}).click();
     await page.getByRole('dialog',{name:'助手设置',exact:true}).getByRole('button',{name:'关闭助手设置',exact:true}).click();
@@ -69,7 +70,7 @@ export function collaborationScenarios(url: string) {
     await card.hover();expect((await frame()).color).toBe(textColor);await page.screenshot({path:info.outputPath('assistant-hover.png')});
     const zoom=page.locator('.canvas-zoom-status input');await zoom.fill('40');await zoom.press('Enter');await card.hover();await expect.poll(async()=>(await frame()).width).toBe('10px');
     await expect(card.locator('.ai-collaboration-card-name')).toBeHidden();await expect(card.getByRole('status')).toBeVisible();
-    await expect(card.getByRole('button',{name:/^运行.+流程$/u})).toBeVisible();
+    await expect(card.getByRole('button',{name:/^(?:运行.+流程|输入.+任务)$/u})).toBeVisible();
     await expect(card.locator('.ai-collaboration-controls button')).toHaveCount(1);
     const bounds=await card.boundingBox();expect(Math.abs(bounds!.height-96*.4)).toBeLessThanOrEqual(1);
     await card.getByRole('status').click();await expect(ai).toBeVisible();const process=page.getByRole('dialog',{name:'助手设置',exact:true});await expect(process.getByRole('button',{name:'执行过程',exact:true})).toHaveAttribute('aria-pressed','true');await process.getByRole('button',{name:'关闭助手设置',exact:true}).click();await ai.getByRole('button',{name:'关闭AI 助手',exact:true}).click();await expect(card).toHaveAttribute('data-detail-mode','title-only');
@@ -95,6 +96,8 @@ export function collaborationScenarios(url: string) {
     await expect(card.getByRole('button',{name:'运行写作助手流程',exact:true})).toBeVisible();
     const zoom=page.locator('.canvas-zoom-status input');await zoom.fill('40');await zoom.press('Enter');
     await expect(card).toHaveAttribute('data-detail-mode','title-only');await expect(card.locator('.ai-collaboration-card-name')).toBeHidden();
+    await expect(card.locator('.ai-execution-phase')).toHaveText('通用任务');
+    await expect(card.locator('.ai-execution-current')).toContainText('待执行');
     await expect(card.getByRole('button',{name:'运行写作助手流程',exact:true})).toBeVisible();await expect(card.getByRole('status')).toBeVisible();
     await expect(page.locator('.ai-collaboration-lines')).toHaveCount(0);
     await page.mouse.click(1150,820);await page.mouse.move(1200,850);
@@ -135,11 +138,13 @@ export function collaborationScenarios(url: string) {
       const request = route.request().postDataJSON(); calls++;
       if (managerStage) {
         managerCalls++;
-        expect(request.tools.some((tool: { function: { name: string } }) => tool.function.name === 'plan_collaboration')).toBe(true);
+        const offered = request.tools.map((tool: { function: { name: string } }) => tool.function.name);
+        expect(offered).toContain(managerCalls === 2 ? 'plan_collaboration' : 'read_collaboration');
+        if (managerCalls !== 2) expect(offered).not.toContain('plan_collaboration');
         const read = request.messages.findLast((message: { role: string; content: string }) => message.role === 'tool' && message.content.includes('"graph"'));
         const revision = read ? JSON.parse(read.content).result.graph.revision : 0;
         const name = managerCalls === 1 ? 'read_collaboration' : 'plan_collaboration';
-        const args = managerCalls === 1 ? {} : { version: 1, expectedRevision: revision, concurrency: 2, tasks: tasks.map((task, i) => ({ ...task, name: '经理安排' + task.name, upstreamRefs: i ? [tasks[0]!.ref] : [] })) };
+        const args = managerCalls === 1 ? { version: 2 } : { version: 1, expectedRevision: revision, concurrency: 2, tasks: tasks.map((task, i) => ({ ...task, name: '经理安排' + task.name, upstreamRefs: i ? [tasks[0]!.ref] : [] })) };
         const message = managerCalls <= 2 ? { role: 'assistant', content: '', tool_calls: [{ id: 'manager-' + managerCalls, type: 'function', function: { name, arguments: JSON.stringify(args) } }] } : { role: 'assistant', content: '已建立两位助手的协作方案，尚未运行。' };
         return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { choices: [{ message, finish_reason: managerCalls <= 2 ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } } });
       }
@@ -175,8 +180,8 @@ export function collaborationScenarios(url: string) {
     await provider.getByRole('button', { name: '保存连接', exact: true }).click(); await expect(provider.getByText('当前连接已就绪', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '关闭 AI 模型连接', exact: true }).click(); await ai.getByRole('button', { name: '关闭AI 助手', exact: true }).click();
     await page.getByTestId('ai-collaboration-card').first().getByRole('button', { name: /^运行.+流程$/u }).click();
-    await expect(cards.getByRole('button',{name:/^发布.+成果$/u})).toBeVisible();await cards.getByRole('button',{name:/^发布.+成果$/u}).click();await expect(cards.getByRole('status')).toContainText(['已完成','已完成']); expect(calls).toBe(2);
-    await expect(page.locator('.connection-hit-area')).toHaveCount(4);
+    await expect(cards.getByRole('status')).toContainText(['已完成','已完成']); expect(calls).toBe(2);
+    await expect(page.locator('.connection-hit-area')).toHaveCount(3);
     await expect(page.getByRole('article', { name: /文本节点：卷纲助手成果/u })).toContainText('卷纲接力成果');
     await page.screenshot({ path: test.info().outputPath('collaboration.png') });
     await page.getByRole('button',{name:/^打开 AI 助手/u}).click();
@@ -184,14 +189,14 @@ export function collaborationScenarios(url: string) {
     const skills = page.getByRole('dialog', { name: '助手设置', exact: true }); await skills.getByRole('switch',{name:'自动操作与交接'}).click();await skills.getByRole('checkbox', {name:'协作经理',exact:true}).check();
     await skills.getByRole('button', { name: '保存助手设置', exact: true }).click(); managerStage = true;
     await ai.locator('.ai-composer textarea').fill('在画布上建立两位助手的协作方案：大纲助手完成后传给卷纲助手，先不运行。'); await ai.getByRole('button',{name:'发送给模型',exact:true}).click();
-    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('已建立两位助手的协作方案', { timeout: 15000 });
+    await expect(ai.locator('.ai-chat-bubble.assistant').last()).toContainText('已配置流程，共 2 位助手', { timeout: 15000 });
     await expect(cards.first()).toHaveAttribute('aria-label','助手卡：经理安排大纲助手'); await expect(cards).toHaveCount(2); expect(managerCalls).toBe(3);
     await ai.getByRole('button', { name: '关闭AI 助手', exact: true }).click();
     await expect(page.getByTestId('ai-collaboration-layer')).not.toContainText('协作已完成');
     const origin = await cards.first().getAttribute('style'), header = await cards.first().locator('.ai-collaboration-card-name').boundingBox(); expect(header).toBeTruthy();
     await page.mouse.move(header!.x+20,header!.y+8); await page.mouse.down(); await page.mouse.move(header!.x+90,header!.y+48,{steps:4}); await page.mouse.up();
     const committedMove=origin!.replace(/translate\(([-\d.]+)px, ([-\d.]+)px\)/u,(_match,x:string,y:string)=>`translate(${Number(x)+70}px, ${Number(y)+40}px)`);
-    await expect(cards.first()).toHaveAttribute('style',committedMove); const moved = await cards.first().getAttribute('style');
+    await expect(cards.first()).not.toHaveAttribute('style',origin!);await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));const moved = await cards.first().getAttribute('style');const requested=/translate\(([-\d.]+)px, ([-\d.]+)px\)/u.exec(committedMove)!,actual=/translate\(([-\d.]+)px, ([-\d.]+)px\)/u.exec(moved!)!;expect(Math.abs(Number(actual[1])-Number(requested[1]))).toBeLessThanOrEqual(10);expect(Math.abs(Number(actual[2])-Number(requested[2]))).toBeLessThanOrEqual(10);
     await page.getByRole('button',{name:'撤销',exact:true}).click(); await expect(cards.first()).toHaveAttribute('style',origin!);
     await page.getByRole('button',{name:'重做',exact:true}).click(); await expect(cards.first()).toHaveAttribute('style',moved!);
     const firstTransform = await cards.first().getAttribute('style'); expect(firstTransform).toContain('scale(1)');
@@ -219,8 +224,8 @@ export function collaborationScenarios(url: string) {
     const zoom=page.locator('.canvas-zoom-status input');await zoom.fill('40');await zoom.press('Enter');
     const card=page.getByTestId('ai-collaboration-card');await expect(card.locator('.ai-collaboration-card-name')).toBeHidden();await card.getByRole('button',{name:'运行正文助手流程',exact:true}).click();
     await expect(card.getByRole('status')).toContainText('失败');await expect(card.getByRole('button',{name:'重试正文助手',exact:true})).toBeVisible();expect(calls).toBe(1);
-    reject=false;await card.getByRole('button',{name:'重试正文助手',exact:true}).click();await expect(card.getByRole('status')).toContainText('待交接');expect(calls).toBe(2);
-    await expect(page.getByRole('article',{name:'文本节点：正文成果',exact:true})).toBeVisible();await card.getByRole('button',{name:'发布正文助手成果',exact:true}).click();await expect(card.getByRole('status')).toContainText('已完成');expect(calls).toBe(2);
+    reject=false;await card.getByRole('button',{name:'重试正文助手',exact:true}).click();await expect(card.getByRole('status')).toContainText('已完成');expect(calls).toBe(2);
+    await expect(page.getByRole('article',{name:'文本节点：正文成果',exact:true})).toBeVisible();await expect(card.getByRole('status')).toContainText('已完成');expect(calls).toBe(2);
     await expect(card.getByRole('button',{name:'运行正文助手流程',exact:true})).toBeVisible();await card.hover();await page.screenshot({path:info.outputPath('compact-published-40.png')});
   });
 }

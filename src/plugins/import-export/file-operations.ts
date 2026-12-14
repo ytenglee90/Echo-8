@@ -10,7 +10,7 @@ import {
   safeLocalFilename,
 } from '../../protocols/files.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
-import { DEFAULT_TEXT_DOCUMENT_FORMAT, type TextFormattingSnapshot } from '../../protocols/formatting.ts';
+import { DEFAULT_TEXT_DOCUMENT_FORMAT } from '../../protocols/formatting.ts';
 import { isAbortError } from '../../services/abort.ts';
 import {
   assertNotAborted,
@@ -21,6 +21,7 @@ import { writeProjectToWritable } from './codec.ts';
 import { createDocx } from './docx.ts';
 import { readDocxPlainText } from './docx-import.ts';
 import { FileWriteCoordinator } from './file-write-coordinator.ts';
+import { MarkdownTextProjector } from '../../services/markdown-text.ts';
 
 const READ_WINDOW = 256 * 1024;
 const localTaskResults = new WeakMap<PluginContext, Map<string, LocalFileTaskResult>>();
@@ -54,6 +55,7 @@ export function cancelFileTask(context: PluginContext, taskId: string): boolean 
 }
 
 export interface TextReadResult {
+  revision: number;
   text: string;
   totalLength: number;
 }
@@ -305,6 +307,7 @@ async function buildTextArtifact(
 ): Promise<FileArtifact> {
   const parts: BlobPart[] = ['\uFEFF'];
   parts.push(`${node.title}\n\n`);
+  const projector = new MarkdownTextProjector();
   for (let start = 0; start < node.length; start += READ_WINDOW) {
     assertNotAborted(signal);
     const result = await context.capabilities.request<TextReadResult>('content.read@1', {
@@ -312,10 +315,12 @@ async function buildTextArtifact(
       start,
       length: Math.min(READ_WINDOW, node.length - start),
     }, signal);
-    parts.push(result.text);
+    if (result.revision !== node.revision) throw new Error('正文在导出期间发生变化，请重新导出');
+    for (const part of projector.push(result.text)) parts.push(part);
     onRead(result.text.length);
     await nextTaskTurn();
   }
+  parts.push(...projector.finish());
   if (node.length === 0) onRead(1);
   return { filename, mimeType: 'text/plain;charset=utf-8', blob: new Blob(parts, { type: 'text/plain;charset=utf-8' }) };
 }
@@ -357,6 +362,7 @@ export async function exportWord(
   const node = await resolveCurrentNode(context, summaries, requestedNodeId);
   if (!node) throw new Error('当前没有可以导出的文本节点');
   const parts: BlobPart[] = [];
+  const projector = new MarkdownTextProjector();
   let processed = 0;
   for (let start = 0; start < node.length; start += READ_WINDOW) {
     assertNotAborted(signal);
@@ -365,23 +371,14 @@ export async function exportWord(
       start,
       length: Math.min(READ_WINDOW, node.length - start),
     }, signal);
-    parts.push(result.text);
+    if (result.revision !== node.revision) throw new Error('正文在导出期间发生变化，请重新导出');
+    for (const part of projector.push(result.text)) parts.push(part);
     processed += result.text.length;
     report(node.length === 0 ? 0.8 : Math.min(0.8, processed / node.length * 0.8));
     await nextTaskTurn();
   }
-  let format = { ...DEFAULT_TEXT_DOCUMENT_FORMAT };
-  try {
-    const snapshot = await context.capabilities.request<TextFormattingSnapshot>(
-      'content.formatting@2',
-      { nodeId: node.id, start: 0, length: 0 },
-      signal,
-    );
-    format = snapshot.format;
-  } catch {
-    // Formatting is an optional capability; readable text still exports safely.
-  }
-  const blob = await createDocx(node.title, parts, format);
+  parts.push(...projector.finish());
+  const blob = await createDocx(node.title, parts, { ...DEFAULT_TEXT_DOCUMENT_FORMAT });
   assertNotAborted(signal);
   report(1);
   return { node, artifact: {

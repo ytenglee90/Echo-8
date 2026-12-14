@@ -1,5 +1,6 @@
 import {collaborationDependencies,type CollaborationCard,type CollaborationGraph,type CollaborationRun} from './ai-collaboration.ts';
 import {isRecord} from '../core/contracts.ts';
+import {collaborationForwardScope} from './ai-collaboration-entry.ts';
 import {collaborationLoopGroups,collaborationLoopDescendants,loopBlocksDependency,collaborationRunComplete} from './ai-collaboration-loop.ts';
 
 const scopes=collaborationLoopGroups;
@@ -55,6 +56,13 @@ export function collaborationLoopReady(run:CollaborationRun,controllerId:string)
   return !!group&&group.controllers[0]!.id===controllerId&&group.controllers.every(card=>{const state=run.loops?.[card.id],task=run.tasks[card.id];return state?.status==='active'&&task?.status==='published'&&state.processedAttempt!==task.attempt;})&&[...group.members].every(id=>run.tasks[id]?.status==='published')&&collaborationLoopDescendants(run.graph,controllerId).every(child=>run.loops?.[child.id]?.status==='passed');
 }
 export function assertCollaborationRunConstraints(configured:CollaborationGraph,run:CollaborationRun):void{
+  if(run.entry!==undefined){
+    const entry=run.entry,configuredCard=configured.cards.find(card=>card.id===entry?.cardId);
+    if(!run.automation||!isRecord(entry)||entry.version!==1||!configuredCard||!Array.isArray(entry.upstreamIds)||JSON.stringify(entry.upstreamIds)!==JSON.stringify(configuredCard.upstreamIds)||Object.keys(entry).some(key=>!['version','cardId','upstreamIds'].includes(key)))throw new Error('卡片任务入口版本或绑定无效，已保留原数据');
+    const expected=collaborationForwardScope(configured,entry.cardId);
+    if(JSON.stringify(expected.cards.map(card=>[card.id,card.upstreamIds]))!==JSON.stringify(run.graph.cards.map(card=>[card.id,card.upstreamIds])))throw new Error('卡片任务执行范围已变化，请重新发送任务');
+  }
+  if(run.automation!==undefined){const mode=run.automation;if(!isRecord(mode)||mode.version!==1||mode.handoff!=='automatic'||!isRecord(mode.outputGroups)||Object.keys(mode.outputGroups).length>100||Object.entries(mode.outputGroups).some(([id,group])=>!run.graph.cards.some(c=>c.id===id)||typeof group!=='string'||!group.length||group.length>200)||(mode.submittedCardId!==undefined&&!run.graph.cards.some(c=>c.id===mode.submittedCardId)))throw new Error('自动流程展示协议不受支持，已保留原数据');}
   for(const task of Object.values(run.tasks))if(task.previousOutputs!==undefined){
     const previous=task.previousOutputs;
     if(!isRecord(previous)||previous.version!==1||!Array.isArray(previous.sources)||previous.sources.length>20||new Set(previous.sources.map(s=>s?.id)).size!==previous.sources.length||previous.sources.some(s=>!isRecord(s)||typeof s.id!=='string'||!s.id.length||s.id.length>200||s.kind!=='text'||typeof s.title!=='string'||!Number.isSafeInteger(s.revision)||s.revision<0||!Number.isSafeInteger(s.length)||s.length<0||s.length>100000||s.content!==undefined&&(!isRecord(s.content)||s.content.version!==1||s.content.field!=='title'||s.content.nodeRevision!==s.revision)))throw new Error('上轮成果参考版本或来源无效，已保留原数据');

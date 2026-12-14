@@ -11,7 +11,7 @@ import { PALETTE_PRESETS } from '../src/plugins/palette/presets.ts';
 import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
 import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
-import { workspaceCatalogIntent } from '../src/services/workspace-catalog-intent.ts';
+import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
 import type { PalettePanelState, PalettePresetId } from '../src/protocols/appearance.ts';
 import type { ConnectionAppearanceSnapshot } from '../src/protocols/connections.ts';
 import type { CanvasControlState } from '../src/protocols/canvas-control.ts';

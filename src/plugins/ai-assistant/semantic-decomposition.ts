@@ -1,12 +1,12 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
-import { readSemanticIntents, type SemanticIntentGraph } from '../../services/semantic-intents.ts';
+import { readSemanticIntents, type SemanticIntentGraph } from './language/semantic-intents.ts';
 import { workspaceRequirements } from '../../services/workspace-semantic-plan.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import { withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
 import { OPERATION_LOG_STAGE_V2, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
-import { compileWorkspaceLanguage } from '../../services/workspace-language.ts';
-import { preservesKnownWorkspaceActions } from '../../services/workspace-known-actions.ts';
+import { compileWorkspaceLanguage } from './language/workspace-language.ts';
+import { preservesKnownWorkspaceActions } from './language/workspace-known-actions.ts';
 import type { AIWorkflowBudget } from './workflow-budget.ts';
 import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
 

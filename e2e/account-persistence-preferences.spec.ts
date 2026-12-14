@@ -76,6 +76,8 @@ test('multiple phrases and legacy layout entries remain manageable without a def
     await legacyEdit.getByRole('button', { name: '保存修改', exact: true }).click();
     await expect.poll(() => read().entries).toHaveLength(3);
     await panel.getByRole('button', { name: '关闭指令与偏好' }).click();
+    await page.getByRole('button', { name: '新建文本', exact: true }).click();
+    await page.getByRole('button', { name: '新建文本', exact: true }).click();
     await command(page, '全选画布节点');
     await page.getByRole('button', { name: /^打开 AI 助手/u }).click();
     const ai = page.getByRole('region', { name: 'AI 助手', exact: true });
@@ -193,6 +195,8 @@ test('assistant phrases are learned from a correction, confirmed in settings, an
     await restored.getByRole('button', { name: '导出全部', exact: true }).click();
     expect((await download).suggestedFilename()).toMatch(/\.json$/u);
     await restored.getByRole('button', { name: '关闭指令与偏好' }).click();
+    await second.getByRole('button', { name: '新建文本', exact: true }).click();
+    await second.getByRole('button', { name: '新建文本', exact: true }).click();
     await command(second, '全选画布节点');
     await second.getByRole('button', { name: /^打开 AI 助手/u }).click();
     const restoredAssistant = second.getByRole('region', { name: 'AI 助手', exact: true });
@@ -299,7 +303,7 @@ test('concurrent device preference edits retain local choices until explicit acc
     expect(JSON.parse(String(a.stored()?.body_json)).autosaveIntervalMs).toBe(0);
     await second.getByRole('button', { name: '使用账号保存设置', exact: true }).click();
     await command(second, '书籍与恢复设置'); await expect(interval(second)).toHaveValue('0');
-    await expect(second.locator('.text-node-card')).toHaveCount(2);
+    await expect(second.locator('.text-node-card')).toHaveCount(0);
   } finally { await a.close(); }
 });
 
@@ -328,7 +332,7 @@ test('a failed account preference write rolls back both local policies and reten
     await command(second, '书籍与恢复设置');
     await expect(interval(second)).toHaveValue('60000'); await expect(retention(second)).toHaveValue('none');
     await expect(second.locator('.recovery-row')).toHaveCount(9);
-    await expect(second.locator('.text-node-card')).toHaveCount(2);
+    await expect(second.locator('.text-node-card')).toHaveCount(0);
     await second.reload(); await second.getByRole('region', { name: 'Echo-8 书库' }).press('Escape');
     await command(second, '书籍与恢复设置');
     await expect(interval(second)).toHaveValue('0'); await expect(retention(second)).toHaveValue('8');

@@ -1,9 +1,6 @@
-export interface SpatialBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import { boundsIntersect, type WorldBounds } from '../protocols/viewport.ts';
+
+export type SpatialBounds = WorldBounds;
 
 interface IndexedItem<T> {
   item: T;
@@ -62,7 +59,7 @@ export class SpatialHashIndex<T> {
     const result: T[] = [];
     for (const id of candidates) {
       const entry = this.items.get(id);
-      if (entry && intersects(normalized, entry.bounds)) result.push(entry.item);
+      if (entry && boundsIntersect(normalized, entry.bounds)) result.push(entry.item);
     }
     return result;
   }
@@ -104,9 +101,4 @@ function normalizeBounds(bounds: SpatialBounds): SpatialBounds {
     width: Math.abs(bounds.width),
     height: Math.abs(bounds.height),
   };
-}
-
-function intersects(left: SpatialBounds, right: SpatialBounds): boolean {
-  return left.x <= right.x + right.width && left.x + left.width >= right.x &&
-    left.y <= right.y + right.height && left.y + left.height >= right.y;
 }

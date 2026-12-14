@@ -15,7 +15,7 @@ export function createCommandPalettePlugin(view?: unknown): PluginDefinition {
       queries: ['commandPalette.state'],
       asks: ['commandPalette.state', 'system.actions', 'system.shortcuts'],
       ui: ['command-palette.open-button', 'command-palette.view'],
-      shortcuts: ['command-palette.open-shortcut', 'command-palette.close-shortcut'],
+      shortcuts: ['command-palette.open-shortcut'],
       permissions: [
         'store.own.read',
         'store.own.write',
@@ -88,13 +88,6 @@ export function createCommandPalettePlugin(view?: unknown): PluginDefinition {
         chord: 'mod+k',
         command: 'commandPalette.open',
         label: '打开命令面板',
-      });
-      context.ui.shortcut({
-        id: 'command-palette.close-shortcut',
-        command: 'commandPalette.close',
-        label: '关闭命令面板',
-        category: '系统',
-        allowInEditable: true,
       });
     },
   };

@@ -37,10 +37,7 @@
 }
 .ai-memory-daily-action > button { min-width: 94px; }
 .ai-memory-save-progress { color: var(--ink) !important; font-weight: 650; }
-.ai-memory-selection-summary { align-items: center; min-height: 48px; padding: 10px 12px; }
 .ai-memory-center-candidates > details > summary { min-height: 58px; padding: 11px 13px; }
-.ai-memory-candidates-content { padding: 12px 13px 13px; }
-.ai-memory-maintenance { padding: 11px 13px; }
 .ai-memory-filter { margin-top: 14px; }
 .ai-memory-filter input { height: 34px; padding: 0 11px; }
 .ai-memory-center-list { gap: 10px; margin-top: 12px; }
@@ -112,7 +109,6 @@
 .ai-memory-delete-action:focus-visible { background: color-mix(in srgb, var(--danger) 7%, var(--panel)) !important; }
 .ai-memory-primary-actions { justify-content: flex-end; }
 .ai-memory-primary-actions > button { min-height: 30px; }
-.ai-memory-entry-meta { max-width: none; }
 
 .ai-memory-delete-backdrop {
   position: fixed;
@@ -174,4 +170,3 @@
 .ai-memory-delete-dialog > footer > .ai-memory-delete-confirm:hover:not(:disabled),
 .ai-memory-delete-dialog > footer > .ai-memory-delete-confirm:focus-visible { background: color-mix(in srgb, var(--danger) 86%, black); }
 .ai-memory-delete-error { margin: 0 18px 13px; color: var(--danger); font-size: 12px; line-height: 1.45; }
-

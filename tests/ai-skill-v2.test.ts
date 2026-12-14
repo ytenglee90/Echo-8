@@ -158,7 +158,7 @@ test('real step receipts and native saved outputs distinguish review from comple
  const card=(await h.state()).graph.cards[0]!;await h.dispatch('ai.collaboration.start@1');
  const saved=await h.wait(s=>s.run?.tasks[card.id]?.status==='review'),task=saved.run!.tasks[card.id]!;
  const view=await h.ask<AIExecutionView>('ai.execution.state@1',{sessionId:card.sessionId});
- assert.equal(view.status,'review');assert.equal(view.label,'待交接 · 成果已保存');assert(view.steps.some(s=>s.kind==='save'&&s.status==='completed'));
+ assert.equal(view.status,'review');assert.equal(view.label,'待交接 · 请点击卡片交接成果');assert(view.steps.some(s=>s.kind==='save'&&s.status==='completed'));
  assert.equal(calls.length,1);assert(JSON.stringify(calls[0]).includes('CORE-OUTPUT-482'));assert(!JSON.stringify(calls[0]).includes('UNLOADED-EXAMPLE-592'));
  assert(view.outputs[0]?.id);assert.equal((await h.kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:view.outputs[0]!.id,start:0,length:100})).text,'# 大纲成果\nCORE-OUTPUT-482 保持输入事实。');
  const sequence=view.sequence;

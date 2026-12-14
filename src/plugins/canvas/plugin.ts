@@ -41,7 +41,7 @@ export const canvasPlugin: PluginDefinition = {
     namespaces: [VIEW_NAMESPACE, APPEARANCE_NAMESPACE],
     namespaceDomains: { [VIEW_NAMESPACE]: 'workspace', [APPEARANCE_NAMESPACE]: 'document' },
     sessionOnlyWorkspace: { [VIEW_NAMESPACE]: true },
-    requiresCapabilities: ['content.summaries@1', 'content.catalog@2', 'content.metrics@2'],
+    requiresCapabilities: ['content.summaries@1', 'content.catalog@2', 'content.metrics@4'],
     optionalCapabilities: [
       'content.summariesById@1',
       'content.canvasSummariesById@1',

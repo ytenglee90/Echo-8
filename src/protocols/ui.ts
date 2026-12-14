@@ -15,3 +15,5 @@ export function uiSurfaceRevealed(
 ): UISurfaceRevealedEvent {
   return { slot, owner, contributionId };
 }
+/** Metadata-only invalidation after plugin registration or a lifecycle transition. */
+export const PLUGIN_CATALOG_CHANGED = 'system.plugins.changed@1';

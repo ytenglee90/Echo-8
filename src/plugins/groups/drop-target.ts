@@ -4,7 +4,7 @@ import type {
   GroupDropTargetRequest,
   GroupRecord,
 } from '../../protocols/groups.ts';
-import { computeGroupBounds } from './layout.ts';
+import { computeGroupBounds, pointInsideBounds } from './layout.ts';
 
 export function resolveGroupDropTarget(
   groups: readonly GroupRecord[],
@@ -28,7 +28,7 @@ export function resolveGroupDropTarget(
     const members = group.memberIds.map((id) => nodeMap.get(id)).filter(Boolean) as ConnectionNodeGeometry[];
     if (members.length < 2) return [];
     const bounds = computeGroupBounds(members);
-    return pointInside(request.pointer, bounds) ? [{ group, area: bounds.width * bounds.height }] : [];
+    return pointInsideBounds(request.pointer, bounds) ? [{ group, area: bounds.width * bounds.height }] : [];
   });
   candidates.sort((left, right) => left.area - right.area ||
     right.group.updatedAt - left.group.updatedAt || left.group.id.localeCompare(right.group.id));
@@ -41,12 +41,4 @@ function isDropTargetRequest(value: GroupDropTargetRequest): boolean {
       value.nodeIds.every(id => typeof id === 'string') && new Set(value.nodeIds).size === value.nodeIds.length && value.nodeIds.includes(value.nodeId))) &&
     Number.isFinite(value.pointer?.x) &&
     Number.isFinite(value.pointer?.y);
-}
-
-function pointInside(
-  point: { x: number; y: number },
-  bounds: { x: number; y: number; width: number; height: number },
-): boolean {
-  return point.x >= bounds.x && point.x <= bounds.x + bounds.width &&
-    point.y >= bounds.y && point.y <= bounds.y + bounds.height;
 }

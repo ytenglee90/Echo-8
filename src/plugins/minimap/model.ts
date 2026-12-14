@@ -20,12 +20,19 @@ export function createMinimapPlugin(view?: unknown, toggle?: unknown): PluginDef
     }),
     start(context) {
       const isOpen = () => context.store.readValue<boolean>('minimap', 'open') ?? false;
+      const syncSurface = (open: boolean) => {
+        if (open) context.ui.activateSurface('canvas.navigation', 'minimap.view', 'minimap.close');
+        else context.ui.deactivateSurface('canvas.navigation', 'minimap.view');
+      };
       for (const type of ['minimap.toggle', 'minimap.open', 'minimap.close']) {
-        context.commands.register({ type, handle: () => ({ transaction: {
-          label: '切换画布小地图', history: false,
-          patches: [{ op: 'set', domain: 'workspace', namespace: 'minimap', key: 'open',
-            value: type === 'minimap.toggle' ? !isOpen() : type === 'minimap.open' }],
-        } }) });
+        context.commands.register({ type, handle: () => {
+          const open = type === 'minimap.toggle' ? !isOpen() : type === 'minimap.open';
+          syncSurface(open);
+          return { transaction: {
+            label: '切换画布小地图', history: false,
+            patches: [{ op: 'set', domain: 'workspace', namespace: 'minimap', key: 'open', value: open }],
+          } };
+        } });
       }
       context.capabilities.provide<undefined, MinimapState>({
         key: 'minimap.state@1', invoke: () => ({ open: isOpen() }),
@@ -38,6 +45,7 @@ export function createMinimapPlugin(view?: unknown, toggle?: unknown): PluginDef
         command: 'minimap.toggle', category: '画布', keywords: ['导航', '全貌', 'minimap'], priority: 70 });
       context.ui.shortcut({ id: 'minimap.toggle-shortcut', label: '打开或关闭小地图',
         command: 'minimap.toggle', category: '画布' });
+      syncSurface(isOpen());
     },
   };
 }

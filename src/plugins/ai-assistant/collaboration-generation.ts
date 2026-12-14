@@ -19,6 +19,7 @@ import {validSkillBatchRecovery} from './skill-scripts.ts';
 import {combinedAcceptance} from './engine/acceptance.ts';
 import {assertAcceptanceReport} from '../../protocols/skill-acceptance.ts';
 import {AssistantFault} from '../../protocols/assistant-fault.ts';
+import {inheritAgentInputBudget} from './agent-input-budget.ts';
 export {collaborationTextSnapshot,collaborationTextSources,collaborationMemorySources,assertCollaborationSources,readCollaborationSource} from './collaboration-sources.ts';
 export interface CollaborationGeneration {bodies:string[];result:AIGenerateResult;quality?:CollaborationQualityReceipt;loopVerdict?:CollaborationLoopVerdict}
 export type CollaborationProgress=(kind:AIExecutionKind,status:'running'|'completed',message?:string,resources?:string[])=>Promise<void>;
@@ -30,7 +31,7 @@ function candidateBodies(text:string,card:CollaborationCard):{bodies:string[];lo
  return {bodies:parsed.outputs.map(o=>o.body as string),...card.loop?{loopVerdict:parsed.loopVerdict as CollaborationLoopVerdict}:{}};
 }
 function contractBody(body:string,contracts:SkillOutputContract[]):string{
- if(!contracts.some(c=>c.kind==='json'))return body;
+ if(!contracts.some(c=>c.kind==='json'||Boolean(c.acceptance?.checks.length)))return body;
  const fenced=/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/iu.exec(body.trim());if(!fenced)return body;
  try{JSON.parse(fenced[1]!);return fenced[1]!;}catch{return body;}
 }
@@ -55,12 +56,12 @@ export async function generateCollaboration(context:PluginContext,card:Collabora
   }
   await assemblyOptions?.record?.(assembled.report,assembled.evidence);
   const send=generate??(request=>context.capabilities.request<AIGenerateResult>('ai.generate@1',request,signal));
-  const call:NonNullable<typeof generate>=async request=>{turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);const result=await send({...request,dispatchGuard:{version:1,beforeSend:async()=>{turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);await assertCollaborationSources(context,sources,signal);}}});turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);return result;};
+  const call:NonNullable<typeof generate>=async request=>{turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);const guarded={...request,dispatchGuard:{version:1 as const,beforeSend:async()=>{turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);await assertCollaborationSources(context,sources,signal);}}};inheritAgentInputBudget(request,guarded);const result=await send(guarded);turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);return result;};
   await progress?.('generate','running');await assertCollaborationSources(context,sources,signal);
   const validateCandidate=(text:string)=>{const candidate=candidateBodies(text,card);for(const raw of candidate.bodies){const body=contractBody(raw,outputContracts);for(const contract of outputContracts)assertOutputContract(body,contract);assertAcceptanceReport(body,combinedAcceptance(assembled.acceptance),[{id:'task',revision:0,text:card.instruction},...turnAssembly(prepared).skillScriptSources??[]],candidate.loopVerdict);}};
   const completed = await runReadOnlyAgent(context, prepared, request, undefined,
     next => call(next),
-    async () => { throw new Error('此任务仅允许明确绑定的输入和参考'); }, signal,async(name,status,message)=>{await progress?.('tool','completed',`${name} · ${status} · ${message}`.slice(0,400));},true,false,toolGuard,cardResultTool(card)&&request.tools?.some(t=>t.function.name==='submit_assistant_result')?{name:'submit_assistant_result',serialize:value=>serializeCardResult(value,card),legacy:text=>serializeLegacyCardResult(text,card)}:undefined,outputContracts.some(c=>c.kind==='json'||c.textRules?.length)||assembled.acceptance.some(a=>a.contract.checks.length)?validateCandidate:undefined);
+    async () => { throw new Error('此任务仅允许明确绑定的输入和参考'); }, signal,async(name,status,message)=>{await progress?.('tool','completed',`${name} · ${status} · ${message}`.slice(0,400));},true,false,toolGuard,cardResultTool(card)&&request.tools?.some(t=>t.function.name==='submit_assistant_result')?{name:'submit_assistant_result',serialize:value=>serializeCardResult(value,card),legacy:text=>serializeLegacyCardResult(text,card)}:undefined,outputContracts.some(c=>c.kind==='json'||c.textRules?.length)||assembled.acceptance.some(a=>a.contract.checks.length)?validateCandidate:undefined,false);
   let result = completed.result; signal.throwIfAborted();
   // A reported count for this exact request can replace the conservative estimate once.
   // Keep every message and source unchanged, and never use an estimated count to enlarge output.

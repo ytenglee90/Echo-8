@@ -40,6 +40,8 @@ import {
 import type {AIGenerateRequest,AIGenerateResult} from '../../protocols/ai.ts';
 import {estimateAITokens} from './evidence-boundaries.ts';
 import {networkRequestWasNotSent} from '../../services/network-request-error.ts';
+import {abortableDelay} from '../../services/async-control.ts';
+import {agentInputBudget,inheritAgentInputBudget} from './agent-input-budget.ts';
 import {
   changedCollaborationTasks,
   invalidateCollaboration,
@@ -158,14 +160,24 @@ export function registerCollaborationExecution(context:PluginContext,options:{cu
 
 /** All generation, review and correction calls share the same persistent run ledger. */
 export class AssistantUnsentAttemptError extends Error {constructor(cause:unknown){super(cause instanceof Error?cause.message:'暂停期间未发送请求',{cause});}}
-export function collaborationGenerateWithBudget(context:PluginContext,key:CollaborationTaskKey,leaseId:string,dispatch:PluginContext['commands']['dispatch'],signal:AbortSignal,verify?:()=>Promise<void>){let previousSend=false;return async(request:AIGenerateRequest):Promise<AIGenerateResult>=>{
+export function collaborationGenerateWithBudget(context:PluginContext,key:CollaborationTaskKey,leaseId:string,dispatch:PluginContext['commands']['dispatch'],signal:AbortSignal,verify?:()=>Promise<void>){let previousSend=false,providerRetries=0;const send=async(request:AIGenerateRequest):Promise<AIGenerateResult>=>{
  signal.throwIfAborted();await verify?.();const identity=(await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity;
  if(identity?.version!==1)throw new Error('缺少书籍执行身份，未调用模型');
- const requestId=createId('collaboration-request'),inputTokens=estimateAITokens(JSON.stringify(request.messages)+JSON.stringify(request.tools??[]));
+ const requestId=createId('collaboration-request'),inputTokens=agentInputBudget(request);
  const admission=await dispatch('ai.collaboration.request.admit@1',{...key,leaseId,requestId,inputTokens,outputTokens:request.maxOutputTokens,purpose:request.usageContext?.purpose??'answer'});if(!admission.admitted){const view=await context.queries.ask<CollaborationPolicyView>('ai.collaboration.policy@1');const error=new AssistantFault(view.ledger?.hold==='budget'?'flow-budget-exhausted':view.ledger?.hold==='stale'?'request-sources-stale':'request-admission-paused',admission.reason??'流程预算未允许本次请求',view.ledger?.hold==='budget'?'budget':view.ledger?.hold==='stale'?'stale-evidence':'unavailable','stop');if(!previousSend&&view.runId===key.runId&&view.runState==='running'&&view.paused&&view.ledger?.hold!=='budget'&&view.ledger?.hold!=='stale')throw new AssistantUnsentAttemptError(error);throw error;}
  let sent=false;
  const settle=async(values:Omit<CollaborationRequestSettlement,'runId'|'requestId'>)=>{const input:CollaborationBoundSettlement={version:2,...key,leaseId,requestId,identity,...values};if(signal.aborted){context.commands.defer('ai.collaboration.request.settle@2',input);return;}await dispatch('ai.collaboration.request.settle@2',input);};
  try{signal.throwIfAborted();await context.capabilities.request('persistence.barrier@1',undefined,signal);await verify?.();signal.throwIfAborted();sent=true;const result=await context.capabilities.request<AIGenerateResult>('ai.generate@1',{...request,inspection:{sessionId:request.usageContext?.sessionId??'',userTurn:0,workflow:{version:1,...key,requestId}},transportPolicy:{version:1,maxAttempts:1},dispatchGuard:{version:1,beforeSend:async()=>{signal.throwIfAborted();await request.dispatchGuard?.beforeSend();await verify?.();const current=await context.queries.ask<import("../../protocols/ai-collaboration.ts").CollaborationState>("ai.collaboration.state@1");const run=current.run,task=run?.tasks[key.cardId];if(!run||run.id!==key.runId||run.state!=="running"||run.paused||!task||task.attempt!==key.attempt||task.status!=="running"||task.stale)throw new Error("排队期间执行已暂停、过期或取消，未发送请求");const invalid=await changedCollaborationTasks(context,run);if(invalid.size)throw new Error("排队期间输入或成果已变化，未发送请求");await assertCollaborationBindings(context,current.graph,run);}}},signal);const usage=result.usage,valid=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0,estimated=!valid(usage?.inputTokens)||!valid(usage?.outputTokens)||usage?.inputEstimated||usage?.outputEstimated;const tokens=(valid(usage?.inputTokens)?usage.inputTokens:inputTokens)+(valid(usage?.outputTokens)?usage.outputTokens:estimateAITokens(result.text+JSON.stringify(result.toolCalls??[])));
    previousSend=true;await settle({tokens,estimated:!!estimated,provider:result.provider,model:result.model});await verify?.();return result;
  }catch(error){const notSent=networkRequestWasNotSent(error);await settle(sent&&!notSent?{}:{tokens:0,estimated:false}).catch(()=>undefined);if(notSent&&!previousSend)throw new AssistantUnsentAttemptError(error);if(sent&&!notSent)previousSend=true;throw error;}
+};return async(request:AIGenerateRequest)=>{
+  for(;;)try{return await send(request);}catch(error){
+    signal.throwIfAborted();let fault:AssistantFault|undefined;
+    for(let depth=0,cause=error;depth<4&&cause instanceof Error;depth++,cause=cause.cause)if(cause instanceof AssistantFault){fault=cause;break;}
+    if(!fault||!/^provider-http-(?:502|503|504)$/u.test(fault.failure.code)||fault.failure.category!=='transient')throw error;
+    const view=await context.queries.ask<CollaborationPolicyView>('ai.collaboration.policy@1');
+    if(view.runId!==key.runId||view.runState!=='running'||view.paused||providerRetries>=Math.min(2,view.ledger?.policy.maxRetries??view.policy.maxRetries))throw error;
+    providerRetries++;await abortableDelay(4000*2**(providerRetries-1),signal);await verify?.();
+    const retry={...request,...request.usageContext?{usageContext:{...request.usageContext,purpose:'retry' as const}}:{}};inheritAgentInputBudget(request,retry);request=retry;
+  }
 };}

@@ -73,17 +73,17 @@ test('single, selected and clear operations preserve current document and undo a
   await manager.getByRole('button', { name: '清空恢复副本', exact: true }).click();
   await confirm.getByRole('button', { name: '确认删除', exact: true }).click();
   await expect(rows).toHaveCount(0);
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
   await page.reload();
   await page.getByRole('region', { name: 'Echo-8 书库' }).press('Escape');
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
   await command(page, '书籍与恢复设置');
   await expect(rows).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');
-  await expect(page.locator('.text-node-card')).toHaveCount(2);
+  await expect(page.locator('.text-node-card')).toHaveCount(0);
   await page.keyboard.press('Control+Shift+z');
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
@@ -180,5 +180,5 @@ test('deletion releases recovery-only chunks while preserving shared content and
   await manager.getByRole('button', { name: '预览并恢复', exact: true }).click();
   await expect(manager.getByText('恢复前预览', { exact: true })).toBeVisible();
   await manager.getByRole('button', { name: '确认恢复', exact: true }).click();
-  await expect(page.locator('.text-node-card')).toHaveCount(3);
+  await expect(page.locator('.text-node-card')).toHaveCount(1);
 });

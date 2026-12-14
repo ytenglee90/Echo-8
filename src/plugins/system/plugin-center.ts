@@ -1,7 +1,7 @@
 import type { PluginDefinition } from '../../core/contracts.ts';
 import { defineManifest } from '../manifest.ts';
 import { PluginCenterPanel } from './PluginCenterPanel.tsx';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
+import { PLUGIN_CATALOG_CHANGED, UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
 
 const PLUGIN_CENTER_NAMESPACE = 'pluginCenterUI';
 
@@ -15,9 +15,10 @@ export const pluginCenterPlugin: PluginDefinition = {
     dispatches: ['plugin.start', 'plugin.pause', 'plugin.stop', 'plugin.uninstall', 'pluginCenter.close', 'system.ui.openSettings@1'],
     queries: ['pluginCenter.state'],
     asks: ['system.plugins', 'pluginCenter.state'],
+    signals: [PLUGIN_CATALOG_CHANGED],
     ui: ['plugin-center.panel'],
     actions: ['plugin-center.open-action'],
-    shortcuts: ['plugin-center.open-shortcut', 'plugin-center.close-shortcut', 'plugin-center.settings-open-shortcut'],
+    shortcuts: ['plugin-center.open-shortcut', 'plugin-center.settings-open-shortcut'],
     permissions: [
       'store.own.read', 'store.own.write', 'ui.right.contribute',
       'ui.action.register', 'ui.shortcut.register', 'plugins.lifecycle.manage',
@@ -84,12 +85,6 @@ export const pluginCenterPlugin: PluginDefinition = {
       chord: 'mod+alt+p',
       command: 'pluginCenter.open',
       label: '打开插件中心',
-    });
-    context.ui.shortcut({
-      id: 'plugin-center.close-shortcut',
-      command: 'pluginCenter.close',
-      label: '关闭插件中心',
-      category: '系统',
     });
     if (isOpen()) context.ui.activateSurface('right.primary', 'plugin-center.panel', 'pluginCenter.close');
   },

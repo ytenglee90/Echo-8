@@ -10,12 +10,12 @@ import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.t
 import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
 import type { KnownCapabilityType } from '../src/protocols/messages.ts';
 import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
-import { readSemanticIntents, validateIntentMapping } from '../src/services/semantic-intents.ts';
+import { readSemanticIntents, validateIntentMapping } from '../src/plugins/ai-assistant/language/semantic-intents.ts';
 import { workspaceRequirements } from '../src/services/workspace-semantic-plan.ts';
 import { readTextComposition, readModelTextComposition, TEXT_COMPOSITION_ACTION, textCompositionSteps } from '../src/plugins/ai-assistant/text-composition.ts';
 import { buildBoundCanvasWritePlan } from '../src/plugins/ai-assistant/bound-canvas-write.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { compileWorkspaceLanguage } from '../src/services/workspace-language.ts';
+import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
 
 test('local source, transformation and result slots survive independent verbs, destination forms and field orders', () => {
   for (const verb of ['改写', '重写', '润色', '扩写', '精简', '总结', '概括', '翻译']) {

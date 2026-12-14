@@ -34,6 +34,8 @@ function invalidPlanReason(value:unknown):string {
   for(const [index,task]of value.tasks.entries()){
     if(!isRecord(task)){problems.push(`tasks[${index}]必须是对象`);continue;}
     const name=`tasks[${index}](${String(task.name??task.ref??'')})`;
+    for(const field of ['upstreamRefs','inputNodeIds','memorySourceIds'] as const)if(!Array.isArray(task[field]))problems.push(`${name}.${field}必须为数组；没有对应的已授权输入时填写[]，保留原任务目标、份数和其他字段`);
+    if(isRecord(task.agentOptions)&&!['auto','fast','standard','deep'].includes(String(task.agentOptions.mode)))problems.push(`${name}.agentOptions.mode只能为auto、fast、standard或deep`);
     if(task.loop!==undefined&&!isCollaborationLoop(task.loop))problems.push(`${name}.loop需要version=2、criteriaSource="skills"、entryId和maxRounds；验收规则来自所选技能，不填写criteria`);
     if(isRecord(task.sequence)&&Array.isArray(task.sequence.inputs)){
       const ids=task.sequence.inputs.map(input=>isRecord(input)?input.upstreamId:undefined);
@@ -45,11 +47,13 @@ function invalidPlanReason(value:unknown):string {
   return problems.slice(0,6).join('；')||'核对根version=1、expectedRevision非负整数、concurrency为1至8及非空tasks数量';
 }
 
-function managerSnapshot(state: CollaborationState, cursor = 0) {
-  const cards=state.graph.cards.slice(cursor,cursor+2).map(card=>({...card,instruction:card.instruction.slice(0,320),instructionTruncated:card.instruction.length>320,
+function managerSnapshot(state: CollaborationState, cursor = 0, summary = false) {
+  const cards=state.graph.cards.slice(cursor,cursor+(summary?8:2)).map(card=>summary?{id:card.id,sessionId:card.sessionId,name:card.name,upstreamIds:card.upstreamIds,
+    instructionConfigured:Boolean(card.instruction.trim()),inputNodeIds:card.inputNodeIds,outputTitles:card.outputTitles,skillIds:card.agentOptions.skillIds,loop:card.loop}:
+    ({...card,instruction:card.instruction.slice(0,320),instructionTruncated:card.instruction.length>320,
     legacyCheck:card.legacyCheck&&{...card.legacyCheck,criteria:card.legacyCheck.criteria.slice(0,240)}}));
   while(cards.length>1&&JSON.stringify(cards).length>30000)cards.pop();
-  return {graph:{...state.graph,cards,total:state.graph.cards.length},error:state.error,nextCursor:cursor+cards.length<state.graph.cards.length?cursor+cards.length:undefined,
+  return {...summary?{version:2,view:'summary',note:'仅元数据，未读取任务正文；需完整配置时以version:2,view:detail分页读取。'}:{},graph:{...state.graph,cards,total:state.graph.cards.length},error:state.error,nextCursor:cursor+cards.length<state.graph.cards.length?cursor+cards.length:undefined,
     run:state.run&&{loops:Object.fromEntries(cards.filter(card=>card.loop&&state.run?.loops?.[card.id]).map(card=>[card.id,{...state.run!.loops![card.id],history:state.run!.loops![card.id]!.history.slice(-2),previousCycles:state.run!.loops![card.id]!.previousCycles?.slice(-2),previousCycleTotal:state.run!.loops![card.id]!.previousCycles?.length??0}])),id:state.run.id,state:state.run.state,paused:state.run.paused,nextAction:state.run.state!=='running'?'report':state.run.paused?'resume':Object.values(state.run.tasks).some(task=>task.status==='failed')?'retry-failed':'wait-background',tasksScope:'page',summary:Object.values(state.run.tasks).reduce((counts,task)=>({...counts,[task.status]:(counts[task.status]??0)+1}),{} as Record<string,number>),tasks:Object.fromEntries(cards.map(card=>{
       const task=state.run!.tasks[card.id];return [card.id,task&&{cardId:card.id,attempt:task.attempt,status:task.status,error:task.error,stale:task.stale,staged:!!task.delivery,loopVerdict:task.loopVerdict,inputs:task.inputs.slice(0,20).map(collaborationReference),inputTotal:task.inputs.length,outputs:task.outputs,
         sequence:task.sequence&&{version:1,completed:task.sequence.completed.length,total:task.outputTargets?.titles.length??card.outputTitles.length},quality:task.quality&&{version:1,passed:task.quality.passed,checks:task.quality.checks.length,repairs:Math.max(0,...task.quality.checks.map(check=>check.round))}}];
@@ -67,12 +71,12 @@ export const COLLABORATION_TOOLS: AIToolDefinition[] = [
       tasks: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['ref','name','instruction','upstreamRefs','inputNodeIds','memorySourceIds','outputTitles','autoPublish','agentOptions'], properties: {
         ref: { type: 'string' }, name: { type: 'string' }, instruction: { type: 'string' }, upstreamRefs: { type: 'array', maxItems:32, uniqueItems:true, items: { type: 'string' }, description:'所有必须等待的上游助手任务ref，自动建立助手间实线。支持分支汇合：任务4依赖任务3和任务6时填写["3","6"]，两边全部发布成果后才执行任务4，并读取两边成果；任一失败或待发布时继续等待。不得形成循环。已有共同资料请用inputNodeIds或输入群组引用，资料连接不产生等待。' },
         inputNodeIds: { type: 'array', items: { type: 'string' }, description:'资料文字节点或文本框的真实ID，自动从输入端用虚线读取。' }, memorySourceIds: { type: 'array', items: { type: 'string' } }, outputTitles: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 },
-        autoPublish: { type: 'boolean' }, providerId: { type: 'string' }, objectBindings: objectBindingsSchema,
+        autoPublish: { type: 'boolean',description:'自动化流程填true；自动启动入口会连续交付已通过检查的成果。' }, providerId: { type: 'string' }, objectBindings: objectBindingsSchema,
         loop:loopSchema,
         insertion:{...insertionSchema,description:'旧包兼容字段，不决定当前线型。inputNodeIds及输入群组一律虚线读取，upstreamRefs一律实线任务；输出文字、文本框及群组一律虚线展示。'},
         sequence: {...sequenceSchema,description:'同一角色按outputTitles逐份生成，每份单独调用，仅自动读取上一份而非更早成果。inputs按当前成果序号选择上游，upstreamId使用上游ref，省略则全部。'},
         agentOptions: { type: 'object', additionalProperties: false, required: ['version','mode','skillIds'], properties: {
-          version: { type: 'integer', enum: [1] }, mode: { type: 'string', enum: ['auto','fast','standard','deep'] }, skillIds: { type: 'array', items: { type: 'string' }, maxItems: 3 } } },
+          version: { type: 'integer', enum: [1] }, mode: { type: 'string', enum: ['auto','fast','standard','deep'] }, skillIds: { type: 'array', items: { type: 'string' }, minItems:1,maxItems: 3,description:'填写真实可用技能ID。普通任务可选builtin/task-execution；循环验收必须选有明确验收步骤的技能。不能只填角色名或留空。' } } },
       } } },
     } } } },
   { type:'function',function:{name:'update_collaboration_task',description:'流程未运行时局部配置现有角色，保留会话；先读取配置修订。sequence.inputs的upstreamId用真实卡片ID。修改成果数量时同步更新逐项映射。',parameters:{type:'object',additionalProperties:false,required:['cardId','expectedRevision','changes'],properties:{cardId:{type:'string'},expectedRevision:{type:'integer'},changes:{type:'object',additionalProperties:false,properties:{name:{type:'string'},instruction:{type:'string',maxLength:16000},inputNodeIds:{type:'array',items:{type:'string'}},upstreamIds:{type:'array',items:{type:'string'}},outputTitles:{type:'array',items:{type:'string'}},outputNodeIds:{type:'array',items:{type:'string'}},memorySourceIds:{type:'array',items:{type:'string'}},providerId:{type:'string'},loop:{...loopSchema,type:['object','null'],description:loopSchema.description+'传null关闭此任务的循环。'},objectBindings:objectBindingsSchema,insertion:insertionSchema,sequence:sequenceSchema,autoPublish:{type:'boolean'}}}}}} },
@@ -108,11 +112,13 @@ export async function executeCollaborationTool(context: PluginContext, prepared:
     value={sourceId:input.sourceId,start:input.start,revision:source.revision,...source.content?{content:source.content}:{},text,dataOnly:true};
   }
   else if (call.name === 'read_collaboration') {
-    if (!isRecord(input) || Object.keys(input).some(k => k !== 'cursor') || input.cursor !== undefined && (!Number.isSafeInteger(input.cursor) || Number(input.cursor) < 0)) throw new Error('协作分页参数无效');
-    const snapshot=managerSnapshot(await context.queries.ask<CollaborationState>('ai.collaboration.state@1'),Number(input.cursor??0));
+    if (!isRecord(input) || Object.keys(input).some(k => !['cursor','version','view'].includes(k)) ||
+      input.version !== undefined && input.version !== 2 || input.view !== undefined && (input.version !== 2 || !['summary','detail'].includes(String(input.view))) ||
+      input.cursor !== undefined && (!Number.isSafeInteger(input.cursor) || Number(input.cursor) < 0)) throw new Error('协作分页参数无效');
+    const snapshot=managerSnapshot(await context.queries.ask<CollaborationState>('ai.collaboration.state@1'),Number(input.cursor??0),input.version===2&&input.view!=='detail');
     const catalog=await context.capabilities.request<import('../../protocols/ai.ts').AIProviderCatalog>('ai.provider.catalog@1',undefined,signal).catch(()=>undefined);
     const budget=await context.queries.ask<CollaborationPolicyView>('ai.collaboration.policy@1');
-    value={...snapshot,budget:budget.ledger,providers:catalog?.options.slice(0,12).map(({id,label,model,contextWindowTokens})=>({id,label,model,contextWindowTokens}))??[]};
+    value={...snapshot,executionPolicy:{revision:budget.revision,policy:budget.policy},budget:budget.ledger,providers:catalog?.options.slice(0,12).map(({id,label,model,contextWindowTokens})=>({id,label,model,contextWindowTokens}))??[]};
   }
   else {
     assertManagerWriteScope(prepared);
@@ -126,7 +132,7 @@ export async function executeCollaborationTool(context: PluginContext, prepared:
       if (!isCollaborationPlan(input)) throw new Error('协作方案结构无效：'+invalidPlanReason(input));
       if(input.tasks.some(task=>task.memorySourceIds.length))throw new Error('记忆授权不能由模型转授给新助手，请在目标助手记忆库逐卡勾选；本次未创建任务');
       const planned=await dispatch('ai.collaboration.plan@1', {...input,tasks:input.tasks.map(task=>({...task,providerId:task.providerId??prepared.providerProfileId}))}) as CollaborationState['graph'];
-      value={version:1,revision:planned.revision,concurrency:planned.concurrency,cards:planned.cards.map(({id,sessionId,name,upstreamIds,outputTitles})=>({id,sessionId,name,upstreamIds,outputTitles}))};
+      value={version:1,revision:planned.revision,concurrency:planned.concurrency,cards:planned.cards.map(({id,sessionId,name,upstreamIds,outputTitles,sequence,instruction})=>({id,sessionId,name,upstreamIds,outputTitles,instructionConfigured:Boolean(instruction.trim()),...sequence?{sequence}:{}}))};
     } else if(call.name==='update_collaboration_task'){
       if(!isRecord(input)||typeof input.cardId!=='string'||!Number.isSafeInteger(input.expectedRevision)||!isRecord(input.changes)||Object.keys(input.changes).some(key=>!['name','instruction','inputNodeIds','upstreamIds','outputTitles','outputNodeIds','memorySourceIds','providerId','loop','sequence','insertion','autoPublish','objectBindings'].includes(key)))throw new Error('任务修改参数无效');
       const state=await context.queries.ask<CollaborationState>('ai.collaboration.state@1'),card=state.graph.cards.find(card=>card.id===input.cardId);
@@ -137,7 +143,7 @@ export async function executeCollaborationTool(context: PluginContext, prepared:
     } else if (call.name === 'control_collaboration') {
       const control = input as { action?: string; runId?: string;cardId?:string;attempt?:string;instruction?:string;resume?:boolean } | null;
       if(control?.action&&control.action!=='start'&&typeof control.runId!=='string')throw new Error('control_collaboration '+control.action+' 缺少 runId：先 read_collaboration 读取当前 run.id，保留 cardId；修订 instruction 时还须当前 attempt。未执行任何操作。');
-      if (control?.action === 'start') {assertManagerStartScope(prepared);value = { runId: await dispatch('ai.collaboration.start@1'), state: '已提交执行，尚未完成' };}
+      if (control?.action === 'start') {assertManagerStartScope(prepared);value = { runId: await dispatch('ai.collaboration.start@2'), state: '已提交执行，尚未完成' };}
       else if (control && ['pause','resume','cancel'].includes(control.action ?? '') && typeof control.runId === 'string') {
         await dispatch('ai.collaboration.control@1', { runId: control.runId, action: control.action as 'pause' | 'resume' | 'cancel' }); value = managerSnapshot(await context.queries.ask<CollaborationState>('ai.collaboration.state@1'));
       } else if(control&&['retry','publish'].includes(control.action??'')&&typeof control.runId==='string'&&typeof control.cardId==='string'){

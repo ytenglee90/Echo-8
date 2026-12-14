@@ -1,6 +1,5 @@
 /* AI contribution inside the governed top toolbar. */
 .ai-toolbar-launcher { position: relative; display: flex; }
-.ai-toolbar-button-wrap { position: relative; display: flex; }
 .ai-toolbar-count {
   position: absolute;
   top: 1px;

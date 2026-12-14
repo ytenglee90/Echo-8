@@ -1,7 +1,7 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type { LocalLanguageResult } from '../../protocols/local-language.ts';
 import type { AIProviderCatalog } from '../../protocols/ai.ts';
-import { predictLocalIntent } from '../../services/local-intent-semantics.ts';
+import { predictLocalIntent } from './language/local-intent-semantics.ts';
 import { compileLocalClause, isLocalDiscussion, LOCAL_GROUP_CLAUSE, LOCAL_GROUP_PARTITION, localInstructionContext, splitLocalInstruction } from './local-instruction-parser.ts';
 import { isAbortError, isCapabilityUnavailable } from './runtime-errors.ts';
 import type { AITurnRoute } from './turn-route.ts';

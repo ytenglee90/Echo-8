@@ -12,10 +12,12 @@ import type {
   SearchResult,
   SearchHit,
   SearchStatus,
+  SearchOperationReceipt,
+  SearchOperationReference,
 } from '../../protocols/search.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import type { EditorContextSnapshot, EditorSelectionSnapshot } from '../../protocols/editor.ts';
-import { normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
+import { isFloatingRect, normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
 import { abortableDelay as waitForDelay } from '../../services/async-control.ts';
 import { isAbortError } from '../../services/abort.ts';
 import { defineManifest } from '../manifest.ts';
@@ -57,6 +59,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
   let expectedNavigationSelections: string[][] = [];
   let pendingNavigation: PendingReplacementNavigation | undefined;
   let highlightedHit: SearchHit | undefined;
+  const operations = new Map<string, { owner: string; receipt: SearchOperationReceipt }>();
   return {
     manifest: defineManifest('search-replace', '查找替换', {
       namespaces: [SEARCH_NAMESPACE],
@@ -78,10 +81,12 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
         'search.next',
         'search.setPanelRect',
         'search.run',
+        'search.cancelOperation@1',
         'search.replace',
         'search.replaceTargets',
       ],
       dispatches: ['search.close', 'search.run', 'editor.open', 'editor.revealRange', 'selection.set', 'selection.clear', 'canvas.focusEntity'],
+      queries: ['search.operationResult@1'],
       events: [
         'search.replaced',
         'content.changed',
@@ -114,7 +119,6 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
       actions: ['search.open-action'],
       shortcuts: [
         'search.open-shortcut',
-        'search.close-shortcut',
         'search.previous-shortcut',
         'search.next-shortcut',
       ],
@@ -141,6 +145,8 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
       expectedNavigationSelections = [];
       pendingNavigation = undefined;
       highlightedHit = undefined;
+      operations.clear();
+      context.resources.track('other', () => operations.clear());
       const isOpen = () => context.store.readValue<boolean>(SEARCH_NAMESPACE, 'open') ?? false;
       const readRect = () => normalizeFloatingRect(
         context.store.readValue(SEARCH_NAMESPACE, 'panelRect'),
@@ -158,8 +164,36 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
       const cancelActiveSearch = () => {
         const task = activeTask;
         activeTask = undefined;
+        const entry = task && operations.get(task.id);
+        if (entry?.receipt.state === 'running') entry.receipt.state = 'cancelled';
         task?.cancel();
       };
+      const invalidateOperations = () => {
+        for (const { receipt } of operations.values()) {
+          if (receipt.state === 'running' || receipt.state === 'ready') receipt.state = 'invalidated';
+        }
+      };
+      context.queries.register<SearchOperationReference, SearchOperationReceipt | undefined>({
+        type: 'search.operationResult@1', validate: isSearchOperationReference,
+        handle: (input, envelope) => {
+          const entry = operations.get(input.taskId);
+          return entry?.owner === envelope.sourcePlugin && entry.receipt.requestId === input.requestId
+            ? structuredClone(entry.receipt) : undefined;
+        },
+      });
+      context.commands.register<SearchOperationReference, { requested: boolean }>({
+        type: 'search.cancelOperation@1', validate: isSearchOperationReference,
+        handle: (input, envelope) => {
+          const entry = operations.get(input.taskId);
+          if (entry?.owner !== envelope.sourcePlugin || entry.receipt.requestId !== input.requestId ||
+            entry.receipt.state !== 'running' || activeTask?.id !== input.taskId) return { result: { requested: false } };
+          cancelActiveSearch();
+          latestResult = undefined;
+          context.signals.emit('search.results.clear', {});
+          context.signals.emit('search.status', { requestId: input.requestId, state: 'idle', message: '本次查找已取消' } satisfies SearchStatus);
+          return { result: { requested: true } };
+        },
+      });
       const cancelRefresh = () => {
         const task = refreshTask;
         refreshTask = undefined;
@@ -240,6 +274,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
         },
       });
       const invalidateAndRefresh = (message: string) => {
+        invalidateOperations();
         const request = latestRequest ? { ...latestRequest } : undefined;
         cancelActiveSearch();
         cancelRefresh();
@@ -429,11 +464,12 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
       context.commands.register<SearchRequest, { requestId: string; taskId: string }>({
         type: 'search.run',
         validate: isSearchRequest,
-        handle: (payload) => {
+        handle: (payload, envelope) => {
           debounceTask?.cancel();
           debounceTask = undefined;
           cancelRefresh();
           cancelActiveSearch();
+          invalidateOperations();
           latestRequest = { ...payload };
           const requestId = createId('search');
           const status: SearchStatus = { requestId, state: 'running', message: '正在按块扫描标题和正文' };
@@ -464,8 +500,14 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
             },
           });
           activeTask = task;
+          const receipt: SearchOperationReceipt = { version: 1, requestId, taskId: task.id, state: 'running' };
+          operations.set(task.id, { owner: envelope.sourcePlugin, receipt });
+          while (operations.size > 64) operations.delete(operations.keys().next().value!);
           void task.result.then(
             (result) => {
+              if (receipt.state === 'running') {
+                receipt.state = 'ready'; receipt.count = result.hits.length; receipt.truncated = result.truncated;
+              }
               if (activeTask?.id !== task.id) return;
               activeTask = undefined;
               latestResult = result;
@@ -479,6 +521,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
               void revealPendingResult(result);
             },
             (error) => {
+              if (receipt.state === 'running') receipt.state = isAbortError(error) ? 'cancelled' : 'failed';
               if (activeTask?.id !== task.id || isAbortError(error)) return;
               activeTask = undefined;
               context.signals.emit('search.status', {
@@ -494,6 +537,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
 
       context.signals.subscribe<SearchQueryPreview>('search.query.preview', (message) => {
         if (!isSearchQueryPreview(message.payload)) return;
+        invalidateOperations();
         pendingNavigation = undefined;
         latestResult = undefined;
         clearNavigation();
@@ -670,6 +714,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
         invalidateAndRefresh(`已替换 ${typeof payload.replaced === 'number' ? payload.replaced : 0} 处`);
       });
       context.events.subscribe('document.replaced', () => {
+        invalidateOperations();
         cancelActiveSearch();
         cancelRefresh();
         latestRequest = undefined;
@@ -754,13 +799,6 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
         label: '打开查找替换',
       });
       context.ui.shortcut({
-        id: 'search.close-shortcut',
-        command: 'search.close',
-        label: '关闭查找替换',
-        category: '查找替换',
-        allowInEditable: true,
-      });
-      context.ui.shortcut({
         id: 'search.previous-shortcut',
         chord: 'shift+f3',
         command: 'search.previous',
@@ -802,6 +840,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
       expectedNavigationSelections = [];
       pendingNavigation = undefined;
       highlightedHit = undefined;
+      operations.clear();
     },
   };
 }
@@ -837,6 +876,12 @@ function isSearchRequest(payload: unknown): payload is SearchRequest {
     typeof payload.matchCase === 'boolean' &&
     typeof payload.wholeWord === 'boolean'
   );
+}
+
+function isSearchOperationReference(value: unknown): value is SearchOperationReference {
+  return isRecord(value) && Object.keys(value).length === 2 &&
+    typeof value.requestId === 'string' && value.requestId.length > 0 && value.requestId.length <= 200 &&
+    typeof value.taskId === 'string' && value.taskId.length > 0 && value.taskId.length <= 200;
 }
 
 function isSearchQueryPreview(payload: unknown): payload is SearchQueryPreview {
@@ -932,8 +977,4 @@ function selectionSnapshotFromPayload(payload: unknown): SelectionSnapshot | und
 
 function sameIds(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((id, index) => id === right[index]);
-}
-
-function isFloatingRect(value: unknown): value is FloatingPanelRect {
-  return isRecord(value) && ['x', 'y', 'width', 'height'].every((key) => typeof value[key] === 'number');
 }

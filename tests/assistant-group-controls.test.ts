@@ -9,7 +9,7 @@ import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { referencedGroup } from '../src/services/group-references.ts';
+import { referencedGroup } from '../src/plugins/canvas-control/group-references.ts';
 import type { CanvasControlPlan, CanvasControlState } from '../src/protocols/canvas-control.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 import type { GroupRecord } from '../src/protocols/groups.ts';

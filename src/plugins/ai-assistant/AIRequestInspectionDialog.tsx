@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { AIRequestInspectionState } from '../../protocols/ai-request-inspection.ts';
 import { IconButton } from '../../ui/Icon.tsx';
+import { AIRequestBodyView } from './AIRequestBodyView.tsx';
 
 export function AIRequestInspectionDialog({ client }: { client: ViewClient }) {
   const [state, setState] = useState<AIRequestInspectionState>();
@@ -25,10 +26,9 @@ export function AIRequestInspectionDialog({ client }: { client: ViewClient }) {
           <h3>请求 {index + 1} · {new Date(request.timestamp).toLocaleString('zh-CN', { hour12: false })}</h3>
           <p>{request.method} {request.endpoint}</p>
           <details><summary>请求头（密钥已隐藏）</summary><pre>{JSON.stringify(request.headers, null, 2)}</pre></details>
-          {request.omitted ? <p>请求正文超过单条查看上限，本次未缓存。实际发送了 {request.bodyLength.toLocaleString()} 个字符。</p> : <pre aria-label="实际请求正文">{formatBody(request.body ?? '')}</pre>}
+          {request.omitted ? <p>请求正文超过单条查看上限，本次未缓存。实际发送了 {request.bodyLength.toLocaleString()} 个字符。</p> : <AIRequestBodyView body={request.body ?? ''} bodyLength={request.bodyLength} />}
         </section>)}
       </div>
     </section>
   </div>;
 }
-function formatBody(body: string): string { try { return JSON.stringify(JSON.parse(body), null, 2); } catch { return body; } }

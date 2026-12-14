@@ -8,6 +8,7 @@ import { defineManifest } from '../manifest.ts';
 import type { ShortcutCenterState } from './types.ts';
 import type {} from '../../protocols/shortcut-sync.ts';
 import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
+import { normalizeShortcutPreferences } from './shortcut-preferences.ts';
 
 export const SHORTCUT_CENTER_NAMESPACE = 'shortcutCenter';
 const SHORTCUT_PREFERENCE_KEY = 'shortcut-center.overrides@1';
@@ -35,7 +36,7 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
       asks: ['shortcuts.state', 'system.shortcuts', 'system.actions', 'system.preferences.get', 'system.plugins'],
       ui: ['shortcut-center.panel'],
       actions: ['shortcut-center.open-action'],
-      shortcuts: ['shortcut-center.open-shortcut', 'shortcut-center.close-shortcut'],
+      shortcuts: ['shortcut-center.open-shortcut'],
       permissions: [
         'store.own.read',
         'store.own.write',
@@ -154,14 +155,14 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
           Array.isArray(payload.overrides) && payload.overrides.every(isStoredShortcutOverride),
         handle: (payload) => overridesTransaction(
           '恢复个人快捷键设置',
-          context.ui.validateShortcutOverrides(payload.overrides),
+          context.ui.validateShortcutOverrides(normalizeShortcutPreferences(payload.overrides)),
         ),
       });
       context.commands.register({
         type: 'shortcuts.applyAccountSettings',
         validate: (payload): payload is import('../../protocols/shortcut-sync.ts').PersonalShortcutsSnapshot =>
           isRecord(payload) && Array.isArray(payload.overrides) && payload.overrides.every(isStoredShortcutOverride),
-        handle: payload => overridesTransaction('同步账号快捷键', context.ui.validateShortcutOverrides(payload.overrides)),
+        handle: payload => overridesTransaction('同步账号快捷键', context.ui.validateShortcutOverrides(normalizeShortcutPreferences(payload.overrides))),
       });
       context.events.subscribe('shortcuts.changed', () => {
         context.ui.shortcutOverrides(readOverrides());
@@ -200,13 +201,6 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
         command: 'shortcuts.open',
         label: '打开快捷键中心',
       });
-      context.ui.shortcut({
-        id: 'shortcut-center.close-shortcut',
-        command: 'shortcuts.close',
-        label: '关闭快捷键中心',
-        category: '系统',
-        allowInEditable: true,
-      });
 
       try {
         const stored = await context.queries.ask<unknown>('system.preferences.get', {
@@ -238,7 +232,7 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
 
 function normalizeStoredOverrides(value: unknown): ShortcutOverride[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(isStoredShortcutOverride).map((item) => ({ ...item }));
+  return normalizeShortcutPreferences(value.filter(isStoredShortcutOverride));
 }
 
 function isEnabledShortcutOverride(value: unknown): value is ShortcutOverride {

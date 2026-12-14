@@ -5,7 +5,7 @@ import {
   type AssistantPreferenceEntry, type AssistantPreferenceSnapshot, type AssistantPreferenceState, type AssistantPreferences, type AssistantInstruction,
 } from '../../protocols/assistant-preferences.ts';
 import type { WorkspaceActionIndex } from '../../protocols/workspace-actions.ts';
-import { assistantInstructionCatalog, preferenceActionLabel, preferenceInstruction } from '../../services/assistant-instructions.ts';
+import { assistantInstructionCatalog, preferenceActionLabel, preferenceInstruction } from './assistant-instructions.ts';
 import type { CanvasControlTaskState } from '../../protocols/canvas-control.ts';
 import { canvasRequestDisposition, naturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { isLocalDiscussion } from './local-instruction-parser.ts';

@@ -30,7 +30,6 @@ import {
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import type { GridArrangePlan, GridArrangePlanRequest } from '../../protocols/layout.ts';
 import { defineManifest } from '../manifest.ts';
-import { ONBOARDING_NODE_SEEDS } from './onboarding.ts';
 import {
   arrangeNodesInGrid,
 } from './grid-layout.ts';
@@ -168,6 +167,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       'content.metrics@1',
       'content.metrics@2',
       'content.metrics@3',
+      'content.metrics@4',
       'content.summariesById@1',
       'content.canvasSummariesById@1',
       'content.read@1',
@@ -1511,12 +1511,6 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
     };
     context.events.subscribe('document.replaced', migrateStorageAfterEvent);
     await context.commands.dispatch('content.migrateStorage');
-
-    if (Object.values(readNodes()).filter(isCanvasTextNode).length === 0) {
-      for (const seed of ONBOARDING_NODE_SEEDS) {
-        await context.commands.dispatch('node.seed', seed);
-      }
-    }
   },
   };
 }

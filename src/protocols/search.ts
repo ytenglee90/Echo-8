@@ -65,6 +65,31 @@ export interface SearchStatus {
   message?: string;
 }
 
+export interface SearchOperationReference {
+  requestId: string;
+  taskId: string;
+}
+
+/** Caller-scoped metadata for one search; never includes source text or matching passages. */
+export interface SearchOperationReceipt extends SearchOperationReference {
+  version: 1;
+  state: 'running' | 'ready' | 'failed' | 'cancelled' | 'invalidated';
+  count?: number;
+  truncated?: boolean;
+}
+
+declare module './messages.ts' {
+  interface ApplicationQueryMap {
+    'search.operationResult@1': MessageContract<SearchOperationReference, SearchOperationReceipt | undefined>;
+  }
+}
+
+declare module './commands.ts' {
+  interface ApplicationCommandMap {
+    'search.cancelOperation@1': CommandContract<SearchOperationReference, { requested: boolean }>;
+  }
+}
+
 export interface SearchNavigationSignal {
   nodeId: string;
   index: number;

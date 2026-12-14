@@ -1,3 +1,4 @@
+import { loadTextNodeFixture } from './helpers/text-node-fixture.ts';
 import {goToAssistantChat,openAssistantMemory} from './helpers/assistant-settings.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
@@ -7,8 +8,7 @@ async function openApplication(page: Page): Promise<void> {
   await page.goto('/');
   const library = page.getByRole('region', { name: 'Echo-8 书库' });
   await expect(library).toBeVisible();
-  await library.press('Escape');
-  await expect(page.getByRole('article', { name: /文本节点：/u })).toHaveCount(2);
+  await loadTextNodeFixture(page);
 }
 
 async function executeCommand(page: Page, label: string): Promise<void> {
@@ -158,6 +158,7 @@ async function readAnnotationMotionProbe(page: Page, key: string): Promise<Annot
 async function selectEditorRange(editor: Locator, start: number, end = start): Promise<void> {
   await editor.evaluate((element, input) => {
     const root = element as HTMLElement;
+    root.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     const locate = (offset: number) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let remaining = offset;
@@ -1152,7 +1153,7 @@ test('shell, canvas, editor and AI surfaces keep their visual contract', async (
   await expect(page).toHaveScreenshot('shell-editor-ai.png', {
     animations: 'disabled',
     caret: 'hide',
-    mask: [page.locator('.status-bar'), page.locator('.ai-status')],
+    mask: [page.locator('.ai-status')],
   });
 });
 
@@ -1493,9 +1494,9 @@ test('dragging one selected node into AI inserts every selected node reference',
   await expect(assistant.locator('.ai-composer')).toHaveClass(/reference-drop-ready/u);
   await page.mouse.up();
 
-  await expect.poll(() => composer.inputValue()).toContain('@[AI 助手使用指南]');
+  await expect.poll(() => composer.inputValue()).toContain('@[AI 助手测试指南]');
   const prompt = await composer.inputValue();
-  expect(prompt).toContain('@[画布基本操作指南]');
+  expect(prompt).toContain('@[画布基本测试指南]');
   expect(prompt.match(/@\[/gu)).toHaveLength(2);
   await expect.poll(async () => {
     const [firstAfter, secondAfter] = await Promise.all([first.boundingBox(), second.boundingBox()]);
@@ -1548,19 +1549,19 @@ test('ordinary and Shift double-clicks arbitrate editor panes and right-side pan
 
 test('node resize shows edge guides and snaps the resized frame to nearby nodes', async ({ page }) => {
   await openApplication(page);
-  // Keep the onboarding resize grip clear of the browser's bottom edge on short Windows displays.
+  // Keep the fixture resize grip clear of the browser's bottom edge on short Windows displays.
   const zoom = page.getByRole('textbox', { name: /画布缩放/u });
   await zoom.fill('80');
   await zoom.press('Enter');
   await expect(zoom).toHaveAttribute('aria-label', /80%/u);
   const first = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="AI 助手使用指南"]'),
+    has: page.locator('strong[title="AI 助手测试指南"]'),
   });
   const second = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="画布基本操作指南"]'),
+    has: page.locator('strong[title="画布基本测试指南"]'),
   });
   const [initialFirst,initialSecond]=await Promise.all([first.boundingBox(),second.boundingBox()]);
-  const resizeHandle = first.getByRole('button', { name: /调整AI 助手使用指南的大小/u });
+  const resizeHandle = first.getByRole('button', { name: /调整AI 助手测试指南的大小/u });
   const handleBox = await resizeHandle.boundingBox();
   expect(handleBox).not.toBeNull();
 
@@ -1586,10 +1587,10 @@ test('node resize shows edge guides and snaps the resized frame to nearby nodes'
 test('toolbar palette changes only the selected object and opens beside it', async ({ page }) => {
   await openApplication(page);
   const first = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="AI 助手使用指南"]'),
+    has: page.locator('strong[title="AI 助手测试指南"]'),
   });
   const second = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="画布基本操作指南"]'),
+    has: page.locator('strong[title="画布基本测试指南"]'),
   });
   const firstHeader = first.locator('header');
   const secondHeader = second.locator('header');
@@ -1667,7 +1668,7 @@ test('toolbar palette changes only the selected object and opens beside it', asy
 
 test('canvas cards convert to canvas-backed editable text boxes and remember both sizes', async ({ page }) => {
   await openApplication(page);
-  const originalTitle = 'AI 助手使用指南';
+  const originalTitle = 'AI 助手测试指南';
   const card = page.getByRole('article', { name: `文本节点：${originalTitle}`, exact: true });
   const originalSize = await card.evaluate((element) => ({
     width: Number.parseFloat((element as HTMLElement).style.width),
@@ -1880,7 +1881,7 @@ test('shortcut center exposes and applies the text-box presentation shortcut', a
   await expect(panel.getByRole('heading', { name: /节点与连线/u })).toBeVisible();
   await panel.getByRole('button', { name: '关闭快捷键中心', exact: true }).click();
 
-  const title = 'AI 助手使用指南';
+  const title = 'AI 助手测试指南';
   const card = page.getByRole('article', { name: `文本节点：${title}`, exact: true });
   await card.click();
   await page.keyboard.press('Control+Shift+9');
@@ -1890,12 +1891,12 @@ test('shortcut center exposes and applies the text-box presentation shortcut', a
 test('title-bar ports create persistent connections on facing left and right title edges', async ({ page }) => {
   await openApplication(page);
   const source = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="AI 助手使用指南"]'),
+    has: page.locator('strong[title="AI 助手测试指南"]'),
   });
   const target = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="画布基本操作指南"]'),
+    has: page.locator('strong[title="画布基本测试指南"]'),
   });
-  // Leave an exposed vertical lane for label editing; the onboarding card is much taller than an ordinary fixture.
+  // Leave an exposed vertical lane for label editing; the fixture card is much taller than an ordinary fixture.
   const initialZoom = page.getByRole('textbox', { name: /画布缩放/u });
   await initialZoom.fill('80');
   await initialZoom.press('Enter');
@@ -1941,7 +1942,7 @@ test('title-bar ports create persistent connections on facing left and right tit
   await page.mouse.down();
   await page.mouse.move(targetTitleBox!.x + 80, targetTitleBox!.y + 380, { steps: 8 });
   await page.mouse.up();
-  const sourcePort = source.getByRole('button', { name: '从AI 助手使用指南标题栏左侧连接', exact: true });
+  const sourcePort = source.getByRole('button', { name: '从AI 助手测试指南标题栏左侧连接', exact: true });
   await expect(sourcePort).toHaveCSS('outline-style', 'none');
   expect(await sourcePort.evaluate((element) => getComputedStyle(element, '::after').content)).toBe('none');
   const [sourcePortBox, targetBox] = await Promise.all([sourcePort.boundingBox(), target.boundingBox()]);
@@ -2230,8 +2231,8 @@ test('title-bar ports create persistent connections on facing left and right tit
 
 test('overlapping ordinary endpoints keep their port directions and solid target arrow', async ({ page }) => {
   await openApplication(page);
-  const sourceTitle = 'AI 助手使用指南';
-  const targetTitle = '画布基本操作指南';
+  const sourceTitle = 'AI 助手测试指南';
+  const targetTitle = '画布基本测试指南';
   const sourceCard = page.getByRole('article', { name: `文本节点：${sourceTitle}`, exact: true });
   const targetCard = page.getByRole('article', { name: `文本节点：${targetTitle}`, exact: true });
   await sourceCard.click();
@@ -2285,34 +2286,28 @@ test('overlapping ordinary endpoints keep their port directions and solid target
   expect(await renderedPath.evaluate((element) => getComputedStyle(element).fill)).toBe('none');
 });
 
-test('editor text color stays in the editor while canvas previews keep their default ink', async ({ page }) => {
+test('unified Markdown writing keeps paper ink and canvas preview colors', async ({ page }) => {
   await openApplication(page);
-  const card = page.getByRole('article', { name: /文本节点：AI 助手使用指南$/u });
+  const card = page.getByRole('article', { name: /文本节点：AI 助手测试指南$/u });
   const preview = card.getByRole('paragraph');
-  const defaultPreviewColor = await preview.evaluate((element) => getComputedStyle(element).color);
-
+  const defaultPreviewColor = await preview.evaluate(element => getComputedStyle(element).color);
   await preview.dblclick({ position: { x: 80, y: 80 } });
   const editor = page.locator('.editor-writing-area').first();
   await expect(editor).toBeVisible();
-  await page.getByRole('button', { name: '文字颜色', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: '颜色选择器' });
-  const red = picker.getByRole('spinbutton', { name: 'R 通道数值' });
-  const green = picker.getByRole('spinbutton', { name: 'G 通道数值' });
-  const blue = picker.getByRole('spinbutton', { name: 'B 通道数值' });
-  await red.fill('196');
+  await expect(page.getByRole('button', { name: '文字颜色', exact: true })).toHaveCount(0);
+  const sourceInk = await editor.evaluate(element => getComputedStyle(element).color);
+  await editor.fill('颜色检查');
+  await selectEditorRange(editor, 0, 2);
+  await page.getByRole('button', { name: 'Markdown 加粗', exact: true }).click();
+  await expect(editor).toHaveCSS('color', sourceInk);
   await expect(preview).toHaveCSS('color', defaultPreviewColor);
-  await green.fill('42');
-  await blue.fill('42');
-  await blue.press('Enter');
-
-  await expect(picker).toHaveCount(0);
-  await expect(editor).toHaveCSS('color', 'rgb(196, 42, 42)');
+  await expect(editor.locator('.markdown-bold')).toHaveText('颜色');
   await expect(preview).toHaveCSS('color', defaultPreviewColor);
 });
 
 test('default editor writing ink automatically follows dark and light paper backgrounds', async ({ page }) => {
   await openApplication(page);
-  const card = page.getByRole('article', { name: /文本节点：AI 助手使用指南$/u });
+  const card = page.getByRole('article', { name: /文本节点：AI 助手测试指南$/u });
 
   await executeCommand(page, '打开全局颜色设置');
   let panel = page.getByRole('region', { name: '全局颜色设置' });
@@ -2375,7 +2370,7 @@ test('canvas node, editor and selected-node counts use the same visible-characte
   await expect(page.locator('.toolbar-statistics')).toHaveText('1 / 1,005');
   await expect(page.locator('.toolbar-statistics')).toHaveAttribute(
     'title',
-    /包含标点和组合 Emoji，不含空格、制表符和换行/u,
+    /排除 Markdown 格式符号、链接地址与空白；包含标点和组合 Emoji/u,
   );
 });
 
@@ -2473,7 +2468,7 @@ test('selected and whole-canvas replacement remain usable after undo', async ({ 
   const replacementInput = panel.getByRole('textbox', { name: '替换为' });
   await searchInput.fill('指南');
   await searchInput.press('Enter');
-  const canvasGuideResult = panel.getByRole('option').filter({ hasText: '画布基本操作指南' });
+  const canvasGuideResult = panel.getByRole('option').filter({ hasText: '画布基本测试指南' });
   await expect(canvasGuideResult).toBeVisible();
   await canvasGuideResult.click();
   await expect(panel.getByRole('button', { name: '替换所选节点', exact: true })).toBeVisible();
@@ -2481,7 +2476,7 @@ test('selected and whole-canvas replacement remain usable after undo', async ({ 
   const bodyQuery = '新节点会出现在当前视图中间';
   await searchInput.fill(bodyQuery);
   await searchInput.press('Enter');
-  const bodyResult = panel.getByRole('option').filter({ hasText: '画布基本操作指南' });
+  const bodyResult = panel.getByRole('option').filter({ hasText: '画布基本测试指南' });
   await expect(bodyResult).toContainText('正文 1 处');
   await bodyResult.click();
   const nextButton = panel.getByRole('button', { name: '下一个', exact: true });
@@ -2503,11 +2498,11 @@ test('selected and whole-canvas replacement remain usable after undo', async ({ 
 
   await replacementInput.fill('手册');
   await panel.getByRole('button', { name: '替换所选节点', exact: true }).click();
-  await expect(page.getByRole('article', { name: /文本节点：画布基本操作手册/u })).toBeVisible();
-  await expect(page.getByRole('article', { name: /文本节点：AI 助手使用指南/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：画布基本测试手册/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：AI 助手测试指南/u })).toBeVisible();
 
   await page.keyboard.press('Control+z');
-  await expect(page.getByRole('article', { name: /文本节点：画布基本操作指南/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：画布基本测试指南/u })).toBeVisible();
   await expect(canvasGuideResult).toBeVisible();
   const canvas = page.locator('.canvas-surface');
   const canvasBox = await canvas.boundingBox();
@@ -2518,17 +2513,17 @@ test('selected and whole-canvas replacement remain usable after undo', async ({ 
 
   await replacementInput.fill('教程');
   await panel.getByRole('button', { name: '替换全画布', exact: true }).click();
-  await expect(page.getByRole('article', { name: /文本节点：画布基本操作教程/u })).toBeVisible();
-  await expect(page.getByRole('article', { name: /文本节点：AI 助手使用教程/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：画布基本测试教程/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：AI 助手测试教程/u })).toBeVisible();
 
   await page.keyboard.press('Control+z');
-  await expect(page.getByRole('article', { name: /文本节点：画布基本操作指南/u })).toBeVisible();
-  await expect(page.getByRole('article', { name: /文本节点：AI 助手使用指南/u })).toBeVisible();
-  await expect(panel.getByRole('option').filter({ hasText: '画布基本操作指南' })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：画布基本测试指南/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：AI 助手测试指南/u })).toBeVisible();
+  await expect(panel.getByRole('option').filter({ hasText: '画布基本测试指南' })).toBeVisible();
   await replacementInput.fill('终稿');
   await panel.getByRole('button', { name: '替换全画布', exact: true }).click();
-  await expect(page.getByRole('article', { name: /文本节点：画布基本操作终稿/u })).toBeVisible();
-  await expect(page.getByRole('article', { name: /文本节点：AI 助手使用终稿/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：画布基本测试终稿/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：AI 助手测试终稿/u })).toBeVisible();
 });
 
 test('selected and whole-canvas replacement refresh an already open editor', async ({ page }) => {
@@ -2539,7 +2534,7 @@ test('selected and whole-canvas replacement refresh an already open editor', asy
   const replacementInput = panel.getByRole('textbox', { name: '替换为' });
   await searchInput.fill('画布');
   await searchInput.press('Enter');
-  const result = panel.getByRole('option').filter({ hasText: '画布基本操作指南' });
+  const result = panel.getByRole('option').filter({ hasText: '画布基本测试指南' });
   await result.click();
   const nextButton = panel.getByRole('button', { name: '下一个', exact: true });
   await nextButton.click();
@@ -2552,7 +2547,7 @@ test('selected and whole-canvas replacement refresh an already open editor', asy
   await result.click();
   await replacementInput.fill('画面');
   await panel.getByRole('button', { name: '替换所选节点', exact: true }).click();
-  await expect(page.getByRole('article', { name: /文本节点：画面基本操作指南/u })).toBeVisible();
+  await expect(page.getByRole('article', { name: /文本节点：画面基本测试指南/u })).toBeVisible();
   await expect(editor).toContainText('画面');
   await expect(editor).not.toContainText('画布');
   await expect(editor).toHaveAttribute('data-content-revision', String(initialRevision + 1));
@@ -2569,7 +2564,7 @@ test('selected and whole-canvas replacement refresh an already open editor', asy
 
   await replacementInput.fill('场景');
   await panel.getByRole('button', { name: '替换全画布', exact: true }).click();
-  const renamedCard = page.getByRole('article', { name: /文本节点：场景基本操作指南/u });
+  const renamedCard = page.getByRole('article', { name: /文本节点：场景基本测试指南/u });
   await expect(renamedCard).toBeVisible();
   await expect(renamedCard.getByRole('paragraph')).not.toContainText('画布');
   await expect(editor).toHaveAttribute('data-content-revision', String(initialRevision + 1));
@@ -2584,7 +2579,7 @@ test('current replacement keeps next navigation after the replaced occurrence', 
   const searchInput = panel.getByRole('textbox', { name: '查找标题和正文' });
   await searchInput.fill('画布');
   await searchInput.press('Enter');
-  const result = panel.getByRole('option').filter({ hasText: '画布基本操作指南' });
+  const result = panel.getByRole('option').filter({ hasText: '画布基本测试指南' });
   await result.click();
   const nextButton = panel.getByRole('button', { name: '下一个', exact: true });
   await nextButton.click();
@@ -2614,7 +2609,7 @@ test('current replacement keeps previous navigation before the replaced occurren
   const searchInput = panel.getByRole('textbox', { name: '查找标题和正文' });
   await searchInput.fill('画布');
   await searchInput.press('Enter');
-  const result = panel.getByRole('option').filter({ hasText: '画布基本操作指南' });
+  const result = panel.getByRole('option').filter({ hasText: '画布基本测试指南' });
   await result.click();
   const nextButton = panel.getByRole('button', { name: '下一个', exact: true });
   await nextButton.click();
@@ -2641,11 +2636,11 @@ test('search navigation highlights title hits and opens the matching body editor
   await page.getByRole('button', { name: '查找替换', exact: true }).click();
   const panel = page.getByRole('region', { name: '查找与替换' });
   const searchInput = panel.getByRole('textbox', { name: '查找标题和正文' });
-  await searchInput.fill('画布基本操作指南');
+  await searchInput.fill('画布基本测试指南');
   await searchInput.press('Enter');
-  await expect(searchInput).toHaveValue('画布基本操作指南');
+  await expect(searchInput).toHaveValue('画布基本测试指南');
 
-  const result = panel.getByRole('option').filter({ hasText: '画布基本操作指南' });
+  const result = panel.getByRole('option').filter({ hasText: '画布基本测试指南' });
   await expect(result).toBeVisible();
   await expect(result).toContainText('标题 1 处');
   await expect(panel.getByRole('button', { name: '替换全画布', exact: true })).toBeVisible();
@@ -2656,14 +2651,14 @@ test('search navigation highlights title hits and opens the matching body editor
   await expect.poll(async () => Math.round((await result.boundingBox())?.height ?? 0)).toBe(72);
   await result.click();
 
-  const card = page.getByRole('article', { name: '已选中，文本节点：画布基本操作指南', exact: true });
+  const card = page.getByRole('article', { name: '已选中，文本节点：画布基本测试指南', exact: true });
   await expect(card).toHaveClass(/selected/u);
   await expect(result).toHaveAttribute('aria-selected', 'true');
   await expect(panel.getByRole('button', { name: '替换所选节点', exact: true })).toBeVisible();
 
   await panel.getByRole('button', { name: '下一个', exact: true }).click();
   const titleMatch = card.locator('.node-title-search-hit');
-  await expect(titleMatch).toHaveText('画布基本操作指南');
+  await expect(titleMatch).toHaveText('画布基本测试指南');
   await expect(titleMatch).toHaveCSS('background-color', 'rgb(10, 132, 255)');
   await expect(page.getByRole('region', { name: '文本编辑区' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: '替换当前一处', exact: true })).toBeVisible();
@@ -2672,7 +2667,7 @@ test('search navigation highlights title hits and opens the matching body editor
   await panel.getByRole('button', { name: '替换当前一处', exact: true }).click();
   const renamedCard = page.getByRole('article', { name: '已选中，文本节点：画布操作手册', exact: true });
   await expect(renamedCard).toBeVisible();
-  await expect(panel.getByRole('option').filter({ hasText: '画布基本操作指南' })).toHaveCount(0);
+  await expect(panel.getByRole('option').filter({ hasText: '画布基本测试指南' })).toHaveCount(0);
 
   const bodyQuery = '新节点会出现在当前视图中间';
   await searchInput.fill(bodyQuery);
@@ -2780,7 +2775,7 @@ test('completion leaves the caret outside its node link and rapid format changes
   await editor.pressSequentially('画布基');
   const completion = page.getByRole('listbox', { name: '文字补全候选' });
   await expect(completion).toBeVisible({ timeout: 10_000 });
-  await expect(completion.getByRole('option', { name: /画布基本操作指南/u }))
+  await expect(completion.getByRole('option', { name: /画布基本测试指南/u }))
     .toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
   await expect.poll(() => editor.evaluate((root) => {
@@ -2790,10 +2785,10 @@ test('completion leaves the caret outside its node link and rapid format changes
     range.selectNodeContents(root);
     range.setEnd(selection.focusNode, selection.focusOffset);
     return range.toString().length;
-  })).toBe('画布基本操作指南'.length);
+  })).toBe('画布基本测试指南'.length);
   await editor.pressSequentially('继续');
-  await expect(editor).toContainText('画布基本操作指南继续');
-  await expect(editor.locator('.text-assist-reference')).toHaveText('画布基本操作指南');
+  await expect(editor).toContainText('画布基本测试指南继续');
+  await expect(editor.locator('.text-assist-reference')).toHaveText('画布基本测试指南');
 
   // Exercise the browser-native fallback used by IME and engines that do not
   // consistently honour plaintext-only beforeinput cancellation. Even when
@@ -2819,96 +2814,43 @@ test('completion leaves the caret outside its node link and rapid format changes
       text: root.textContent,
     };
   });
-  expect(nativeFallback.reference).toBe('画布基本操作指南');
-  expect(nativeFallback.text).toBe('画布基本操作指南兼容继续');
+  expect(nativeFallback.reference).toBe('画布基本测试指南');
+  expect(nativeFallback.text).toBe('画布基本测试指南兼容继续');
 
   await editor.focus();
   await page.keyboard.press('Control+a');
-  await page.getByLabel('字号').selectOption('24');
-  await expect.poll(() => editor.locator('span').first().evaluate((element) => getComputedStyle(element).fontSize))
-    .toBe('24px');
+  await page.getByRole('button', { name: 'Markdown 加粗', exact: true }).click();
+  await expect(editor).toContainText('**画布基本测试指南兼容继续**');
   await editor.focus();
   await editor.press('End');
   await editor.pressSequentially('快速输入');
-  await page.getByLabel('字重').selectOption('600');
-  await editor.focus();
-  await editor.press('End');
+  await page.getByRole('button', { name: 'Markdown 斜体', exact: true }).click();
   await editor.pressSequentially('保持稳定');
   await expect(page.locator('.editor-error')).toHaveCount(0);
-  await expect(editor).toContainText('画布基本操作指南兼容继续快速输入保持稳定');
+  await expect(editor).toContainText('**画布基本测试指南兼容继续**快速输入*保持稳定*');
 });
 
-test('format brush waits for the final drag range and double click resets all formatting with one undo', async ({ page }) => {
+test('Markdown formatting keeps one selected range and toggles with a single undo', async ({ page }) => {
   await openApplication(page);
   await page.getByRole('button', { name: '新建文本', exact: true }).click();
-  const card = page.getByRole('article', { name: '文本节点：未命名节点', exact: true });
-  await card.getByRole('paragraph').dblclick({ position: { x: 80, y: 80 } });
+  await page.getByRole('article', { name: '文本节点：未命名节点', exact: true }).getByRole('paragraph').dblclick({ position: { x: 80, y: 80 } });
   const editor = page.locator('.editor-writing-area').first();
-  await editor.focus();
-  await editor.pressSequentially('源文字 保持原样 目标文本 结束');
+  await editor.fill('源文字 保持原样 目标文本 结束');
   await selectEditorRange(editor, 0, 3);
-  await page.getByLabel('字号', { exact: true }).selectOption('24');
-  await page.getByLabel('字重', { exact: true }).selectOption('900');
-  const styled = () => editor.locator('span').evaluateAll((spans) => spans
-    .filter((span) => getComputedStyle(span).fontSize === '24px')
-    .map((span) => span.textContent).join(''));
-  await expect.poll(styled).toBe('源文字');
-  for (const label of ['字号', '字重', '行距', '字距', '首行缩进', '段后空行']) {
-    await expect(page.getByLabel(label, { exact: true }).locator('option:not([disabled])')).toHaveCount(3);
-  }
-  const brush = page.locator('.format-brush-button');
-  await brush.click();
-  await expect(brush).toHaveAttribute('aria-pressed', 'true');
-  const points = await editor.evaluate((root) => {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const point = (offset: number) => {
-      walker.currentNode = root;
-      let node = walker.nextNode();
-      while (node) {
-        if (offset <= (node.textContent?.length ?? 0)) {
-          const range = document.createRange();
-          range.setStart(node, offset);
-          range.collapse(true);
-          const box = range.getBoundingClientRect();
-          return { x: box.x, y: box.y + box.height / 2 };
-        }
-        offset -= node.textContent?.length ?? 0;
-        node = walker.nextNode();
-      }
-      throw new Error('missing target text');
-    };
-    return { start: point(9), end: point(13) };
-  });
-  await page.mouse.move(points.start.x, points.start.y);
-  await page.mouse.down();
-  await page.mouse.move(points.end.x, points.end.y, { steps: 12 });
-  await expect(brush).toHaveAttribute('aria-pressed', 'true');
-  expect(await styled()).toBe('源文字');
-  await page.mouse.up();
-  await expect.poll(styled).toBe('源文字目标文本');
-  await expect(brush).toHaveAttribute('aria-pressed', 'false');
-  // A collapsed target keeps the brush armed; reverse selection applies only
-  // to the newly chosen text, even when it precedes the source.
-  await selectEditorRange(editor, 9, 13);
-  await brush.click();
-  await expect(brush).toHaveAttribute('aria-pressed', 'true');
-  await selectEditorRange(editor, 4);
-  await expect(brush).toHaveAttribute('aria-pressed', 'true');
-  await selectEditorRange(editor, 4, 8);
-  await expect.poll(styled).toBe('源文字保持原样目标文本');
-  await brush.dblclick();
-  await expect.poll(styled).toBe('');
+  const bold = page.getByRole('button', { name: 'Markdown 加粗', exact: true });
+  await bold.click();
+  await expect(editor).toHaveText('**源文字** 保持原样 目标文本 结束');
+  await expect.poll(() => editor.evaluate(() => getSelection()?.toString())).toBe('源文字');
+  await bold.click();
   await expect(editor).toHaveText('源文字 保持原样 目标文本 结束');
-  await expect(brush).toHaveAttribute('aria-pressed', 'false');
-  await editor.focus();
-  await page.keyboard.press('Control+z');
-  await expect.poll(styled).toBe('源文字保持原样目标文本');
-  await page.keyboard.press('Control+y');
-  await expect.poll(styled).toBe('');
+  await editor.press('Control+z');
+  await expect(editor).toHaveText('**源文字** 保持原样 目标文本 结束');
+  await editor.press('Control+y');
+  await expect(editor).toHaveText('源文字 保持原样 目标文本 结束');
   await expect(page.locator('.editor-error')).toHaveCount(0);
 });
 
-test('typing before a formatted range preserves its characters through newlines, paste, IME and reopen', async ({ page }) => {
+test('typing before Markdown preserves its source through newlines, paste, IME and reopen', async ({ page }) => {
   await openApplication(page);
   await page.getByRole('button', { name: '新建文本', exact: true }).click();
   const card = page.getByRole('article', { name: '文本节点：未命名节点', exact: true });
@@ -2917,10 +2859,8 @@ test('typing before a formatted range preserves its characters through newlines,
   await editor.focus();
   await editor.pressSequentially('前段格式保持末尾');
   await selectEditorRange(editor, 2, 6);
-  await page.getByLabel('字号', { exact: true }).selectOption('36');
-  const styled = () => editor.locator('span').evaluateAll((spans) => spans
-    .filter((span) => getComputedStyle(span).fontSize === '36px')
-    .map((span) => span.textContent).join(''));
+  await page.getByRole('button', { name: 'Markdown 加粗', exact: true }).click();
+  const styled = () => editor.evaluate(root => root.textContent?.includes('**格式保持**') ? '格式保持' : '');
   await expect.poll(styled).toBe('格式保持');
   await selectEditorRange(editor, 0);
   await editor.pressSequentially('连续输入');
@@ -2955,7 +2895,7 @@ test('typing before a formatted range preserves its characters through newlines,
   await expect(page.locator('.editor-error')).toHaveCount(0);
 });
 
-test('styled text stays painted during typing, completion and correction replacement', async ({ page }) => {
+test('Markdown source stays intact during typing, completion and correction replacement', async ({ page }) => {
   await openApplication(page);
   await page.getByRole('button', { name: '新建文本', exact: true }).click();
   await page.getByRole('article', { name: '文本节点：未命名节点', exact: true })
@@ -2964,9 +2904,8 @@ test('styled text stays painted during typing, completion and correction replace
   await editor.focus();
   await editor.pressSequentially('保留格式 ');
   await selectEditorRange(editor, 0, 2);
-  await page.getByLabel('字号', { exact: true }).selectOption('24');
-  const retainedStyle = () => editor.locator('span').evaluateAll((spans) => spans
-    .filter((span) => getComputedStyle(span).fontSize === '24px').map((span) => span.textContent).join(''));
+  await page.getByRole('button', { name: 'Markdown 加粗', exact: true }).click();
+  const retainedStyle = () => editor.evaluate(root => root.textContent?.includes('**保留**') ? '保留' : '');
   await expect.poll(retainedStyle).toBe('保留');
   await editor.evaluate((root) => {
     const probe = { frames: 0, badFrames: [] as string[], stopped: false };
@@ -2974,35 +2913,31 @@ test('styled text stays painted during typing, completion and correction replace
     const sample = () => {
       if (probe.stopped) return;
       probe.frames += 1;
-      const styled = [...root.querySelectorAll('span')]
-        .filter((span) => getComputedStyle(span).fontSize === '24px')
-        .map((span) => span.textContent).join('');
+      const styled = root.textContent?.includes('**保留**') ? '保留' : '';
       if (styled !== '保留') probe.badFrames.push(styled);
       requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
   });
-  await selectEditorRange(editor, 5);
+  await selectEditorRange(editor, 9);
   await editor.pressSequentially('画布基', { delay: 35 });
   const completion = page.getByRole('listbox', { name: '文字补全候选' });
   await expect(completion).toBeVisible();
   await expect.poll(retainedStyle).toBe('保留');
   await page.keyboard.press('Enter');
-  await expect(editor).toContainText('画布基本操作指南');
+  await expect(editor).toContainText('画布基本测试指南');
   await expect.poll(retainedStyle).toBe('保留');
   await editor.pressSequentially(' 因该', { delay: 35 });
   const correction = editor.locator('.text-assist-correction').filter({ hasText: '因该' });
   await expect(correction).toBeVisible();
   const correctionStart = await editor.evaluate((root) => root.textContent!.indexOf('因该'));
   await selectEditorRange(editor, correctionStart, correctionStart + 2);
-  await page.getByLabel('字号', { exact: true }).selectOption('36');
-  await expect(correction).toHaveCSS('font-size', '36px');
+  await page.getByRole('button', { name: 'Markdown 斜体', exact: true }).click();
+  await expect(editor).toContainText('*因该*');
   await correction.click();
   await page.getByRole('complementary', { name: '纠错建议' }).getByRole('button', { name: '应该', exact: true }).click();
   await expect(editor).toContainText('应该');
-  await expect.poll(() => editor.locator('span').evaluateAll((spans) => spans
-    .filter((span) => getComputedStyle(span).fontSize === '36px').map((span) => span.textContent).join('')))
-    .toBe('应该');
+  await expect(editor).toContainText('*应该*');
   await expect.poll(retainedStyle).toBe('保留');
   const paint = await editor.evaluate((root) => {
     const probe = Reflect.get(root, '__formatPaintProbe') as { frames: number; badFrames: string[]; stopped: boolean };
@@ -3637,12 +3572,12 @@ test('a selected group creates a visible annotation pinned to its frame', async 
 test('Alt dragging a connected node keeps its existing connection anchored to the original', async ({ page }) => {
   await openApplication(page);
   const source = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="AI 助手使用指南"]'),
+    has: page.locator('strong[title="AI 助手测试指南"]'),
   });
   const target = page.locator('.text-node-card').filter({
-    has: page.locator('strong[title="画布基本操作指南"]'),
+    has: page.locator('strong[title="画布基本测试指南"]'),
   });
-  const sourcePort = source.getByRole('button', { name: '从AI 助手使用指南标题栏左侧连接', exact: true });
+  const sourcePort = source.getByRole('button', { name: '从AI 助手测试指南标题栏左侧连接', exact: true });
   const [sourcePortBox, targetBox] = await Promise.all([sourcePort.boundingBox(), target.boundingBox()]);
   expect(sourcePortBox).not.toBeNull();
   expect(targetBox).not.toBeNull();

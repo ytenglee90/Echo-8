@@ -67,6 +67,7 @@ const COMMAND_PERMISSIONS: Record<string, string> = {
   'history.undo': 'history.manage',
   'history.redo': 'history.manage',
   'system.document.replace': 'persistence.manage',
+  'system.document.replaceChecked@1': 'persistence.manage',
   'system.document.new': 'persistence.manage',
   'system.persistence.checkpoint': 'persistence.manage',
   'system.persistence.setAutosaveInterval': 'persistence.manage',

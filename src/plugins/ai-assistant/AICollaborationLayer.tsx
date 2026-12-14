@@ -12,7 +12,7 @@ import { AICollaborationControls } from './AICollaborationControls.tsx';
 import { assistantGeometry } from './collaboration-canvas.ts';
 import {appearancePreviewTarget,type AppearancePreview} from '../../protocols/appearance.ts';
 import {contrastingInk} from '../../ui/color-contrast.ts';
-import {DEFAULT_ASSISTANT_COLOR} from './collaboration-appearance.ts';
+import {useAssistantCardColor} from './use-assistant-card-color.ts';
 import {ExecutionStatus} from './ExecutionStatus.tsx';
 import {projectExecution} from './execution-state.ts';
 import type {WorkflowHighlight} from '../../protocols/assistant-diagnostics.ts';
@@ -33,6 +33,7 @@ export function useCollaborationState(client: ViewClient) {
 export function AICollaborationLayer({ client }: { client: ViewClient }) {
   const state = useCollaborationState(client), runtime = useCanvasEntityLayerRuntime();
   const cardTitle = useAssistantCardTitle(client);
+  const defaultColor = useAssistantCardColor(client);
   const { camera, nodeById, selected, previews } = runtime;
   const [error, setError] = useState('');
   const [appearance,setAppearance]=useState<AppearancePreview>();
@@ -70,7 +71,7 @@ export function AICollaborationLayer({ client }: { client: ViewClient }) {
       const title = cardTitle(card);
       const position = { ...assistantGeometry(card), ...previews[card.id] }, task = state.run?.tasks[card.id], isSelected = selected.has(card.id);
       const frame = alignCanvasRectToDevicePixels(position, camera);
-      const preview=appearancePreviewTarget(appearance,'assistant-fill'),color=preview?.entityIds.includes(card.id)&&preview.color?preview.color:card.color??DEFAULT_ASSISTANT_COLOR,ink=contrastingInk(color);
+      const preview=appearancePreviewTarget(appearance,'assistant-fill'),color=preview?.entityIds.includes(card.id)&&preview.color?preview.color:card.color??defaultColor,ink=contrastingInk(color);
       const execution=projectExecution(state,card.sessionId);
       const emphasis=(highlight?.runId===state.run?.id?highlight:undefined)?.cards.findLast(c=>c.id===card.id)?.kind;
       return <section key={card.id} className={`ai-collaboration-card canvas-entity-card${isSelected ? ' selected is-selected' : ''}${compact ? ' is-compact overview-detail' : ''}${compact && isSelected ? ' overview-selected' : ''}`}
@@ -83,8 +84,9 @@ export function AICollaborationLayer({ client }: { client: ViewClient }) {
         <div className="ai-collaboration-card-summary">
           <strong className="ai-collaboration-card-name" title={title}>{title}</strong>
           {emphasis&&<span className="ai-workflow-card-badge">{{keep:'保持',adopt:'采用人工稿',rerun:'重跑',loop:'循环成员',blocked:'暂不放行',entry:'退回目标'}[emphasis]}</span>}
-          <div className="ai-collaboration-card-status"><ExecutionStatus view={execution} onDragStart={event=>{clearHover();connection.cancel();runtime.beginEntityDrag(event,position);}} onOpen={()=>void client.dispatch('ai.execution.open@1',{sessionId:card.sessionId}).catch(reason=>setError(String(reason)))}/></div>
+          <div className="ai-collaboration-card-status"><ExecutionStatus view={execution} showSymbol={false} heading={compact?title:undefined} onDragStart={event=>{clearHover();connection.cancel();runtime.beginEntityDrag(event,position);}} onOpen={()=>void client.dispatch('ai.execution.open@1',{sessionId:card.sessionId}).catch(reason=>setError(String(reason)))}/></div>
           {!!execution.outputs.length&&<button type="button" className="ai-collaboration-result" onClick={()=>void client.dispatch('ai.execution.open@1',{sessionId:card.sessionId}).catch(reason=>setError(String(reason)))}>查看成果{card.sequence?` · ${task?.sequence?.completed.length??0}/${task?.outputTargets?.titles.length??card.outputTitles.length}`:''}</button>}
+          {execution.status==='review'&&<span role="alert">成果已保存，点击右侧按钮交接后继续。</span>}
           {task?.error && <span className="sr-only" role="alert">{task.error}</span>}
         </div>
         <AICollaborationControls client={client} state={state} cardId={card.id} onError={setError}/>

@@ -33,9 +33,10 @@ export const PROFESSIONAL_LIBRARY_VERSION='2.5.0';
 export const PROFESSIONAL_LIBRARY_REVISION=10;
 
 export function librarySkill(def:LibraryDefinition):LibrarySkill {
+  const packageVersion=def.id==='fiction-longform'?'2.5.1':PROFESSIONAL_LIBRARY_VERSION;
   const base=createSkillBundle('builtin/'+def.id,def.name,def.description);
   const parsed=parseStandardSkill(base.markdown);
-  const metadata={...parsed.metadata,'version':PROFESSIONAL_LIBRARY_VERSION,'echo8-library':'professional-text-v1',
+  const metadata={...parsed.metadata,'version':packageVersion,'echo8-library':'professional-text-v1',
     'echo8-kind':def.kind,'echo8-source-measurements':'1','echo8-context-contract':'references/context.json','echo8-output-contract':'references/format.json','echo8-evaluation':'references/examples.md','echo8-script-manifest':'scripts/tools.json'};
   const texts:Record<string,string>={
     'references/workflow.md':`# ${def.name}：执行步骤\n\n## 所需资料\n${def.inputs}\n\n## 工作方法\n${def.steps.map((step,i)=>`${i+1}. ${step}`).join('\n')}\n\n## 阶段方法与实际工具\n${readingRoute(def.id)}\n需要精确计数、逐字保留或状态操作时，先读references/script-operations.md，再实际调用run_skill_script；不以自述代替工具回执。状态任务另读references/state-records.md及state-template.json。propose-state长参数必须用脚本v4的batch：begin传上游正本、固定expectedRevision/operationId和changes空数组，append每片1至3条完整changes（不同partId），finish只传batch.id和outputPath为candidate；只交实际变化，不重抄已有records或旧候选。最终纯文字成果用inspect-text顶层outputPath:[],outputFormat:"text"直接交付被检查原文，parameters只用minimum和maximum分别填写本次汉字下限与上限，不能自造hanRange等参数；不在检查后另加字数说明或成果标题。锁定原句改稿用compare-revisions核对。只审单份现有稿时，将当前稿相同ID/修订列入sourceIds两次，再给parameters.locked；不能同时给text与sourceIds。已有同条measurements就直接引用，不为统计再抄全文。刻意重复、引语和术语先判断功能，不机械去味。工具信号不能代替语义审稿。审稿正反例和时间/知情复核方法见references/quality-method.md。结构化JSON成果只交一个对象，分析与短引写入字段，不加前言、围栏或重复版本。可把完整序列化JSON作为inspect-text.text并用outputPath:[]、outputFormat为text原样交付；仅用outputPath:[]且不指定text格式会错误交付计算回执。循环须投影含outputs和loopVerdict的完整信封，不以普通报告替代；报告不沿用被检正文的篇幅上下限。\n\n${def.calibration?`## 反例校对\n问题表达：${def.calibration.problem}\n问题原因：${def.calibration.reason}\n修复原则：${def.calibration.repair}\n\n`:''}${boundary}`,
@@ -53,6 +54,6 @@ export function librarySkill(def:LibraryDefinition):LibrarySkill {
     {path:'references/quality-method.md',text:QUALITY_METHOD},
   ];
   files.find(f=>f.path==='references/examples.md')!.text+='\n\n## 固定验收考题 v1\n<!-- echo8-evaluation -->\n'+JSON.stringify(libraryExam(def),null,2);
-  const markdown=serializeStandardSkill({...parsed,name:def.name,metadata,packageVersion:PROFESSIONAL_LIBRARY_VERSION});
-  return {id:'builtin/'+def.id,name:def.name,description:def.description,instructions:parseStandardSkill(markdown).instructions,files,metadata,revision:PROFESSIONAL_LIBRARY_REVISION,packageVersion:PROFESSIONAL_LIBRARY_VERSION};
+  const markdown=serializeStandardSkill({...parsed,name:def.name,metadata,packageVersion});
+  return {id:'builtin/'+def.id,name:def.name,description:def.description,instructions:parseStandardSkill(markdown).instructions,files,metadata,revision:def.id==='fiction-longform'?11:PROFESSIONAL_LIBRARY_REVISION,packageVersion};
 }

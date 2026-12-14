@@ -136,6 +136,7 @@ test('dragging from a block pans live and never focuses; cancelling restores the
   expect((await camera(page)).zoom).toBeCloseTo(original.zoom);
   await page.keyboard.press('Escape');
   await page.mouse.up();
+  await expect(block).toBeVisible();
   await expect.poll(async () => (await camera(page)).x).toBeCloseTo(original.x);
   await expect.poll(async () => (await camera(page)).y).toBeCloseTo(original.y);
   // A second session can begin immediately after cancellation, including outside capture bounds.
@@ -145,6 +146,8 @@ test('dragging from a block pans live and never focuses; cancelling restores the
   await page.mouse.up();
   await expect.poll(async () => Math.abs((await camera(page)).x - target.worldX)).toBeLessThan(target.tolerance);
   expect((await camera(page)).zoom).toBeCloseTo(original.zoom);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.canvas-minimap')).toHaveCount(0);
 });
 
 test('minimap can be assigned a shortcut, toggled and hot-disabled without leaving navigation controls', async ({ page }) => {

@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   isAcceptProposalPayload,
-  isAssistantInstanceState,
-  isAssistantAutoMemoryCandidatesPayload,
   isAssistantContextModePayload,
+  isAssistantInstanceState,
+  isAssistantRectCommandPayload,
+  isAssistantTogglePayload,
   isComposerHeightPayload,
   isGenerationRecordPayload,
   isGenerationRetryPayload,
@@ -20,6 +21,14 @@ import {
   AI_COMPOSER_HEIGHT_MAX,
   AI_COMPOSER_HEIGHT_MIN,
 } from '../src/plugins/ai-assistant/types.ts';
+
+test('assistant panels accept legacy rectangles and instance-scoped rectangles', () => {
+  const rect = { x: 0, y: 65, width: 500, height: 420 };
+  assert.ok(isAssistantRectCommandPayload(rect));
+  assert.ok(isAssistantRectCommandPayload({ assistantId: 'assistant:1', rect }));
+  assert.equal(isAssistantRectCommandPayload({ rect: { ...rect, x: '0' } }), false);
+  assert.equal(isAssistantRectCommandPayload({ assistantId: 1, rect }), false);
+});
 
 test('AI preparation payloads enforce bounded prompts, memories and references', () => {
   const valid = {
@@ -102,8 +111,8 @@ test('assistant workspace state and composer height validators preserve UI bound
   assert.equal(isAssistantInstanceState({ ...instance, contextMode: 'unbounded' }), false);
   assert.equal(isAssistantContextModePayload({ assistantId: 'assistant:1', mode: 'explicit-only' }), true);
   assert.equal(isAssistantContextModePayload({ assistantId: 'assistant:1', mode: 'unbounded' }), false);
-  assert.equal(isAssistantAutoMemoryCandidatesPayload({ assistantId: 'assistant:1', enabled: true }), true);
-  assert.equal(isAssistantAutoMemoryCandidatesPayload({ assistantId: 'assistant:1', enabled: 'true' }), false);
+  assert.equal(isAssistantTogglePayload({ assistantId: 'assistant:1', enabled: true }), true);
+  assert.equal(isAssistantTogglePayload({ assistantId: 'assistant:1', enabled: 'true' }), false);
   assert.equal(isAssistantInstanceState({ ...instance, view: 'unknown' }), false);
   assert.equal(isAssistantInstanceState({ ...instance, composerHeight: Number.NaN }), false);
   assert.equal(isComposerHeightPayload({ height: AI_COMPOSER_HEIGHT_MIN }), true);

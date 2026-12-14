@@ -10,7 +10,7 @@ import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.t
 import { compileLocalInstructions } from '../src/plugins/ai-assistant/local-turn-routing.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
 import { runCreationBatches } from '../src/plugins/ai-assistant/creation-batches.ts';
-import { ASSISTANT_INSTRUCTIONS, assistantInstructionCatalog, preferenceInstruction } from '../src/services/assistant-instructions.ts';
+import { ASSISTANT_INSTRUCTIONS, assistantInstructionCatalog, preferenceInstruction } from '../src/plugins/ai-assistant/assistant-instructions.ts';
 import { emptyAssistantPreferences, isAssistantPreferences, upgradeAssistantPreferences } from '../src/protocols/assistant-preferences.ts';
 import { resolvePreference } from '../src/plugins/ai-assistant/personal-preferences.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';

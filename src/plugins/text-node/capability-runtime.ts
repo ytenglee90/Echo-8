@@ -263,6 +263,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
     const readExactContentMetrics = async (
       input: ContentMetricsRequest,
       signal?: AbortSignal,
+      markdown = false,
     ): Promise<ContentMetricsSnapshotV3> => {
         if (!input || !Array.isArray(input.nodeIds) ||
           input.nodeIds.some((id) => typeof id !== 'string')) {
@@ -285,10 +286,11 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           const content = contents[node.contentId];
           if (!content) continue;
           const signature = contentStatisticsSignature(content);
-          let counts = statisticsCache.get(content.id);
+          const cacheKey = markdown ? `markdown-text@1:${content.id}` : content.id;
+          let counts = statisticsCache.get(cacheKey);
           if (!counts || counts.signature !== signature) {
-            counts = { signature, ...await countContentChunks(context, content, signal) };
-            statisticsCache.set(content.id, counts);
+            counts = { signature, ...await countContentChunks(context, content, signal, markdown) };
+            statisticsCache.set(cacheKey, counts);
           }
           result.nodeCount += 1;
           result.utf16Units += content.length;
@@ -313,6 +315,10 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
     context.capabilities.provide<ContentMetricsRequest, ContentMetricsSnapshotV3>({
       key: 'content.metrics@3',
       invoke: readExactContentMetrics,
+    });
+    context.capabilities.provide<ContentMetricsRequest, import('../../protocols/content.ts').ContentMetricsSnapshotV4>({
+      key: 'content.metrics@4',
+      invoke: async (input, signal) => ({ ...await readExactContentMetrics(input, signal, true), projection: 'markdown-text@1' }),
     });
     context.capabilities.provide<ContentSummariesRequest, ContentSummary[]>({
       key: 'content.summariesById@1',
@@ -1541,7 +1547,10 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           result.revisions[node.id] = content.revision;
         }
         const liveContentIds = new Set(allNodes.map((node) => node.contentId));
-        for (const id of statisticsCache.keys()) if (!liveContentIds.has(id)) statisticsCache.delete(id);
+        for (const id of statisticsCache.keys()) {
+          const contentId = id.startsWith('markdown-text@1:') ? id.slice('markdown-text@1:'.length) : id;
+          if (!liveContentIds.has(contentId)) statisticsCache.delete(id);
+        }
         return result;
     };
     context.capabilities.provide<undefined, ContentStatistics>({

@@ -17,7 +17,7 @@ import { roleCapabilities } from './role-access.ts';
 import { classifyAIContextIntent, isAssistantIdentityQuestion, isNearConversationFollowup, isSocialGreeting, isStandaloneConversation, referencesRecentConversationValue } from './context-intent.ts';
 import type { PreparePayload } from './command-payloads.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import { compileWorkspaceLanguage, workspaceNameKey } from '../../services/workspace-language.ts';
+import { compileWorkspaceLanguage, workspaceNameKey } from './language/workspace-language.ts';
 import { prepareCatalogIntent, workspaceDocumentInstruction } from './workspace-language-runtime.ts';
 import {
   readContextCatalog,

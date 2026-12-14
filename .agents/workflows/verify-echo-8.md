@@ -7,7 +7,8 @@
 3. 运行 `pnpm run typecheck`。
 4. 运行 `pnpm run lint`。
 5. 运行与改动直接相关的定向测试。
-6. 运行 `pnpm run test`。
+6. 运行 `pnpm run test`，包含架构技能一致性与路由回归、单元测试及注册审计。
 7. 运行 `pnpm run test:e2e`，确认真实 Chromium 中没有插件隔离错误、未捕获异常或关键指令超时。
 8. 运行 `pnpm run build:portable`，重新生成 `artifacts/Echo-8.html`。
-9. 报告改动摘要、协议/文件格式影响、测试数量、构建结果和仍存在的限制。
+9. 运行 `pnpm run test:portable`，核对真实 `file://` 便携入口。正式发布或兼容性修改再运行 `pnpm run test:cross-browser`，按影响补充性能、恢复与热停用验证。
+10. 报告改动摘要、协议/文件格式影响、测试数量、构建结果和仍存在的限制。

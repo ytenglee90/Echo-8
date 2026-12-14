@@ -22,7 +22,7 @@ import type {
 import type {
   ContentSummary,
 } from '../../protocols/content.ts';
-import { normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
+import { isFloatingRect, normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
 import {
   AUTOSAVE_DISABLED_INTERVAL_MS,
   PROJECT_RELATED_DIRECTORY_CAPABILITY,
@@ -131,34 +131,31 @@ import {
 import { registerAIQueryRuntime } from './query-runtime.ts';
 import { registerAIMemoryManagementRuntime } from './memory-management-runtime.ts';
 import { PERSONAL_AI_MEMORY_DIRECTORY_KEY } from './memory-protocol.ts';
-import { registerAIAssistantUI } from './ui-runtime.ts';
+import { additionalAIOperations, registerAIAssistantUI } from './ui-runtime.ts';
 import { PERSONAL_PREFERENCES_CHANGED, registerPersonalPreferences } from './personal-preferences.ts';
 import {
   isAssistantIdPayload,
   isAssistantInstanceState,
-  isAssistantAutoMemoryCandidatesPayload,
+  isAssistantTogglePayload,
   isAssistantContextModePayload,
   isAssistantMemoriesPayload,
   isAssistantRectCommandPayload,
   isAssistantResourcePayload,
   isAssistantViewCommandPayload,
-  isAssistantWebSearchPayload,
   isCommitMemoryRequest,
   isComposerHeightPayload,
   isContinueMemoryPayload,
   isFileDirectoryTarget,
-  isFloatingRect,
   isSaveSessionPayload,
   isSessionIdPayload,
   readAssistantView,
   type AssistantIdPayload,
-  type AssistantAutoMemoryCandidatesPayload,
+  type AssistantTogglePayload,
   type AssistantContextModePayload,
   type AssistantMemoriesPayload,
   type AssistantRectPayload,
   type AssistantResourcePayload,
   type AssistantViewPayload,
-  type AssistantWebSearchPayload,
   type CommitMemoryRebuildPayload,
   type ComposerHeightPayload,
   type ContinueMemoryPayload,
@@ -228,7 +225,7 @@ export function createAIAssistantPlugin(
     retiredDataScrubbers: [AI_PROPOSAL_RETIRED_DATA],
     manifest: defineManifest('ai-assistant', 'AI 助手', {
       operationLog: { version: 1, phases: ['ai-workspace-plan', 'ai-routing', 'ai-context-review', 'ai-model-response', 'ai-answer', 'ai-writeback'] },
-      dataVersion:26,
+      dataVersion:28,
       namespaces: [
         AI_SESSION_NAMESPACE,
         AI_TRANSCRIPT_NAMESPACE,
@@ -298,7 +295,7 @@ export function createAIAssistantPlugin(
         'canvasControl.context@1',
         'canvasControl.goalAudit@1', 'canvasControl.agentQuery@1', 'canvasControl.agentQuery@2', 'canvasControl.agentRead@1', 'canvasControl.agentRead@2', 'canvasControl.agentPlan@1', 'canvasControl.agentPlan@2',
         'canvasControl.bindContent@1', 'canvasControl.context@2', 'canvasControl.context@3', 'canvasControl.localPlan@1', 'canvasControl.taskState@1', 'canvasControl.receipt@1', 'canvasControl.searchPlan@1',
-        'editor.selection@1', 'selection.read@1',
+        'editor.selection@1', 'selection.read@1', 'palette.state@1',
         'context.search@1',
         'context.search@2',
         'context.search@3',
@@ -320,7 +317,7 @@ export function createAIAssistantPlugin(
         'ai.conversation.commit@1', 'ai.conversation.resume@1',
         'ai.task.new@1',
         'ai.open',
-        'ai.assistant.openNew',
+        'ai.assistant.openNew', 'ai.assistant.initialize@1', 'ai.collaboration.addCurrent@1',
         'ai.assistant.attach',
         'ai.assistant.focus',
         'ai.assistant.openSession',
@@ -385,7 +382,7 @@ export function createAIAssistantPlugin(
         'selection.set','selection.moveEntities','interaction.begin','interaction.end','connection.create','connection.reconnect','connection.setLabel',
         ...COLLABORATION_COMMANDS,'ai.skills.import@3','ai.skills.create@3','ai.skills.remove@2','ai.skills.restoreDefaults@1','ai.skills.export@1',
         'ai.agent.options.open@1', 'ai.agent.options.close@1', 'ai.agent.options.update@1','ai.agent.options.update@2','ai.agent.options.applyWorkspace@1',
-        'canvasControl.offerWorkspace@1', 'workspace.plan.run@1', 'workspace.plan.resume@1',
+        'canvasControl.offerWorkspace@1', 'workspace.plan.run@1', 'workspace.plan.resume@1', 'workspace.plan.cancel@1',
         'canvasControl.offer@1', 'canvasControl.native@1', 'canvasControl.generate@1', 'canvasControl.applyItems@1', 'canvasControl.applyItems@2', 'canvasControl.scope@1', 'diagnostics.operationLog.open@1',
         'ai.personal.update@1',
         'canvasControl.revisePending@1',
@@ -451,7 +448,7 @@ export function createAIAssistantPlugin(
         'workspace.plan.validate@1', 'workspace.actions@1', 'system.recovery.list', 'system.shortcuts', 'editor.openPanes',
         'system.preferences.get', 'system.personalAssets.get',
       ],
-      signals: ['ai.workflow.policy.focus@1','ai.workflow.highlight.clear@1','ai.workflow.highlight@1','ai.workflow.templates.changed@1','ai.context.changed@1',
+      signals: ['palette.preferences.changed@1', 'palette.preferences.preview', 'ai.workflow.policy.focus@1','ai.workflow.highlight.clear@1','ai.workflow.highlight@1','ai.workflow.templates.changed@1','ai.context.changed@1',
         'ai.toolsAccess.changed@1','ai.execution.changed@1',
         'appearance.color.preview',
         'canvas.overview.invalidated','selection.entities.invalidated@1','connection.targets.invalidated','connection.draft.preview','canvas.drag.preview','canvas.entity.hover.preview','connections.invalidated',
@@ -484,12 +481,11 @@ export function createAIAssistantPlugin(
         'content.reference.drop',
       ],
       ui: ['ai.open-button', 'ai.panel', 'ai.memory.deleteConfirm', 'ai.request-inspection', 'ai.personal.settings', 'ai.agent-options', 'ai.collaboration.layer','ai.collaboration.controls'],
-      actions: ['ai.open-action', 'ai.open-new-assistant-action', 'ai.open-provider-settings-action', 'ai.save-session-action'],
+      actions: ['ai.open-action', 'ai.open-provider-settings-action', 'ai.save-session-action', ...additionalAIOperations.actions],
       shortcuts: [
+        ...additionalAIOperations.shortcuts,
         'ai.open-shortcut',
-        'ai.open-new-assistant-shortcut',
         'ai.open-provider-settings-shortcut',
-        'ai.close-shortcut',
         'ai.save-session-shortcut',
       ],
       permissions: [
@@ -510,7 +506,7 @@ export function createAIAssistantPlugin(
       ],
     }),
 
-    migrations:[{from:1,to:2,migrate:data=>data},{from:2,to:3,migrate:data=>data},{from:3,to:4,migrate:data=>data},{from:4,to:5,migrate:data=>data},{from:5,to:6,migrate:data=>data},{from:6,to:7,migrate:data=>data},{from:7,to:8,migrate:data=>data},{from:8,to:9,migrate:migrateCollaborationLinksV2},{from:9,to:10,migrate:migrateCollaborationGroupOutputs},{from:10,to:11,migrate:migrateCollaborationLoops},{from:11,to:12,migrate:migrateSkillDrivenLoops},{from:12,to:13,migrate:data=>data},{from:13,to:14,migrate:migrateManualLoopConnections},{from:14,to:15,migrate:data=>data},{from:15,to:16,migrate:data=>data},{from:16,to:17,migrate:data=>data},{from:17,to:18,migrate:data=>data},{from:18,to:19,migrate:()=>{throw new Error('旧版 AI 数据不支持助手记忆隔离，请新建书籍；原数据未修改');}},{from:19,to:20,migrate:migrateAssistantEngine},{from:20,to:21,migrate:migrateEngineHardening},{from:21,to:22,migrate:migrateAssistantContext},{from:22,to:23,migrate:migrateAssistantContext},{from:23,to:24,migrate:migrateAssistantContext},{from:24,to:25,migrate:migrateAssistantContext},{from:25,to:26,migrate:migrateAssistantContext}],
+    migrations:[{from:1,to:2,migrate:data=>data},{from:2,to:3,migrate:data=>data},{from:3,to:4,migrate:data=>data},{from:4,to:5,migrate:data=>data},{from:5,to:6,migrate:data=>data},{from:6,to:7,migrate:data=>data},{from:7,to:8,migrate:data=>data},{from:8,to:9,migrate:migrateCollaborationLinksV2},{from:9,to:10,migrate:migrateCollaborationGroupOutputs},{from:10,to:11,migrate:migrateCollaborationLoops},{from:11,to:12,migrate:migrateSkillDrivenLoops},{from:12,to:13,migrate:data=>data},{from:13,to:14,migrate:migrateManualLoopConnections},{from:14,to:15,migrate:data=>data},{from:15,to:16,migrate:data=>data},{from:16,to:17,migrate:data=>data},{from:17,to:18,migrate:data=>data},{from:18,to:19,migrate:()=>{throw new Error('旧版 AI 数据不支持助手记忆隔离，请新建书籍；原数据未修改');}},{from:19,to:20,migrate:migrateAssistantEngine},{from:20,to:21,migrate:migrateEngineHardening},{from:21,to:22,migrate:migrateAssistantContext},{from:22,to:23,migrate:migrateAssistantContext},{from:23,to:24,migrate:migrateAssistantContext},{from:24,to:25,migrate:migrateAssistantContext},{from:25,to:26,migrate:migrateAssistantContext},{from:26,to:27,migrate:migrateAssistantContext},{from:27,to:28,migrate:migrateAssistantContext}],
     async start(context) {
       const taskUsage = registerAITaskUsage(context);
       registerAIRequestInspection(context, requestInspectionDialog);
@@ -904,6 +900,14 @@ export function createAIAssistantPlugin(
       });
       context.commands.register({
         type: 'ai.assistant.openNew',
+        handle: async () => {
+          const assistant = await context.commands.invoke('ai.assistant.initialize@1');
+          await context.commands.invoke('ai.assistant.attach', assistant);
+          return { result: { assistantId: assistant.id, sessionId: assistant.sessionId } };
+        },
+      });
+      context.commands.register({
+        type: 'ai.assistant.initialize@1',
         handle: () => {
           const assistants = readAssistantInstances();
           const sessions = Object.values(readSessions());
@@ -911,10 +915,8 @@ export function createAIAssistantPlugin(
           const assistant = createAssistant(session.id, 'chat', assistants.length, false);
           activeAssistantId = assistant.id;
           context.ui.activateSurface('overlay.floating', 'ai.panel', 'ai.close');
-          // Queue attachment before a subsequent settings command, independently of observer latency.
-          context.commands.defer('ai.assistant.attach',assistant);
           return {
-            result: { assistantId: assistant.id, sessionId: session.id },
+            result: assistant,
             transaction: {
               label: '新开独立 AI 助手',
               history: false,
@@ -926,6 +928,14 @@ export function createAIAssistantPlugin(
           };
         },
       });
+      context.commands.register({ type: 'ai.collaboration.addCurrent@1', handle: async () => {
+        const assistants = readAssistantInstances();
+        const assistant = assistants.find(item => item.id === activeAssistantId && !item.minimized) ??
+          (assistants.filter(item => !item.minimized).length === 1 ? assistants.find(item => !item.minimized) : undefined);
+        if (!assistant) throw new Error('请先打开并聚焦要加入协作画布的 AI 助手');
+        const cardId = await context.commands.invoke('ai.collaboration.add@1', { assistantId: assistant.id });
+        return { result: { cardId, assistantId: assistant.id, sessionId: assistant.sessionId } };
+      } });
       context.commands.register<AIAssistantInstanceState>({
         type: 'ai.assistant.attach',
         validate: isAssistantInstanceState,
@@ -1019,9 +1029,9 @@ export function createAIAssistantPlugin(
         validate: isAssistantResourcePayload,
         handle: (payload) => setAssistantResource('切换当前 AI 助手的模型', payload, 'providerProfileId'),
       });
-      context.commands.register<AssistantWebSearchPayload>({
+      context.commands.register<AssistantTogglePayload>({
         type: 'ai.assistant.setWebSearch',
-        validate: isAssistantWebSearchPayload,
+        validate: isAssistantTogglePayload,
         handle: (payload) => {
           const assistants = readAssistantInstances();
           if (!assistants.some((assistant) => assistant.id === payload.assistantId)) {
@@ -1049,9 +1059,9 @@ export function createAIAssistantPlugin(
           );
         },
       });
-      context.commands.register<AssistantAutoMemoryCandidatesPayload>({
+      context.commands.register<AssistantTogglePayload>({
         type: 'ai.assistant.setAutoMemoryCandidates',
-        validate: isAssistantAutoMemoryCandidatesPayload,
+        validate: isAssistantTogglePayload,
         handle: (payload) => {
           const assistants = readAssistantInstances();
           if (!assistants.some((assistant) => assistant.id === payload.assistantId)) {
@@ -1371,8 +1381,9 @@ export function createAIAssistantPlugin(
         type: 'ai.setPanelRect',
         validate: isAssistantRectCommandPayload,
         handle: (payload) => {
-          const rectPayload = isFloatingRect(payload) ? payload : payload.rect;
-          const assistantId = isFloatingRect(payload) ? undefined : payload.assistantId;
+          const { rect: rectPayload, assistantId } = isFloatingRect(payload)
+            ? { rect: payload, assistantId: undefined }
+            : payload;
           return assistantWorkspaceTransaction('调整 AI 助手窗口', readAssistantInstances().map((assistant, index) =>
             assistant.id === assistantId || (!assistantId && index === 0)
               ? { ...assistant, rect: normalizeFloatingRect(rectPayload, DEFAULT_AI_RECT) }

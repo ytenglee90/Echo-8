@@ -17,6 +17,7 @@ import type {
 } from '../../protocols/selection.ts';
 import type { WorldBounds } from '../../protocols/viewport.ts';
 import { defineManifest } from '../manifest.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
 import { snapDraggedBounds, snapResizedBounds } from './alignment.ts';
 
 interface SnapEntity extends WorldBounds {
@@ -28,6 +29,11 @@ interface SnapEntity extends WorldBounds {
 const SNAP_SEARCH_MARGIN = 960;
 const DISTANT_AXIS_REFERENCE_LIMIT = 36;
 const ARRANGE_CYCLE_RESET_MS = 1_600;
+const additionalOperations = defineOperations([
+  { id: 'smart-layout.arrange-fixed-grid-shortcut', command: 'node.arrangeSelectedGrid', label: '将选中节点排列为宫格', category: '群组与排列' },
+  { id: 'smart-layout.arrange-horizontal-shortcut', command: 'node.arrangeSelectedGrid.horizontal', label: '将选中节点横向排列', category: '群组与排列' },
+  { id: 'smart-layout.arrange-vertical-shortcut', command: 'node.arrangeSelectedGrid.vertical', label: '将选中节点纵向排列', category: '群组与排列' },
+]);
 
 export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDefinition {
   return {
@@ -51,6 +57,7 @@ export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDef
         'smart-layout.arrange-grid-action',
       ],
       shortcuts: [
+        ...additionalOperations.shortcuts,
         'smart-layout.toggle-guides-shortcut', 'smart-layout.toggle-snap-shortcut',
         'smart-layout.arrange-grid-shortcut',
       ],
@@ -58,6 +65,7 @@ export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDef
     }),
 
     async start(context) {
+      additionalOperations.register(context);
       const settings = (): SmartLayoutSettings => ({
         guides: context.store.readValue<boolean>('smartLayout', 'guides') !== false,
         snap: context.store.readValue<boolean>('smartLayout', 'snap') !== false,

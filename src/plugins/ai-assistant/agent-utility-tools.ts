@@ -12,6 +12,9 @@ import { agentToolFailure } from './agent-failures.ts';
 import { COLLABORATION_TOOLS, executeCollaborationTool } from './collaboration-tools.ts';
 import {ROLE_CANVAS_TOOLS,executeRoleCanvasTool} from './role-canvas-tools.ts';
 import {executeSkillScript} from './skill-scripts.ts';
+import {workflowReceiptRequirements} from './collaboration-manager.ts';
+import type {CollaborationState} from '../../protocols/ai-collaboration.ts';
+import { compactToolDefinition, executeListSkills, executeLoadTools } from './agent-discovery.ts';
 
 export interface AgentOperationGuard {before(call:AIChatToolCall):Promise<string>;after(id:string,completed:boolean,messages?:AIChatMessage[]):Promise<void>}
 export type AgentReceipt = (name: string, status: 'queried' | 'pending' | 'applied' | 'failed', message: string) => Promise<void>;
@@ -29,11 +32,28 @@ export function agentUtilityTools(context: PluginContext, prepared: AIPreparedCo
   let memoryInRound = false;
   let memoryUsed = false;
   let collaborationChanged = false;
+  const workflowReceipts = new Set<string>();
   return {
     beginRound() { memoryInRound = false; },
     memoryUsed: () => memoryUsed,
     collaborationChanged: () => collaborationChanged,
+    workflowReceipts,
     async execute(call: AIChatToolCall, request: AIGenerateRequest, pendingReceiptTokens=0): Promise<{ messages: AIChatMessage[]; progress: boolean; submitted?:string;completed?:string;finalText?:string } | undefined> {
+      if (turnAssembly(prepared).onDemandTools?.version === 2 && call.name !== 'load_tools') {
+        const offered = request.tools?.some(tool => tool.function.name === call.name) ?? request.messages.some(message => {
+          if (message.role !== 'system' || !message.content.startsWith('协作工具协议：\n')) return false;
+          try { const protocol = JSON.parse(message.content.slice(message.content.indexOf('\n') + 1)); return protocol.tools?.some((tool: { function: { name: string } }) => tool.function.name === call.name) === true; } catch { return false; }
+        });
+        if (!offered) throw new Error('当前步骤未加载此工具，请先用load_tools(version:2)选择所需定义；本次未执行');
+      }
+      if (turnAssembly(prepared).onDemandTools?.loaded.has(call.name)) allowed.add(call.name);
+      if (call.name === 'load_tools' || call.name === 'list_skills') {
+        if (!allowed.has(call.name)) throw new Error('本轮未准入按需发现工具');
+        const result = call.name === 'load_tools' ? await executeLoadTools(context, prepared, call, signal) : executeListSkills(prepared, call, signal);
+        const progress = !JSON.parse(result.content).unchanged;
+        await onReceipt?.(call.name, 'queried', call.name === 'load_tools' ? '已读取已授权工具的参数定义，尚未执行操作' : '已查询本轮技能目录，正文按需读取');
+        return { messages: [result], progress };
+      }
       if(call.name==='run_skill_script'){
         if(!allowed.has(call.name))throw Error('技能脚本工具未在本轮准入');const message=await executeSkillScript(context,prepared,call,signal),parsedReceipt=JSON.parse(message.content),signature=parsedReceipt.inputSha256??message.content;const progress=!parsedReceipt.unchanged&&!evidence.has(signature);evidence.add(signature);
         const {finalText,...receipt}=message;
@@ -57,7 +77,24 @@ export function agentUtilityTools(context: PluginContext, prepared: AIPreparedCo
         await onReceipt?.(call.name, readOnly ? 'queried' : 'applied', '协作所有者已返回真实执行回执');
         const signature=call.name+':'+message.content,progress=!readOnly||!collaborationReads.has(signature);if(readOnly)collaborationReads.add(signature);
         const action=call.name==='control_collaboration'?(JSON.parse(call.arguments) as {action?:string}).action:undefined;
+        workflowReceipts.add(readOnly?'read':call.name==='control_collaboration'?'control:'+action:call.name==='plan_collaboration'||call.name==='update_collaboration_task'?'plan':call.name);
         const receipt=JSON.parse(message.content) as {result?:{runId?:string;run?:{id:string;paused:boolean}}};
+        const step = turnAssembly(prepared).onDemandTools;
+        if (step?.version === 2) {
+          const result = JSON.parse(message.content).result;
+          let next: string | undefined;
+          if (call.name === 'read_collaboration' && result?.nextCursor === undefined && !step.configured) next = /修改|调整|补全|现有|已有/u.test(prepared.prompt) ? 'update_collaboration_task' : 'plan_collaboration';
+          if (call.name === 'plan_collaboration' || call.name === 'update_collaboration_task') {
+            step.configured = true;
+            next = workflowReceiptRequirements(prepared.prompt).some(item => item.startsWith('control:')) ? 'control_collaboration' : 'read_collaboration';
+          }
+          if (call.name === 'create_collaboration_inputs') next = 'read_collaboration';
+          const definition = next && step.available.find(tool => tool.function.name === next);
+          if (definition) {
+            step.current = new Set([next!]); step.loaded.set(next!, compactToolDefinition(definition));
+            turnAssembly(prepared).automationToolNames = [...new Set([...turnAssembly(prepared).automationToolNames ?? [], next!])];
+          }
+        }
         const submitted=action==='start'||action==='resume'||action==='retry'&&receipt.result?.run?.paused===false?receipt.result?.runId??receipt.result?.run?.id:undefined;
         return { messages: [message], progress, ...(submitted?{submitted}:{}) };
       }
@@ -99,18 +136,35 @@ export function agentUtilityTools(context: PluginContext, prepared: AIPreparedCo
 }
 
 export async function runReadOnlyAgent(context: PluginContext, prepared: AIPreparedContext, request: AIGenerateRequest, first: AIGenerateResult | undefined,
-  generate: (request: AIGenerateRequest) => Promise<AIGenerateResult>, memory: AgentMemoryLookup, signal: AbortSignal, onReceipt?: AgentReceipt, managedGeneration = false, finishOnWrite = true, guard?:AgentOperationGuard, submission?:{name:string;serialize(value:unknown):string;legacy(text:string):string},validateFinal?:(text:string)=>void) {
+  generate: (request: AIGenerateRequest) => Promise<AIGenerateResult>, memory: AgentMemoryLookup, signal: AbortSignal, onReceipt?: AgentReceipt, managedGeneration = false, finishOnWrite = true, guard?:AgentOperationGuard, submission?:{name:string;serialize(value:unknown):string;legacy(text:string):string},validateFinal?:(text:string)=>void,reportStatus=true) {
   const utilities = agentUtilityTools(context, prepared, request, memory, signal, onReceipt);
   const failures = new Set<string>();
   let legacyCorrections=0;
   let finalCorrections=0;
   const invalidFinals=new Set<string>();
+  const required=finishOnWrite&&reportStatus?workflowReceiptRequirements(prepared.prompt):[];
+  const available=new Set([...(request.tools?.map(tool=>tool.function.name)??[]),...(turnAssembly(prepared).automationToolNames??[])]);
+  if(required.length&&!available.has('read_collaboration'))throw new Error('流程尚未执行：本轮没有可用的流程工具。请开启助手设置中的“自动操作与交接”；若已开启，请减少资料或输出预留后重试。');
+  let workflowCorrection=false;
   return runAIAgent<{ result: AIGenerateResult; request: AIGenerateRequest }>(context, prepared, request, generate, signal, {
     first,
     managedGeneration,
+    reportStatus,
     taskTools: !isStandaloneConversation(prepared.prompt),
+    ...request.agentToolTransport==='json'&&!request.tools?.length?{truncatedToolRetry:()=> '只重做尚未执行的本轮调用，压缩参数中的重复解释，单次只交一个完整工具信封；保留用户原目标、篇幅、份数和已有回执，不合并长批次、不重放已成功操作。'}:{},
     decide: async (result, calls, _round, current) => {
       if(calls?.length)return {calls};
+      const missing=required.filter(key=>!utilities.workflowReceipts.has(key));
+      if(missing.length){
+        if(workflowCorrection)throw new Error('流程操作未完成：没有收到'+missing.map(key=>key==='plan'?'建立或修改流程':key==='read'?'读取流程':'流程'+key.slice(8)).join('、')+'的真实执行回执。模型的“已规划、已启动”文字不代表实际执行，请重试或检查模型工具支持。');
+        workflowCorrection=true;
+        await onReceipt?.('verify_workflow','failed','尚未收到流程操作回执，正在继续执行实际工具');
+        return {retry:[{role:'assistant' as const,content:result.text,providerContinuation:result.providerContinuation},{role:'user' as const,content:'本轮流程操作尚未完成。已收到的真实回执类型：'+JSON.stringify([...utilities.workflowReceipts])+'；仍缺少：'+JSON.stringify(missing)+'。你的文字回复不是执行回执。先用read_collaboration查证真实状态，再按用户原要求调用plan_collaboration/update_collaboration_task或control_collaboration完成缺少的操作；没有实际配置不能声称已规划，没有运行回执不能声称已启动。不得重放已经成功的写入，不改变用户目标；不运行的要求仍有效。'}]};
+      }
+      if(required.length===1&&required[0]==='plan'&&utilities.workflowReceipts.has('plan')){
+        const state=await context.queries.ask<CollaborationState>('ai.collaboration.state@1');signal.throwIfAborted();
+        return {terminal:{result:{...result,text:'已配置流程，共 '+state.graph.cards.length+' 位助手：'+state.graph.cards.slice(0,8).map(card=>card.name).join('、')+(state.graph.cards.length>8?'等':'')+'。本轮尚未启动；发送“启动”后自动执行，实际进度显示在下方。'},request:current}};
+      }
       if(validateFinal&&result.finishReason!=='length')try{validateFinal(result.text);}catch(error){if(finalCorrections++>=3||invalidFinals.has(result.text))throw error;invalidFinals.add(result.text);await onReceipt?.('validate_result','failed',error instanceof Error?error.message:'成果未通过契约');return {retry:[{role:'assistant' as const,content:result.text},{role:'user' as const,content:'成果尚未发布。'+(error instanceof Error?error.message:'成果未通过技能契约')+'。保留原任务、正确内容与实际判定，只纠正无效字段、引文或字数；遵守本轮成果契约，不增加契约外字段。不要重新读取已完整提供的技能或资料，不以自述代替实测或实际证据。'}]};}
       if(submission&&result.finishReason!=='length')try{return {terminal:{result:{...result,text:submission.legacy(result.text),memorySearchUsed:utilities.memoryUsed()||result.memorySearchUsed},request:current}};}catch(error){if(legacyCorrections++>=1)throw error;return {retry:[{role:'assistant' as const,content:result.text.slice(0,8000)},{role:'user' as const,content:'这份成果结构未被接受，没有保存或放行。'+(error instanceof Error?error.message:'成果结构无效')+'。保留原任务和原判定，改用本轮'+submission.name+'工具提交完整字段，不写前言、围栏或重复对象，不凭空更改通过值。'}]};}
       return {terminal:{result:{...result,memorySearchUsed:utilities.memoryUsed()||result.memorySearchUsed},request:current}};
@@ -123,6 +177,7 @@ export async function runReadOnlyAgent(context: PluginContext, prepared: AIPrepa
       for (const [index,call] of calls.entries()) {
         let operationId:string|undefined;
         try {
+          if(call.name==='control_collaboration'&&JSON.parse(call.arguments).action==='start'&&required.includes('plan')&&!utilities.workflowReceipts.has('plan'))throw new Error('本轮尚未收到新流程配置回执，不能启动旧方案；请先读取真实修订并完成用户要求的流程配置');
           if(calls.length!==1&&call.name==='run_skill_script'&&JSON.parse(call.arguments).outputPath!==undefined)throw Error('直接提交工具结果须单独调用，本条未执行');
           operationId=await guard?.before(call);
           if(submission&&call.name===submission.name){

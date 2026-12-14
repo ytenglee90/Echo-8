@@ -1,25 +1,26 @@
 import { createId, isRecord, type PluginContext, type PluginDefinition } from '../../core/contracts.ts';
-import type {
-  AppearanceColorContribution,
-  AppearanceColorReadRequest,
-  AppearanceReadContribution,
-  AppearanceReadRequest,
-  AppearancePreview,
-  AppearanceTarget,
-  AppearanceUpdatePlan,
-  AppearanceUpdateRequest,
-  ColorPickerCloseRequest,
-  ColorPickerCommitRequest,
-  ColorPickerOpenRequest,
-  ColorPickerResult,
-  ColorPickerState,
-  NodeTitleColorPickerOpenRequest,
-  NodeTitleColorPickerState,
-  PalettePanelState,
-  PalettePreferences,
-  PalettePreferencesPatch,
-  PalettePreferencesPreview,
-  PaletteTitleColorRecord,
+import {
+  DEFAULT_ASSISTANT_COLOR, PALETTE_PREFERENCES_CHANGED,
+  type AppearanceColorContribution,
+  type AppearanceColorReadRequest,
+  type AppearanceReadContribution,
+  type AppearanceReadRequest,
+  type AppearancePreview,
+  type AppearanceTarget,
+  type AppearanceUpdatePlan,
+  type AppearanceUpdateRequest,
+  type ColorPickerCloseRequest,
+  type ColorPickerCommitRequest,
+  type ColorPickerOpenRequest,
+  type ColorPickerResult,
+  type ColorPickerState,
+  type NodeTitleColorPickerOpenRequest,
+  type NodeTitleColorPickerState,
+  type PalettePanelState,
+  type PalettePreferences,
+  type PalettePreferencesPatch,
+  type PalettePreferencesPreview,
+  type PaletteTitleColorRecord,
 } from '../../protocols/appearance.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { CameraState, CanvasViewportSize } from '../../protocols/canvas.ts';
@@ -31,9 +32,14 @@ import type {
 import type { ThemeDefinition } from '../../protocols/theme.ts';
 import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { defineManifest } from '../manifest.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
 import { PALETTE_PRESETS } from './presets.ts';
 
 const PALETTE_NAMESPACE = 'palette';
+const resetOperation = defineOperations([
+  { id: 'palette.reset-appearance-shortcut', command: 'palette.resetAppearance', label: '重置画布颜色覆盖', category: '外观',
+    action: { id: 'palette.reset-appearance-action', keywords: ['重置颜色', '默认颜色', '恢复颜色'], priority: 32 } },
+]);
 
 export const LIGHT_THEME: ThemeDefinition = {
   id: 'light',
@@ -157,6 +163,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         'document.replaced',
       ],
       signals: [
+        PALETTE_PREFERENCES_CHANGED,
         'appearance.color.preview',
         'palette.targets.invalidated',
         'palette.colorPicker.preview',
@@ -166,10 +173,10 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
       ],
       queries: ['palette.colorPicker.state', 'palette.nodeTitlePicker.state'],
       ui: ['palette.panel', 'palette.node-title-picker', 'palette.selection-color-button'],
-      actions: ['palette.open-action', 'palette.selection-color-action'],
+      actions: ['palette.open-action', 'palette.selection-color-action', ...resetOperation.actions],
       shortcuts: [
+        ...resetOperation.shortcuts,
         'palette.open-shortcut',
-        'palette.close-shortcut',
         'palette.selection-color-shortcut',
       ],
       themes: ['light', 'dark'],
@@ -244,6 +251,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
             {
               defaults: {
                 'group-fill': preferences.groupBackground,
+                'assistant-fill': preferences.assistantBackground ?? DEFAULT_ASSISTANT_COLOR,
                 'annotation-marker': preferences.annotationColor,
               },
             } satisfies AppearanceColorReadRequest,
@@ -397,13 +405,14 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
             toolbarBackground: payload.toolbarBackground ?? current.toolbarBackground,
             annotationColor: payload.annotationColor ?? current.annotationColor,
             groupBackground: payload.groupBackground ?? current.groupBackground,
+            assistantBackground: payload.assistantBackground ?? current.assistantBackground ?? DEFAULT_ASSISTANT_COLOR,
           };
           if (preferences.themeId === current.themeId &&
             preferences.editorBackground === current.editorBackground &&
             preferences.editorChromeBackground === current.editorChromeBackground &&
             preferences.toolbarBackground === current.toolbarBackground &&
             preferences.annotationColor === current.annotationColor &&
-            preferences.groupBackground === current.groupBackground) {
+            preferences.groupBackground === current.groupBackground && preferences.assistantBackground === current.assistantBackground) {
             return { result: current };
           }
           return {
@@ -552,7 +561,10 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         } : undefined,
       });
 
-      context.events.subscribe('palette.preferences.changed', () => applyTheme());
+      context.events.subscribe('palette.preferences.changed', () => {
+        applyTheme();
+        context.signals.emit(PALETTE_PREFERENCES_CHANGED, { version: 1 });
+      });
       context.signals.subscribe<PalettePreferencesPreview>('palette.preferences.preview', (message) => {
         applyTheme(message.payload.clear ? undefined : message.payload);
       });
@@ -622,18 +634,13 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         label: '打开全局颜色设置',
       });
       context.ui.shortcut({
-        id: 'palette.close-shortcut',
-        command: 'palette.close',
-        label: '关闭全局颜色设置',
-        category: '外观',
-      });
-      context.ui.shortcut({
         id: 'palette.selection-color-shortcut',
         chord: 'p',
         command: 'palette.selectionColor.open',
         label: '修改选中项颜色',
         category: '外观',
       });
+      resetOperation.register(context);
       context.ui.action({
         id: 'palette.open-action',
         label: '打开全局颜色设置',
@@ -716,6 +723,7 @@ async function resolveAppearanceScope(
     activeNodeId,
     defaults: {
       'group-fill': preferences.groupBackground,
+      'assistant-fill': preferences.assistantBackground ?? DEFAULT_ASSISTANT_COLOR,
       'annotation-marker': preferences.annotationColor,
     },
   };
@@ -819,6 +827,7 @@ function normalizePreferences(value: unknown): PalettePreferences {
     toolbarBackground,
     annotationColor,
     groupBackground,
+    assistantBackground: isRecord(value) && typeof value.assistantBackground === 'string' && isHexColor(value.assistantBackground) ? value.assistantBackground.toLowerCase() : DEFAULT_ASSISTANT_COLOR,
   };
 }
 
@@ -826,7 +835,7 @@ function isPreferencesPatch(value: unknown): value is PalettePreferencesPatch {
   return isRecord(value) &&
     Object.keys(value).every((key) =>
       key === 'themeId' || key === 'editorBackground' || key === 'editorChromeBackground' ||
-      key === 'toolbarBackground' || key === 'annotationColor' || key === 'groupBackground') &&
+      key === 'toolbarBackground' || key === 'annotationColor' || key === 'groupBackground' || key === 'assistantBackground') &&
     (value.themeId === undefined || value.themeId === 'light' || value.themeId === 'dark') &&
     (value.editorBackground === undefined || typeof value.editorBackground === 'string' &&
       isHexColor(value.editorBackground)) &&
@@ -836,6 +845,7 @@ function isPreferencesPatch(value: unknown): value is PalettePreferencesPatch {
       isHexColor(value.toolbarBackground)) &&
     (value.annotationColor === undefined || typeof value.annotationColor === 'string' &&
       isHexColor(value.annotationColor)) &&
+    (value.assistantBackground === undefined || typeof value.assistantBackground === 'string' && isHexColor(value.assistantBackground)) &&
     (value.groupBackground === undefined || typeof value.groupBackground === 'string' &&
       isHexColor(value.groupBackground));
 }

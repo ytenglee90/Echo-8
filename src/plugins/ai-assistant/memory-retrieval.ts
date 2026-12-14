@@ -9,7 +9,7 @@ import type {
 } from '../../protocols/ai.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import { stripOperationCommands } from './command-parser.ts';
-import { expandMemoryClaimRelations } from './memory-claim-graph.ts';
+import { expandMemoryClaimRelations, relationWeight } from './memory-claim-graph.ts';
 import { MEMORY_STOP_TERMS, memoryTermOccurrences } from './memory-terms.ts';
 import { conversationMentionRequest } from './conversation-mention-query.ts';
 
@@ -82,7 +82,7 @@ export function matchConversationMemories(
           // The connection itself is only a retrieval hint. The reader below
           // still obtains the complete original source around this exact claim.
           branchScore += Math.min(10, relationshipEvidence.reduce((total, item) =>
-            total + relationScore(item.kind), 0));
+            total + relationWeight(item.kind), 0));
           for (const relation of relationshipEvidence) addAnchor(relation.start);
         }
         for (const term of branches[branchIndex]) {
@@ -137,12 +137,6 @@ export function matchConversationMemories(
       coveredBranches: covered.size,
     },
   };
-}
-
-function relationScore(kind: 'same-scope' | 'same-subject' | 'same-value'): number {
-  if (kind === 'same-subject') return 7;
-  if (kind === 'same-value') return 6;
-  return 5;
 }
 
 function strongestFormalClaimMatch(

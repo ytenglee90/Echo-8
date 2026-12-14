@@ -75,12 +75,6 @@ export function createDiagnosticCenterPlugin(panel?: unknown): PluginDefinition 
         command: 'diagnostics.open',
         label: '查看内核与诊断',
       });
-      context.ui.shortcut({
-        id: 'diagnostic-center.close-shortcut',
-        command: 'diagnostics.close',
-        label: '关闭内核与诊断',
-        category: '系统',
-      });
       context.ui.action({
         id: 'diagnostic-center.operation-log',
         label: '实时操作日志',

@@ -173,7 +173,13 @@ function MapView({ client }: { client: ViewClient }) {
       onPointerCancel={(event) => { if (session.current?.pointerId === event.pointerId) finish(true); }}
       onLostPointerCapture={(event) => { if (session.current?.pointerId === event.pointerId) finish(true); }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && session.current) { event.stopPropagation(); finish(true); return; }
+        if (event.key === 'Escape' && session.current) {
+          // Consume this Escape before the shell closes the navigation surface.
+          event.preventDefault();
+          event.stopPropagation();
+          finish(true);
+          return;
+        }
         const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
         if (!direction) return;
         event.preventDefault(); event.stopPropagation();

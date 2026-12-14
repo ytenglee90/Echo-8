@@ -31,6 +31,11 @@ import type {ContentSummary} from '../src/protocols/content.ts';
 import type {GroupRecord} from '../src/protocols/groups.ts';
 import type {ProjectSource} from '../src/protocols/files.ts';
 import {isTitleConnection,type ConnectionGraphSnapshot} from '../src/protocols/connections.ts';
+import {turnAssembly} from '../src/plugins/ai-assistant/turn-route.ts';
+import {executeListSkills,executeLoadTools,stepToolDefinitions,compactToolDefinition} from '../src/plugins/ai-assistant/agent-discovery.ts';
+import {executeReadSkillResource,executeLoadSkill} from '../src/plugins/ai-assistant/agent-skills.ts';
+import {AIAgentContext} from '../src/plugins/ai-assistant/agent-context.ts';
+import {RUN_SKILL_SCRIPT_TOOL} from '../src/plugins/ai-assistant/skill-scripts.ts';
 
 async function harness(t:{after(fn:()=>Promise<void>):void},generate?:(request:AIGenerateRequest)=>string|Pick<AIGenerateResult,'text'|'toolCalls'>|Promise<string|Pick<AIGenerateResult,'text'|'toolCalls'>>){
   const requests:AIGenerateRequest[]=[];
@@ -52,13 +57,99 @@ async function harness(t:{after(fn:()=>Promise<void>):void},generate?:(request:A
 }
 const task=(instruction='整理资料',inputNodeIds:string[]=[])=>({instruction,inputNodeIds,upstreamIds:[],outputTitles:['资料整合成果'],autoPublish:true});
 
+test('compact definitions remove annotations while preserving fields named description, data defaults and validation',()=>{
+  const definition={type:'function' as const,function:{name:'fixture',description:'工具用途',parameters:{type:'object',description:'根说明',additionalProperties:false,required:['description'],properties:{description:{type:'string',description:'字段说明',maxLength:80},nested:{type:'object',properties:{description:{type:'string'}},default:{description:'默认数据'},enum:[{description:'枚举数据'}]}}}}};
+  const compact=compactToolDefinition(definition);assert.equal(compact.function.description,'工具用途');
+  assert.deepEqual(compact.function.parameters,{type:'object',additionalProperties:false,required:['description'],properties:{description:{type:'string',maxLength:80},nested:{type:'object',properties:{description:{type:'string'}},default:{description:'默认数据'},enum:[{description:'枚举数据'}]}}});
+  assert.equal(definition.function.parameters.description,'根说明');
+});
+
+test('step reads activate configuration only after real receipts and retire its definition after a single undoable write',async t=>{
+  const h=await harness(t),signal=new AbortController().signal,sessionId=await assistantTools(h.kernel);
+  const p:AIPreparedContext={id:'step-owner',sessionId,prompt:'创建整理资料流程，先别运行。',operation:'general',sources:[],agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
+  const initial=await prepareAgentSkills(h.context,p,{messages:[{role:'user',content:p.prompt}],maxOutputTokens:1024,temperature:0},true,signal),state=turnAssembly(p).onDemandTools!;
+  const utility=agentUtilityTools(h.context,p,initial,async()=>{throw Error('unexpected memory');},signal),context=new AIAgentContext(initial,undefined,true,true);
+  const plan={id:'write-once',name:'plan_collaboration',arguments:JSON.stringify({version:1,expectedRevision:0,concurrency:1,tasks:[{ref:'arrange',name:'资料整理',instruction:'整理当前任务要求并交付一份清楚的成果。',upstreamRefs:[],inputNodeIds:[],memorySourceIds:[],outputTitles:['整理成果'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:['builtin/task-execution']}}]})};
+  await assert.rejects(utility.execute(plan,initial),/当前步骤未加载/u);
+  const read={id:'observe',name:'read_collaboration',arguments:'{"version":2}'},observed=await utility.execute(read,initial);assert.equal(state.current!.has('plan_collaboration'),true);
+  context.recordTools({text:'',provider:'fixture',model:'fixture',toolCalls:[read]},[read],observed!.messages);context.selectTools(stepToolDefinitions(state));
+  const writable=context.assemble(signal),before=h.kernel.history.getState().undoCount;assert(writable.tools!.some(tool=>tool.function.name==='plan_collaboration'));assert(!writable.tools!.some(tool=>tool.function.name==='read_collaboration'));
+  const written=await utility.execute(plan,writable);assert.equal((await h.ask<CollaborationState>('ai.collaboration.state@1')).graph.cards.length,1);assert.equal(h.kernel.history.getState().undoCount,before+1);
+  context.recordTools({text:'',provider:'fixture',model:'fixture',toolCalls:[plan]},[plan],written!.messages);context.selectTools(stepToolDefinitions(state));
+  const verify=context.assemble(signal);assert(!verify.tools!.some(tool=>tool.function.name==='plan_collaboration'));await assert.rejects(utility.execute(plan,verify),/当前步骤未加载/u);
+  await h.dispatch('history.undo');assert.equal((await h.ask<CollaborationState>('ai.collaboration.state@1')).graph.cards.length,0);
+});
+
+test('read_collaboration v2 summarizes eight authorized cards without body text while old reads and v2 detail remain exact',async t=>{
+  const h=await harness(t),sessionId=await assistantTools(h.kernel),signal=new AbortController().signal;
+  const tasks=Array.from({length:9},(_,i)=>({ref:'task-'+i,name:'任务'+i,instruction:'ONLY_DETAIL_BODY_'+i,upstreamRefs:[],inputNodeIds:[],memorySourceIds:[],outputTitles:['成果'+i],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:['builtin/task-execution']}}));
+  await h.dispatch('ai.collaboration.plan@1',{version:1,expectedRevision:0,concurrency:1,tasks});
+  const p:AIPreparedContext={id:'read-summary',sessionId,prompt:'查看流程。',operation:'general',sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
+  const read=async(args:unknown)=>JSON.parse((await executeCollaborationTool(h.context,p,{id:'read',name:'read_collaboration',arguments:JSON.stringify(args)},signal)).content).result;
+  const summary=await read({version:2});assert.equal(summary.graph.cards.length,8);assert.equal(summary.nextCursor,8);assert(!JSON.stringify(summary).includes('ONLY_DETAIL_BODY_'));assert.equal((await read({version:2,cursor:8})).graph.cards.length,1);
+  for(const args of [{},{version:2,view:'detail'}]){const detail=await read(args);assert.equal(detail.graph.cards.length,2);assert.equal(detail.graph.cards[0].instruction,'ONLY_DETAIL_BODY_0');assert.equal(detail.nextCursor,2);}
+  await assert.rejects(read({version:3}),/分页参数无效/u);
+});
+
+for(const native of [true,false])test(`workflow creation sends a small ${native?'native':'JSON'} foundation and loads only requested definitions and specialist rules`,async t=>{
+  const h=await harness(t),sessionId=await assistantTools(h.kernel),signal=new AbortController().signal;
+  const prepared:AIPreparedContext={id:'on-demand-'+native,sessionId,prompt:'创建一个1万字的小说流程，大纲，卷纲，章纲，正文，人物设计，物品设计。先别运行。',operation:'general',sources:[],agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
+  const initial=await prepareAgentSkills(h.context,prepared,{messages:[{role:'user',content:'用户要求（原文）：\n'+prepared.prompt}],temperature:0,maxOutputTokens:1024},native,signal);
+  const state=turnAssembly(prepared),names=native?initial.tools!.map(tool=>tool.function.name):state.automationToolNames!;
+  assert.deepEqual([...names].sort(),['load_tools','read_collaboration']);
+  assert(!initial.messages.some(m=>m.content.startsWith('可用技能目录')));assert(state.skills!.catalog.length>8);
+  const rules=state.skills!.loaded.get('collaboration-manager')!;assert(rules.instructions.length<800);
+  assert(!JSON.stringify(initial).includes('# 长成果流程配置'));assert(!JSON.stringify(initial).includes('# 运行与恢复'));
+  const transcript=new AIAgentContext(initial,undefined,true,true);transcript.syncSkills(state.skills!.loaded);transcript.selectTools(stepToolDefinitions(state.onDemandTools!));
+  const before=JSON.stringify(transcript.assemble(signal));assert(before.length<3500);
+  const load={id:'load-defs',name:'load_tools',arguments:JSON.stringify({version:2,names:['update_collaboration_task']})};
+  const receipt=await executeLoadTools(h.context,prepared,load,signal);assert.equal(JSON.parse(receipt.content).unchanged,false);
+  transcript.recordTools({provider:'fixture',model:'fixture',text:'',toolCalls:native?[load]:undefined},[load],[receipt]);
+  transcript.selectTools(stepToolDefinitions(state.onDemandTools!));const after=transcript.assemble(signal);
+  assert(native?after.tools!.some(tool=>tool.function.name==='update_collaboration_task'):after.messages.some(m=>m.content.startsWith('协作工具协议')&&m.content.includes('update_collaboration_task')));
+  if(native)assert(!after.tools!.some(tool=>tool.function.name==='read_collaboration'));
+  assert(!JSON.stringify(after).includes('执行恢复的占位正文'));
+  const resource=await executeReadSkillResource(h.context,prepared,{id:'longform',name:'read_skill_resource',arguments:JSON.stringify({id:'collaboration-manager',path:'references/longform-planning.md',start:0,length:8192})},signal);
+  const planning=JSON.parse(resource.content).text;assert.match(planning,/章节数×每章硬下限/u);assert.match(planning,/sequence/u);assert.match(planning,/loopVerdict/u);assert(!planning.includes('# 运行与恢复'));
+  await executeLoadTools(h.context,prepared,{id:'back',name:'load_tools',arguments:'{"version":2,"names":["read_collaboration"]}'},signal);transcript.selectTools(stepToolDefinitions(state.onDemandTools!));
+  const returned=transcript.assemble(signal);if(native)assert(!returned.tools!.some(tool=>tool.function.name==='update_collaboration_task'));
+  t.diagnostic(JSON.stringify({native,initialCharacters:before.length,initialTools:names.length,catalogVisible:0,catalogTotal:state.skills!.catalog.length,requiredRuleCharacters:rules.instructions.length,optionalPlanningCharacters:planning.length}));
+});
+
+test('on-demand discovery stays inside its original catalog, retains personal rules and rejects revoked or unknown tools atomically',async t=>{
+  const h=await harness(t),sessionId=await assistantTools(h.kernel),signal=new AbortController().signal;
+  const prepared:AIPreparedContext={id:'discovery-scope',sessionId,prompt:'创建一个资料整理流程，先别运行。',operation:'general',sources:[],agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
+  const request=await prepareAgentSkills(h.context,prepared,{messages:[{role:'user',content:prepared.prompt}],temperature:0,maxOutputTokens:1024},true,signal),state=turnAssembly(prepared);
+  const query={id:'tool-directory',name:'load_tools',arguments:'{"version":2,"query":"读取画布文字"}'};
+  const toolDirectory=JSON.parse((await executeLoadTools(h.context,prepared,query,signal)).content);assert(toolDirectory.tools.some((tool:{name:string})=>tool.name==='read_canvas_text'));assert.equal(state.onDemandTools!.loaded.size,0);assert.deepEqual([...state.onDemandTools!.current!],['read_collaboration']);
+  assert.equal(JSON.parse((await executeLoadTools(h.context,prepared,query,signal)).content).unchanged,true);
+  const resourceDirectory=JSON.parse((await executeLoadSkill(h.context,prepared,{id:'skill-directory',name:'load_skill',arguments:'{"id":"collaboration-manager"}'},signal)).content);assert(resourceDirectory.resources.some((resource:{path:string})=>resource.path==='references/configuration.md'));assert.equal(resourceDirectory.instructions,undefined);
+  await executeLoadSkill(h.context,prepared,{id:'script-skill',name:'load_skill',arguments:'{"id":"builtin/novel-chapter-length"}'},signal);
+  assert.deepEqual(state.onDemandTools!.available.find(tool=>tool.function.name==='run_skill_script'),RUN_SKILL_SCRIPT_TOOL);
+  const fullScript={id:'script-definition',name:'load_tools',arguments:'{"version":2,"names":["run_skill_script"],"profile":"full"}'};
+  assert.equal(JSON.parse((await executeLoadTools(h.context,prepared,fullScript,signal)).content).unchanged,false);assert.deepEqual(state.onDemandTools!.loaded.get('run_skill_script'),RUN_SKILL_SCRIPT_TOOL);
+  assert.equal(JSON.parse((await executeLoadTools(h.context,prepared,fullScript,signal)).content).unchanged,true);
+  const queried=JSON.parse(executeListSkills(prepared,{id:'list',name:'list_skills',arguments:'{"query":"资料研究员"}'},signal).content);assert.equal(queried.skills[0].name,'资料研究员');assert(queried.skills.length<=8);
+  const all=new Set<string>();for(let cursor=0;cursor<state.skills!.catalog.length;cursor+=8){const page=JSON.parse(executeListSkills(prepared,{id:'page-'+cursor,name:'list_skills',arguments:JSON.stringify({cursor})},signal).content);for(const skill of page.skills)all.add(skill.id);}assert.equal(all.size,state.skills!.catalog.length);
+  const later=await h.dispatch<AISkillDescriptor>('ai.skills.create@3',{version:3,name:'稍后安装',description:'不能混进旧目录',instructions:'PERSONAL_AFTER_PREPARATION',automation:{version:3,capabilities:[]}});
+  await assert.rejects(executeLoadSkill(h.context,prepared,{id:'new-skill',name:'load_skill',arguments:JSON.stringify({id:later.id})},signal),/本轮已准入/u);
+  const load=(names:string[])=>executeLoadTools(h.context,prepared,{id:'load',name:'load_tools',arguments:JSON.stringify({names})},signal);
+  const priorDefinitions=[...state.onDemandTools!.loaded];await assert.rejects(load(['update_collaboration_task','control_canvas_history']),/本轮已准入/u);assert.deepEqual([...state.onDemandTools!.loaded],priorDefinitions);
+  const utility=agentUtilityTools(h.context,prepared,request,async()=>{throw Error('unexpected memory');},signal);
+  await utility.execute({id:'load-control',name:'load_tools',arguments:'{"version":2,"names":["control_collaboration"]}'},request);
+  const active=new AIAgentContext(request,undefined,true,true);active.selectTools(stepToolDefinitions(state.onDemandTools!));
+  await assert.rejects(utility.execute({id:'start',name:'control_collaboration',arguments:'{"action":"start"}'},active.assemble(signal)),/不运行|不能启动/u);
+  await assistantTools(h.kernel,sessionId,false);await assert.rejects(load(['update_collaboration_task']),/权限已撤销/u);assert(!state.onDemandTools!.loaded.has('update_collaboration_task'));
+  const revokedDirectory=JSON.parse((await executeLoadTools(h.context,prepared,{...query,arguments:'{"version":2,"query":"配置流程"}'},signal)).content);assert(!revokedDirectory.tools.some((tool:{name:string})=>tool.name==='plan_collaboration'));
+});
+
 test('unified settings atomically bind real canvas objects, synchronize names and reject stale or cyclic saves',async t=>{
   const h=await harness(t),input=await h.node('人物资料','白舟保管蓝剑。'),output=await h.node('目标文本框','旧稿','text-box'),opened=await h.dispatch<{assistantId:string}>('ai.assistant.openNew'),view=await h.settings(opened.assistantId),before=h.kernel.history.getState().undoCount;
   await h.update(view,{name:'协作经理',skillIds:['collaboration-manager'],task:{...task('整理人物与武器',[input.id]),outputNodeIds:[output.id],insertion:{version:1,nodeIds:[input.id],upstreamIds:[],outputs:[]}}});
   const state=await h.ask<CollaborationState>('ai.collaboration.state@1');assert.equal(state.graph.cards[0]!.name,'协作经理');assert.deepEqual(state.graph.cards[0]!.outputTitles,['目标文本框']);assert.equal(h.kernel.history.getState().undoCount,before+1);
   const edges=await h.kernel.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');assert.equal(edges.connections.length,2);assert(isTitleConnection(edges.connections.find(edge=>edge.from.nodeId===input.id)!));
   await assert.rejects(h.update(view,{name:'旧设置覆盖',task:task()}),/已变化/u);
-  const saved=await parseProject(await serializeProject(await h.ask<ProjectSource>('system.project.source')));assert.equal(saved.manifest.plugins.find(plugin=>plugin.id==='ai-assistant')!.dataVersion,26);
+  const saved=await parseProject(await serializeProject(await h.ask<ProjectSource>('system.project.source')));assert.equal(saved.manifest.plugins.find(plugin=>plugin.id==='ai-assistant')!.dataVersion,28);
   await h.dispatch('history.undo');assert.equal((await h.ask<CollaborationState>('ai.collaboration.state@1')).graph.cards.length,0);assert.equal((await h.kernel.capabilities.request<{connections:unknown[]}>('connections.graph@1')).connections.length,0);
   await h.dispatch('history.redo');const current=await h.settings(opened.assistantId);assert.equal(current.name,'协作经理');assert.equal(current.collaboration!.graph.cards.length,1);
   const page=await h.ask<{objects:Array<{id:string;kind:string}>}>('ai.agent.objects@1',{query:'目标',ids:[]});assert.equal(page.objects[0]!.id,output.id);assert.equal(page.objects[0]!.kind,'text-box');
@@ -99,7 +190,8 @@ test('foreign SKILL frontmatter, Markdown, scripts and binary attachments export
   await assert.rejects(h.dispatch('ai.skills.import@2',{version:2,markdown:markdown.replaceAll('foreign-skill','old-import'),files:exported.files}),/Invalid command payload/u);
   await h.dispatch('ai.skills.persistPersonal@1');const asset=(await h.kernel.persistence.readPersonalTextAsset('ai-assistant:installed-skill-packages@1'))!;assert.equal(JSON.parse(asset.text).version,9);assert.deepEqual((parsePersonalSkillPackages(asset.text)[skill.id] as {files:unknown}).files,exported.files);
   assert.deepEqual((await h.kernel.capabilities.request<{capabilities:string[]}>('ai.skills.automation@1',{version:1,skillIds:[skill.id]})).capabilities,[]);
-  await h.dispatch('ai.skills.remove@2',{version:1,id:'collaboration-manager',expectedRevision:1});assert(!(await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.some(skill=>skill.id==='collaboration-manager'));assert.deepEqual((await h.kernel.capabilities.request<{capabilities:string[]}>('ai.skills.automation@1',{version:1,skillIds:['collaboration-manager']})).capabilities,[]);await h.dispatch('ai.skills.restoreDefaults@1');assert((await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.some(skill=>skill.id==='collaboration-manager'));
+  const manager=(await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.find(skill=>skill.id==='collaboration-manager')!;
+  await h.dispatch('ai.skills.remove@2',{version:1,id:manager.id,expectedRevision:manager.revision});assert(!(await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.some(skill=>skill.id==='collaboration-manager'));assert.deepEqual((await h.kernel.capabilities.request<{capabilities:string[]}>('ai.skills.automation@1',{version:1,skillIds:['collaboration-manager']})).capabilities,[]);await h.dispatch('ai.skills.restoreDefaults@1');assert((await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.some(skill=>skill.id==='collaboration-manager'));
 });
 
 test('expanded canvas role tools enforce action capabilities, read-only requests and immediate revocation',async t=>{

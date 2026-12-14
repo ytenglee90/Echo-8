@@ -2,23 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { registerHooks } from 'node:module';
+import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const stamp = '2026-11-28';
 // Node can strip TS but cannot parse JSX. Transform only the real TSX modules;
 // do not replace plugin implementations or browser handlers with empty shells.
-registerHooks({ load(url, context, next) {
-  if (url.startsWith('file:') && url.endsWith('.tsx')) return {
-    format: 'module', shortCircuit: true,
-    source: ts.transpileModule(fs.readFileSync(fileURLToPath(url), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
-    }).outputText,
-  };
-  return next(url, context);
-} });
+register('./lib/tsx-loader.mjs', import.meta.url);
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'docs', `FEATURE-CATALOG-${stamp}.json`), 'utf8'));
 const ruleFile = path.join(root, 'artifacts', 'Echo-8-text-assist-rules.txt');
 const rules = fs.readFileSync(ruleFile, 'utf8');

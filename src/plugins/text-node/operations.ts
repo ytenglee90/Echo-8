@@ -1,5 +1,6 @@
 import { isRecord, type PluginContext } from '../../core/contracts.ts';
 import { StreamingGraphemeCounter, WritingUnitCounter } from '../../services/text-metrics.ts';
+import { MarkdownTextProjector } from '../../services/markdown-text.ts';
 import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
 import type {
   AIContextSearchContribution,
@@ -385,6 +386,9 @@ export async function buildMovePlan(
   const patches = normalized.map((position) => {
     const node = context.store.readValue<TextNodeRecord>(NODE_NAMESPACE, position.id);
     if (!node) throw new Error(`Text node not found: ${position.id}`);
+    if (position.expectedRevision !== undefined && position.expectedRevision !== node.revision) {
+      throw new Error(`节点“${node.title}”已变化，请重新移动`);
+    }
     return {
       op: 'set' as const,
       domain: 'document' as const,
@@ -421,6 +425,7 @@ export function isMoveManyPayload(payload: unknown): payload is MoveManyPayload 
       (position) =>
         isRecord(position) &&
         typeof position.id === 'string' &&
+        (position.expectedRevision === undefined || Number.isSafeInteger(position.expectedRevision) && Number(position.expectedRevision) > 0) &&
         Number.isFinite(position.x) &&
         Number.isFinite(position.y),
     )
@@ -629,6 +634,7 @@ export async function countContentChunks(
   context: PluginContext,
   content: TextContentRecord,
   signal?: AbortSignal,
+  markdown = false,
 ): Promise<{
   graphemes: number;
   nonWhitespaceGraphemes: number;
@@ -645,20 +651,27 @@ export async function countContentChunks(
     ? new Intl.Segmenter('zh-CN', { granularity: 'word' })
     : undefined;
   const lengths = contentChunkLengths(content);
-  for (let index = 0; index < lengths.length; index += 1) {
-    assertNotAborted(signal);
-    const chunk = readContentChunk(context, content, index);
+  const projector = markdown ? new MarkdownTextProjector() : undefined;
+  const accept = (chunk: string, last = false) => {
     newlines += countNewlines(chunk);
     graphemeCounter.push(chunk);
     if (wordSegmenter) {
       const segments = [...wordSegmenter.segment(wordCarry + chunk)];
-      const held = index < lengths.length - 1 ? segments.pop()?.segment ?? '' : '';
-      words += segments.filter((segment) => segment.isWordLike).length;
+      const held = !last ? segments.pop()?.segment ?? '' : '';
+      words += segments.filter(segment => segment.isWordLike).length;
       wordCarry = held;
-    } else {
-      words += (chunk.match(/[\p{L}\p{N}_]+/gu) ?? []).length;
-    }
+    } else words += (chunk.match(/[\p{L}\p{N}_]+/gu) ?? []).length;
+  };
+  for (let index = 0; index < lengths.length; index += 1) {
+    assertNotAborted(signal);
+    const chunk = readContentChunk(context, content, index);
+    if (projector) for (const part of projector.push(chunk)) accept(part);
+    else accept(chunk, index === lengths.length - 1);
     if (index % 8 === 7) await yieldToMainThread();
+  }
+  if (projector) {
+    for (const part of projector.finish()) accept(part);
+    if (wordCarry) accept('', true);
   }
   const graphemeCounts = graphemeCounter.finish();
   return {

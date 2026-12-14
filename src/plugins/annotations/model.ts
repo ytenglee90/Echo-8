@@ -36,6 +36,11 @@ import type { GroupRecord } from '../../protocols/groups.ts';
 import { normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
 import { moveTextAnchor } from '../../services/text-anchor-movement.ts';
 import { defineManifest } from '../manifest.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
+
+const additionalOperations = defineOperations([
+  { id: 'annotations.focus-shortcut', command: 'annotation.focus', label: '聚焦当前注释', category: '文本编辑' },
+]);
 
 export const ANNOTATION_NAMESPACE = 'annotations';
 const ANNOTATION_UI_NAMESPACE = 'annotationUI';
@@ -112,7 +117,8 @@ export function createAnnotationsPlugin(
       ],
       ui: ['annotations.create', 'annotations.markers', 'annotations.popup', 'annotations.immersive-popup'],
       actions: ['annotations.create-action'],
-      shortcuts: ['annotations.create-shortcut'],
+      queries: ['annotation.openState@1'],
+      shortcuts: ['annotations.create-shortcut', ...additionalOperations.shortcuts],
       permissions: [
         'store.own.read',
         'store.own.write',
@@ -270,6 +276,7 @@ export function createAnnotationsPlugin(
           return { result: true };
         },
       });
+      context.queries.register({ type: 'annotation.openState@1', handle: readOpenState });
       context.commands.register({
         type: 'annotation.update',
         validate: isAnnotationUpdateRequest,
@@ -637,6 +644,7 @@ export function createAnnotationsPlugin(
         keywords: ['注释', '批注', '备注', '气泡'],
         priority: 80,
       });
+      additionalOperations.register(context);
       context.ui.shortcut({
         id: 'annotations.create-shortcut',
         chord: 'mod+alt+c',

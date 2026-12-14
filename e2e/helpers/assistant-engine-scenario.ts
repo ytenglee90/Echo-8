@@ -63,7 +63,7 @@ export function assistantEngineScenarios(url:string){
     await configure(page);
     await producer.getByRole('button',{name:'运行事实提取流程',exact:true}).click();await expect(producer.getByRole('status')).toContainText('失败');
     expect(calls).toBe(2);await expect(consumer.getByRole('status')).not.toContainText('已完成');await expect(page.getByRole('article',{name:'文本节点：事实成果',exact:true})).toHaveCount(0);
-    await producer.getByRole('button',{name:'重试事实提取',exact:true}).click();await expect(producer.getByRole('status')).toContainText('待交接');expect(calls).toBe(3);await producer.getByRole('button',{name:'发布事实提取成果',exact:true}).click();await expect(consumer.getByRole('status')).toContainText('已完成');expect(calls).toBe(4);
+    await producer.getByRole('button',{name:'重试事实提取',exact:true}).click();await expect(producer.getByRole('status')).toContainText('已完成');await expect(consumer.getByRole('status')).toContainText('已完成');expect(calls).toBe(4);
     expect(requests[0]).toContain('NEWS_FACTS_627');expect(requests[3]).toContain('FACT_RESULT_627');expect(requests[3]).not.toContain('NEWS_FACTS_627');
     await expect(page.getByRole('article',{name:'文本节点：脚本成果',exact:true})).toContainText('FACT_RESULT_627');
   });

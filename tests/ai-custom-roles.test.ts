@@ -19,6 +19,8 @@ import type { AISkillDescriptor, AIAutomationCapability } from '../src/protocols
 import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
 import type { CollaborationState, CollaborationSource } from '../src/protocols/ai-collaboration.ts';
 import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import { executeLoadTools, stepToolDefinitions } from '../src/plugins/ai-assistant/agent-discovery.ts';
+import { AIAgentContext } from '../src/plugins/ai-assistant/agent-context.ts';
 
 async function harness(t:{after(fn:()=>Promise<void>):void}){
   const provider={manifest:defineManifest('role-fixture','Role fixture',{providesCapabilities:['ai.generate@1']}),start(context:PluginContext){context.capabilities.provide({key:'ai.generate@1',invoke:()=>({provider:'fixture',model:'fixture',text:'自定义角色执行后生成的普通成果。',finishReason:'stop'})});}};
@@ -53,7 +55,7 @@ test('a natural-language custom role plans and runs via actual owner tools witho
   const text=await h.kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:output.id,start:0,length:1000});assert.equal(text.text,'自定义角色执行后生成的普通成果。');
 });
 
-test('the local switch admits the same native and JSON tools for any skill and revocation is immediate',async t=>{
+test('the local switch admits the same discoverable native and JSON tools for any skill and revocation is immediate',async t=>{
   const h=await harness(t),skill=await h.create(['plan']),p=h.prepared(skill.id),signal=new AbortController().signal;
   p.sessionId=await assistantTools(h.kernel);
   const initial:AIGenerateRequest={messages:[{role:'user',content:p.prompt}],maxOutputTokens:1000,temperature:0};
@@ -61,12 +63,19 @@ test('the local switch admits the same native and JSON tools for any skill and r
     const built=await prepareAgentSkills(h.context,p,initial,native,signal);
     const metadata=JSON.parse(built.messages.find(m=>m.content.startsWith('协作工具协议'))!.content.split('\n').slice(1).join('\n'));
     const tools=native?built.tools!:metadata.tools as NonNullable<AIGenerateRequest['tools']>;
-    for(const name of ['plan_collaboration','read_collaboration','control_collaboration','create_collaboration_inputs'])assert(tools.some(t=>t.function.name===name));
+    for(const name of ['read_collaboration','load_tools'])assert(tools.some(t=>t.function.name===name));
+    for(const name of ['plan_collaboration','control_collaboration','list_skills'])assert(!tools.some(t=>t.function.name===name));
+    assert(!tools.some(t=>t.function.name==='create_collaboration_inputs'));
     assert(built.messages.some(m=>m.content.includes(roleInstructions(MANAGER_ROLE))));
+    const loaded=await executeLoadTools(h.context,p,{id:'definitions',name:'load_tools',arguments:'{"version":2,"names":["control_collaboration","create_collaboration_inputs"]}'},signal);assert.equal(JSON.parse(loaded.content).unchanged,false);
+    const active=new AIAgentContext(built,undefined,true,true);active.selectTools(stepToolDefinitions(turnAssembly(p).onDemandTools!));const next=active.assemble(signal);
+    const actual=native?next.tools!:JSON.parse(next.messages.find(m=>m.content.startsWith('协作工具协议'))!.content.split('\n').slice(1).join('\n')).tools;
+    for(const name of ['control_collaboration','create_collaboration_inputs'])assert(actual.some((tool:{function:{name:string}})=>tool.function.name===name));
   }
   await assistantTools(h.kernel,p.sessionId,false);
   await assert.rejects(executeCollaborationTool(h.context,p,{id:'read',name:'read_collaboration',arguments:'{}'},signal),/未启用/u);
   assert(!(await prepareAgentSkills(h.context,p,initial,true,signal)).tools?.some(t=>t.function.name==='plan_collaboration'));
+  assert.equal(turnAssembly(p).onDemandTools,undefined);
 });
 
 test('role forms, explicit grants and old personal formats round-trip without importing authority from skill prose',async t=>{

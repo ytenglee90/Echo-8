@@ -79,8 +79,8 @@ export function WorkspaceActionsPanel({ client }: { client: ViewClient }) {
       {error && <p role="alert" className="diagnostic-error">{error}</p>}
       {receipt && <div aria-label="计划回执"><p role="status">{receipt.id}：{statusLabel[receipt.status]}</p>{receipt.steps.map(step => <div className="workspace-action-receipt" key={step.id}>
         <strong>{step.id} · {statusLabel[step.status]}</strong><p>{step.message}</p>
-        {step.status === 'waiting' && isRecord(step.result) && typeof step.result.reviewId === 'string' && <button type="button" className="toolbar-button" disabled={busy} onClick={() => void perform('resume', { apply: [step.id] })}>应用此文档预览并继续</button>}
-        {step.status === 'waiting' && isRecord(step.result) && Array.isArray(step.result.candidates) && step.result.candidates.map(candidate => {
+        {step.status === 'waiting' && step.waitingFor === 'review' && isRecord(step.result) && typeof step.result.reviewId === 'string' && <button type="button" className="toolbar-button" disabled={busy} onClick={() => void perform('resume', { apply: [step.id] })}>应用此文档预览并继续</button>}
+        {step.status === 'waiting' && step.waitingFor === 'target' && isRecord(step.result) && Array.isArray(step.result.candidates) && step.result.candidates.map(candidate => {
           if (!isRecord(candidate) || typeof candidate.id !== 'string') return null;
           const id = candidate.id;
           const result = step.result as Record<string, unknown>;

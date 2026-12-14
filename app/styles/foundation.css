@@ -110,7 +110,6 @@ textarea:focus-visible,
 
 .ui-contribution-root { display: contents; }
 
-
 /*
  * Panel-colored chrome owns a local semantic foreground set. Contributions
  * keep consuming the ordinary --ink/--muted/etc. contract while the shell
@@ -256,4 +255,12 @@ textarea:focus-visible,
 .confirmation-dialog > footer > .confirmation-dialog-confirm:hover:not(:disabled),
 .confirmation-dialog > footer > .confirmation-dialog-confirm:focus-visible {
   background: color-mix(in srgb, var(--danger) 86%, black);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

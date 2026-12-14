@@ -31,6 +31,7 @@ export interface StatisticsSnapshot extends ContentStatistics {
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
     'statistics.current@1': MessageContract<undefined, StatisticsSnapshot>;
+    'statistics.selected@2': MessageContract<undefined, SelectedTextStatistics>;
     'content.statistics@2': MessageContract<{ nodeIds: string[] }, ContentStatistics>;
   }
 }

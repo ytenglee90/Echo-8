@@ -30,7 +30,7 @@ export function professionalSkillsScenario(url:string){
     test.setTimeout(60000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));const bytes=await book();
     const open=async()=>{await page.goto(url);await page.getByRole('region',{name:'Echo-8 书库'}).locator('input[type=file]').setInputFiles({name:'专业技能.e8',mimeType:'application/octet-stream',buffer:bytes});await waitForCanvasCommands(page);};
     await open();let dialog=await settings(page);const lines=await page.locator('.connection-hit-area').count();
-    await expect(dialog.getByLabel('角色与技能列表').getByRole('checkbox')).toHaveCount(32);await expect(dialog).toContainText('已选 2/3');
+    await expect(dialog.getByLabel('角色与技能列表').getByRole('checkbox')).toHaveCount(33);await expect(dialog).toContainText('已选 2/3');
     const search=dialog.getByLabel('搜索角色与技能');await search.fill('builtin/character-specialist');
     await expect(dialog.getByLabel('角色与技能列表').getByRole('checkbox')).toHaveCount(1);await dialog.getByRole('checkbox',{name:'人物设计师',exact:true}).check();
     await search.fill('no-such-role-784');await expect(dialog.getByLabel('角色与技能列表').getByRole('checkbox')).toHaveCount(0);await expect(dialog).toContainText('已选 3/3');await expect(dialog).toContainText('已选项保持不变');

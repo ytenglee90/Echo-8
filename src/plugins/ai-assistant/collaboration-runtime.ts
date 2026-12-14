@@ -66,6 +66,7 @@ import {
   type CollaborationInputsRequest,
   type CollaborationReviseFailedRequest,
   type CollaborationSource,
+  type CollaborationStartFromV2,
 } from '../../protocols/ai-collaboration.ts';
 import { MAX_CONNECTION_LABEL_LENGTH } from '../../protocols/connections.ts';
 import type { AIAssistantInstanceState } from './types.ts';
@@ -108,6 +109,7 @@ import {
   collaborationStallReason,
 } from '../../protocols/ai-collaboration-scheduling.ts';
 import {readAISkillCatalog} from './skills-runtime.ts';
+import {collaborationForwardScope} from '../../protocols/ai-collaboration-entry.ts';
 
 const changed = 'ai.collaboration.changed@1';
 const cardKey = (v: unknown): v is { cardId: string } => isRecord(v) && collaborationId(v.cardId);
@@ -162,6 +164,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
     if (run) {
       assertCollaborationExecution(run);
       assertCollaborationGraph(run.graph);
+      if(run.automation!==undefined||run.entry!==undefined)assertCollaborationRunConstraints(graph(),run);
       if (Object.values(run.tasks).some(task => task.sequence && (task.sequence.version !== 1 || !Array.isArray(task.sequence.completed)))) throw new Error('逐项执行记录版本暂不支持，已保留原始数据');
     }
     return run;
@@ -257,13 +260,14 @@ export function registerAICollaboration(context: PluginContext, components: { la
     }
     if (run.paused) return;
     let slots = Math.min(run.graph.concurrency,executionSlots) - Object.values(run.tasks).filter(t => t.status === 'running').length - pending.size;
-    for (const card of run.graph.cards) if (slots > 0 && ready(run, card) && !pending.has(card.id)) {
+    for (const card of run.graph.cards) if (slots > 0 && ready(run, card) && !pending.has(card.id) && !options.chatBusy?.(card.sessionId)) {
       pending.add(card.id); slots--; context.commands.defer('ai.collaboration.claim@1', { runId: run.id, cardId: card.id });
     }
     if(collaborationStallReason(run))context.commands.defer('ai.collaboration.validate@1',{runId:run.id});
   };
   context.events.subscribe(changed, () => { invalidate(); context.signals.emit('ai.state.invalidated'); context.signals.emit('selection.entities.invalidated@1'); context.signals.emit('connection.targets.invalidated'); context.signals.emit('connections.invalidated');const run=currentRun();if(run){context.commands.defer('ai.collaboration.execution.init@1',{runId:run.id});context.commands.defer('ai.collaboration.observe@1',{runId:run.id});} reconcile(true); context.commands.defer('ai.collaboration.applyRoles@1'); });
   context.events.subscribe('ai.collaboration.telemetry@1',()=>{context.signals.emit('ai.collaboration.telemetry@1');reconcile(true);});
+  context.signals.subscribe('ai.state.invalidated',()=>reconcile(true));
   context.events.subscribe('history.changed',envelope=>{if(envelope.sourcePlugin==='core.persistence')return;cancelPreparation();historyHeld=true;historyEpoch++;for(const handle of handles.values())handle.cancel();handles.clear();const run=currentRun();if(run?.state==='running')context.commands.defer('ai.collaboration.hold@1',{runId:run.id,epoch:historyEpoch});invalidate();reconcile(false);});
   const scheduleValidation=()=>{const run=currentRun();if(validation||!run||run.state==='cancelled')return;const id=run.id;const handle=context.tasks.schedule({category:'ai-collaboration-validation',priority:10,delayMs:25,run:async(_signal,_report,control)=>{await (control.commands?.dispatch??control.dispatch)?.('ai.collaboration.validate@1',{runId:id});}});validation=handle;void handle.result.finally(()=>{if(validation===handle)validation=undefined;}).catch(()=>undefined);};
   for(const type of ['content.changed','node.renamed','node.presentation.changed','nodes.deleted','group.members.changed','group.ungrouped','ai.skills.changed@1'] as const)context.events.subscribe(type,scheduleValidation);
@@ -371,13 +375,21 @@ export function registerAICollaboration(context: PluginContext, components: { la
   } });
   register({ type: 'ai.collaboration.concurrency@1', validate: (v): v is { limit: number } => isRecord(v) && Number.isInteger(v.limit) && Number(v.limit) >= 1 && Number(v.limit) <= 8, handle: input => editGraph('设置协作并发', { ...graph(), concurrency: input.limit }) });
   const definitionSignature=(value:CollaborationGraph)=>JSON.stringify({...value,revision:0,cards:value.cards.map(card=>{const copy={...card};delete (copy as Partial<CollaborationCard>).x;delete (copy as Partial<CollaborationCard>).y;delete (copy as Partial<CollaborationCard>).name;return copy;})});
-  type PreparedStart={version:1;preparationId:string;signature:string;run:CollaborationRun};
-  const buildStart=async(cardId:string|undefined,signal:AbortSignal,dispatch:PluginContext['commands']['dispatch']):Promise<PreparedStart>=>{
+  type PreparedStart={version:1;preparationId:string;signature:string;run:CollaborationRun;updatedGraph?:CollaborationGraph;submission?:{cardId:string;instruction:string}};
+  const buildStart=async(cardId:string|undefined,signal:AbortSignal,dispatch:PluginContext['commands']['dispatch'],automatic=false,input?:CollaborationStartFromV2,fromSubmission=false):Promise<PreparedStart>=>{
     const signature=definitionSignature(graph());
     await assertCollaborationBindings(context,graph(),currentRun());
     let next = graph(); assertCollaborationGraph(next); if (!next.cards.length) throw new Error('请先添加协作助手');
+    if(input&&input.expectedRevision!==next.revision)throw new Error('画布流程已变化，请重新发送任务');
+    const instruction=input?.instruction?.trim();
+    const scope=(value:CollaborationGraph)=>cardId?(fromSubmission?collaborationForwardScope(value,cardId):collaborationExecutionScope(value,cardId)):value;
+    const selectedIds=new Set(scope(next).cards.map(card=>card.id));
+    if(automatic)next={...next,cards:next.cards.map(card=>!selectedIds.has(card.id)?card:({...card,...card.id===cardId&&instruction?{instruction,providerId:input?.providerId??card.providerId,inputNodeIds:[...new Set([...card.inputNodeIds,...input?.inputNodeIds??[]])]}:fromSubmission&&!card.instruction.trim()?{instruction:'根据已发布的上游成果，按照本助手名称与所选技能完成本助手负责的成果交付。具体规则与验收以所选技能为准。\n本助手名称（数据）：'+JSON.stringify(card.name)}:{},agentOptions:card.agentOptions.skillIds.length||card.loop?card.agentOptions:{...card.agentOptions,skillIds:['builtin/task-execution']}}))};
+    assertCollaborationGraph(next);
+    const updatedGraph=automatic&&JSON.stringify(next)!==JSON.stringify(graph())?{...next,revision:next.revision+1}:undefined;
+    if(updatedGraph)next=updatedGraph;
     assertCollaborationExecutionOrder(next);
-    if(cardId)next=collaborationExecutionScope(next,cardId);
+    next=scope(next);
     assertCollaborationExecutionScope(graph(),next);assertCollaborationExecutionOrder(next);
     if (currentRun()?.state === 'running') throw new Error('当前协作尚未结束');
     if(next.cards.some(card=>card.loopEnabled&&!card.loop))throw new Error('循环线尚未连接，请先选择循环起点或关闭循环执行');
@@ -391,20 +403,36 @@ export function registerAICollaboration(context: PluginContext, components: { la
     const engine=await compileAssistantEngine(context,next,signal);
     const id = createId('collaboration-run');
     const definition={version:1 as const,policy:structuredClone(execution.policy()),skills:[...new Map(engine.cards.flatMap(card=>card.skills).map(skill=>[skill.id,skill])).values()]};
-    const run: CollaborationRun = { version: 1, id, definition, engine, graph: structuredClone(next), createdAt: Date.now(), state: 'running', paused: false,
+    const run: CollaborationRun = { version: 1, id, definition, engine, graph: structuredClone(next), createdAt: Date.now(), state: 'running', paused: false,...automatic?{automation:{version:1 as const,handoff:'automatic' as const,outputGroups:{}}}:{},
       tasks: Object.fromEntries(next.cards.map(c => [c.id, { cardId: c.id, attempt: createId('collaboration-task'), status: 'waiting', inputs: [], outputs: [] } satisfies CollaborationTask])) };
+    if(fromSubmission&&cardId)run.entry={version:1,cardId,upstreamIds:[...graph().cards.find(card=>card.id===cardId)!.upstreamIds]};
+    if(instruction&&cardId)run.automation!.submittedCardId=cardId;
+    // Reuse verified prerequisites; missing prerequisites run through the same dependency scheduler.
+    if(automatic&&cardId){
+      const requested=new Set([cardId]);
+      let more=true;while(more){more=false;for(const controller of next.cards.filter(card=>card.loop)){const members=collaborationLoopMembers(next,controller.id);if(members.some(id=>requested.has(id)))for(const id of members)if(!requested.has(id)){requested.add(id);more=true;}}for(const card of next.cards)if(!requested.has(card.id)&&card.upstreamIds.some(id=>requested.has(id))){requested.add(card.id);more=true;}}
+      const previous=currentRun(),changed=previous?await changedCollaborationTasks(context,previous):new Map();
+      for(const card of next.cards)if(!requested.has(card.id)){
+        const prior=previous?.tasks[card.id];
+        if(!prior||prior.status!=='published'||prior.stale||changed.has(card.id)||definitionSignature({...next,cards:[card]})!==definitionSignature({...next,cards:previous!.graph.cards.filter(c=>c.id===card.id)}))continue;
+        await assertCollaborationSources(context,prior.outputs);
+        run.tasks[card.id]={...structuredClone(prior),inputs:structuredClone(prior.inputs)};
+        const groupId=previous?.automation?.outputGroups[card.id];if(groupId)run.automation!.outputGroups[card.id]=groupId;
+      }
+    }
     initializeCollaborationLoops(run);
+    if(automatic&&cardId){const previous=currentRun();for(const controller of next.cards.filter(card=>card.loop))if(collaborationLoopMembers(next,controller.id).every(id=>run.tasks[id]?.status==='published')){const prior=previous?.loops?.[controller.id];if(prior?.status!=='passed')throw new Error('上游循环尚未通过验收，请先从循环入口运行流程');run.loops![controller.id]=structuredClone(prior);}}
     await resolveCollaborationLoopLimits(context,run);
-    signal.throwIfAborted();return {version:1,preparationId:preparation!.id,signature,run};
+    signal.throwIfAborted();return {version:1,preparationId:preparation!.id,signature,run,updatedGraph,...instruction&&cardId?{submission:{cardId,instruction}}:{}};
   };
-  const prepareStart=async(cardId?:string)=>{
+  const prepareStart=async(cardId?:string,automatic=false,input?:CollaborationStartFromV2,fromSubmission=false)=>{
     await capacityReady;
     if(preparation)throw new Error('已有流程正在准备，请先取消准备或等待完成');
     startedPreparation=undefined;
     const id=createId('collaboration-prepare'),identity=context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
     const handle=context.tasks.schedule<PreparedStart>({category:'ai-collaboration-prepare',label:'准备助手流程',priority:10,timeoutMs:30000,maxRetries:0,run:async(signal,_report,control)=>{
       const dispatch=control.commands?.dispatch??control.dispatch;if(!dispatch)throw new Error('缺少准备任务指令通道');
-      try{return await buildStart(cardId,signal,dispatch);}catch(error){if(preparation?.id===id){preparation=undefined;context.signals.emit(changed);}throw error;}
+      try{return await buildStart(cardId,signal,dispatch,automatic,input,fromSubmission);}catch(error){if(preparation?.id===id){preparation=undefined;context.signals.emit(changed);}throw error;}
     }});
     preparation={id,cardId,identity,handle};void handle.result.catch(()=>{if(preparation?.id===id){preparation=undefined;context.signals.emit(changed);}});context.signals.emit(changed);return handle.result;
   };
@@ -419,11 +447,24 @@ export function registerAICollaboration(context: PluginContext, components: { la
       const changed=await changedCollaborationTasks(context,run);if(changed.size)throw new Error('准备期间所选技能已变化，请重新启动');
       await assertCollaborationBindings(context,graph(),currentRun());await ownership.acquire(run.engine!.scopeId);historyHeld=false;
       startedPreparation={id:prepared.preparationId,runId:run.id};
-      return outcome('开始助手协作',[patch('latestRunId',run.id),patch('run:'+run.id,run)],run.id);
+      const live=graph();
+      run.graph.cards=run.graph.cards.map(card=>{const current=live.cards.find(c=>c.id===card.id)!;return {...card,name:current.name,x:current.x,y:current.y};});
+      const updatedGraph=prepared.updatedGraph?{...prepared.updatedGraph,revision:live.revision+1,cards:prepared.updatedGraph.cards.map(card=>{const current=live.cards.find(c=>c.id===card.id)!;return {...card,name:current.name,x:current.x,y:current.y};})}:undefined;
+      const patches:PatchOperation[]=[...updatedGraph?[patch('graph',updatedGraph)]:[],patch('latestRunId',run.id),patch('run:'+run.id,run)];
+      const events:NonNullable<NonNullable<CommandOutcome['transaction']>['events']>=[];
+      if(prepared.submission){
+        const card=run.graph.cards.find(card=>card.id===prepared.submission!.cardId)!,session=options.sessions()[card.sessionId];if(!session)throw new Error('助手会话已删除');
+        const entry=formatAITranscriptEntry('用户',prepared.submission.instruction,'general',Date.now()),append=await planTranscriptAppend(context,session,entry,session.transcriptRevision??0);
+        patches.push(...append.patches,{op:'set',domain:'document',namespace:AI_SESSION_NAMESPACE,key:session.id,value:{...session,revision:session.revision+1,transcriptRevision:append.revision,transcriptLength:append.length,transcriptEntries:append.entries,updatedAt:Date.now()}});events.push(...append.events);
+      }
+      const result=outcome('开始助手协作',patches,run.id);result.transaction!.events!.push(...events);return result;
     }finally{preparation=undefined;context.signals.emit(changed);}
   };
   register({type:'ai.collaboration.start@1',prepare:{version:1,run:()=>prepareStart()},handle:(_input,_envelope,prepared)=>commitStart(prepared)});
   register({type:'ai.collaboration.startFrom@1',validate:cardKey,prepare:{version:1,run:input=>prepareStart((input as {cardId:string}).cardId)},handle:(_input,_envelope,prepared)=>commitStart(prepared)});
+  register({type:'ai.collaboration.start@2',prepare:{version:1,run:()=>prepareStart(undefined,true)},handle:(_input,_envelope,prepared)=>commitStart(prepared)});
+  register({type:'ai.collaboration.startFrom@2',validate:(v):v is CollaborationStartFromV2=>isRecord(v)&&collaborationId(v.cardId)&&Number.isSafeInteger(v.expectedRevision)&&Number(v.expectedRevision)>=0&&(v.instruction===undefined||typeof v.instruction==='string'&&v.instruction.trim().length>0&&v.instruction.length<=16000)&&(v.providerId===undefined||collaborationId(v.providerId))&&(v.inputNodeIds===undefined||Array.isArray(v.inputNodeIds)&&v.inputNodeIds.length<=32&&v.inputNodeIds.every(collaborationId)),prepare:{version:1,run:value=>{const input=value as CollaborationStartFromV2;return prepareStart(input.cardId,true,input);}},handle:(_input,_envelope,prepared)=>commitStart(prepared)});
+  register({type:'ai.collaboration.submitTask@1',validate:(v):v is CollaborationStartFromV2&{instruction:string}=>isRecord(v)&&collaborationId(v.cardId)&&Number.isSafeInteger(v.expectedRevision)&&Number(v.expectedRevision)>=0&&typeof v.instruction==='string'&&v.instruction.trim().length>0&&v.instruction.length<=16000&&(v.providerId===undefined||collaborationId(v.providerId))&&(v.inputNodeIds===undefined||Array.isArray(v.inputNodeIds)&&v.inputNodeIds.length<=32&&v.inputNodeIds.every(collaborationId)),prepare:{version:1,run:value=>{const input=value as CollaborationStartFromV2;return prepareStart(input.cardId,true,input,true);}},handle:(_input,_envelope,prepared)=>commitStart(prepared)});
   context.commands.register({type:'ai.collaboration.prepare.cancel@1',validate:(v):v is {id:string}=>isRecord(v)&&collaborationId(v.id),handle:async input=>{
     if(preparation?.id===input.id)cancelPreparation();
     else if(startedPreparation?.id===input.id&&currentRun()?.id===startedPreparation.runId&&currentRun()?.state==='running'){
@@ -471,7 +512,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
       const invalid=await changedCollaborationTasks(context,next);if(invalidateCollaboration(next,invalid))return saveRun(next,'停止过期资料继续传递');
       await assertCollaborationBindings(context,graph(),run);
       if (!options.sessions()[card.sessionId]) throw new Error('助手会话已删除');
-      if (options.chatBusy?.(card.sessionId)) throw new Error('这个助手正在处理对话任务，请完成后重试协作任务');
+      if (options.chatBusy?.(card.sessionId)) return {};
       const resolved=await resolveAssistantContextInputs(context,next,card,task);
       if(resolved.issues.length)throw new Error(resolved.issues.map(i=>i.message).join('；'));
       Object.assign(task,resolved.task);task.status='running';
@@ -502,22 +543,31 @@ export function registerAICollaboration(context: PluginContext, components: { la
       const titles=generated.bodies.map((body,i)=>collaborationOutputTitle(work.outputTitles[i]!,body,card.name));
       const actions:CanvasControlAction[]=generated.bodies.map((body,i)=>{const target=task.destinations?.[i];if(target?.content){return {type:'update-node',id:target.id,title:body};}return target?{type:'update-node',id:target.id,edit:{start:0,deleteCount:target.length,insert:body,expectedRevision:target.revision}}:{type:'create-node',ref:'result-'+i,title:titles[i]!,text:body,x:card.x+(i+offset)*340,y:card.y+240};});
       task.outputs=[...(task.sequence?.completed.flatMap(item=>item.outputs)??[]),...generated.bodies.map((body,i)=>({id:task.destinations?.[i]?.id??'result-'+i,revision:(task.destinations?.[i]?.revision??0)+1,title:task.destinations?.[i]?.title??titles[i]!,length:body.length,kind:'text' as const}))];
+      if(run.automation&&!card.objectBindings?.outputGroupId&&!card.outputNodeIds?.length){
+        const groupId=run.automation.outputGroups[card.id],existing=groupId?(await context.capabilities.request<GroupRecord[]>('groups.list@1')).find(g=>g.id===groupId):undefined;
+        if(groupId&&!existing)throw new Error('成果群组已删除，请保留成果并重新启动流程');
+        const members=[...new Set([...existing?.memberIds??[],...task.outputs.map(o=>o.id)])];
+        if(existing)actions.push({type:'update-group',id:existing.id,members});
+        else{actions.push({type:'create-node',ref:'result-heading',title:card.name+'的交付',presentation:'text-box',x:card.x,y:card.y+170,width:300,height:60},{type:'create-group',ref:'result-group',title:card.name+'的交付',members:['result-heading',...members]});run.automation.outputGroups[card.id]='result-group';}
+      }
       return await operations.execute({transaction:{label:'生成并登记协作文字成果',patches:[patch('run:'+run.id,run)]}},actions,async canvasReceipt=>{
+      if(run.automation){const groupId=run.automation.outputGroups[card.id];if(groupId)run.automation.outputGroups[card.id]=canvasReceipt.created[groupId]??groupId;}
       task.outputs=task.outputs.map(source=>{const node=canvasReceipt.nodes.find(node=>node.id===(canvasReceipt.created[source.id]??source.id));return node?{...source,...collaborationTextSnapshot(node)}:source;});
       if(task.previousOutputs)task.previousOutputs.sources=task.previousOutputs.sources.map(source=>task.outputs.find(output=>output.id===source.id)??source);
       recordExecutionStep(task,'save','completed','文字成果已通过画布所有者保存');
-      recordExecutionStep(task,'deliver',card.autoPublish?'completed':'running',card.autoPublish?'成果已交付':'等待交接');
-      task.status = card.autoPublish ? 'published' : 'review'; task.provider = generated.result.provider; task.model = generated.result.model;
+      const autoPublish=!!run.automation||card.autoPublish;
+      recordExecutionStep(task,'deliver',autoPublish?'completed':'running',autoPublish?'成果已交付，下游按依赖继续':'等待手动交接；点击卡片交接按钮继续');
+      task.status = autoPublish ? 'published' : 'review'; task.provider = generated.result.provider; task.model = generated.result.model;
       if(generated.quality)task.quality=generated.quality;
       if(generated.loopVerdict)task.loopVerdict=generated.loopVerdict;
       const session = options.sessions()[card.sessionId]; if (!session) throw new Error('助手会话已删除');
       const receipt = `协作任务：${card.name}\n${loopWorkCard(run,card).instruction}\n${task.status === 'published' ? '已发布成果' : '成果待发布'}：\n` + task.outputs.map(o => `${o.title} · ${o.id} · 修订 ${o.revision}`).join('\n');
-      const userEntry=formatAITranscriptEntry('用户', card.instruction, 'general', Date.now()),assistantEntry=formatAITranscriptEntry('助手', receipt + '\n\n' + generated.bodies.map((body, i) => `【${task.outputs[i + offset]!.title}】\n${body}`).join('\n\n'), 'general', Date.now());
+      const userEntry=run.automation?.submittedCardId===card.id?'':formatAITranscriptEntry('用户', card.instruction, 'general', Date.now()),assistantEntry=formatAITranscriptEntry('助手', receipt + '\n\n' + generated.bodies.map((body, i) => `【${task.outputs[i + offset]!.title}】\n${body}`).join('\n\n'), 'general', Date.now());
       const transcript = await planTranscriptAppend(context, session,userEntry+assistantEntry, session.transcriptRevision ?? 0);
       const blocks=generated.bodies.map((body,i)=>'【'+task.outputs[i+offset]!.title+'】\n'+body),section=blocks.join('\n\n');let bodyOffset=assistantEntry.lastIndexOf(section);
       const ranges=blocks.map((block,i)=>{const range={id:task.outputs[i+offset]!.id,start:bodyOffset+block.length-generated.bodies[i]!.length,length:generated.bodies[i]!.length};bodyOffset+=block.length+2;return range;});
       const executionPatches=execution.published(run,task,{sessionId:session.id,start:transcript.start+userEntry.length,length:assistantEntry.length},{version:1,ranges});
-      if (card.autoPublish) publishCollaborationWork(card, task);
+      if (autoPublish) publishCollaborationWork(card, task);
       if (collaborationRunComplete(run)) run.state = 'completed';
       return { transaction: { label: '生成并登记协作文字成果', patches: [...transcript.patches,...executionPatches,
         { op: 'set', domain: 'document', namespace: AI_SESSION_NAMESPACE, key: session.id, value: { ...session, revision: session.revision + 1,
@@ -525,7 +575,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
         events: [...transcript.events, { type: changed, payload: {} }] } };
       });
     } catch (error) {
-      run.tasks[card.id]={...structuredClone(runNow.tasks[card.id]!),status:'failed',error:error instanceof Error?error.message:'成果写入失败'};run.state=runNow.state;run.paused=runNow.paused;return saveRun(run, '协作成果未发布');
+      if(runNow.automation)run.automation=structuredClone(runNow.automation);else delete run.automation;run.tasks[card.id]={...structuredClone(runNow.tasks[card.id]!),status:'failed',error:error instanceof Error?error.message:'成果写入失败'};run.state=runNow.state;run.paused=runNow.paused;return saveRun(run, '协作成果未发布');
     }
   } });
   register({ type: 'ai.collaboration.fail@1', validate: taskKey, handle: input => {

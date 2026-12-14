@@ -28,6 +28,7 @@ const workerSafeDynamicImport: Plugin = {
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === 'seatbelt';
 const isPlaywrightServer = process.env.PLAYWRIGHT_TEST === 'true';
+const ignoredWatchPaths = ['**/.pnpm-store/**', '**/local-data/**', '**/artifacts/**', '**/test-results/**'];
 
 // The hosted editor starts every built-in plugin, but large feature families do
 // not need to live in one cache-invalidating entry module. Keep their execution
@@ -80,11 +81,13 @@ export default defineConfig(async () => {
     css: { postcss: { plugins: [tailwindcss()] } },
     // Tests need a stable page, not hot-reload behavior. In particular, a
     // Vite HMR update is not meaningful inside the managed Web Worker.
-    server: isPlaywrightServer
-      ? { hmr: false, watch: { ignored: ['**/artifacts/**', '**/test-results/**', '**/local-data/**'] } }
-      : isCodexSeatbeltSandbox
-        ? { watch: { useFsEvents: false, usePolling: true, ignored: ['**/local-data/**'] } }
-        : { watch: { ignored: ['**/local-data/**'] } },
+    server: {
+      ...(isPlaywrightServer && { hmr: false }),
+      watch: {
+        ignored: ignoredWatchPaths,
+        ...(isCodexSeatbeltSandbox && !isPlaywrightServer && { useFsEvents: false, usePolling: true }),
+      },
+    },
     plugins: [
       workerSafeDynamicImport,
       vinext(),

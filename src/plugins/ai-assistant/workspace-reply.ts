@@ -18,9 +18,14 @@ const statusWord = (value: unknown) => value === true ? '开启' : value === fal
 const brief = (value: unknown, length = 1200) => typeof value === 'string'
   ? value.slice(0, length) + (value.length > length ? '…' : '') : '';
 
-function describeReadback(action: string, raw: unknown): string | undefined {
+function describeReadback(action: string, raw: unknown, args?: Record<string, unknown>): string | undefined {
   const result = isRecord(raw) ? raw : {};
   switch (action) {
+    case 'assistant.create': return typeof result.assistantId === 'string' ? '已新开独立 AI 助手' : undefined;
+    case 'assistant.collaboration.add': case 'assistant.collaboration.addCurrent':
+      return typeof result.cardId === 'string' ? '已加入协作画布，可配置任务、连接资料和下游助手' : undefined;
+    case 'appearance.preferences':
+      return typeof args?.assistantBackground === 'string' && typeof result.assistantBackground === 'string' ? '助手卡默认底色为 ' + result.assistantBackground.toUpperCase() : undefined;
     case 'shortcuts.set': return typeof result.chord === 'string' ? `快捷键已保存为 ${result.chord.replace(/mod/gu, 'Ctrl/⌘')}` : undefined;
     case 'registered:cloud-sync:cloud-sync.save-as-action':
       return result.open === true ? '已打开云端另存设置，请填写名称并确认' : undefined;
@@ -32,7 +37,7 @@ function describeReadback(action: string, raw: unknown): string | undefined {
     case 'appearance.read': {
       const prefs = isRecord(result.preferences) ? result.preferences : undefined;
       return prefs ? '编辑区背景 ' + prefs.editorBackground + '，工具栏 ' + prefs.toolbarBackground +
-        '，标注 ' + prefs.annotationColor + '，群组底色 ' + prefs.groupBackground : undefined;
+        '，标注 ' + prefs.annotationColor + '，群组底色 ' + prefs.groupBackground + '，助手卡底色 ' + prefs.assistantBackground : undefined;
     }
     case 'document.revision': return typeof result.revision === 'number' ? '书籍修订号为 ' + result.revision : undefined;
     case 'recovery.list': return rows(raw).length ? '本地恢复点有 ' + rows(raw).length + ' 个，' + labels(raw, 'label') : '现在没有本地恢复点';
@@ -253,7 +258,7 @@ export async function workspaceReply(
         );
         break;
       default: {
-        const summary = describeReadback(step.action, step.result);
+        const summary = describeReadback(step.action, step.result, args);
         if (summary) summaries.push(summary);
       }
     }

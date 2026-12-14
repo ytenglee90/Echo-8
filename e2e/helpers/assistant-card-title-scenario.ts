@@ -30,7 +30,8 @@ export function assistantCardTitleScenario(url: string) {
     await settings.getByRole('button', { name: '保存助手设置', exact: true }).click();
     await expect(title).toHaveText('协作经理 · 通用任务');
     await expect(card).toHaveAttribute('aria-description', '技能：协作经理 · 通用任务');
-    await expect(panel.locator('.ai-manager-progress li > span:first-child')).toHaveText(['协作经理 · 通用任务']);
+    await expect(panel.locator('.ai-manager-progress li > span:first-child')).toHaveText([original!]);
+    await expect(panel.locator('.ai-manager-progress li > span:first-child')).toHaveAttribute('title','协作经理 · 通用任务');
     await panel.getByRole('button', { name: '助手设置', exact: true }).click();
     await settings.getByRole('button', { name: '修改 协作经理', exact: true }).click();
     const editor = page.getByRole('dialog', { name: '编辑技能', exact: true });

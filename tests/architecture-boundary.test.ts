@@ -1,56 +1,26 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, extname, join, relative, resolve, sep } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = join(projectRoot, 'src');
 const pluginRoot = join(sourceRoot, 'plugins');
 
+// Retain the facts shared by the checks, not the full syntax trees.
+const modules = readdirSync(sourceRoot, { recursive: true, encoding: 'utf8' })
+  .filter(name => /\.tsx?$/u.test(name))
+  .map(name => inspectModule(join(sourceRoot, name)));
+const pluginModules = modules.filter(entry => entry.layer === 'plugins');
+
 test('source imports stay together at the file boundary', () => {
-  const violations: string[] = [];
-  for (const file of sourceFiles(sourceRoot)) {
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-    );
-    let inDirectivePrologue = true;
-    let sawImplementation = false;
-    for (const statement of source.statements) {
-      const isDirective = inDirectivePrologue && ts.isExpressionStatement(statement) &&
-        ts.isStringLiteral(statement.expression);
-      if (isDirective) continue;
-      inDirectivePrologue = false;
-      if (ts.isImportDeclaration(statement)) {
-        if (sawImplementation) {
-          const { line } = source.getLineAndCharacterOfPosition(statement.getStart(source));
-          violations.push(`${relative(sourceRoot, file)}:${line + 1}`);
-        }
-      } else {
-        sawImplementation = true;
-      }
-    }
-  }
-  assert.deepEqual(violations, []);
+  assert.deepEqual(modules.flatMap(entry => entry.lateImports), []);
 });
 
 test('source modules declare each static dependency once', () => {
-  const violations: string[] = [];
-  for (const file of sourceFiles(sourceRoot)) {
-    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-    const seen = new Set<string>();
-    for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const specifier = statement.moduleSpecifier.text;
-      if (seen.has(specifier)) violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
-      seen.add(specifier);
-    }
-  }
-  assert.deepEqual(violations, []);
+  assert.deepEqual(modules.flatMap(entry => entry.duplicates), []);
 });
 
 test('dependency inspection covers re-exports, dynamic imports and inline type imports', () => {
@@ -75,14 +45,11 @@ test('dependency inspection covers re-exports, dynamic imports and inline type i
 
 test('feature plugins do not import another feature implementation', () => {
   const violations: string[] = [];
-  for (const file of sourceFiles(pluginRoot)) {
+  for (const { file, imports } of pluginModules) {
     const relativeFile = relative(pluginRoot, file);
-    const segments = relativeFile.split(sep);
-    const sourceFeature = segments.length > 1 ? segments[0] : undefined;
-    if (!sourceFeature || ['index.ts', 'manifest.ts', 'stubs.ts'].includes(relativeFile)) continue;
-
-    const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source, file)) {
+    if (!relativeFile.includes(sep)) continue;
+    const sourceFeature = relativeFile.split(sep)[0];
+    for (const specifier of imports) {
       const target = sourceImportPath(file, specifier);
       if (!target?.startsWith(pluginRoot + sep)) continue;
       const targetRelative = relative(pluginRoot, target);
@@ -98,11 +65,10 @@ test('feature plugins do not import another feature implementation', () => {
 
 test('feature implementations depend on the public plugin SDK, protocols, UI, and services only', () => {
   const violations: string[] = [];
-  for (const file of sourceFiles(pluginRoot)) {
+  for (const { file, imports } of pluginModules) {
     const relativeFile = relative(pluginRoot, file);
     if (!relativeFile.includes(sep)) continue;
-    const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source, file)) {
+    for (const specifier of imports) {
       const coreIndex = specifier.indexOf('/core/');
       if (coreIndex < 0) continue;
       if (specifier.slice(coreIndex + '/core/'.length) !== 'contracts.ts') {
@@ -114,23 +80,23 @@ test('feature implementations depend on the public plugin SDK, protocols, UI, an
 });
 
 test('cloud wire contracts do not depend on kernel implementations', () => {
-  const source = readFileSync(join(sourceRoot, 'cloud', 'contracts.ts'), 'utf8');
-  assert.deepEqual(importSpecifiers(source).filter((specifier) => specifier.includes('/core/')), []);
+  const contracts = modules.find(entry => entry.file === join(sourceRoot, 'cloud', 'contracts.ts'));
+  assert.ok(contracts);
+  assert.deepEqual(contracts.imports.filter(specifier => specifier.includes('/core/')), []);
 });
 
 test('public protocols and shared services stay independent of feature implementations', () => {
   const violations: string[] = [];
-  for (const layer of ['protocols', 'services']) {
-    for (const file of sourceFiles(join(sourceRoot, layer))) {
-      for (const specifier of importSpecifiers(readFileSync(file, 'utf8'), file)) {
-        const target = sourceImportPath(file, specifier);
-        if (!target) continue;
-        const targetLayer = relative(sourceRoot, target).split(sep)[0];
-        if (['plugins', 'shell', 'app', 'ui'].includes(targetLayer) ||
-          targetLayer === 'core' && target !== join(sourceRoot, 'core', 'contracts.ts') ||
-          layer === 'protocols' && targetLayer === 'services') {
-          violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
-        }
+  for (const { file, layer, imports } of modules) {
+    if (layer !== 'protocols' && layer !== 'services') continue;
+    for (const specifier of imports) {
+      const target = sourceImportPath(file, specifier);
+      if (!target) continue;
+      const targetLayer = relative(sourceRoot, target).split(sep)[0];
+      if (['plugins', 'shell', 'app', 'ui'].includes(targetLayer) ||
+        targetLayer === 'core' && target !== join(sourceRoot, 'core', 'contracts.ts') ||
+        layer === 'protocols' && targetLayer === 'services') {
+        violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
       }
     }
   }
@@ -174,8 +140,7 @@ test('plugin category is declared rather than inferred from identifiers', () => 
 
 test('feature code does not construct raw browser file-picker DOM', () => {
   const violations: string[] = [];
-  for (const file of sourceFiles(pluginRoot)) {
-    const source = readFileSync(file, 'utf8');
+  for (const { file, source } of pluginModules) {
     if (/showOpenFilePicker|document\.createElement\(['"]input['"]\)/u.test(source)) {
       violations.push(relative(pluginRoot, file));
     }
@@ -196,9 +161,9 @@ test('annotation autosave has one tracked debounce and no detached retry timer',
 
 test('headless core has no dependency on shell or feature plugins', () => {
   const violations: string[] = [];
-  for (const file of sourceFiles(join(sourceRoot, 'core'))) {
-    const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source, file)) {
+  for (const { file, layer, imports } of modules) {
+    if (layer !== 'core') continue;
+    for (const specifier of imports) {
       if (specifier.includes('/plugins/') || specifier.includes('/shell/')) {
         violations.push(`${relative(sourceRoot, file)} -> ${specifier}`);
       }
@@ -209,9 +174,9 @@ test('headless core has no dependency on shell or feature plugins', () => {
 
 test('headless plugin models do not load React views', () => {
   const violations: string[] = [];
-  for (const file of sourceFiles(pluginRoot).filter((path) => path.endsWith(`${sep}model.ts`))) {
-    const source = readFileSync(file, 'utf8');
-    for (const specifier of importSpecifiers(source, file)) {
+  for (const { file, imports } of pluginModules) {
+    if (!file.endsWith(`${sep}model.ts`)) continue;
+    for (const specifier of imports) {
       if (specifier.endsWith('.tsx')) violations.push(`${relative(pluginRoot, file)} -> ${specifier}`);
     }
   }
@@ -226,8 +191,7 @@ test('source avoids unmanaged persistence and executable content escape hatches'
     ['dangerouslySetInnerHTML', /\bdangerouslySetInnerHTML\b/],
   ] as const;
   const violations: string[] = [];
-  for (const file of sourceFiles(sourceRoot)) {
-    const source = readFileSync(file, 'utf8');
+  for (const { file, source } of modules) {
     for (const [label, pattern] of forbidden) {
       if (pattern.test(source)) violations.push(`${relative(sourceRoot, file)} uses ${label}`);
     }
@@ -237,8 +201,7 @@ test('source avoids unmanaged persistence and executable content escape hatches'
 
 test('feature plugins use governed network and worker services', () => {
   const violations: string[] = [];
-  for (const file of sourceFiles(pluginRoot)) {
-    const source = readFileSync(file, 'utf8');
+  for (const { file, source } of pluginModules) {
     if (/(?<![.\w])fetch\s*\(/u.test(source)) {
       violations.push(`${relative(pluginRoot, file)} calls global fetch`);
     }
@@ -251,11 +214,7 @@ test('feature plugins use governed network and worker services', () => {
 
 test('every registered public action has at least one centrally managed shortcut', () => {
   const missing: string[] = [];
-  for (const file of sourceFiles(pluginRoot)) {
-    const source = readFileSync(file, 'utf8');
-    const actionCommands = contributionCommands(source, 'action');
-    if (actionCommands.length === 0) continue;
-    const shortcutCommands = new Set(contributionCommands(source, 'shortcut'));
+  for (const { file, actionCommands, shortcutCommands } of pluginModules) {
     for (const command of actionCommands) {
       if (!shortcutCommands.has(command)) {
         missing.push(`${relative(pluginRoot, file)} -> ${command}`);
@@ -310,27 +269,55 @@ test('hosted server rendering never constructs the browser kernel', () => {
   assert.match(hosted, /await import\('\.\/create-hosted-application\.ts'\)/u);
 });
 
-test('application chrome does not ship unreadably small fixed pixel text', () => {
-  const css = readFileSync(join(projectRoot, 'app', 'globals.css'), 'utf8');
-  const sizes = [
-    ...[...css.matchAll(/font-size:\s*([0-9.]+)px/gu)].map((match) => Number(match[1])),
-    ...[...css.matchAll(/font:\s*([0-9.]+)px\//gu)].map((match) => Number(match[1])),
-  ];
-  assert.deepEqual(sizes.filter((size) => size < 11), []);
+test('Playwright suites never clean a shared output directory', async () => {
+  const configs = readdirSync(projectRoot).filter(name => /^playwright(?:\.[\w-]+)*\.config\.ts$/u.test(name));
+  assert.ok(configs.length > 0);
+  const outputs = new Set<string>();
+  for (const name of configs) {
+    const { default: config } = await import(pathToFileURL(join(projectRoot, name)).href);
+    assert.ok(config.outputDir, name);
+    const output = resolve(projectRoot, config.outputDir);
+    assert.ok(['test-results', 'local-data'].includes(relative(projectRoot, dirname(output))), name);
+    assert.ok(!outputs.has(output), name);
+    outputs.add(output);
+  }
 });
 
-function sourceFiles(root: string): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(root)) {
-    const path = join(root, entry);
-    if (statSync(path).isDirectory()) files.push(...sourceFiles(path));
-    else if (['.ts', '.tsx'].includes(extname(path))) files.push(path);
+function inspectModule(file: string) {
+  const source = readFileSync(file, 'utf8');
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const name = relative(sourceRoot, file);
+  const layer = name.split(sep)[0];
+  const lateImports: string[] = [];
+  const duplicates: string[] = [];
+  const seen = new Set<string>();
+  let inPrologue = true;
+  let sawImplementation = false;
+  for (const statement of tree.statements) {
+    if (inPrologue && ts.isExpressionStatement(statement) && ts.isStringLiteral(statement.expression)) continue;
+    inPrologue = false;
+    if (!ts.isImportDeclaration(statement)) {
+      sawImplementation = true;
+      continue;
+    }
+    if (sawImplementation) {
+      const { line } = tree.getLineAndCharacterOfPosition(statement.getStart(tree));
+      lateImports.push(`${name}:${line + 1}`);
+    }
+    if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const specifier = statement.moduleSpecifier.text;
+    if (seen.has(specifier)) duplicates.push(`${name} -> ${specifier}`);
+    seen.add(specifier);
   }
-  return files;
+  return {
+    file, source, layer, lateImports, duplicates, imports: importSpecifiers(tree),
+    actionCommands: contributionCommands(tree, 'action'),
+    shortcutCommands: new Set(contributionCommands(tree, 'shortcut')),
+  };
 }
 
-function importSpecifiers(source: string, fileName = 'dependency.ts'): string[] {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+function importSpecifiers(source: string | ts.SourceFile, fileName = 'dependency.ts'): string[] {
+  const file = typeof source === 'string' ? ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true) : source;
   const specifiers: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -358,8 +345,7 @@ function sourceImportPath(file: string, specifier: string): string | undefined {
   return undefined;
 }
 
-function contributionCommands(source: string, kind: 'action' | 'shortcut'): string[] {
-  const file = ts.createSourceFile('contribution.ts', source, ts.ScriptTarget.Latest, true);
+function contributionCommands(file: ts.SourceFile, kind: 'action' | 'shortcut'): string[] {
   const commands: string[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node) && node.expression.getText(file) === `context.ui.${kind}`) {

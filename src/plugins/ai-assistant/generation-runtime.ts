@@ -28,6 +28,7 @@ import { executeMemorySearchToolCalls } from './memory-search-tool.ts';
 import { runReadOnlyAgent } from './agent-utility-tools.ts';
 import { createAgentBudget } from './agent-mode.ts';
 import { switchAgentToJSON } from './agent-context.ts';
+import {isModelToolFormatFault} from '../../protocols/assistant-fault.ts';
 import { initialCanvasAgentState, runCanvasAgentLoop } from './canvas-agent-tools.ts';
 import { canvasTurnId, rememberTurnAssembly, turnAssembly } from './turn-route.ts';
 import { prepareAIContext } from './context-preparation.ts';
@@ -48,6 +49,8 @@ import { workspaceReply } from './workspace-reply.ts';
 import { bindWorkspaceLanguage } from './workspace-language-runtime.ts';
 import type { PreparedGeneration } from './request-runtime.ts';
 import type { WorkspacePlanReceipt } from '../../protocols/workspace-actions.ts';
+import { runWorkspacePlan, resumeWorkspacePlan } from './workspace-plan-operations.ts';
+import {agentInputBudget} from './agent-input-budget.ts';
 import {
   AI_GENERATION_ACTION_TTL_MS,
   type AIGenerationAction,
@@ -251,9 +254,11 @@ export function registerAIGenerationRuntime(
         if (workspaceSteps) {
           let receipt = await context.queries.ask<WorkspacePlanReceipt | undefined>('workspace.plan.receipt@1', { id: retryAssembly.workspacePlanId ?? canvasTurnId(prepared) });
           signal.throwIfAborted();
-          if (receipt?.status === 'waiting' && retryAssembly.workspacePlanId) receipt = await context.commands.dispatch('workspace.plan.resume@1', { id: receipt.id, apply: [] });
+          if (receipt && !['completed', 'cancelled', 'expired'].includes(receipt.status) && retryAssembly.workspacePlanId) {
+            receipt = await resumeWorkspacePlan(context, { id: receipt.id, apply: [] }, signal);
+          }
           if (receipt) {
-            if (receipt.status !== 'completed' && receipt.status !== 'waiting') retryAssembly.workflowIncomplete = true;
+            retryAssembly.workflowIncomplete = receipt.status !== 'completed';
             replayedCanvasReceipt = true;
             const text = await workspaceReply(context, workspaceSteps, receipt, signal);
             return { text, provider: 'local', model: '本地工作区动作', usage: { inputTokens: 0, outputTokens: 0 } };
@@ -380,10 +385,12 @@ export function registerAIGenerationRuntime(
           signal.throwIfAborted();
           const lastZoom = steps.findLast(step => ['viewport.set', 'viewport.focusEntity', 'viewport.scale'].includes(step.action) &&
             (step.arguments?.zoom !== undefined || step.action === 'viewport.scale'))?.arguments?.zoom;
-          const receipt = await context.commands.dispatch('workspace.plan.run@1', {
+          assembly.workspacePlanId = canvasTurnId(prepared);
+          const receipt = await runWorkspacePlan(context, {
             version: 1, id: canvasTurnId(prepared), steps, constraints: { documentRevision: revision },
             ...(typeof lastZoom === 'number' ? { verify: [{ action: 'viewport.read', field: ['zoom'], equals: lastZoom }] } : {}),
-          });
+          }, signal);
+          assembly.workflowIncomplete = receipt.status !== 'completed';
           assembly.localReply = await workspaceReply(context, route.workspaceSteps!, receipt, signal);
           return { text: assembly.localReply, provider: 'local', model: '本地工作区动作', usage: { inputTokens: 0, outputTokens: 0 } };
           });
@@ -521,7 +528,7 @@ export function registerAIGenerationRuntime(
             activeRequest.tools?.some(tool => !['submit_generated_content', 'submit_compound_content'].includes(tool.function.name)))) {
             throw new Error('画布操作只允许本地执行；云端仅可生成已绑定范围的正文。');
           }
-          taskBudget.admit(estimateAITokens(JSON.stringify(activeRequest.messages)) + estimateAITokens(JSON.stringify(activeRequest.tools ?? [])), activeRequest.maxOutputTokens, signal);
+          taskBudget.admit(agentInputBudget(activeRequest), activeRequest.maxOutputTokens, signal);
           const inspectedRequest = { ...activeRequest, inspection: { sessionId: prepared.sessionId, userTurn: prepared.userTurn ?? options.readSessions()[prepared.sessionId]?.turns ?? 1 } };
           const responseId = createId('ai-response');
           const requestedAt = performance.now();
@@ -603,6 +610,7 @@ export function registerAIGenerationRuntime(
           try {
             return await generateOnce(activeRequest);
           } catch (error) {
+            if(isModelToolFormatFault(error))throw error;
             const rejectedToolRound = activeRequest.agentToolTransport !== 'json' && activeRequest.messages.some(message => message.role === 'tool') &&
               error instanceof Error && /HTTP\s+422\b/u.test(error.message);
             if (!activeRequest.tools?.length || (!rejectedToolRound && !isToolRequestCompatibilityError(error))) throw error;
@@ -760,7 +768,7 @@ export function registerAIGenerationRuntime(
             .catch(error => context.diagnostics.warn('建立正式记忆索引失败', error));
         } else {
           options.actionBySession.set(prepared.sessionId, {
-            kind: 'repeat',
+            kind: assembly.workspacePlanId && assembly.workflowIncomplete ? 'retry' : 'repeat',
             preparationId: prepared.id,
             expiresAt: prepared.expiresAt,
           });

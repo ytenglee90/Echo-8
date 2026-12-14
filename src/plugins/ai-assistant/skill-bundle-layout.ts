@@ -46,11 +46,6 @@ export function updateSkillBody(markdown:string,body:string):string {
   if(!match)throw new Error('入口文件头无效，请在源文件中修正');
   return match[0]+'\n'+body;
 }
-export function readSkillWhen(markdown:string):string{return /(?:^|\n)## 适用场景[^\n]*\n([\s\S]*?)(?=\n## |$)/u.exec(markdown)?.[1]?.trim()??'';}
-export function updateSkillWhen(markdown:string,value:string):string {
-  const pattern=/(^|\n)(## 适用场景[^\n]*\n)[\s\S]*?(?=\n## |$)/u;
-  return pattern.test(markdown)?markdown.replace(pattern,(_full,before:string,heading:string)=>before+heading+'\n'+value+'\n'):markdown+'\n\n## 适用场景 (When to Use)\n\n'+value+'\n';
-}
 interface SkillRecord {id:string;name:string;description:string;instructions:string;files?:AISkillFile[];frontmatter?:Record<string,unknown>;metadata?:Record<string,string>;packageVersion?:string;license?:string;compatibility?:string;declaredTools?:string}
 const defaults = {
   workflow: '# 执行步骤\n\n## 开始前检查\n明确当前对话任务，核对助手间实线上游任务、输入端虚线资料和输出端虚线成果目标。\n\n## 处理流程\n按照用户要求完成当前范围的工作。\n\n## 完成与交接\n依据输出要求交付完整成果。',

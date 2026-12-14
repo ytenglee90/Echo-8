@@ -1,4 +1,15 @@
 import type { PluginContext } from '../../core/contracts.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
+
+export const additionalAIOperations = defineOperations([
+  { id: 'ai.open-new-assistant-shortcut', command: 'ai.assistant.openNew', label: '新开独立 AI 助手', category: 'AI',
+    action: { id: 'ai.open-new-assistant-action', keywords: ['新助手', '多助手', '并行', '新会话', 'assistant'], priority: 20 } },
+  { id: 'ai.add-collaboration-shortcut', command: 'ai.collaboration.addCurrent@1', label: '加入协作画布', category: 'AI',
+    action: { id: 'ai.add-collaboration-action', keywords: ['当前助手', '助手卡', '协作', '画布'], priority: 21 } },
+  { id: 'ai.cancel-generation-shortcut', command: 'ai.generation.cancel', label: '停止所有 AI 生成', category: 'AI', allowInEditable: true },
+  { id: 'ai.personal-settings-shortcut', command: 'ai.personal.open@1', label: '打开指令与偏好', category: '系统',
+    action: { id: 'ai.personal-settings-action', keywords: ['指令', '偏好', '个人', '设置'], priority: 74 } },
+]);
 
 /** Keeps the AI plugin's declarative UI surface separate from business orchestration. */
 export function registerAIAssistantUI(
@@ -7,6 +18,7 @@ export function registerAIAssistantUI(
   toolbar?: unknown,
   memoryDeleteDialog?: unknown,
 ): void {
+  additionalAIOperations.register(context);
   context.ui.contribute({
     id: 'ai.open-button',
     slot: 'top.primary',
@@ -42,14 +54,6 @@ export function registerAIAssistantUI(
     priority: 10,
   });
   context.ui.action({
-    id: 'ai.open-new-assistant-action',
-    label: '新开独立 AI 助手',
-    command: 'ai.assistant.openNew',
-    category: 'AI',
-    keywords: ['新助手', '多助手', '并行', '新会话', 'assistant'],
-    priority: 20,
-  });
-  context.ui.action({
     id: 'ai.open-provider-settings-action',
     localTool: { version: 1, effect: 'workspace', resultMode: 'returned', inputSchema: { type: 'null' } },
     label: '配置 AI 模型连接与密钥',
@@ -73,22 +77,10 @@ export function registerAIAssistantUI(
     label: '打开 AI 助手',
   });
   context.ui.shortcut({
-    id: 'ai.open-new-assistant-shortcut',
-    command: 'ai.assistant.openNew',
-    label: '新开独立 AI 助手',
-    category: 'AI',
-  });
-  context.ui.shortcut({
     id: 'ai.open-provider-settings-shortcut',
     chord: 'mod+alt+m',
     command: 'ai.openProviderSettings',
     label: '配置 AI 模型连接与密钥',
-  });
-  context.ui.shortcut({
-    id: 'ai.close-shortcut',
-    command: 'ai.close',
-    label: '关闭 AI 助手',
-    category: 'AI',
   });
   context.ui.shortcut({
     id: 'ai.save-session-shortcut',

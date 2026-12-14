@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
 import { localActions } from '../src/plugins/workspace-actions/actions.ts';
-import { compileWorkspaceLanguage } from '../src/services/workspace-language.ts';
+import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { createCloudSyncPlugin } from '../src/plugins/cloud-sync/model.ts';
 import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
@@ -10,7 +10,6 @@ import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { createEditorPlugin } from '../src/plugins/editor/model.ts';
 import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
 import type { WorkspacePlanStep, WorkspacePlanReceipt } from '../src/protocols/workspace-actions.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
 import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
 
@@ -126,7 +125,7 @@ test('current-editor controls run through actual owners and return the real imme
   const kernel = new ApplicationKernel([createTextNodePlugin(), createEditorPlugin(), workspaceActionsPlugin]);
   t.after(async () => { for (const id of ['workspace-actions', 'editor', 'text-node']) await kernel.plugins.stop(id); });
   await kernel.start();
-  const node = (await kernel.capabilities.request<ContentSummary[]>('content.summaries@1'))[0]!;
+  const node = await kernel.router.dispatch<{ id: string }>('node.create', { title: '编辑器测试' }, 'core.test');
   await kernel.router.dispatch('editor.open', { id: node.id }, 'core.test');
   let serial = 0;
   const run = (prompt: string) => kernel.router.dispatch<WorkspacePlanReceipt>('workspace.plan.run@1', {

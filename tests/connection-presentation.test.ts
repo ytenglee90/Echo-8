@@ -9,12 +9,26 @@ import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
 import { connectionCurvePath } from '../src/plugins/connections/rendering.ts';
 import { planSmoothRoute } from '../src/plugins/connections/route-geometry.ts';
 import { canvasDetailWorldScale } from '../src/ui/canvas-screen-scale.ts';
-import { updateConnectionSession } from '../src/plugins/canvas/surface-geometry.ts';
+import { modifierMode, updateConnectionSession } from '../src/plugins/canvas/surface-geometry.ts';
+import { entitySelectionMode } from '../src/ui/selection-modifiers.ts';
 import { mergeContentCatalogDeltas } from '../src/ui/runtime-hooks.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 import { isTitleConnection, connectionHorizontalSides, type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
 import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+
+test('groups and lines prioritize Shift over toggle while the canvas keeps its own precedence', () => {
+  const keys = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+  assert.equal(entitySelectionMode(keys), 'replace');
+  for (const key of ['ctrlKey', 'metaKey'] as const) {
+    const toggle = { ...keys, [key]: true };
+    assert.equal(entitySelectionMode(toggle), 'toggle');
+    const combined = { ...toggle, shiftKey: true };
+    assert.equal(entitySelectionMode(combined), 'add');
+    assert.equal(modifierMode(combined), 'toggle');
+    assert.equal(entitySelectionMode({ ...combined, altKey: true }), 'remove');
+  }
+});
 
 test('junction branches meet left and right ports with a horizontal shaft and arrow at every zoom', () => {
   for (const side of ['left', 'right'] as const) for (const zoom of [.4, .5, 1, 2.4]) {

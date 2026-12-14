@@ -5,6 +5,7 @@ const port = Number(process.env.PLAYWRIGHT_PORT ?? 3000);
 
 export default defineConfig({
   testDir: './browser-performance',
+  outputDir: './test-results/performance',
   fullyParallel: false,
   timeout: 120_000,
   expect: { timeout: 15_000 },

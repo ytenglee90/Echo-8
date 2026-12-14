@@ -16,6 +16,8 @@ import { isResultReference } from './result-references.ts';
 import { scheduleWorkspaceQuery } from './query-tasks.ts';
 import { canvasTitleAliases } from '../../services/canvas-titles.ts';
 import { DEFAULT_AUTOSAVE_INTERVAL_MS } from '../../protocols/files.ts';
+import { cancelFileOperation, cancelSearchOperation, settleFileOperation, settleSearchOperation,
+  cancelEditorOpen, settleEditorOpen, cancelFileOpen, settleFileOpen } from './completion.ts';
 
 type Args = Record<string, unknown>;
 type Rule = { description: string; test: (value: unknown) => boolean; optional?: boolean; schema?: Record<string, unknown> };
@@ -23,6 +25,12 @@ type Rules = Record<string, Rule>;
 type Effect = WorkspaceActionDescriptor['effect'];
 type Resolve = (target: WorkspaceTarget) => Promise<ContentSummary>;
 type Outcome = { status?: 'waiting'; result?: unknown; message?: string };
+export interface ActionExecution { owner: string; key: string }
+const coordinatorCommands: Readonly<Record<string, string>> = {
+  'history.undo': 'core.history', 'history.redo': 'core.history',
+  'system.ui.openSettings@1': 'core.ui', 'system.ui.closeSettings@1': 'core.ui',
+  'system.persistence.checkpoint': 'core.persistence', 'system.persistence.setAutosaveInterval': 'core.persistence',
+};
 
 export interface LocalAction {
   descriptor: Omit<WorkspaceActionDescriptor, 'status'>;
@@ -30,9 +38,15 @@ export interface LocalAction {
   queries: KnownQueryType[];
   capabilities: KnownCapabilityType[];
   requiresCommandOwner?: boolean;
+  /** Explicit coordinator targets; other commands must belong to the semantic owner. */
+  commandOwners?: Record<string, string>;
+  directCommand?: { type: string; input: 'none' | 'arguments' };
+  continuation?: 'canvas-review' | 'workspace-query' | 'editor-open' | 'file-open';
+  settle?(context: PluginContext, result: unknown): Promise<Omit<import('../../protocols/workspace-actions.ts').WorkspaceStepReceipt, 'id' | 'action'> | undefined>;
+  cancel?(context: PluginContext, result: unknown): Promise<string | undefined>;
   validate(args: Args): boolean;
   preflight?(context: PluginContext, args: Args): Promise<boolean>;
-  run(context: PluginContext, args: Args, resolve: Resolve): Promise<Outcome>;
+  run(context: PluginContext, args: Args, resolve: Resolve, execution?: ActionExecution): Promise<Outcome>;
 }
 
 export function actionSources(action: LocalAction): string[] {
@@ -70,6 +84,16 @@ const ids: Rule = { description: '1–100 个对象 ID',
 const clipboardSourceIds: Rule = { description: '发送时选中的唯一对象 ID',
   schema: { ...ids.schema, maxItems: MAX_CLIPBOARD_SOURCE_IDS },
   test: value => isClipboardCopySelectionRequest({ sourceIds: value }),
+};
+const positions: Rule = {
+  description: '1–100 个绑定对象修订的绝对坐标',
+  schema: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', additionalProperties: false,
+    required: ['id', 'x', 'y', 'expectedRevision'], properties: { id: string(200).schema,
+      x: number(-1e9, 1e9).schema, y: number(-1e9, 1e9).schema, expectedRevision: number(1, 1e9, true).schema } } },
+  test: value => Array.isArray(value) && value.length > 0 && value.length <= 100 &&
+    value.every(item => isRecord(item) && Object.keys(item).length === 4 && string(200).test(item.id) &&
+      number(-1e9, 1e9).test(item.x) && number(-1e9, 1e9).test(item.y) && number(1, 1e9, true).test(item.expectedRevision)) &&
+    new Set(value.map(item => item.id)).size === value.length,
 };
 const point: Rule = { description: '坐标 {x, y}',
   schema: { type: 'object', required: ['x', 'y'], additionalProperties: false, properties: {
@@ -125,7 +149,7 @@ const asTarget = (value: unknown): WorkspaceTarget => {
 
 function action(
   id: string, owner: string, label: string, category: string, effect: Effect, rules: Rules,
-  implementation: Pick<LocalAction, 'commands' | 'queries' | 'capabilities' | 'run'> & Pick<Partial<LocalAction>, 'preflight'>,
+  implementation: Pick<LocalAction, 'commands' | 'queries' | 'capabilities' | 'run'> & Pick<Partial<LocalAction>, 'preflight' | 'continuation' | 'settle' | 'cancel'>,
 ): LocalAction {
   return {
     descriptor: { id, owner, label, category, effect, inputSchema: {
@@ -138,6 +162,8 @@ function action(
     ) },
     validate: args => Object.keys(args).every(key => Object.hasOwn(rules, key)) &&
       Object.entries(rules).every(([key, rule]) => args[key] === undefined ? rule.optional === true : isResultReference(args[key]) || rule.test(args[key])),
+    commandOwners: Object.fromEntries(implementation.commands.map(type => [type, coordinatorCommands[type] ?? owner])),
+    ...(implementation.commands.includes('canvasControl.workspacePreview@1') ? { continuation: 'canvas-review' as const } : {}),
     ...implementation,
   };
 }
@@ -147,11 +173,21 @@ function command(
   rules: Rules = {}, payload?: (args: Args, resolve: Resolve) => unknown,
   readback?: (context: PluginContext, result: unknown, args: Args) => Promise<Outcome>,
   reads: KnownCapabilityType[] = [],
+  queries: KnownQueryType[] = [],
 ): LocalAction {
+  const expectedOwner = coordinatorCommands[message] ?? owner;
   const definition = action(id, owner, label, category, effect, rules, {
-    commands: [message], queries: [], capabilities: reads,
+    commands: [message], queries: ['system.command.validate@1', ...queries], capabilities: reads,
+    ...(!payload ? { preflight: async (context: PluginContext, args: Args) =>
+      (await context.queries.ask<{ valid: boolean }>('system.command.validate@1', {
+        owner: expectedOwner, command: message, ...(Object.keys(rules).length ? { arguments: args } : {}),
+      })).valid } : {}),
     run: async (context, args, resolve) => {
       const input = payload ? await payload(args, resolve) : Object.keys(rules).length ? args : undefined;
+      const checked = await context.queries.ask<{ valid: boolean }>('system.command.validate@1', {
+        owner: expectedOwner, command: message, ...(input === undefined ? {} : { arguments: input }),
+      });
+      if (!checked.valid) throw new Error('所属指令或参数已变化：' + message);
       const result: unknown = await context.commands.invoke(message, input);
       if (result === false) throw new Error('功能未完成该操作');
       const outcome = readback ? await readback(context, result, args) : { result };
@@ -159,6 +195,12 @@ function command(
         ? { ...outcome, result: { ...outcome.result, targetId: input.id } } : outcome;
     },
   });
+  definition.commandOwners = { [message]: expectedOwner };
+  if (!payload && !readback) definition.directCommand = { type: message, input: Object.keys(rules).length ? 'arguments' : 'none' };
+  if (effect === 'file') {
+    definition.settle = settleFileOperation;
+    definition.cancel = cancelFileOperation;
+  }
   definition.descriptor.resultMode = readback ? 'readback' : 'returned';
   return definition;
 }
@@ -245,6 +287,38 @@ duplicate.descriptor.inputSchema = { ...duplicate.descriptor.inputSchema, oneOf:
   { required: ['offset'], not: { anyOf: [{ required: ['direction'] }, { required: ['gap'] }] } },
 ] };
 
+const searchRun = command('search.run', 'search-replace', '执行界面中的查找', '查找替换', 'workspace', 'search.run',
+  { query: string(240), scope: oneOf('current', 'canvas'), matchCase: boolean, wholeWord: boolean },
+  undefined, async (_context, result) => ({ status: 'waiting', result, message: '查找任务已开始，请核对搜索结果' }));
+searchRun.queries.push('search.operationResult@1');
+searchRun.commands.push('search.cancelOperation@1');
+searchRun.commandOwners!['search.cancelOperation@1'] = 'search-replace';
+searchRun.settle = settleSearchOperation;
+searchRun.cancel = cancelSearchOperation;
+
+const editorOpen = command('editor.open', 'editor', '打开或并排显示文字节点', '编辑器', 'workspace', 'editor.openTracked@1',
+  { target, mode: optional(oneOf('replace', 'add')) },
+  async (args, resolve) => ({ ...await lookupNodeId(args, resolve), mode: args.mode }),
+  async (_context, result) => isRecord(result) && result.state === 'waiting'
+    ? { status: 'waiting', result, message: '等待选择要替换的编辑窗格' } : { result });
+editorOpen.commands.push('editor.cancelOpen@1');
+editorOpen.commandOwners!['editor.cancelOpen@1'] = 'editor';
+editorOpen.queries.push('editor.openResult@1');
+editorOpen.settle = settleEditorOpen;
+editorOpen.cancel = cancelEditorOpen;
+editorOpen.continuation = 'editor-open';
+editorOpen.descriptor.resultMode = 'confirmation';
+
+const fileChoose = command('file.choose', 'import-export', '打开项目文件选择器', '文件', 'file', 'file.beginOpen@1',
+  {}, undefined, async (_context, result) => ({ status: 'waiting', result, message: '等待你确认并选择书籍文件' }));
+fileChoose.commands.push('file.cancelOpen@1');
+fileChoose.commandOwners!['file.cancelOpen@1'] = 'import-export';
+fileChoose.queries.push('file.openResult@1');
+fileChoose.settle = settleFileOpen;
+fileChoose.cancel = cancelFileOpen;
+fileChoose.continuation = 'file-open';
+fileChoose.descriptor.resultMode = 'confirmation';
+
 export const localActions: LocalAction[] = [
   cameraSet,
   capability('viewport.read', 'canvas', '读取实际视口', '视口', 'canvas.camera@1'),
@@ -294,11 +368,7 @@ export const localActions: LocalAction[] = [
         maxResults: 50, matchCase: false, wholeWord: false, ...args,
       }) }),
     }),
-  command('editor.open', 'editor', '打开或并排显示文字节点', '编辑器', 'workspace', 'editor.open',
-    { target, mode: optional(oneOf('replace', 'add')) },
-    async (args, resolve) => ({ ...await lookupNodeId(args, resolve), mode: args.mode }),
-    async (_context, result) => isRecord(result) && result.status === 'limit'
-      ? { status: 'waiting', result, message: '等待选择要替换的编辑窗格' } : { result }),
+  editorOpen,
   command('editor.close', 'editor', '关闭指定编辑窗格', '编辑器', 'workspace', 'editor.close', { target }, lookupNodeId,
     async context => ({ result: await context.capabilities.request('editor.context@1') }), ['editor.context@1']),
   command('editor.width', 'editor', '设置编辑区宽度', '编辑器', 'workspace', 'editor.setDockWidth', { width: number(100, 10000) }),
@@ -318,11 +388,13 @@ export const localActions: LocalAction[] = [
   command('editor.immersive.toggle', 'editor', '切换当前编辑器沉浸写作模式', '编辑器', 'workspace', 'editor.toggleImmersive'),
   command('editor.formatBrush.toggle', 'editor', '切换格式刷', '编辑器', 'workspace', 'editor.toggleFormatBrush'),
   action('editor.immersive.enter', 'editor', '进入沉浸编辑', '编辑器', 'workspace', { target }, {
-    commands: ['editor.open', 'editor.enterImmersive'], queries: ['editor.state'], capabilities: [],
+    continuation: 'editor-open',
+    commands: ['editor.openTracked@1', 'editor.enterImmersive', 'editor.cancelOpen@1'], queries: ['editor.state', 'editor.openResult@1'], capabilities: [],
+    settle: settleEditorOpen, cancel: cancelEditorOpen,
     run: async (context, args, resolve) => {
       const node = await resolve(asTarget(args.target));
-      const opened = await context.commands.invoke('editor.open', { id: node.id, mode: 'add' });
-      if (opened.status === 'limit') return { status: 'waiting', message: '请先选择要替换的编辑窗格，再进入沉浸编辑。', result: opened };
+      const opened = await context.commands.invoke('editor.openTracked@1', { id: node.id, mode: 'add' });
+      if (opened.state === 'waiting') return { status: 'waiting', message: '请先选择要替换的编辑窗格，再进入沉浸编辑。', result: { ...opened, immersive: true } };
       await context.commands.invoke('editor.enterImmersive', { id: node.id });
       const state = await context.queries.ask<{ immersivePane?: string }>('editor.state');
       if (state.immersivePane !== node.id) throw new Error('未能进入目标节点的沉浸编辑');
@@ -436,8 +508,7 @@ export const localActions: LocalAction[] = [
   query('library.cachedProjects', 'cloud-sync', '读取已有授权书籍缓存', '书库', 'cloudSync.projects'),
   command('file.panel', 'import-export', '打开文件与恢复面板', '文件', 'workspace', 'file.openPanel'),
   capability('file.state', 'import-export', '读取本地文件状态', '文件', 'file.state@1'),
-  command('file.choose', 'import-export', '打开项目文件选择器', '文件', 'file', 'file.chooseOpenProject',
-    {}, undefined, async (_context, result) => ({ status: 'waiting', result, message: '等待选择本地项目文件' })),
+  fileChoose,
   query('recovery.list', 'import-export', '读取本地恢复点', '恢复', 'system.recovery.list'),
   command('recovery.create', 'import-export', '创建本地恢复点', '恢复', 'file', 'system.persistence.checkpoint',
     { label: optional(string(200)) }),
@@ -456,6 +527,14 @@ export const localActions: LocalAction[] = [
   command('settings.plugins.close', 'plugin-center', '关闭插件中心', '设置', 'workspace', 'pluginCenter.close'),
   command('settings.retrieval.open', 'retrieval-settings', '打开检索设置', '设置', 'workspace', 'retrieval.open@1'),
   command('settings.retrieval.close', 'retrieval-settings', '关闭检索设置', '设置', 'workspace', 'retrieval.close@1'),
+  command('settings.retrieval.configure', 'retrieval-settings', '设置关键词、本地或云端补查方式', '设置', 'workspace', 'retrieval.configure@1',
+    { mode: oneOf('keyword', 'local', 'cloud-fallback') }, undefined,
+    async (context, _result, args) => {
+      const state = await context.queries.ask<{ mode: string }>('retrieval.state@1');
+      if (state.mode !== args.mode) throw new Error('检索方式回读不匹配');
+      return { result: state };
+    }),
+  query('settings.retrieval.read', 'retrieval-settings', '读取当前检索方式', '设置', 'retrieval.state@1'),
   command('settings.models.open', 'ai-provider', '打开 AI 模型连接', '设置', 'workspace', 'aiProvider.open@1'),
   command('settings.models.close', 'ai-provider', '关闭 AI 模型连接', '设置', 'workspace', 'aiProvider.close@1'),
   command('settings.cloud.open', 'cloud-sync', '打开云同步设置', '设置', 'workspace', 'cloudSync.open'),
@@ -469,6 +548,15 @@ export const localActions: LocalAction[] = [
   command('diagnostics.open', 'diagnostic-center', '打开诊断面板', '诊断', 'workspace', 'diagnostics.open'),
   command('diagnostics.log', 'diagnostic-center', '打开操作记录', '诊断', 'workspace', 'diagnostics.operationLog.open@1'),
   command('assistant.open', 'ai-assistant', '打开助手窗口', '助手', 'workspace', 'ai.open'),
+  command('assistant.create', 'ai-assistant', '新开独立 AI 助手', '助手', 'workspace', 'ai.assistant.openNew'),
+  command('assistant.collaboration.add', 'ai-assistant', '将指定助手加入协作画布', '助手', 'document', 'ai.collaboration.add@1',
+    { assistantId: string(200) }, undefined, async (context, result, args) => {
+      const state = await context.queries.ask<{ graph: { cards: Array<{ id: string; sessionId: string }> } }>('ai.collaboration.state@1');
+      const card = state.graph.cards.find(item => item.id === result);
+      if (!card) throw new Error('助手卡创建回读不匹配');
+      return { result: { cardId: card.id, sessionId: card.sessionId, assistantId: args.assistantId } };
+    }, [], ['ai.collaboration.state@1']),
+  command('assistant.collaboration.addCurrent', 'ai-assistant', '将当前助手加入协作画布', '助手', 'document', 'ai.collaboration.addCurrent@1'),
   command('assistant.close', 'ai-assistant', '关闭全部助手窗口', '助手', 'workspace', 'ai.closeAll'),
   command('assistant.closeCurrent', 'ai-assistant', '关闭当前助手窗口', '助手', 'workspace', 'ai.close', { assistantId: string(200) }),
   command('assistant.view', 'ai-assistant', '切换助手对话、记忆或模板页面', '助手', 'workspace', 'ai.setView',
@@ -489,6 +577,7 @@ export const localActions: LocalAction[] = [
   }),
   capability('viewport.size', 'canvas', '读取画布可视区域', '视口', 'canvas.viewport@1'),
   command('selection.all', 'selection', '全选当前画布范围', '选择', 'workspace', 'selection.all'),
+  command('selection.move', 'selection', '按明确坐标原子移动画布对象', '布局', 'document', 'selection.moveEntities', { positions }),
   command('editor.activate', 'editor', '聚焦已有编辑窗格', '编辑器', 'workspace', 'editor.activate', { target }, lookupNodeId),
   command('editor.closeActive', 'editor', '关闭当前编辑器', '编辑器', 'workspace', 'editor.closeActive'),
   command('editor.closeAll', 'editor', '关闭全部编辑窗格', '编辑器', 'workspace', 'editor.closeAll'),
@@ -542,15 +631,29 @@ export const localActions: LocalAction[] = [
       },
     }),
   command('annotation.open', 'annotations', '打开指定标注', '标注', 'workspace', 'annotation.open', { id: string(200) }),
-  command('annotation.focus', 'annotations', '聚焦标注所在位置', '标注', 'workspace', 'annotation.focus', { id: string(200) }),
+  action('annotation.focus', 'annotations', '打开并聚焦指定标注', '标注', 'workspace', { id: string(200) }, {
+    commands: ['annotation.open', 'annotation.focus'], queries: ['annotation.openState@1'], capabilities: [],
+    run: async (context, args) => {
+      await context.commands.invoke('annotation.open', { id: String(args.id) });
+      if (!await context.commands.invoke('annotation.focus')) throw new Error('指定标注未能聚焦');
+      const state = await context.queries.ask<{ id: string } | undefined>('annotation.openState@1');
+      if (!state || state.id !== args.id) throw new Error('聚焦标注的回读不匹配');
+      return { result: { id: state.id, focused: true } };
+    },
+  }),
   command('annotation.close', 'annotations', '关闭标注窗口', '标注', 'workspace', 'annotation.close'),
   command('appearance.preferences', 'palette', '设置工作区默认颜色', '外观', 'workspace', 'palette.setPreferences', {
     editorBackground: optional(color), editorChromeBackground: optional(color), toolbarBackground: optional(color),
-    annotationColor: optional(color), groupBackground: optional(color),
+    annotationColor: optional(color), groupBackground: optional(color), assistantBackground: optional(color),
   }),
   command('appearance.preset', 'palette', '应用内置配色', '外观', 'workspace', 'palette.applyPresetColors@1', { id: oneOf('bright', 'dark', 'eye-care') }),
   command('appearance.preset.apply', 'palette', '切换完整主题配色', '外观', 'document', 'palette.applyPreset@1', { id: oneOf('bright', 'dark', 'eye-care') }),
   capability('appearance.read', 'palette', '读取配色设置', '外观', 'palette.state@1'),
+  command('appearance.reset', 'palette', '重置画布颜色覆盖', '外观', 'document', 'palette.resetAppearance'),
+  command('format.clear', 'text-node', '清除指定节点的全部正文格式', '格式', 'document', 'content.resetFormat',
+    { target, expectedRevision: number(0, 1e9, true), expectedContentRevision: number(0, 1e9, true) },
+    async (args, resolve) => ({ nodeId: (await resolve(asTarget(args.target))).id,
+      expectedRevision: args.expectedRevision, expectedContentRevision: args.expectedContentRevision })),
   command('format.document', 'text-node', '设置文档排版', '格式', 'document', 'content.setDocumentFormat',
     { target, expectedRevision: number(0, 1e9, true), patch: fields(formatFields) },
     async (args, resolve) => {
@@ -571,9 +674,7 @@ export const localActions: LocalAction[] = [
         nodeId: (await resolve(asTarget(args.target))).id, start: args.start, length: args.length,
       }) }),
     }),
-  command('search.run', 'search-replace', '执行界面中的查找', '查找替换', 'workspace', 'search.run',
-    { query: string(240), scope: oneOf('current', 'canvas'), matchCase: boolean, wholeWord: boolean },
-    undefined, async (_context, result) => ({ status: 'waiting', result, message: '查找任务已开始，请核对搜索结果' })),
+  searchRun,
   command('search.next', 'search-replace', '定位下一个匹配', '查找替换', 'workspace', 'search.next'),
   command('search.previous', 'search-replace', '定位上一个匹配', '查找替换', 'workspace', 'search.previous'),
   capability('search.read', 'search-replace', '读取搜索结果状态', '查找替换', 'search.state@1'),
@@ -701,6 +802,14 @@ localActions.push(
       if (!edge) throw new Error('连线标签回读不可用');
       return { result: edge };
     }, ['connections.graph@1']),
+  command('connection.properties.open', 'connections', '打开指定连线属性', '连线', 'workspace', 'connection.properties.open@1',
+    { id: string(200) }, undefined, async (context, _result, args) => {
+      const edge = await context.queries.ask<{ id: string } | undefined>('connection.properties@1');
+      if (!edge || edge.id !== args.id) throw new Error('连线属性打开回读不匹配');
+      return { result: edge };
+    }),
+  command('connection.properties.close', 'connections', '关闭连线属性', '连线', 'workspace', 'connection.properties.close@1'),
+  query('connection.properties.read', 'connections', '读取当前连线属性', '连线', 'connection.properties@1'),
   query('editor.state', 'editor', '查看编辑器宽度、窗格比例与当前范围', '编辑器', 'editor.state'),
   command('editor.layout', 'editor', '同时设置编辑区宽度与窗格比例', '编辑器', 'workspace', 'editor.setPaneLayout',
     { width: number(100, 10000), ratios }, undefined, async (context) => ({ result: await context.queries.ask('editor.state') })),
@@ -857,21 +966,25 @@ localActions.push(
     },
   }),
   action('content.statistics', 'text-node', '统计指定节点的正文', '统计', 'query', { nodeIds: ids }, {
+    continuation: 'workspace-query',
     commands: [], queries: [], capabilities: ['content.statistics@2', 'content.canvasSummariesById@1'],
-    run: async (context, args) => {
+    run: async (context, args, _resolve, execution) => {
       const input = { nodeIds: args.nodeIds };
       const nodes = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', input);
       if (nodes.length !== (args.nodeIds as string[]).length) throw new Error('统计范围包含失效节点');
-      const compute = async (signal?: AbortSignal) => {
-        const result = await context.capabilities.request<ContentStatistics>('content.statistics@2', input, signal);
+      const validateSources = async (signal?: AbortSignal) => {
         const current = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', input, signal);
         if (current.length !== nodes.length || nodes.some(node => current.find(item => item.id === node.id)?.revision !== node.revision)) {
           throw new Error('统计期间原文已经变化，请重新统计');
         }
+      };
+      const compute = async (signal?: AbortSignal) => {
+        const result = await context.capabilities.request<ContentStatistics>('content.statistics@2', input, signal);
+        await validateSources(signal);
         return result;
       };
       if (nodes.reduce((sum, node) => sum + node.length, 0) > 256 * 1024) {
-        return scheduleWorkspaceQuery(context, 'statistics:' + JSON.stringify(nodes.map(node => [node.id, node.revision])), '正在本地统计正文，可继续操作画布', compute);
+        return scheduleWorkspaceQuery(context, 'statistics:' + JSON.stringify(nodes.map(node => [node.id, node.revision])), '正在本地统计正文，可继续操作画布', compute, execution, validateSources);
       }
       return { result: await compute() };
     },

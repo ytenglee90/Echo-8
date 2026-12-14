@@ -12,7 +12,9 @@ const document = fs.readFileSync(path.join(directory, 'design.md'), 'utf8').repl
 for (const match of document.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) assert(fs.existsSync(path.resolve(directory, match[1])), 'Broken design source link: ' + match[1]);
 
 const standalone = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Echo-8 统一技能与执行过程方案</title><style>html{color-scheme:light dark}body{margin:0;padding:16px;background:light-dark(#fafafa,#111113)}main{max-width:1024px;margin:auto}</style></head><body><main>' + fragment + '</main></body></html>';
-fs.writeFileSync(path.join(directory, 'preview-standalone.html'), standalone);
+const output = path.resolve(directory, '../../../artifacts/debug/skill-workbench-preview');
+fs.mkdirSync(output, { recursive: true });
+fs.writeFileSync(path.join(output, 'preview-standalone.html'), standalone);
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
@@ -48,7 +50,7 @@ fs.writeFileSync(path.join(directory, 'preview-standalone.html'), standalone);
       const mismatches = await page.evaluate(() => window.statusMismatches);
       assert.deepEqual(mismatches, [], 'Card, panel and conversation must share exactly one state display');
     };
-    async function screenshot(name) { await page.screenshot({ path: path.join(directory, name), fullPage: true }); }
+    async function screenshot(name) { await page.screenshot({ path: path.join(output, name), fullPage: true }); }
     async function send(text) {
       await page.locator('#u-open-chat').click();
       await page.locator('#u-message').fill(text);
@@ -227,7 +229,7 @@ fs.writeFileSync(path.join(directory, 'preview-standalone.html'), standalone);
     assert.deepEqual(requests, []);
 
     const report = { version: 2, scope: '交互设计预览；未修改正式应用运行时代码；使用本地示例数据', checks, observedStates, browserErrors: errors, externalRequests: requests, layouts };
-    fs.writeFileSync(path.join(directory, 'verification.json'), JSON.stringify(report, null, 2) + '\n');
+    fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify(report, null, 2) + '\n');
     console.log(JSON.stringify(report, null, 2));
   } finally {
     await browser.close();

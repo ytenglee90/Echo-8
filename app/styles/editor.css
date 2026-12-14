@@ -7,9 +7,6 @@
   border-bottom: 1px solid var(--border);
   background: var(--panel);
 }
-.editor-dock-heading { justify-content: space-between; gap: 12px; }
-.editor-dock-heading strong { display: block; margin-top: 2px; font-size: 13px; }
-.editor-dock-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .editor-pane-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 14px; }
 
 .editor-pane {
@@ -96,28 +93,6 @@
 }
 
 .format-strip legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-
-.format-control { display: grid; flex: 0 0 auto; gap: 3px; color: var(--muted); font-size: 12px; font-weight: 650; }
-.format-control > span { padding-left: 2px; white-space: nowrap; }
-.format-control select {
-  min-width: 55px;
-  height: 27px;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--control-surface);
-  color: var(--ink);
-  font-size: 12px;
-}
-
-.color-control input {
-  width: 34px;
-  height: 27px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--control-surface);
-}
 
 .editor-writing-area {
   display: block;
@@ -207,20 +182,6 @@
   background: var(--editor-background);
   color: var(--ink);
 }
-
-.immersive-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 0 28px;
-  border-bottom: 1px solid var(--border);
-  background: var(--toolbar);
-}
-
-.immersive-header strong { display: block; margin-top: 3px; font-size: 15px; }
-.immersive-actions { display: flex; align-items: center; gap: 12px; }
-.immersive-actions span { color: var(--muted); font-size: 12px; }
 .immersive-content { display: grid; place-items: stretch center; min-height: 0; overflow: auto; padding: 28px; }
 .immersive-pane { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(980px, 100%); min-height: calc(100vh - 128px); background: var(--editor-paper); box-shadow: 0 20px 70px rgba(24, 24, 27, 0.08); }
 .immersive-pane .editor-writing-area { min-height: 0; max-height: none; padding: 48px clamp(28px, 8vw, 96px); }

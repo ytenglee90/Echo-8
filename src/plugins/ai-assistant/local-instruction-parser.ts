@@ -1,6 +1,6 @@
 import { naturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { NATURAL_QUOTED_NAME, naturalColor, naturalNames } from '../../services/natural-canvas-rules.ts';
-import type { LocalIntentKind } from '../../services/local-intent-semantics.ts';
+import type { LocalIntentKind } from './language/local-intent-semantics.ts';
 
 const NUMBER = '[零一二两三四五六七八九十百\\d]+';
 const QUANTITY = new RegExp(`(${NUMBER})\\s*(张|个|份|块)\\s*(.+)`, 'u');

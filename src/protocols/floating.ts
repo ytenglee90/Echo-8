@@ -1,8 +1,14 @@
+import { isRecord } from '../core/contracts.ts';
+
 export interface FloatingPanelRect {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+export function isFloatingRect(value: unknown): value is FloatingPanelRect {
+  return isRecord(value) && ['x', 'y', 'width', 'height'].every((key) => typeof value[key] === 'number');
 }
 
 export function normalizeFloatingRect(

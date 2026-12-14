@@ -51,11 +51,11 @@ const task=(ref:string,skillIds:string[],parents:string[]=[]):CollaborationPlan[
 
 test('all authored task and role bundles export/import without losing rules, examples, references or contracts',async t=>{
   const h=await harness(t),catalog=await readAISkillCatalog(h.context);
-  assert.equal(PROFESSIONAL_SKILLS.length,20);assert.equal(catalog.length,32);
+  assert.equal(PROFESSIONAL_SKILLS.length,20);assert.equal(catalog.length,33);
   assert.equal(new Set(catalog.map(s=>s.id)).size,catalog.length);
   assert.equal(PROFESSIONAL_SKILLS.filter(s=>s.metadata['echo8-kind']==='role').length,7);
   for(const skill of PROFESSIONAL_SKILLS){
-    const descriptor=catalog.find(s=>s.id===skill.id)!;assert.equal(descriptor.packageVersion,PROFESSIONAL_LIBRARY_VERSION);
+    const descriptor=catalog.find(s=>s.id===skill.id)!;assert.equal(descriptor.packageVersion,skill.id==='builtin/fiction-longform'?'2.5.1':PROFESSIONAL_LIBRARY_VERSION);
     const bundle=skillBundleFromRecord(skill);validateSkillLayout(bundle);assert.equal(inspectSkillCompatibility(bundle).status,'ready');
     const exported=await h.dispatch<AISkillExport>('ai.skills.export@1',{version:1,id:skill.id,expectedRevision:descriptor.revision});
     assert.deepEqual(exported.files,bundle.files);

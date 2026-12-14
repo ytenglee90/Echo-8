@@ -23,6 +23,12 @@ export interface AnnotationOpenState {
   surface?: 'floating' | 'immersive';
 }
 
+declare module './messages.ts' {
+  interface ApplicationQueryMap {
+    'annotation.openState@1': MessageContract<undefined, AnnotationOpenState | undefined>;
+  }
+}
+
 export interface AnnotationCreateRequest {
   target: AnnotationTarget;
   body?: string;

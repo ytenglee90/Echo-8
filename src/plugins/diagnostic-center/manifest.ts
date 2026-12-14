@@ -15,7 +15,7 @@ export const diagnosticCenterManifest = defineManifest('diagnostic-center', '诊
   signals: [OPERATION_LOG_CHANGED],
   actions: ['diagnostic-center.operation-log'],
   ui: ['diagnostic-center.panel'],
-  shortcuts: ['diagnostic-center.open-shortcut', 'diagnostic-center.close-shortcut', 'diagnostic-center.operation-log-shortcut'],
+  shortcuts: ['diagnostic-center.open-shortcut', 'diagnostic-center.operation-log-shortcut'],
   permissions: [
     'store.own.read', 'store.own.write', 'ui.right.contribute',
     'ui.shortcut.register', 'ui.action.register',

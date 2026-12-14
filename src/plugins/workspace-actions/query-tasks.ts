@@ -1,7 +1,7 @@
-import type { PluginContext, TaskHandle } from '../../core/contracts.ts';
+import { createId, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
 import type { WorkspaceQueryTaskReceipt } from '../../protocols/workspace-actions.ts';
 
-interface Entry { key: string; receipt: WorkspaceQueryTaskReceipt; task: TaskHandle<unknown> }
+interface Entry { key: string; owner: string; receipt: WorkspaceQueryTaskReceipt; task: TaskHandle<unknown>; validate?: () => Promise<void> }
 const contexts = new WeakMap<PluginContext, Map<string, Entry>>();
 
 function entries(context: PluginContext): Map<string, Entry> {
@@ -16,14 +16,16 @@ function entries(context: PluginContext): Map<string, Entry> {
   return map;
 }
 
-export function scheduleWorkspaceQuery(context: PluginContext, key: string, label: string, run: (signal: AbortSignal) => Promise<unknown>) {
+export async function scheduleWorkspaceQuery(context: PluginContext, key: string, label: string, run: (signal: AbortSignal) => Promise<unknown>,
+  execution = { owner: 'workspace-actions', key: createId('workspace-query') }, validate?: () => Promise<void>) {
+  key = JSON.stringify([execution.key, key]);
   const map = entries(context);
   const cached = [...map.values()].find(entry => entry.key === key && ['running', 'completed'].includes(entry.receipt.state));
-  if (cached?.receipt.state === 'completed') return { result: structuredClone(cached.receipt.result) };
+  if (cached?.receipt.state === 'completed') { await cached.validate?.(); return { result: structuredClone(cached.receipt.result) }; }
   if (cached) return { status: 'waiting' as const, result: { workspaceTaskId: cached.task.id }, message: label };
   const task = context.tasks.schedule({ category: 'workspace-query', label, priority: 40, estimatedCost: 1, timeoutMs: 120_000, run });
   const receipt: WorkspaceQueryTaskReceipt = { id: task.id, state: 'running' };
-  map.set(task.id, { key, receipt, task });
+  map.set(task.id, { key, owner: execution.owner, receipt, task, validate });
   while (map.size > 64) {
     const oldest = map.keys().next().value!;
     map.get(oldest)?.task.cancel(); map.delete(oldest);
@@ -39,9 +41,16 @@ export function scheduleWorkspaceQuery(context: PluginContext, key: string, labe
   return { status: 'waiting' as const, result: { workspaceTaskId: task.id }, message: label };
 }
 
-export function readWorkspaceQuery(context: PluginContext, id: string): WorkspaceQueryTaskReceipt | undefined {
-  const receipt = contexts.get(context)?.get(id)?.receipt;
+export function readWorkspaceQuery(context: PluginContext, id: string, owner?: string): WorkspaceQueryTaskReceipt | undefined {
+  const entry = contexts.get(context)?.get(id);
+  const receipt = entry && (owner === undefined || owner === entry.owner) ? entry.receipt : undefined;
   return receipt && structuredClone(receipt);
+}
+
+export async function settleWorkspaceQuery(context: PluginContext, id: string): Promise<WorkspaceQueryTaskReceipt | undefined> {
+  const entry = contexts.get(context)?.get(id);
+  if (entry?.receipt.state === 'completed') await entry.validate?.();
+  return readWorkspaceQuery(context, id);
 }
 
 export function cancelWorkspaceQuery(context: PluginContext, id: string): void {

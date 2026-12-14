@@ -32,11 +32,12 @@ export function createStatisticsPlugin(statusView?: unknown): PluginDefinition {
       requiresCapabilities: [
         'content.statistics@1',
         'content.metrics@2',
+        'content.metrics@4',
         'selection.read@1',
         'selection.resolve@1',
       ],
       optionalCapabilities: ['statistics.contribute@1'],
-      providesCapabilities: ['statistics.current@1', 'statistics.selected@1'],
+      providesCapabilities: ['statistics.current@1', 'statistics.selected@1', 'statistics.selected@2'],
       events: [...RECOMPUTE_EVENTS, 'selection.changed'],
       signals: ['statistics.updated', 'statistics.selection.invalidated'],
       ui: ['statistics.status'],
@@ -124,6 +125,15 @@ export function createStatisticsPlugin(statusView?: unknown): PluginDefinition {
             graphemes: metrics.graphemes,
             nonWhitespaceGraphemes: metrics.nonWhitespaceGraphemes,
           };
+        },
+      });
+      context.capabilities.provide<undefined, SelectedTextStatistics>({
+        key: 'statistics.selected@2',
+        invoke: async (_input, signal) => {
+          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const resolution = await context.capabilities.request<SelectionResolution>('selection.resolve@1', { items: selection.items, mode: 'replace' }, signal);
+          const metrics = await context.capabilities.request<import('../../protocols/content.ts').ContentMetricsSnapshotV4>('content.metrics@4', { nodeIds: resolution.expandedIds }, signal);
+          return { nodeCount: metrics.nodeCount, utf16Units: metrics.utf16Units, graphemes: metrics.graphemes, nonWhitespaceGraphemes: metrics.nonWhitespaceGraphemes };
         },
       });
       context.ui.contribute({

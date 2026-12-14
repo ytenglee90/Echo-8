@@ -578,41 +578,43 @@ test('plugin hot-stop closes capability admission and drains in-flight provider 
   assert.equal(harness.capabilities.has('test.draining@1'), false);
 });
 
-test('a fresh empty canvas starts with two ordinary editable onboarding nodes and no undo noise', async () => {
+test('a fresh canvas remains empty across text-node hot restart without history or content records', async () => {
   const harness = createHarness();
   harness.plugins.register(textNodePlugin);
   await harness.plugins.start('text-node');
 
   const summaries = await harness.capabilities.request<ContentSummary[]>('content.summaries@1');
-  assert.equal(summaries.length, 2);
-  assert.deepEqual(
-    new Set(summaries.map((node) => node.title)),
-    new Set(['AI 助手使用指南', '画布基本操作指南']),
-  );
-  assert.ok(summaries.every((node) => node.width === 420 && node.height === 520));
+  assert.deepEqual(summaries, []);
+  for (const namespace of ['textNode', 'textContent', 'textContentChunk', 'textFormat', 'textFormatMark']) {
+    assert.deepEqual(harness.store.readNamespace('document', namespace), {});
+  }
+  assert.equal(harness.history.getState().undoCount, 0);
+  await harness.plugins.stop('text-node');
+  await harness.plugins.start('text-node');
+  assert.deepEqual(await harness.capabilities.request('content.summaries@1'), []);
   assert.equal(harness.history.getState().undoCount, 0);
 
-  const bodies = await Promise.all(summaries.map(async (node) => ({
-    title: node.title,
-    text: (await harness.capabilities.request<{ text: string }>('content.read@1', {
-      nodeId: node.id,
-      start: 0,
-      length: node.length,
-    })).text,
-  })));
-  const aiGuide = bodies.find((node) => node.title === 'AI 助手使用指南')!.text;
-  assert.match(aiGuide, /KEY/u);
-  assert.match(aiGuide, /BM25/u);
-  assert.match(aiGuide, /本机理解检索/u);
-  assert.match(aiGuide, /AI 记忆中心面板/u);
-  assert.match(aiGuide, /不会默认占用画布/u);
-  assert.match(aiGuide, /提案/u);
-  const canvasGuide = bodies.find((node) => node.title === '画布基本操作指南')!.text;
-  assert.match(canvasGuide, /空格/u);
-  assert.match(canvasGuide, /框选/u);
-  assert.match(canvasGuide, /群组/u);
-  assert.match(canvasGuide, /连线/u);
-  assert.match(canvasGuide, /自动保存/u);
+  const created = await harness.router.dispatch<{ id: string }>('node.create', {
+    title: '用户正文', body: '用户保留的内容',
+  }, 'core.test');
+  assert.equal(harness.history.getState().undoCount, 1);
+  await harness.plugins.stop('text-node');
+  await harness.plugins.start('text-node');
+  assert.deepEqual((await harness.capabilities.request<ContentSummary[]>('content.summaries@1'))
+    .map(node => node.id), [created.id]);
+  await harness.transactions.undo();
+  await harness.plugins.stop('text-node');
+  await harness.plugins.start('text-node');
+  assert.deepEqual(await harness.capabilities.request('content.summaries@1'), []);
+});
+
+test('explicit-only user content survives restart and remains available for explicit context reads', async () => {
+  const harness = createHarness();
+  harness.plugins.register(textNodePlugin);
+  await harness.plugins.start('text-node');
+  const node = await harness.router.dispatch<{ id: string }>('node.seed', {
+    title: '手动参考资料', body: 'BM25 测试正文', automaticContext: false,
+  }, 'core.test');
 
   const automatic = await harness.capabilities.request<{ hits: unknown[]; scanned: number }>(
     'context.search@1',
@@ -623,21 +625,20 @@ test('a fresh empty canvas starts with two ordinary editable onboarding nodes an
   const contextCatalog = await harness.capabilities.request<{
     sources: Array<{ sourceId: string; automaticRetrieval?: boolean }>;
   }>('context.catalog@1');
-  const aiGuideSource = contextCatalog.sources.find((source) =>
-    source.sourceId === summaries.find((node) => node.title === 'AI 助手使用指南')!.id);
-  assert.equal(aiGuideSource?.automaticRetrieval, false);
+  const source = contextCatalog.sources.find((source) => source.sourceId === node.id);
+  assert.equal(source?.automaticRetrieval, false);
   const explicitRead = await harness.capabilities.request<{ handled: boolean; text?: string }>(
     'context.read@1',
-    { sourceId: aiGuideSource!.sourceId, start: 0, length: 200 },
+    { sourceId: node.id, start: 0, length: 200 },
   );
   assert.equal(explicitRead.handled, true);
-  assert.match(explicitRead.text ?? '', /AI 助手/u);
+  assert.equal(explicitRead.text, 'BM25 测试正文');
 
   await harness.plugins.stop('text-node');
   await harness.plugins.start('text-node');
   assert.equal(
     (await harness.capabilities.request<ContentSummary[]>('content.summaries@1')).length,
-    2,
+    1,
   );
 });
 
@@ -2496,6 +2497,7 @@ test('global color reset restores document and personal defaults while keeping t
       toolbarBackground: '#fafaf9',
       annotationColor: '#ff9f0a',
       groupBackground: '#202124',
+      assistantBackground: '#ffffff',
     },
   );
 
@@ -3703,14 +3705,12 @@ test('TXT and DOCX export read content through ranges and file plugin hot-stop r
   const canvasExportReady = new Promise<void>((resolve) => {
     harness.router.subscribeSignal('core.test', 'file.status', (message) => {
       const status = message.payload as { operation: string; state: string; message: string };
-      if (status.operation === 'text-export' && status.state === 'ready' && status.message.includes('5 个 TXT')) resolve();
+      if (status.operation === 'text-export' && status.state === 'ready' && status.message.includes('3 个 TXT')) resolve();
     });
   });
   await harness.router.dispatch('file.exportText', { scope: 'canvas', directory }, 'core.test');
   await canvasExportReady;
   assert.deepEqual([...savedFiles.keys()].sort(), [
-    'AI 助手使用指南.txt',
-    '画布基本操作指南.txt',
     '重复标题 (2).txt',
     '重复标题 2.txt',
     '重复标题.txt',
@@ -4956,6 +4956,7 @@ test('box selection is workspace state and supports add and remove modes', async
   harness.plugins.register(selectionPlugin);
   await harness.plugins.start('text-node');
   await harness.plugins.start('selection');
+  await harness.router.dispatch('node.create', { title: '近处节点', x: 120, y: 110 }, 'core.test');
   const far = await harness.router.dispatch<{ id: string }>(
     'node.create',
     { title: '远处节点', x: 1800, y: 1200 },
@@ -10211,6 +10212,12 @@ test('local semantic provider keeps canvas text on-device, indexes through the m
   harness.plugins.register(createLocalSemanticProviderPlugin());
   await harness.plugins.start('text-node');
   await harness.plugins.start('local-semantic-provider');
+  const readLocalState = () => harness.router.ask<{
+    modelLoaded: boolean;
+    cache: { status: string; indexedSources: number; indexedChunks: number };
+  }>('localSemanticProvider.state', undefined, 'core.test');
+  await harness.router.publishEvent('document.replaced', { origin: 'file' }, 'core.persistence');
+  assert.equal((await readLocalState()).cache.status, 'idle', 'an unprepared model still offers a download');
   await harness.router.dispatch(
     'node.create',
     { title: '事故记录', body: '网关持续返回 502，排查后确认是内存溢出导致服务不可用。' },
@@ -10251,6 +10258,14 @@ test('local semantic provider keeps canvas text on-device, indexes through the m
     );
     assert.equal(restored.hits[0]?.source.title, '事故记录');
     assert.equal(embeddings - embeddingsBeforeRestart, 1, 'restart should embed only the new query');
+
+    assert.equal((await readLocalState()).cache.indexedSources, 2);
+    await harness.router.publishEvent('document.replaced', { origin: 'file' }, 'core.persistence');
+    const nextBook = await readLocalState();
+    assert.equal(nextBook.modelLoaded, true);
+    assert.equal(nextBook.cache.status, 'dirty');
+    assert.equal(nextBook.cache.indexedSources, 0);
+    assert.equal(nextBook.cache.indexedChunks, 0);
 
     await harness.router.dispatch('localSemanticProvider.setEnabled', { enabled: false }, 'core.test');
     const state = await harness.router.ask<{ enabled: boolean; modelLoaded: boolean }>(
