@@ -22,6 +22,8 @@ import { useNonPassiveWheel } from '../ui/use-non-passive-wheel.ts';
 import { PluginBoundary } from './PluginBoundary.tsx';
 import { TaskNoticeCenter } from './TaskNoticeCenter.tsx';
 import { SettingsCenter } from './SettingsCenter.tsx';
+import { WindowHostContext } from '../ui/window-host.ts';
+import { useWindowKeyboard } from './use-window-keyboard.ts';
 
 type PluginView = ComponentType<{
   client: ViewClient;
@@ -37,71 +39,8 @@ export function InfiniteCanvasShell({ kernel }: { kernel: ApplicationKernel }) {
     if (lastToolbarTrigger.current?.isConnected) lastToolbarTrigger.current.focus();
   }, []);
 
-  useEffect(() => {
-    const localizedEvents = new WeakSet<Event>();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (localizedEvents.has(event)) return;
-      // The input method owns every key until it commits the composition.
-      // In particular Enter/Escape must not leak into app shortcuts while a
-      // Chinese candidate is still being selected.
-      if (event.isComposing || event.key === 'Process') return;
-      const target = event.target as HTMLElement | null;
-      const editable = Boolean(target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
-      const ownsLocalHistory = editable && Boolean(target?.closest('[data-local-history="true"]'));
-      const hoveredRegion = [...globalThis.document?.querySelectorAll<HTMLElement>('[data-keyboard-region]') ?? []]
-        .filter((region) => region.matches(':hover'))
-        .at(-1);
-      if (!editable && hoveredRegion && !hoveredRegion.contains(target)) {
-        const localized = new KeyboardEvent('keydown', {
-          key: event.key,
-          code: event.code,
-          location: event.location,
-          ctrlKey: event.ctrlKey,
-          shiftKey: event.shiftKey,
-          altKey: event.altKey,
-          metaKey: event.metaKey,
-          repeat: event.repeat,
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-        });
-        localizedEvents.add(localized);
-        hoveredRegion.dispatchEvent(localized);
-        if (localized.defaultPrevented) {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-      }
-      if (!editable) kernel.ui.setKeyPressed(event.key, true);
-      if (ownsLocalHistory && isNativeHistoryShortcut(event)) return;
-      // A real DOM text selection owns Copy. Without this guard the canvas's
-      // governed Ctrl/Cmd+C shortcut would replace native chat-copy behavior.
-      if (isNativeSelectionCopy(event)) return;
-      const shortcut = kernel.ui.matchShortcut(event);
-      if (editable && !shortcut?.allowInEditable) return;
-      if (!editable && event.key === ' ') event.preventDefault();
-      if (!shortcut?.command) return;
-      event.preventDefault();
-      void kernel.createViewClient(shortcut.owner).dispatchDynamic(shortcut.command, undefined);
-    };
-    const handleKeyUp = (event: KeyboardEvent) => kernel.ui.setKeyPressed(event.key, false);
-    const handleBlur = () => kernel.ui.clearPressedKeys();
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('blur', handleBlur);
-    const remove = () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('blur', handleBlur);
-      kernel.ui.clearPressedKeys();
-    };
-    const untrack = kernel.resources.track('core.shell', 'listener', remove);
-    return () => {
-      remove();
-      untrack();
-    };
-  }, [kernel]);
+  const bindWindow = useWindowKeyboard(kernel);
+  useEffect(() => bindWindow(window), [bindWindow]);
 
   useEffect(() => {
     const modalSurface = kernel.ui.topSurface([
@@ -203,6 +142,7 @@ export function InfiniteCanvasShell({ kernel }: { kernel: ApplicationKernel }) {
   ] as const;
 
   return (
+    <WindowHostContext.Provider value={{ version: 1, bindWindow, themeStyle, themeMode: theme.mode }}>
     <main
       className="application-shell"
       data-theme={theme.mode}
@@ -276,6 +216,7 @@ export function InfiniteCanvasShell({ kernel }: { kernel: ApplicationKernel }) {
         />
       </div>
     </main>
+    </WindowHostContext.Provider>
   );
 }
 
@@ -517,17 +458,6 @@ function focusableElements(root: HTMLElement): HTMLElement[] {
     'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), ' +
     '[href], [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"])',
   )].filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
-}
-
-function isNativeHistoryShortcut(event: KeyboardEvent): boolean {
-  if (!event.ctrlKey && !event.metaKey) return false;
-  return event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y';
-}
-
-function isNativeSelectionCopy(event: KeyboardEvent): boolean {
-  if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return false;
-  const selection = globalThis.getSelection?.();
-  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
 }
 
 function releaseExternalEditableFocus(canvasHost: HTMLElement): void {

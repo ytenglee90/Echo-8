@@ -76,9 +76,9 @@ export function planLiveMarkdown(text: string): MarkdownLiveLine[] {
 export function syncLiveMarkdownSelection(root: HTMLDivElement, selection?: { start: number; end: number }): boolean {
   let changed = false;
   for (const block of root.children) {
-    if (!(block instanceof HTMLElement)) continue;
-    const start = Number(block.dataset.markdownStart);
-    const end = Number(block.dataset.markdownEnd);
+    if (block.nodeType !== 1) continue;
+    const start = Number(block.getAttribute('data-markdown-start'));
+    const end = Number(block.getAttribute('data-markdown-end'));
     const active = Boolean(selection && (selection.start === selection.end
       ? selection.start >= start && selection.start <= end
       : selection.start <= end && selection.end > start));

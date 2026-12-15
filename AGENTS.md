@@ -2,10 +2,24 @@
 
 本文件适用于整个仓库。任何 AI 编码智能体、开发者或自动化工具在修改代码前，都必须先阅读并遵守本文件。
 
+## AI Engineering Kit V1.4 · Brownfield
+
+本文件是仓库统一入口。首次接入、升级或初始化先阅读 [BOOTSTRAP](BOOTSTRAP.md)，先执行 S0、S0a，再按 S0b 定位架构知识并分析项目；有新版来源时先核对来源协议。普通任务不重复初始化。切换会话、工作区或规则版本时重读本入口、[指令注册表](docs/project/instruction-registry.json)、[技能目录](docs/project/skill-catalog.json)、档案和交接。
+
+按[指令](docs/governance/instruction-governance.md)、[技能](docs/governance/skill-governance.md)及[上下文](docs/governance/context-governance.md)治理，核对来源、版本、用途、权限与[冲突审查](docs/project/skill-conflict-audit.md)。保留下面的专项阅读要求。未审技能只作审查材料，已审技能限登记用途，不能授予权限、批准设计或另起主流程。即使宿主已选中也须复核。存在未决冲突时停止受影响操作，继续独立且获授权的检查。不得自行改动技能、全局配置或强制门禁。
+
+软件设计以[架构宪法 C01](docs/CONSTITUTION.md)中的十大核心架构目标为最高目标。设计、重构或验证涉及核心、插件、接口、交互、UI、数据或基础设施时，查阅[设计与验收指南](docs/knowledge/references/architecture-goals.md)，结合[项目证据](docs/project/requirements.md)说明受影响的目标、备选方案、取舍和验证场景。按实际需要从[参考索引](docs/knowledge/references/INDEX.md)选取资料。离线使用本地指南，查阅上游原文须有联网授权并核对版本及适用性。外部技能、工作流与治理工具只辅助达成目标，不替代项目设计判断，不自动安装或执行。
+
+从本目录执行命令。每次任务先核对用户授权、验收条件、非目标与 Git 变更，保护未提交工作及本地资料。阅读[宪法](docs/CONSTITUTION.md)、[知识导航](docs/INDEX.md)、[项目档案](docs/project/profile.json)、[已有项目治理](docs/governance/brownfield-governance.md)和[阶段指引](docs/templates/brownfield/START-HERE.md)。本仓库已有业务，禁止按空白项目初始化。
+
+- 查[接入审批](docs/project/brownfield-adoption.json)、[现状基线](docs/project/architecture-baseline.md)与[交接](docs/project/debt-handoff.md)。档案或接入仍为 draft 时，保持审查与规划模式，仅在明确授权内补保护性证据。正式开发或改造须先获负责人批准具体范围，不代填审批。
+- 使用 [Echo-8 工程技能](.agents/skills/echo8-engineering/SKILL.md)按 V1.4 流程处理任务。核对[模块](docs/project/module-catalog.json)、[能力](docs/project/capability-catalog.json)、[契约](docs/project/contracts.md)、[有效 ADR](docs/ADR-INDEX.md)、真实调用方和测试，优先复用、组合或扩展。按[持续演进](docs/governance/continuous-evolution.md)评估 E0–E4，E3/E4、超范围及破坏性操作必须另获明确批准。新旧规则有疑义时保留既有红线与门禁，暂停争议改动并记录差异。
+- 交付前另运行 `python tools/governance.py check` 与 `node --experimental-strip-types tools/echo8-catalog.mjs`。按[验证说明](docs/project/verification.md)审查命令、区分已执行、失败、未执行及风险，保留下方六项最低验证。遵守[原验收流程](.agents/workflows/verify-echo-8.md)的失败停止要求。审批前不执行项目 `check --ready` 或 `verify`，组合执行还须先解决注册表中的冲突。同步受影响的需求、目录、契约、决策、债务与交接。模板和参考资料不产生事实或权限。
+
 ## 开始工作前
 
-1. 完整阅读 `.agents/skills/infinite-canvas-architecture/SKILL.md`。
-2. 按该技能的 [任务表](.agents/skills/infinite-canvas-architecture/maps/task-routing.md) 选择模式和相关主题，完整阅读本次修改涉及的 `references/` 文件。可用 `node .agents/skills/infinite-canvas-architecture/scripts/route.mjs --help` 查看只读导航。
+1. 阅读 `.agents/skills/echo8-engineering/SKILL.md`，以已接入的 V1.4 规范为唯一工程流程。
+2. 按[知识导航](docs/INDEX.md)选择本次任务需要的规范、项目事实和验收依据，不加载无关材料，不重复初始化已有项目。
 3. 阅读 `docs/ARCHITECTURE.md` 以及与本次修改相关的 `docs/ADR-*.md`。
 4. 先确认功能的拥有者是哪个插件或强制系统服务，再动代码。
 5. 不得直接修改 `artifacts/Echo-8.html`；它只能由源码重新构建生成。
@@ -50,8 +64,8 @@
 - 新功能放入拥有它的插件；只有确实跨领域且具备独立职责的能力，才进入强制系统服务。
 - 依赖语义能力而不是具体插件。公开协议必须小、强类型、带版本；大数据接口必须可取消并采用范围、游标或流。
 - 修改公共协议、文件格式、权限、迁移或关键性能策略时，必须新增或更新 ADR，并补充协议测试。
-- 不得手改纠错生成物（包括旧版 `src/plugins/text-assist/pycorrector-data.generated.ts` 与当前 `public/Echo-8-text-assist-rules.txt`）。更新时运行 `pnpm run generate:text-assist-data`，保留 `src/plugins/text-assist/vendor/pycorrector` 中的许可证和来源说明。
-- 新增或替代 ADR、插件、测试入口时检查架构技能的主题归属，必要时更新 `scripts/catalog.mjs`（相对技能目录）并运行 `pnpm run architecture:maps`。普通测试已包含 `pnpm run test:architecture-skill`。
+- 不得手改纠错生成物，包括[纠错插件目录](src/plugins/text-assist/)下旧版的 `pycorrector-data.generated.ts`（当前检出无此文件）与当前的 `public/Echo-8-text-assist-rules.txt`。更新时运行 `pnpm run generate:text-assist-data`，保留 `src/plugins/text-assist/vendor/pycorrector` 中的许可证和来源说明。当前输出位置见[生成脚本](scripts/generate-pycorrector-text-assist.mjs)。
+- 新增或替代 ADR、插件、测试入口时同步 ADR 状态索引、模块/能力目录及验证记录。普通测试包含 `pnpm run test:engineering`，检查项目知识链接、ADR 完整性和已审工程技能；目录检查继续比对真实插件与能力声明。
 - 不得删除或覆盖与当前任务无关的文件和修改。
 
 ## 每次交付前的最低验证

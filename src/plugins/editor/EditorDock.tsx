@@ -47,6 +47,7 @@ import {
   type LoadedEditorDocument as LoadedDocument,
 } from './editor-runtime.ts';
 import type { TextDelta } from './text-edit.ts';
+import { DetachedSurface, type DetachedSurfaceControls } from '../../ui/DetachedSurface.tsx';
 
 // Keep the synchronous deterministic pass close to the caret. A wider
 // document/editor window remains mounted independently; text assistance is
@@ -92,31 +93,36 @@ export function EditorDock({ client }: { client: ViewClient }) {
       >
         {runtime.documents.map((document, index) => (
           <Fragment key={document.id}>
-            <EditorPane
-              client={client}
-              document={document}
-              appearancePreview={runtime.appearancePreview}
-              active={runtime.state.activePane === document.id}
-              immersive={false}
-              metric={runtime.metrics[document.id]}
-              selection={runtime.selections[document.id]}
-              now={runtime.now}
-              error={runtime.errors[document.id]}
-              titleError={runtime.titleErrors[document.id]}
-              revealRequest={runtime.state.revealRequest?.id === document.id
-                ? runtime.state.revealRequest
-                : undefined}
-              onBodyPreview={runtime.previewBody}
-              onBodyEdit={runtime.commitBody}
-              onRename={runtime.renameNode}
-              onTitleInput={runtime.clearTitleError}
-              onSelection={runtime.previewSelection}
-              onWindowChange={runtime.loadWindow}
-              onClose={() => void client.dispatch('editor.close', {
-                id: document.id,
-                currentDockWidth: dockRef.current?.getBoundingClientRect().width,
-              })}
-            />
+            <DetachedSurface label={document.title} owner="editor:editor.dock" docked={Boolean(runtime.state.immersivePane)}>
+            {windowControls => (
+              <EditorPane
+                client={client}
+                document={document}
+                appearancePreview={runtime.appearancePreview}
+                active={runtime.state.activePane === document.id}
+                immersive={false}
+                metric={runtime.metrics[document.id]}
+                selection={runtime.selections[document.id]}
+                now={runtime.now}
+                error={runtime.errors[document.id]}
+                titleError={runtime.titleErrors[document.id]}
+                revealRequest={runtime.state.revealRequest?.id === document.id
+                  ? runtime.state.revealRequest
+                  : undefined}
+                onBodyPreview={runtime.previewBody}
+                onBodyEdit={runtime.commitBody}
+                onRename={runtime.renameNode}
+                onTitleInput={runtime.clearTitleError}
+                onSelection={runtime.previewSelection}
+                onWindowChange={runtime.loadWindow}
+                windowControls={windowControls}
+                onClose={() => void client.dispatch('editor.close', {
+                  id: document.id,
+                  currentDockWidth: dockRef.current?.getBoundingClientRect().width,
+                })}
+              />
+              )}
+            </DetachedSurface>
             {index < runtime.documents.length - 1 && (
               <PaneResizeHandle
                 client={client}
@@ -325,6 +331,7 @@ function EditorPane({
   onSelection,
   onWindowChange,
   onClose,
+  windowControls,
 }: {
   client: ViewClient;
   document: LoadedDocument;
@@ -344,8 +351,10 @@ function EditorPane({
   onSelection: (id: string, selection: Omit<SelectionPreview, 'id'>, completed?: boolean) => void;
   onWindowChange: (id: string, start: number) => void;
   onClose?: () => void;
+  windowControls?: DetachedSurfaceControls;
 }) {
   const renderedDocument = applyTextColorPreview(document, appearancePreview);
+  const detached = Boolean(windowControls && windowControls.mode !== 'docked');
   const [markdownPreview, setMarkdownPreview] = useState(false);
   useEffect(() => client.subscribeSignal<EditorMarkdownIntent>('editor.markdown.requested@1', ({ payload }) => {
     if (payload.id === document.id && payload.immersive === immersive && payload.action === 'preview') {
@@ -385,10 +394,10 @@ function EditorPane({
 
   return (
     <article
-      className={`editor-pane ${active ? 'active' : ''} ${immersive ? 'immersive-pane' : ''}`}
+      className={`editor-pane ${active ? 'active' : ''} ${immersive ? 'immersive-pane' : ''} ${detached ? 'detached-editor-pane' : ''}`}
       onFocusCapture={() => void client.dispatch('editor.activate', { id: document.id })}
     >
-      {!immersive && (
+      {!immersive && !detached && (
         <div className={`editor-title-block ${titleError ? 'has-error' : ''}`}>
           <div className="editor-title-row">
             <div className={`editor-title-field ${titleEditing ? 'editing' : ''} ${titleError ? 'invalid' : ''}`}>
@@ -434,6 +443,11 @@ function EditorPane({
                 }}
               />
             </div>
+            {windowControls && <IconButton
+                icon="external-window" label="打开浮窗"
+                onPointerDown={event => event.preventDefault()}
+                onClick={() => windowControls.send({ version: 2, action: 'float' })}
+              />}
             <IconButton
               icon="download"
               label={textExportState.renameRequired
@@ -457,7 +471,7 @@ function EditorPane({
           )}
         </div>
       )}
-      {!immersive && <div className="editor-markdown-controls">
+      {!immersive && !detached && <div className="editor-markdown-controls">
         <FormatBar
           client={client}
           nodeId={document.id}
@@ -499,7 +513,7 @@ function EditorPane({
         />
       )}
       {error && <p className="editor-error" role="alert">{error}</p>}
-      {!immersive && <EditorMetrics
+      {!immersive && !detached && <EditorMetrics
           totalCharacters={document.characters}
           totalCharactersPending={document.metricsPending}
           selectionCharacters={selection?.characters ?? 0}

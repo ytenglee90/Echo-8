@@ -2,7 +2,7 @@ import { isRecord, type PluginContext } from '../../core/contracts.ts';
 import type { CameraState, CanvasViewportSize } from '../../protocols/canvas.ts';
 import type { SelectionCatalogContribution } from '../../protocols/selection.ts';
 import type { KnownCommandType } from '../../protocols/commands.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
+import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
 import { isClipboardCopySelectionRequest, MAX_CLIPBOARD_SOURCE_IDS } from '../../protocols/clipboard.ts';
 import type { AnnotationRecord } from '../../protocols/annotations.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
@@ -146,6 +146,11 @@ const asTarget = (value: unknown): WorkspaceTarget => {
   if (!isWorkspaceTarget(value)) throw new Error('操作对象参数无效');
   return value;
 };
+
+function readRange(start: unknown, length: unknown) {
+  if (typeof start !== 'number' || typeof length !== 'number') throw new Error('正文读取范围参数无效');
+  return { start, length };
+}
 
 function action(
   id: string, owner: string, label: string, category: string, effect: Effect, rules: Rules,
@@ -354,9 +359,10 @@ export const localActions: LocalAction[] = [
     { target, start: number(0, 1e9, true), length: number(1, 32768, true), expectedRevision: optional(number(0, 1e9, true)) }, {
       commands: [], queries: [], capabilities: ['content.read@1'],
       run: async (context, args, resolve) => {
-        const result = await context.capabilities.request<{ revision: number }>('content.read@1', {
-          nodeId: (await resolve(asTarget(args.target))).id, start: args.start, length: args.length,
-        });
+        const { start, length } = readRange(args.start, args.length);
+        const result = await context.capabilities.request<ContentReadResult>('content.read@1', {
+          nodeId: (await resolve(asTarget(args.target))).id, start, length,
+        } satisfies ContentReadRequest);
         if (args.expectedRevision !== undefined && result.revision !== args.expectedRevision) throw new Error('原文范围已变化，请重新读取');
         return { result };
       },
@@ -910,15 +916,16 @@ localActions.push(
     commands: [], queries: [], capabilities: ['content.read@1'],
     run: async (context, args, resolve) => {
       const [left, right] = await Promise.all([resolve(asTarget(args.left)), resolve(asTarget(args.right))]);
-      const read = (node: ContentSummary) => context.capabilities.request<{ text: string; revision: number }>('content.read@1', {
-        nodeId: node.id, start: args.start ?? 0, length: args.length,
-      });
+      const { start, length } = readRange(args.start ?? 0, args.length);
+      const read = (node: ContentSummary) => context.capabilities.request<ContentReadResult>('content.read@1', {
+        nodeId: node.id, start, length,
+      } satisfies ContentReadRequest);
       const [a, b] = await Promise.all([read(left), read(right)]);
       let prefix = 0; while (prefix < a.text.length && prefix < b.text.length && a.text[prefix] === b.text[prefix]) prefix += 1;
       let suffix = 0; while (suffix < a.text.length - prefix && suffix < b.text.length - prefix && a.text.at(-suffix - 1) === b.text.at(-suffix - 1)) suffix += 1;
-      return { result: { equal: a.text === b.text, left: { id: left.id, revision: a.revision, start: Number(args.start ?? 0) + prefix,
-        text: a.text.slice(prefix, a.text.length - suffix) }, right: { id: right.id, revision: b.revision, start: Number(args.start ?? 0) + prefix,
-        text: b.text.slice(prefix, b.text.length - suffix) }, comparedLength: args.length, truncated: left.length > Number(args.start ?? 0) + Number(args.length) || right.length > Number(args.start ?? 0) + Number(args.length) } };
+      return { result: { equal: a.text === b.text, left: { id: left.id, revision: a.revision, start: start + prefix,
+        text: a.text.slice(prefix, a.text.length - suffix) }, right: { id: right.id, revision: b.revision, start: start + prefix,
+        text: b.text.slice(prefix, b.text.length - suffix) }, comparedLength: length, truncated: left.length > start + length || right.length > start + length } };
     },
   }),
   action('group.createExplicit', 'canvas-control', '用明确对象创建群组预览', '群组', 'document', {
@@ -956,10 +963,11 @@ localActions.push(
     commands: ['canvasControl.workspacePreview@1'], queries: ['system.document.revision'], capabilities: ['content.read@1'],
     run: async (context, args, resolve) => {
       const node = await resolve(asTarget(args.target));
-      const source = await context.capabilities.request<{ text: string; revision: number }>('content.read@1', {
-        nodeId: node.id, start: args.start, length: args.length,
-      });
-      if (source.revision !== args.expectedRevision || source.text.length !== args.length) throw new Error('待复制的原文范围已变化');
+      const { start, length } = readRange(args.start, args.length);
+      const source = await context.capabilities.request<ContentReadResult>('content.read@1', {
+        nodeId: node.id, start, length,
+      } satisfies ContentReadRequest);
+      if (source.revision !== args.expectedRevision || source.text.length !== length) throw new Error('待复制的原文范围已变化');
       return documentPreview(context, { version: 1, actions: [
         { type: 'create-node', ref: 'excerpt', title: String(args.title), text: source.text },
       ] }, [node.id]);

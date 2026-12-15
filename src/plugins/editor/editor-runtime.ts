@@ -6,7 +6,7 @@ import {
   updateWritingUnitCount,
 } from '../../services/text-metrics.ts';
 import { countMarkdownCharacters, markdownPlainText } from '../../services/markdown-text.ts';
-import type { ContentMetricsSnapshotV3 } from '../../protocols/content.ts';
+import type { ContentMetricsSnapshotV3, ContentReadRequest, ContentReadResult } from '../../protocols/content.ts';
 import type { AppearancePreview } from '../../protocols/appearance.ts';
 import type { AnnotationClipboardItem } from '../../protocols/annotations.ts';
 import type {
@@ -194,11 +194,11 @@ export function useEditorRuntime(client: ViewClient) {
         let body = existing?.body ?? '';
         if (!pending) {
           body = tooLarge
-            ? (await client.request<{ text: string }>('content.read@1', {
+            ? (await client.request<ContentReadResult>('content.read@1', {
                 nodeId: summary.id,
                 start: windowStart,
                 length: Math.min(EDITOR_READ_WINDOW, summary.length - windowStart),
-              })).text
+              } satisfies ContentReadRequest)).text
             : await readWholeDocument(client, summary);
         }
         const reusableMetrics = existing?.revision === summary.revision;
@@ -502,11 +502,11 @@ export function useEditorRuntime(client: ViewClient) {
         ? Math.max(0, Math.min(Math.max(0, summary.length - 1), document.windowStart))
         : 0;
       const body = tooLarge
-        ? (await client.request<{ text: string }>('content.read@1', {
+        ? (await client.request<ContentReadResult>('content.read@1', {
             nodeId: id,
             start: windowStart,
             length: Math.min(EDITOR_READ_WINDOW, summary.length - windowStart),
-          })).text
+          } satisfies ContentReadRequest)).text
         : await readWholeDocument(client, summary);
       if (requestedEpoch !== authorityEpoch.current) continue;
       contentRevisions.current.set(id, summary.revision);
@@ -833,11 +833,11 @@ export function createEditorViewId(prefix: string): string {
 async function readWholeDocument(client: ViewClient, summary: EditorDocumentSummary): Promise<string> {
   let body = '';
   for (let start = 0; start < summary.length; start += EDITOR_READ_WINDOW) {
-    const response = await client.request<{ text: string }>('content.read@1', {
+    const response = await client.request<ContentReadResult>('content.read@1', {
       nodeId: summary.id,
       start,
       length: Math.min(EDITOR_READ_WINDOW, summary.length - start),
-    });
+    } satisfies ContentReadRequest);
     body += response.text;
   }
   return body;

@@ -129,6 +129,48 @@ export function markdownEditorScenarios(url: string) {
     await expect(page.locator('.editor-error')).toHaveCount(0);
   });
 
+  test('Markdown includes the first character typed before the next animation frame', async ({ page }) => {
+    await page.clock.install();
+    const editor = await open(page);
+    await editor.focus();
+    await editor.pressSequentially('快速输入');
+    const italic = page.getByRole('button', { name: 'Markdown 斜体', exact: true });
+    // Hold frame delivery while the browser processes the click and the first native edit.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await italic.evaluate(button => (button as HTMLButtonElement).click());
+    await page.keyboard.insertText('保');
+    await page.clock.runFor(32);
+    await page.clock.resume();
+    await editor.pressSequentially('持稳定');
+    await expect(editor).toHaveText('快速输入*保持稳定*');
+    await expect(page.locator('.editor-error')).toHaveCount(0);
+
+    // A click during composition must not reappear as a late edit after compositionend.
+    await editor.dispatchEvent('compositionstart');
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await italic.evaluate(button => (button as HTMLButtonElement).click());
+    await editor.dispatchEvent('compositionend');
+    await page.clock.runFor(32);
+    await page.clock.resume();
+    await expect(editor).toHaveText('快速输入*保持稳定*');
+
+    // Two toggles on the selected source in one frame must both take effect.
+    await selectMarkdownRange(editor, 5, 9);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await italic.evaluate(button => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await page.clock.runFor(32);
+    await page.clock.resume();
+    await expect(editor).toHaveText('快速输入*保持稳定*');
+    await page.keyboard.press('Control+z');
+    await expect(editor).toHaveText('快速输入保持稳定');
+    await page.keyboard.press('Control+y');
+    await expect(editor).toHaveText('快速输入*保持稳定*');
+    await expect(page.locator('.editor-error')).toHaveCount(0);
+  });
+
   test('live Markdown formats while typing and reveals only the active line syntax', async ({ page }, info) => {
     const editor = await open(page);
     await expect(editor).toHaveAttribute('data-markdown-view', 'live');

@@ -1,6 +1,0 @@
-interface:
-  display_name: "Echo-8 架构与开发 V2"
-  short_description: "按任务定位 Echo-8 功能归属、有效决策、实现边界与回归测试"
-  default_prompt: "使用 $infinite-canvas-architecture 定位这项 Echo-8 任务的所有者、相关架构决策和验证路径，按我的请求处理。"
-policy:
-  allow_implicit_invocation: true

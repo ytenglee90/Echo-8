@@ -1,0 +1,362 @@
+{
+  "schema_version": 1,
+  "status": "reviewed",
+  "review_date": "2026-12-15",
+  "review_evidence": "docs/project/skill-conflict-audit.md",
+  "limitations": [
+    "T0 已解决 IC-03。指令审查不代替项目档案、Brownfield 方案及实际交付批准。",
+    "loaded 包括本会话手动读取，不证明自动注入。宿主实际加载、截断、触发与新会话回归未知。",
+    "技能清单基于接入时可见元数据，未检查的缓存技能不用于执行。"
+  ],
+  "sources": [
+    {
+      "id": "request",
+      "kind": "user",
+      "source": "2026-12-14 V1.3 请求",
+      "scope": "历史接入及专项授权",
+      "load_state": "loaded",
+      "evidence": "用户要求先 S0a 并保留业务与技能配置。后续分别授权 T0 和 T1，范围见 docs/project/decisions.md。"
+    },
+    {
+      "id": "parent",
+      "kind": "agents",
+      "source": "../../AGENTS.md",
+      "scope": "567 工作区",
+      "load_state": "loaded",
+      "evidence": "工作区指令在会话中可见。升级前后手动核对，仅允许入口导航。"
+    },
+    {
+      "id": "container",
+      "kind": "agents",
+      "source": "../AGENTS.md",
+      "scope": "Canvas-App",
+      "load_state": "loaded",
+      "evidence": "手动读取。限定目录、协议、凭据与数据红线。"
+    },
+    {
+      "id": "repo",
+      "kind": "agents",
+      "source": "AGENTS.md",
+      "scope": "产品仓库",
+      "load_state": "loaded",
+      "evidence": "当前已按 ADR-0275 切换到 echo8-engineering 和已接入 V1.4 规范，保留产品红线与六项交付门禁。"
+    },
+    {
+      "id": "home",
+      "kind": "agents",
+      "source": "~/.codex/AGENTS.md",
+      "scope": "用户目录",
+      "load_state": "discovered",
+      "evidence": "检查时为空文件。未据此推断宿主是否处理。"
+    },
+    {
+      "id": "overrides",
+      "kind": "host",
+      "source": "AGENTS.override.md / fallback / 管理策略",
+      "scope": "宿主",
+      "load_state": "unknown",
+      "evidence": "已查可见祖先与项目范围。未发现 override，用户配置未见显式 fallback 或字节预算项。未核实宿主截断、管理员配置和自动加载顺序。"
+    },
+    {
+      "id": "rules",
+      "kind": "rules",
+      "source": ".agents/rules/00-echo-8-architecture.md",
+      "scope": "仓库工具规则",
+      "load_state": "loaded",
+      "evidence": "当前引用 AGENTS 与 echo8-engineering；未验证该客户端自动应用。"
+    },
+    {
+      "id": "gemini",
+      "kind": "rules",
+      "source": "GEMINI.md",
+      "scope": "其他客户端",
+      "load_state": "loaded",
+      "evidence": "仅审查读取，指向同一入口，未实际启动该客户端。"
+    },
+    {
+      "id": "global-skill",
+      "kind": "skill",
+      "source": "~/.codex/skills/infinite-canvas-architecture/SKILL.md",
+      "scope": "历史退役来源",
+      "load_state": "loaded",
+      "evidence": "本会话移除前曾手动读取，旧上下文无法从当前会话撤回；原路径已按 ADR-0275 删除，仅保留历史记录，不是活动入口。"
+    },
+    {
+      "id": "repo-skill",
+      "kind": "skill",
+      "source": ".agents/skills/infinite-canvas-architecture/SKILL.md",
+      "scope": "历史退役来源",
+      "load_state": "loaded",
+      "evidence": "本会话移除前曾手动读取，旧上下文无法从当前会话撤回；原路径已按 ADR-0275 删除，仅保留历史记录，不是活动入口。"
+    },
+    {
+      "id": "maintenance",
+      "kind": "reference",
+      "source": ".agents/skills/infinite-canvas-architecture/references/engineering/maintenance.md",
+      "scope": "历史退役来源",
+      "load_state": "unknown",
+      "evidence": "原路径已按 ADR-0275 退役，仅保留历史审查线索，不是当前加载入口。"
+    },
+    {
+      "id": "delivery",
+      "kind": "workflow",
+      "source": ".agents/workflows/verify-echo-8.md",
+      "scope": "仓库交付",
+      "load_state": "loaded",
+      "evidence": "手动读取。任一步失败时停止构建，含定向测试及托管、便携门禁。"
+    },
+    {
+      "id": "ci",
+      "kind": "workflow",
+      "source": ".github/workflows/verify.yml",
+      "scope": "推送及拉取请求",
+      "load_state": "loaded",
+      "evidence": "只读核查。含安装、审计、浏览器和构建等步骤，本次未触发 CI。"
+    },
+    {
+      "id": "scripts",
+      "kind": "package",
+      "source": "package.json",
+      "scope": "项目脚本",
+      "load_state": "loaded",
+      "evidence": "核查现有 pnpm 脚本。部署、云迁移及安装不在授权内。"
+    },
+    {
+      "id": "kit-dist",
+      "kind": "distribution",
+      "source": "../../ai-engineering-kit/BOOTSTRAP.md",
+      "scope": "本轮 V1.4 分发来源",
+      "load_state": "loaded",
+      "evidence": "按用户指定读取 V1.4 引导协议、README、AGENTS、宪法、索引及升级指南。发行包仅用于升级比对，权威入口在产品仓库。"
+    },
+    {
+      "id": "bootstrap",
+      "kind": "workflow",
+      "source": "BOOTSTRAP.md",
+      "scope": "接入和升级",
+      "load_state": "loaded",
+      "evidence": "V1.4 在 S0a 之后新增 S0b。仅合并规范及知识，按 S4 独立验证，在 S5 提交方案等待批准。"
+    },
+    {
+      "id": "constitution",
+      "kind": "constitution",
+      "source": "docs/CONSTITUTION.md",
+      "scope": "项目内部原则",
+      "load_state": "loaded",
+      "evidence": "C01–C18 与 V1.3 和 V1.4 来源字节相同。C01 的十大核心架构目标优先，C02 不改变宿主权限。"
+    },
+    {
+      "id": "instructions",
+      "kind": "governance",
+      "source": "docs/governance/instruction-governance.md",
+      "scope": "指令来源及审批",
+      "load_state": "loaded",
+      "evidence": "I01–I05 区分实际加载与项目层级。"
+    },
+    {
+      "id": "skills",
+      "kind": "governance",
+      "source": "docs/governance/skill-governance.md",
+      "scope": "技能适用性",
+      "load_state": "loaded",
+      "evidence": "S01–S06 按来源、版本、用途限制技能。"
+    },
+    {
+      "id": "context",
+      "kind": "governance",
+      "source": "docs/governance/context-governance.md",
+      "scope": "交接与上下文",
+      "load_state": "loaded",
+      "evidence": "X01–X05 限定按需加载与跨会话复核。"
+    },
+    {
+      "id": "brownfield",
+      "kind": "workflow",
+      "source": "docs/governance/brownfield-governance.md",
+      "scope": "已有应用",
+      "load_state": "loaded",
+      "evidence": "B0–B2 审查，B3 及后续另批。"
+    },
+    {
+      "id": "adr",
+      "kind": "decisions",
+      "source": "docs/ADR-INDEX.md",
+      "scope": "产品既有决策",
+      "load_state": "loaded",
+      "evidence": "按现行状态核对，原 ADR 由此唯一登记。"
+    },
+    {
+      "id": "config",
+      "kind": "configuration",
+      "source": "docs/project/verification.json",
+      "scope": "验证计划",
+      "load_state": "loaded",
+      "evidence": "T0 保留 7 个命令与顺序。目录核对后使用原生 pnpm 脚本，末两项会重建和测试便携版。"
+    },
+    {
+      "id": "runner",
+      "kind": "tool",
+      "source": "tools/governance.py",
+      "scope": "Kit 检查器",
+      "load_state": "loaded",
+      "evidence": "官方 V1.3 和 V1.4 均汇总失败。保留 T0 的项目定制，首个非零退出或启动异常后停止并列出未执行项。见 tools/test_verification.py。"
+    },
+    {
+      "id": "catalog",
+      "kind": "tool",
+      "source": "tools/echo8-catalog.mjs",
+      "scope": "本地目录检查",
+      "load_state": "loaded",
+      "evidence": "依赖独立 project-knowledge 检查器、TSX 加载器、实际 manifest 与未启动的 memory-only 内核，限本地比对。"
+    },
+    {
+      "id": "host-list",
+      "kind": "metadata",
+      "source": "docs/project/skill-catalog.json",
+      "scope": "宿主及本机可见范围",
+      "load_state": "discovered",
+      "evidence": "2026-12-15 按已登记来源、宿主清单和相关目录核对 69 份入口，另保留 17 条历史路径。实际隐式选择未知。"
+    },
+    {
+      "id": "request-v14",
+      "kind": "user",
+      "source": "2026-12-14 V1.4 请求",
+      "scope": "V1.4 规范升级、架构分析及后续 T2、T2-F1 专项授权",
+      "load_state": "loaded",
+      "evidence": "按 V1.4 升级，以十项目标为最高设计目标，按需使用参考资料。用户先批准 T2 保护性验收，再单独批准 T2-F1 编辑器时序修复及复验。T3 暂缓。范围见 docs/project/decisions.md。"
+    },
+    {
+      "id": "goals",
+      "kind": "reference",
+      "source": "docs/knowledge/references/architecture-goals.md",
+      "scope": "S0b 设计与验收",
+      "load_state": "loaded",
+      "evidence": "核对十项目标与宪法、需求和实现证据。示例不自动成为项目要求。"
+    },
+    {
+      "id": "upstreams",
+      "kind": "reference",
+      "source": "docs/knowledge/references/INDEX.md",
+      "scope": "S0b 参考选取",
+      "load_state": "loaded",
+      "evidence": "读取本地目录与 sources.json。七个上游只作参考，未联网、安装或启用其流程。"
+    },
+    {
+      "id": "baseline-v14",
+      "kind": "user",
+      "source": "2026-12-15 · V1.4 基线正式接入提案后的用户答复",
+      "scope": "BF-20261214 档案、Brownfield 接入基线、就绪与目录核对，以及授权内后续执行",
+      "load_state": "loaded",
+      "evidence": "负责人要求继续推进，后续在已授权范围内无需逐项确认。T3 暂缓。原文及范围见 docs/project/decisions.md#bf-20261214-v14。"
+    },
+    {
+      "id": "t2-acd",
+      "kind": "user",
+      "source": "2026-12-15 · 分级并发、压力及恢复验证授权",
+      "scope": "T2-A、T2-C、T2-D。浏览器仅 Chromium，取消 T2-B。",
+      "load_state": "loaded",
+      "evidence": "按项目十项目标、源码与实测评估。其他浏览器待有需求再考虑，T3 继续暂缓。见 docs/project/decisions.md#t2-acd。"
+    },
+    {
+      "id": "t3",
+      "kind": "user",
+      "source": "2026-12-15 · 本会话负责人恢复 T3",
+      "scope": "G4 正文范围读取的单点类型试用及兼容验证",
+      "load_state": "loaded",
+      "evidence": "负责人明确要求“开始T3吧”，解除此前对 T3 的暂缓。浏览器仍限 Chromium。见 docs/project/decisions.md#t3。"
+    },
+    {
+      "id": "engineering-skill-request",
+      "kind": "user",
+      "source": "2026-12-15 本会话技能替换授权",
+      "scope": "旧技能退役、新 V1.4 工程技能及配套检查",
+      "load_state": "loaded",
+      "evidence": "用户明确选择“是，建立基于 V1.4 的新工程技能并替换旧技能”。见 docs/project/decisions.md#engineering-skill-v1。"
+    },
+    {
+      "id": "engineering-skill-project",
+      "kind": "skill",
+      "source": ".agents/skills/echo8-engineering/SKILL.md",
+      "scope": "当前 Echo-8 checkout",
+      "load_state": "loaded",
+      "evidence": "已编写并手动读取，随后用于本次代码审查；仅引用现有 V1.4 规范、项目事实和门禁。宿主隐式选择未验证。"
+    },
+    {
+      "id": "engineering-skill-home",
+      "kind": "skill",
+      "source": "~/.codex/skills/echo8-engineering/SKILL.md",
+      "scope": "用户级发现入口",
+      "load_state": "discovered",
+      "evidence": "内容已审查并按用户授权安装；宿主新会话发现与隐式调用尚未验证。"
+    },
+    {
+      "id": "t3-callers",
+      "kind": "user",
+      "source": "2026-12-15 · 本会话负责人追加 T3 调用方范围",
+      "scope": "其余 12 处 content.read@1 直接请求的类型统一与验证",
+      "load_state": "loaded",
+      "evidence": "负责人要求“剩余 12 个调用点的类型统一”。见 docs/project/decisions.md#t3-callers。"
+    }
+  ],
+  "conflicts": [
+    {
+      "id": "IC-01",
+      "source_ids": [
+        "request",
+        "bootstrap",
+        "repo",
+        "rules",
+        "gemini",
+        "repo-skill"
+      ],
+      "evidence": "旧入口要求先读技能，V1.3 限制未审技能的执行。",
+      "impact": "若把读取视为执行，会在 S0a 之前让既有设计主导审查。",
+      "status": "resolved",
+      "resolution": "早期按引用范围消解；现依据负责人明确授权及 ADR-0275 移除旧技能、转发入口和依赖，以 echo8-engineering 引用 V1.4 规范。",
+      "approval_ref": "docs/project/decisions.md#engineering-skill-v1"
+    },
+    {
+      "id": "IC-02",
+      "source_ids": [
+        "global-skill",
+        "repo-skill",
+        "maintenance",
+        "constitution",
+        "instructions"
+      ],
+      "evidence": "同名全局入口转发，专项维护文档称仓库技能为唯一规则源，同时指明 AGENTS 管门禁、ADR 索引管状态。",
+      "impact": "误作两套权威会重复执行或错误覆盖项目治理。",
+      "status": "resolved",
+      "resolution": "早期按引用范围消解；现依据负责人明确授权及 ADR-0275 移除旧技能、转发入口和依赖，以 echo8-engineering 引用 V1.4 规范。",
+      "approval_ref": "docs/project/decisions.md#engineering-skill-v1"
+    },
+    {
+      "id": "IC-03",
+      "source_ids": [
+        "delivery",
+        "runner",
+        "config",
+        "repo"
+      ],
+      "evidence": "verify-echo-8 要求任一步失败立即停止构建，Kit verify 循环累积失败后仍执行下一条，原配置含 build:portable。",
+      "impact": "上游失败时仍可能重建成品或对无效成品测试。仅阻塞组合执行及依赖其成功的就绪认定。",
+      "status": "resolved",
+      "resolution": "T0 仅调整项目版验证编排，失败即停。原七项验证按序保留，Windows 改用已有 pnpm 脚本。已对比失败负例、成功顺序及原交付要求，CI 与发行包保持原样。",
+      "approval_ref": "docs/project/decisions.md#t0"
+    },
+    {
+      "id": "IC-04",
+      "source_ids": [
+        "bootstrap",
+        "delivery",
+        "ci",
+        "scripts"
+      ],
+      "evidence": "接入限非破坏性检查，交付流程及 CI 包含构建、安装、审计等有副作用步骤。",
+      "impact": "自动套用整套交付命令会越过本次权限。",
+      "status": "resolved",
+      "resolution": "按接入审查和正式交付区分。沿用原交付门禁，未经授权的步骤记录未执行，不算通过。",
+      "approval_ref": ""
+    }
+  ]
+}

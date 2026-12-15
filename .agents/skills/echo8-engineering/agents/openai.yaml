@@ -1,0 +1,4 @@
+interface:
+  display_name: "Echo-8 工程 · V1.4"
+  short_description: "按 V1.4 规范与现有项目证据处理 Echo-8 审查、开发和交付"
+  default_prompt: "使用 $echo8-engineering，依据 V1.4 工程规范和项目证据完成当前 Echo-8 任务。"

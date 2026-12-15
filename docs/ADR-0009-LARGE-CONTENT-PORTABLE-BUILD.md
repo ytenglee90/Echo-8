@@ -44,3 +44,7 @@ Development remains split across `core`, `protocols`, `plugins`, `shell`, worker
 ## Verification
 
 The contract suite creates a 20,000,000-character node, inspects independent chunk geometry, changes one middle character, verifies that only two chunk patches enter history, performs undo and redo, serializes and parses the project, hydrates a second runtime, and checks middle and tail ranges. It also scans two thousand ordinary nodes without building one combined corpus, verifies editor window state remains outside document history, and runs the existing import, recovery, hot-stop and bounded AI retrieval contracts.
+
+## Range read contract clarification · 2026-12-15
+
+The `content.read@1` provider and [all 13 direct calls in five plugins](project/contracts.md#t3) share [request and result types](../src/protocols/content.ts). The existing wire format is unchanged. Offsets and lengths count raw UTF-16 code units. The result echoes the requested start, defaulting to zero. Storage clamps the slice to the document. Consumers must validate an offset before using it as a document position. The [B21 regression](project/behavior-baseline.md#b21) covers cross-chunk reads, bounds, revision changes and undo. Runtime input checks remain in the provider.

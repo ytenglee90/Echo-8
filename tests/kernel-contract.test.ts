@@ -157,7 +157,7 @@ import type {
   AIProviderCatalog,
 } from '../src/protocols/ai.ts';
 import type { AIContextSearchContribution } from '../src/protocols/ai.ts';
-import type { ContentCatalogDelta, ContentMutationPlan, ContentSummary } from '../src/protocols/content.ts';
+import type { ContentCatalogDelta, ContentMutationPlan, ContentReadRequest, ContentReadResult, ContentSummary } from '../src/protocols/content.ts';
 import {
   AUTOSAVE_DISABLED_INTERVAL_MS,
   AUTOSAVE_INTERVAL_OPTIONS,
@@ -10537,4 +10537,294 @@ test('paragraph formatting finds real boundaries beyond a mounted editor window 
     nodeId: node.id, expectedRevision: result.revision, expectedContentRevision: result.contentRevision,
     start: 3, end: 3, scope: 'paragraph', patch: { fontSize: 24 },
   }, 'core.test'), /空范围/u);
+});
+
+// An independent native v1 wire fixture. Going through the v2 writer would lose legacy history.
+async function nativeV1Book(options: { formatVersion?: number; textVersion?: number; badChecksum?: boolean } = {}) {
+  const { crc32 } = await import('node:zlib');
+  const manifest = {
+    type: 'manifest', kind: 'echo-8-project', formatVersion: options.formatVersion ?? 1,
+    coreVersion: '0.1.0', savedAt: 1, documentRevision: 7,
+    plugins: [
+      { id: 'text-node', version: '0.1.0', namespaces: ['textNode', 'textContent'],
+        available: true, dataVersion: options.textVersion },
+      { id: 'connections', version: '0.1.0', namespaces: ['connections'], available: true },
+      { id: 'absent-addon', version: '3.1.0', namespaces: ['opaqueData'], dataVersion: 8, available: false },
+    ],
+  };
+  const entry = (namespace: string, key: string, value: unknown) =>
+    ({ type: 'entry', section: 'document', namespace, key, value });
+  const records = ['a', 'b'].flatMap((id, index) => {
+    const contentId = 'content-' + id;
+    const body = index ? '乙' : '**甲**🙂';
+    return [
+      entry('textNode', id, { id, contentId, title: id, x: 500 * index, y: 20, width: 440, height: 260,
+        titleColor: '#202124', revision: 1, createdAt: 1, updatedAt: 1 }),
+      entry('textContent', contentId, { id: contentId, chunks: [body], length: body.length, revision: 1 }),
+    ];
+  });
+  const oldHistory = { id: 'old-edit', label: '旧结构修改', timestamp: 1,
+    forward: [{ op: 'set', domain: 'document', namespace: 'opaqueData', key: 'record', value: { tags: ['旧'] } }],
+    inverse: [{ op: 'delete', domain: 'document', namespace: 'opaqueData', key: 'record' }] };
+  const rows = [
+    manifest, ...records,
+    entry('connections', 'edge', { id: 'edge', from: { nodeId: 'a', side: 'right' }, to: { nodeId: 'b', side: 'left' },
+      label: '上下文', labelWidth: 120, labelHeight: 40, createdAt: 1 }),
+    entry('opaqueData', 'record', { tags: ['旧'] }),
+    { type: 'entry', section: 'history', key: 'undo', value: [oldHistory] },
+    { type: 'entry', section: 'history', key: 'redo', value: [] },
+  ];
+  const text = rows.map(row => JSON.stringify(row) + '\n').join('');
+  const checksum = (crc32(text) + (options.badChecksum ? 1 : 0)) >>> 0;
+  const footer = { type: 'footer', algorithm: 'crc32', entryCount: rows.length - 1, checksum: checksum.toString(16).padStart(8, '0') };
+  return new File([text, JSON.stringify(footer), '\n'], '合成旧书.e8');
+}
+
+async function bookKernel(textOwner: PluginDefinition = textNodePlugin) {
+  const kernel = new ApplicationKernel([
+    textOwner, createSelectionPlugin(), createConnectionsPlugin(), createImportExportPlugin(),
+  ], { persistenceLaunchPolicy: 'memory-only' });
+  await kernel.start();
+  return kernel;
+}
+
+async function fileOutcome(kernel: ApplicationKernel, operation: 'project-open' | 'project-save',
+  action: () => Promise<unknown>, expectedError?: RegExp) {
+  type Status = import('../src/protocols/files.ts').FileOperationStatus;
+  let outcome: Status | undefined;
+  const release = kernel.router.subscribeSignal('core.test', 'file.status', message => {
+    const status = message.payload as Status;
+    if (status.operation === operation && status.state !== 'running') outcome = status;
+  });
+  try {
+    await action();
+    const result = await waitFor(async () => outcome, 5_000);
+    assert.equal(result.state, expectedError ? 'error' : 'ready', result.message);
+    if (expectedError) assert.match(result.message, expectedError);
+  } finally {
+    release();
+  }
+}
+
+function bookSource(kernel: ApplicationKernel) {
+  return kernel.router.ask<ProjectSource>('system.project.source', undefined, 'core.test');
+}
+
+async function confirmBookOpen(kernel: ApplicationKernel, file: File) {
+  const request = await kernel.router.dispatch<{ pending?: boolean }>('file.openProject', { file }, 'core.test');
+  if (request.pending) await kernel.router.dispatch('file.proceedPendingOpen', undefined, 'core.test');
+}
+
+async function checkRestoredBook(kernel: ApplicationKernel, expectedText: string) {
+  const source = await bookSource(kernel);
+  const text = await kernel.capabilities.request<{ text: string }>('content.read@1', { nodeId: 'a' });
+  assert.equal(text.text, expectedText);
+  const data = source.document.namespaces;
+  assert.deepEqual(data.opaqueData.record, { tags: ['旧'] });
+  assert.deepEqual(source.plugins.find(plugin => plugin.id === 'absent-addon'), {
+    id: 'absent-addon', version: '3.1.0', namespaces: ['opaqueData'], dataVersion: 8, available: false,
+  });
+  const card = data.textNode.a as { presentation: string; cardSize: unknown };
+  assert.equal(card.presentation, 'card');
+  assert.deepEqual(card.cardSize, { width: 440, height: 260 });
+  assert.equal(source.plugins.find(plugin => plugin.id === 'text-node')?.dataVersion, 2);
+  assert.equal((data.textContent['content-a'] as { storageVersion: number }).storageVersion, 2);
+  const edges = await kernel.capabilities.request<ConnectionRecord[]>('connections.list@1');
+  assert.equal(edges.length, 1);
+  assert.deepEqual([edges[0].from.nodeId, edges[0].to.nodeId, edges[0].label], ['a', 'b', '上下文']);
+  assert.deepEqual(kernel.history.export(), { undo: [], redo: [] });
+}
+
+test('native v1 migrates on open, edits through public commands and recovers a separate v2 copy in a fresh kernel', async () => {
+  const input = await nativeV1Book();
+  const original = await input.arrayBuffer();
+  const legacy = await parseProject(input);
+  assert.equal(legacy.manifest.formatVersion, 1);
+  assert.equal(legacy.history.undo[0].id, 'old-edit');
+  const kernel = await bookKernel();
+  await fileOutcome(kernel, 'project-open', () => confirmBookOpen(kernel, input));
+  await checkRestoredBook(kernel, '**甲**🙂');
+  const summary = (await kernel.capabilities.request<ContentSummary[]>('content.summaries@1')).find(item => item.id === 'a')!;
+  await kernel.router.dispatch('content.applyDelta', {
+    nodeId: 'a', start: summary.length, deleteCount: 0, insert: '新', expectedRevision: summary.revision,
+  }, 'core.test');
+  assert.equal(kernel.history.getState().undoCount, 1);
+  const output: File[] = [];
+  const destination: FileSaveTarget = {
+    name: '恢复副本.e8',
+    async createWritable() {
+      const parts: Blob[] = [];
+      return {
+        async write(part: Blob) { parts.push(part); },
+        async close() { output.push(new File(parts, '恢复副本.e8', { type: PROJECT_MEDIA_TYPE })); },
+      };
+    },
+  };
+  await fileOutcome(kernel, 'project-save', () =>
+    kernel.router.dispatch('file.saveProject', { mode: 'copy', destination }, 'core.test'));
+  assert.equal(output.length, 1);
+  assert.equal((await kernel.capabilities.request<FileRuntimeState>('file.state@1')).hasProjectDestination, false);
+  assert.deepEqual(new Uint8Array(await output[0].slice(0, 2).arrayBuffer()), new Uint8Array([31, 139]));
+  const compact = await parseProject(output[0]);
+  assert.equal(compact.manifest.formatVersion, 2);
+  assert.deepEqual(compact.history, { undo: [], redo: [] });
+  assert.equal(kernel.history.getState().undoCount, 1);
+  const recovery = await bookKernel();
+  await fileOutcome(recovery, 'project-open', () => confirmBookOpen(recovery, output[0]));
+  await checkRestoredBook(recovery, '**甲**🙂新');
+  assert.deepEqual(await input.arrayBuffer(), original);
+});
+
+test('native v1 cancellation and rejected files keep the current book, history and source bytes intact', async () => {
+  const kernel = await bookKernel();
+  await kernel.router.dispatch('node.create', { title: '未保存', body: '不能丢失' }, 'core.test');
+  const before = await bookSource(kernel);
+  const history = kernel.history.export();
+  assert.equal(history.undo.length, 1);
+  for (const [options, error] of [
+    [{}, undefined],
+    [{ badChecksum: true }, /校验失败/u],
+    [{ formatVersion: 99 }, /不是可识别/u],
+    [{ textVersion: 99 }, /数据版本.*高于/u],
+  ] as const) {
+    const file = await nativeV1Book(options);
+    const original = await file.arrayBuffer();
+    const result = await kernel.router.dispatch<{ pending: boolean }>('file.openProject', { file }, 'core.test');
+    assert.equal(result.pending, true);
+    if (error) {
+      await fileOutcome(kernel, 'project-open', () =>
+        kernel.router.dispatch('file.proceedPendingOpen', undefined, 'core.test'), error);
+    } else {
+      await kernel.router.dispatch('file.cancelPendingOpen', undefined, 'core.test');
+    }
+    assert.equal((await kernel.capabilities.request<FileRuntimeState>('file.state@1')).pendingOpen, undefined);
+    assert.deepEqual(await bookSource(kernel), before);
+    assert.deepEqual(kernel.history.export(), history);
+    assert.deepEqual(await file.arrayBuffer(), original);
+  }
+});
+
+test('native v1 migration exception discards staged records and preserves current undo', async () => {
+  const kernel = await bookKernel({
+    ...textNodePlugin,
+    migrations: [{
+      from: 1, to: 2,
+      migrate(data) {
+        data.textNode.a = { title: '仅限迁移副本' };
+        throw new Error('fixture: staged migration failed');
+      },
+    }],
+  });
+  await kernel.router.dispatch('node.create', { title: '保留当前节点' }, 'core.test');
+  const before = await bookSource(kernel);
+  const history = kernel.history.export();
+  const input = await nativeV1Book();
+  const original = await input.arrayBuffer();
+  await fileOutcome(kernel, 'project-open', () => confirmBookOpen(kernel, input), /text-node 数据迁移 .*失败/u);
+  assert.deepEqual(await bookSource(kernel), before);
+  assert.deepEqual(kernel.history.export(), history);
+  assert.deepEqual(await input.arrayBuffer(), original);
+});
+
+test('native v1 late read cannot replace an edit made after the open confirmation', async () => {
+  const kernel = await bookKernel();
+  const input = await nativeV1Book();
+  const bytes = new Uint8Array(await input.arrayBuffer());
+  const gate = deferredSignal();
+  let reading = false;
+  // Hold the payload, leaving the real prefix check and parser in the path.
+  Object.defineProperty(input, 'stream', { value: () => new ReadableStream({
+    async start(controller) {
+      reading = true;
+      await gate.promise;
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  }) });
+  let expected: ProjectSource | undefined;
+  await fileOutcome(kernel, 'project-open', async () => {
+    try {
+      await confirmBookOpen(kernel, input);
+      await waitFor(async () => reading || undefined, 5_000);
+      await kernel.router.dispatch('node.create', { title: '刚刚输入的内容' }, 'core.test');
+      expected = await bookSource(kernel);
+    } finally {
+      gate.resolve();
+    }
+  }, /打开书籍期间当前画布已变化/u);
+  assert.deepEqual(await bookSource(kernel), expected);
+  assert.equal(kernel.history.getState().undoCount, 1);
+});
+
+test('native v1 failed save aborts the writer without marking the edited book as saved', async () => {
+  const kernel = await bookKernel();
+  const input = await nativeV1Book();
+  await fileOutcome(kernel, 'project-open', () => confirmBookOpen(kernel, input));
+  await kernel.router.dispatch('node.create', { title: '保留未保存修改' }, 'core.test');
+  const before = await bookSource(kernel);
+  const history = kernel.history.export();
+  const state = await kernel.capabilities.request<FileRuntimeState>('file.state@1');
+  const events: string[] = [];
+  const destination: FileSaveTarget = {
+    name: '目标.e8',
+    async createWritable() {
+      return {
+        async write() { events.push('write'); throw new Error('fixture: write conflict'); },
+        async close() { events.push('close'); },
+        async abort() { events.push('abort'); },
+      };
+    },
+  };
+  await fileOutcome(kernel, 'project-save', () =>
+    kernel.router.dispatch('file.saveProject', { destination }, 'core.test'), /fixture: write conflict/);
+  assert.deepEqual(events, ['write', 'abort']);
+  assert.deepEqual(await bookSource(kernel), before);
+  assert.deepEqual(kernel.history.export(), history);
+  assert.deepEqual(await kernel.capabilities.request<FileRuntimeState>('file.state@1'), state);
+});
+
+test('content.read@1 preserves UTF-16 windows, request offsets and revision metadata', async () => {
+  const harness = createHarness();
+  harness.plugins.register(textNodePlugin);
+  await harness.plugins.start('text-node');
+  const chunk = 64 * 1024;
+  const body = 'a'.repeat(chunk - 1) + '😀' + '文'.repeat(4 * chunk);
+  const { id: nodeId } = await harness.router.dispatch<{ id: string }>('node.seed', { body }, 'core.test');
+  const read = (start?: number, length?: number) =>
+    harness.capabilities.request<ContentReadResult>('content.read@1', {
+      nodeId,
+      ...(start === undefined ? {} : { start }),
+      ...(length === undefined ? {} : { length }),
+    } satisfies ContentReadRequest);
+
+  const first = await read();
+  assert.equal(first.text, body.slice(0, chunk));
+  assert.equal(first.start, 0);
+  assert.equal(first.totalLength, body.length);
+  assert.equal(first.nodeId, nodeId);
+  assert.equal((await read(chunk - 1, 2)).text, '😀');
+  assert.equal((await read(chunk, 1)).text, body.slice(chunk, chunk + 1));
+  assert.equal((await read(1, body.length)).text, body.slice(1, 1 + 4 * chunk));
+  assert.equal((await read(1, 0)).text, '');
+  assert.equal((await read(body.length - 2, 100)).text, '文文');
+  const before = await read(-3, 2);
+  assert.equal(before.start, -3);
+  assert.equal(before.text, 'aa');
+  const beyond = await read(body.length + 7, 2);
+  assert.equal(beyond.start, body.length + 7);
+  assert.equal(beyond.text, '');
+  await assert.rejects(harness.capabilities.request('content.read@1', {}), /requires nodeId/u);
+  await assert.rejects(harness.capabilities.request('content.read@1', { nodeId: 'missing' }), /Text node not found/u);
+  assert.equal(harness.history.getState().undoCount, 0);
+
+  await harness.router.dispatch('content.applyDelta', {
+    nodeId, start: chunk - 1, deleteCount: 2, insert: '新', expectedRevision: first.revision,
+  }, 'core.test');
+  const changed = await read(chunk - 1, 2);
+  assert.equal(changed.text, '新文');
+  assert.equal(changed.totalLength, body.length - 1);
+  assert.equal(changed.revision, first.revision + 1);
+  await harness.transactions.undo();
+  assert.equal((await read(chunk - 1, 2)).text, '😀');
+  await harness.plugins.stop('text-node');
 });

@@ -6,7 +6,7 @@
 
 开始修改前，完整读取并遵守：
 
-@../skills/infinite-canvas-architecture/SKILL.md
+@../skills/echo8-engineering/SKILL.md
 
-只加载本次任务涉及的参考协议，但选中的参考文件必须读完。若用户请求与架构硬约束冲突，先说明具体冲突，再通过公开能力、指令、事务、UI插槽或版本化迁移重新设计；不得直接绕过。
+以 AI Engineering Kit V1.4 Brownfield 为单一工程流程，通过 docs/INDEX.md 按需读取本次任务的规范、契约和有效 ADR。若用户请求与架构硬约束冲突，先说明具体冲突，再通过公开能力、指令、事务、UI插槽或版本化迁移重新设计；不得直接绕过。
 

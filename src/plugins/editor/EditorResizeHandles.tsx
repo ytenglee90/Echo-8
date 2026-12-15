@@ -146,7 +146,7 @@ export function PaneResizeHandle({
     };
   };
   const paneWidths = () => {
-    const panes = listRef.current?.querySelectorAll<HTMLElement>(':scope > .editor-pane');
+    const panes = listRef.current?.querySelectorAll<HTMLElement>('.editor-pane, [data-detached-placeholder="1"]');
     if (!panes || panes.length !== documents.length) return undefined;
     const widths = [...panes].map((pane) => pane.getBoundingClientRect().width);
     return widths.every((paneWidth) => paneWidth > 0) ? widths : undefined;

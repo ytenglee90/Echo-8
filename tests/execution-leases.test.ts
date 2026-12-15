@@ -12,9 +12,24 @@ test('execution leases exclude a second owner and reject a released fencing iden
 });
 
 test('cancelling a lease acquisition releases a late native grant',async()=>{
-  const owner=new ExecutionLeases(),other=new ExecutionLeases(),controller=new AbortController();
-  const pending=owner.acquire('cancelled-grant',controller.signal);controller.abort();await assert.rejects(pending,/abort/iu);
-  const next=await other.acquire('cancelled-grant');await other.release(next.id);
+  const originalNavigator=Object.getOwnPropertyDescriptor(globalThis,'navigator'),held=new Set<string>();
+  const locks={async request(name:string,_options:LockOptions,callback:(lock:Lock|null)=>Promise<void>){
+    // Node 22 has no native Web Locks. Always exercise a grant arriving after cancellation.
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    if(held.has(name))return callback(null);
+    held.add(name);
+    try{await callback({name,mode:'exclusive'});}finally{held.delete(name);}
+  }};
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks}});
+  try{
+    const owner=new ExecutionLeases(),other=new ExecutionLeases(),controller=new AbortController();
+    const pending=owner.acquire('cancelled-grant',controller.signal);controller.abort();await assert.rejects(pending,/abort/iu);
+    assert.equal(held.size,0);
+    const next=await other.acquire('cancelled-grant');assert.equal(held.size,1);await other.release(next.id);assert.equal(held.size,0);
+  }finally{
+    if(originalNavigator)Object.defineProperty(globalThis,'navigator',originalNavigator);
+    else Reflect.deleteProperty(globalThis,'navigator');
+  }
 });
 
 function fixture(){

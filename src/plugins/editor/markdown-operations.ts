@@ -1,4 +1,33 @@
-import type { EditorMarkdownFormatAction, EditorMarkdownShortcutCommand } from '../../protocols/editor.ts';
+import type { EditorMarkdownFormatAction, EditorMarkdownIntent, EditorMarkdownShortcutCommand } from '../../protocols/editor.ts';
+
+type ApplyMarkdown = (intent: EditorMarkdownIntent) => void;
+export type MountMarkdownView = (id: string, immersive: boolean, apply: ApplyMarkdown) => () => void;
+
+/** Per plugin activation. Only the currently mounted writing window can consume an edit. */
+export function createMarkdownViews() {
+  const dock = new Map<string, ApplyMarkdown>();
+  const immersiveViews = new Map<string, ApplyMarkdown>();
+  let stopped = false;
+  const mount: MountMarkdownView = (id, immersive, apply) => {
+    if (stopped) return () => undefined;
+    const views = immersive ? immersiveViews : dock;
+    views.set(id, apply);
+    return () => {
+      if (views.get(id) === apply) views.delete(id);
+    };
+  };
+  return {
+    mount,
+    apply(intent: EditorMarkdownIntent) {
+      (intent.immersive ? immersiveViews : dock).get(intent.id)?.(intent);
+    },
+    dispose() {
+      stopped = true;
+      dock.clear();
+      immersiveViews.clear();
+    },
+  };
+}
 
 /** One owner-local inventory for the command router and configurable keyboard actions. */
 const formats: ReadonlyArray<readonly [EditorMarkdownFormatAction, string]> = [

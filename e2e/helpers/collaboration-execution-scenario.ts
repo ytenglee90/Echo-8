@@ -35,5 +35,5 @@ export function collaborationExecutionScenario(url:string){test('collaboration b
  await settings.getByRole('button',{name:'详细记录',exact:true}).click();await settings.locator('.ai-execution-record > summary').click();
  await expect(settings.getByRole('list').filter({hasText:'保存成果'})).toBeVisible();
  await settings.screenshot({path:info.outputPath('v2-real-execution-process.png')});
- await settings.getByRole('button',{name:'概览',exact:true}).click();await settings.getByRole('button',{name:'查看成果 · 正文成果',exact:true}).click();await expect(page.locator('.editor-pane-list > .editor-pane')).toHaveCount(1);
+ await settings.getByRole('button',{name:'概览',exact:true}).click();await settings.getByRole('button',{name:'查看成果 · 正文成果',exact:true}).click();await expect(page.locator('.editor-pane-list .editor-pane')).toHaveCount(1);
 });}

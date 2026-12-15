@@ -7,6 +7,8 @@ import type {
   ContentDeltaPlanRequest,
   ContentMutationPlan,
   ContentPlacementPlanRequest,
+  ContentReadRequest,
+  ContentReadResult,
   ContentSummary,
 } from '../../protocols/content.ts';
 import { EDITOR_OPEN_REQUESTED_EVENT } from '../../protocols/editor.ts';
@@ -57,14 +59,6 @@ const BUILTIN_RULE_OVERLAY_TEXT = `# Echo-8 内置纠错规则由应用按版本
 # 在下方按同样格式添加或覆盖自定义规则；这些自定义内容会随书保存。
 版本=${DEFAULT_RULE_VERSION}\n`;
 const LEGACY_RESOURCE_KEYS = ['common', 'personal', 'canvas'] as const;
-
-interface ContentReadSlice {
-  nodeId: string;
-  start: number;
-  text: string;
-  totalLength: number;
-  revision: number;
-}
 
 interface CompiledResources extends TextAssistCompileResult {
   revisions: Partial<Record<TextAssistResourceRole, number>>;
@@ -884,13 +878,13 @@ async function readResourceText(
   const parts: string[] = [];
   do {
     throwIfAborted(signal);
-    let slice: ContentReadSlice;
+    let slice: ContentReadResult;
     try {
-      slice = await context.capabilities.request<ContentReadSlice>('content.read@1', {
+      slice = await context.capabilities.request<ContentReadResult>('content.read@1', {
         nodeId: binding.nodeId,
         start: offset,
         length: READ_CHUNK_LENGTH,
-      }, signal);
+      } satisfies ContentReadRequest, signal);
     } catch (error) {
       throw new TextAssistResourceReadError(binding.role, error instanceof Error ? error.message : String(error));
     }

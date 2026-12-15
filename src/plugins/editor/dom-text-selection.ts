@@ -36,7 +36,7 @@ export function readPlainText(root: HTMLDivElement | null): string {
 }
 
 export function readSelectionRange(root: HTMLDivElement | null): DOMTextSelection | undefined {
-  const selection = globalThis.getSelection?.();
+  const selection = root?.ownerDocument.getSelection();
   if (!root || !selection || !selection.anchorNode || !selection.focusNode) return undefined;
   if (!root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return undefined;
   const anchor = domPointToTextOffset(root, selection.anchorNode, selection.anchorOffset);
@@ -47,7 +47,7 @@ export function readSelectionRange(root: HTMLDivElement | null): DOMTextSelectio
 }
 
 export function selectionScreenAnchor(root: HTMLDivElement | null): { x: number; y: number } | undefined {
-  const selection = globalThis.getSelection?.();
+  const selection = root?.ownerDocument.getSelection();
   if (!root || !selection?.rangeCount || !selection.anchorNode || !root.contains(selection.anchorNode)) return undefined;
   const range = selection.getRangeAt(0).cloneRange();
   range.collapse(false);
@@ -103,7 +103,7 @@ export function restoreSelectionRange(
   end: number,
   collapsedBias: 'before' | 'after' = 'before',
 ): Range | undefined {
-  const selection = globalThis.getSelection?.();
+  const selection = root.ownerDocument.getSelection();
   if (!selection) return undefined;
   const bias = start === end ? collapsedBias : 'before';
   const startPoint = textOffsetToDomPoint(root, start, bias);
@@ -162,7 +162,7 @@ export function caretAssistPosition(
   localOffset?: number,
 ): AssistMenuPosition {
   if (!root || !shell) return { left: 12, top: 12 };
-  const selection = globalThis.getSelection?.();
+  const selection = root.ownerDocument.getSelection();
   const shellRect = shell.getBoundingClientRect();
   const fallback = root.getBoundingClientRect();
   const range = selection?.rangeCount && selection.anchorNode && root.contains(selection.anchorNode)

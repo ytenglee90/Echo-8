@@ -1,6 +1,6 @@
 import { isRecord, type PluginContext, type RegisteredShortcut } from '../../core/contracts.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
+import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
 import type { AnnotationRecord } from '../../protocols/annotations.ts';
 import type { ClipboardSourceSnapshot } from '../../protocols/clipboard.ts';
 import type { CameraState, CanvasViewportSize } from '../../protocols/canvas.ts';
@@ -219,8 +219,8 @@ async function bindCatalogArguments(
       ...(binding === 'range-format' || binding === 'format-clear' ? { expectedContentRevision: format.contentRevision } : {}) };
   }
   const size = 16_384;
-  const range = await context.capabilities.request<{ text: string; revision: number }>(
-    'content.read@1', { nodeId: node.id, start: 0, length: size }, signal,
+  const range = await context.capabilities.request<ContentReadResult>(
+    'content.read@1', { nodeId: node.id, start: 0, length: size } satisfies ContentReadRequest, signal,
   );
   if (range.revision !== node.revision) throw new MissingWorkspaceArgument('正文已变化，请重新发送。');
   const paragraph = /\S[\s\S]*?(?=\r?\n[ \t]*\r?\n|$)/u.exec(range.text);

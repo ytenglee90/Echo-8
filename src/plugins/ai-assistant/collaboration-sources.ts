@@ -1,7 +1,7 @@
 import type {PluginContext} from '../../core/contracts.ts';
 import type {AIMemoryIndexRecord} from '../../protocols/ai.ts';
 import type {CollaborationSource} from '../../protocols/ai-collaboration.ts';
-import type {ContentSummary} from '../../protocols/content.ts';
+import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
 import {readContextSource} from './context-source-reader.ts';
 import {AI_MEMORY_NAMESPACE} from './memory-commit.ts';
 import {AssistantFault} from '../../protocols/assistant-fault.ts';
@@ -43,7 +43,7 @@ export async function readCollaborationSource(context: PluginContext, source: Co
   for (let start = offset; start < Math.min(source.length,offset+count); start += 8192) {
     signal.throwIfAborted(); const length = Math.min(8192, source.length - start,offset+count-start);
     if (source.kind === 'text') {
-      const part = await context.capabilities.request<{ text: string; revision: number }>('content.read@1', { nodeId: source.id, start, length }, signal);
+      const part = await context.capabilities.request<ContentReadResult>('content.read@1', { nodeId: source.id, start, length } satisfies ContentReadRequest, signal);
       if (part.revision !== source.revision || part.text.length !== length) throw new Error('读取期间输入文字已变化'); chunks.push(part.text);
     } else {
       const part = await readContextSource(context, { sourceId: source.id, start, length }, signal);

@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  createContext,
+  useContext,
   type ClipboardEvent as ReactClipboardEvent,
   type CSSProperties,
   type DragEvent as ReactDragEvent,
@@ -16,6 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useViewWindow } from '../../ui/window-host.ts';
 import type { ViewClient } from '../../core/contracts.ts';
 import { transformTextFormatMarks } from '../../services/text-format-anchors.ts';
 import { isAbortError } from '../../services/abort.ts';
@@ -37,6 +40,7 @@ import type {
 } from '../../protocols/text-assist.ts';
 import { DEFAULT_TEXT_DOCUMENT_FORMAT, type TextDocumentFormat, type TextFormatMark } from '../../protocols/formatting.ts';
 import { planMarkdownEdit } from './markdown-edit.ts';
+import type { MountMarkdownView } from './markdown-operations.ts';
 import { MarkdownPreview } from './MarkdownPreview.tsx';
 import { syncLiveMarkdownSelection, writeLiveMarkdown } from './markdown-live.ts';
 import { resolveFormatAtOffset } from './format-target.ts';
@@ -84,6 +88,7 @@ import {
 } from './text-assist-state.ts';
 
 const TEXT_ASSIST_WINDOW = 16 * 1024;
+export const MarkdownViewContext = createContext<MountMarkdownView | undefined>(undefined);
 const MARKDOWN_SOURCE_FORMAT = { ...DEFAULT_TEXT_DOCUMENT_FORMAT, firstLineIndent: 0, paragraphSpacing: 0 };
 export function PlainTextWritingArea({
   client,
@@ -122,6 +127,7 @@ export function PlainTextWritingArea({
   markdownLive?: boolean;
   immersive?: boolean;
 }) {
+  const viewWindow = useViewWindow();
   const shellRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const onSelectionRef = useRef(onSelection);
@@ -219,10 +225,16 @@ export function PlainTextWritingArea({
     focusedRef.current = focused;
   }, [focused]);
 
+  useEffect(() => {
+    annotationMeasurementBlocked.current = false;
+    return () => {
+      if (annotationUnlockFrame.current !== undefined) {
+        viewWindow?.cancelAnimationFrame(annotationUnlockFrame.current);
+        annotationUnlockFrame.current = undefined;
+      }
+    };
+  }, [viewWindow]);
   useEffect(() => () => {
-    if (annotationUnlockFrame.current !== undefined) {
-      globalThis.cancelAnimationFrame?.(annotationUnlockFrame.current);
-    }
     if (projectionTimer.current !== undefined) globalThis.clearTimeout(projectionTimer.current);
   }, []);
 
@@ -343,7 +355,7 @@ export function PlainTextWritingArea({
     const localStart = revealRequest.start - windowStart;
     const localEnd = revealRequest.end - windowStart;
     if (localStart < 0 || localEnd > localText.current.length || localStart >= localEnd) return;
-    const frame = globalThis.requestAnimationFrame?.(() => {
+    const frame = viewWindow?.requestAnimationFrame(() => {
       root.focus({ preventScroll: true });
       const range = restoreSelectionRange(root, localStart, localEnd);
       if (!range) return;
@@ -356,9 +368,9 @@ export function PlainTextWritingArea({
       publishSelection(root, windowStart, onSelectionRef.current);
     });
     return () => {
-      if (frame !== undefined) globalThis.cancelAnimationFrame?.(frame);
+      if (frame !== undefined) viewWindow?.cancelAnimationFrame(frame);
     };
-  }, [revealRequest, revision, windowStart]);
+  }, [revealRequest, revision, viewWindow, windowStart]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -398,7 +410,7 @@ export function PlainTextWritingArea({
 
   const blockAnnotationMeasurement = () => {
     if (annotationUnlockFrame.current !== undefined) {
-      globalThis.cancelAnimationFrame?.(annotationUnlockFrame.current);
+      viewWindow?.cancelAnimationFrame(annotationUnlockFrame.current);
       annotationUnlockFrame.current = undefined;
     }
     annotationMeasurementBlocked.current = true;
@@ -445,7 +457,7 @@ export function PlainTextWritingArea({
         annotationMeasurementBlocked.current = false;
         setAnnotationLayoutRevision((value) => value + 1);
       };
-      const frame = globalThis.requestAnimationFrame?.(unlock);
+      const frame = viewWindow?.requestAnimationFrame(unlock);
       if (frame === undefined) queueMicrotask(unlock);
       else annotationUnlockFrame.current = frame;
     };
@@ -661,10 +673,10 @@ export function PlainTextWritingArea({
     publishCurrentSelection();
     typingSessionRef.current = createEditorViewId('typing');
   });
-  // The intent is ephemeral; its range edit shares typing's revisioned queue.
-  useEffect(() => client.subscribeSignal<EditorMarkdownIntent>('editor.markdown.requested@1', ({ payload }) => {
-    handleMarkdownIntent(payload);
-  }), [client]);
+  const mountMarkdownView = useContext(MarkdownViewContext);
+  useLayoutEffect(() => mountMarkdownView?.(nodeId, immersive, intent => {
+    handleMarkdownIntent(intent);
+  }), [mountMarkdownView, nodeId, immersive, windowStart]);
 
   const handleDrop = (event: ReactDragEvent<HTMLDivElement>) => {
     const root = rootRef.current;
@@ -904,8 +916,9 @@ export function PlainTextWritingArea({
   const handleAssistPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     // A pointer gesture owns its anchor instead of the selection saved on blur.
     focusRestore.current = undefined;
-    const target = event.target instanceof Element
-      ? event.target.closest<HTMLElement>('[data-text-assist-id]')
+    const element = event.target as Element | null;
+    const target = element?.nodeType === 1
+      ? element.closest<HTMLElement>('[data-text-assist-id]')
       : undefined;
     const id = target?.dataset.textAssistId;
     if (!id) {

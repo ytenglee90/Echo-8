@@ -1,4 +1,7 @@
 /* Full-height editor and immersive layout overrides. */
+.ui-detached-surface.is-external .editor-pane { min-width: 0; height: 100%; grid-template-columns: minmax(0, 1fr); }
+.ui-detached-surface.is-external .detached-editor-pane { position: relative; isolation: isolate; grid-template-rows: minmax(0, 1fr); }
+.detached-editor-pane .editor-writing-area { min-width: 0; max-width: 100%; padding: 24px clamp(16px, 5vw, 32px); }
 .editor-dock {
   position: relative;
   display: block;

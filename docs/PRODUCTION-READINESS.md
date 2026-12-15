@@ -2,6 +2,8 @@
 
 评估日期：2026-10-27
 
+> 2026-12-14 接入注记：下文保留原评估口径。当前保存及打开使用 `.e8`，旧 `.echo8` 请保留原件并将副本改名后打开，见 [ADR-0137](ADR-0137-E8-EXTENSION-AND-CONNECTION-HOVER.md) 和[文件格式](FILE-FORMAT.md)。本页不代表本次验证或当前发布批准。
+
 ## 结论范围
 
 当前 0.4.0 可进入**受控的单用户日常生产使用**：推荐使用 Chromium 系浏览器的托管版本，或生成的离线 `artifacts/Echo-8.html`。便携版正式资料必须保存为 `.echo8`；托管版使用 `restore-session` 保留当前浏览器恢复副本，并可通过 Cloudflare BYOC 数据 Worker 跨设备继续编辑。画布可以独立启动、保存和部署。

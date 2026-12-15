@@ -1,5 +1,5 @@
 import { isRecord, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
+import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
 import {
   type FileArtifact,
   type FileDirectoryTarget,
@@ -54,11 +54,7 @@ export function cancelFileTask(context: PluginContext, taskId: string): boolean 
   return true;
 }
 
-export interface TextReadResult {
-  revision: number;
-  text: string;
-  totalLength: number;
-}
+export type TextReadResult = Pick<ContentReadResult, 'revision' | 'text' | 'totalLength'>;
 
 export interface TextExportBinding {
   destination: FileSaveTarget;
@@ -310,11 +306,11 @@ async function buildTextArtifact(
   const projector = new MarkdownTextProjector();
   for (let start = 0; start < node.length; start += READ_WINDOW) {
     assertNotAborted(signal);
-    const result = await context.capabilities.request<TextReadResult>('content.read@1', {
+    const result = await context.capabilities.request<ContentReadResult>('content.read@1', {
       nodeId: node.id,
       start,
       length: Math.min(READ_WINDOW, node.length - start),
-    }, signal);
+    } satisfies ContentReadRequest, signal);
     if (result.revision !== node.revision) throw new Error('正文在导出期间发生变化，请重新导出');
     for (const part of projector.push(result.text)) parts.push(part);
     onRead(result.text.length);
@@ -366,11 +362,11 @@ export async function exportWord(
   let processed = 0;
   for (let start = 0; start < node.length; start += READ_WINDOW) {
     assertNotAborted(signal);
-    const result = await context.capabilities.request<TextReadResult>('content.read@1', {
+    const result = await context.capabilities.request<ContentReadResult>('content.read@1', {
       nodeId: node.id,
       start,
       length: Math.min(READ_WINDOW, node.length - start),
-    }, signal);
+    } satisfies ContentReadRequest, signal);
     if (result.revision !== node.revision) throw new Error('正文在导出期间发生变化，请重新导出');
     for (const part of projector.push(result.text)) parts.push(part);
     processed += result.text.length;

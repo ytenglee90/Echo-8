@@ -1,0 +1,86 @@
+{
+  "name": "Echo-8",
+  "development_mode": "brownfield",
+  "status": "approved",
+  "approved_by": "项目负责人（本会话用户）",
+  "kit_version": "1.4",
+  "previous_kit_version": "1.3",
+  "instruction_registry": "docs/project/instruction-registry.json",
+  "skill_catalog": "docs/project/skill-catalog.json",
+  "review_date": "2026-12-15",
+  "source_commit": "54755c033a7ea6fff18858fadf2f8dd14b4dc78a",
+  "product_goal": "让使用者在无限画布组织长文、关系和助手工作流，并通过本地书籍与可选云同步延续工作。",
+  "non_goals": [
+    "基线接入不改变业务行为、公开协议、书籍格式、数据、基础技术栈或部署边界",
+    "不引入外部插件执行、第二套内核或另一份文档状态",
+    "不承诺实时多人共编或生产灾备认证"
+  ],
+  "architecture_style": "无界面微内核与受管内置插件，React 外壳，托管与便携共享组合，可选 Cloudflare 控制面与用户数据面。",
+  "quality_targets": [
+    "持久文档操作按所有者授权原子提交。同步接纳失败时状态和历史共同回退。",
+    "文件损坏、过新版本或迁移失败保留当前书与输入。未知插件数据可往返。",
+    "插件停止后释放资源，旧文档历史仍可撤销。",
+    "便携 file:// 无意外外链，托管恢复保留书籍及持久偏好。",
+    "沿用 docs/PERFORMANCE-BUDGETS.md 的 2,000 节点与 20,000,000 字符场景，结果按受测环境记录。"
+  ],
+  "mechanisms": {
+    "ui": {
+      "status": "now",
+      "reason": "沿用 React 外壳、UIRuntime 插槽、主题与统一焦点仲裁。无完整外壳替换验收。"
+    },
+    "interaction": {
+      "status": "now",
+      "reason": "保留带 owner 与 sessionId 的手势仲裁和可合并预览，防失焦或迟到事件误提交。"
+    },
+    "command_query": {
+      "status": "now",
+      "reason": "复用串行路由、运行时校验、只读查询、提交后事件及有界任务。入队与实际执行结果分开。"
+    },
+    "domain": {
+      "status": "now",
+      "reason": "文本、连线、群组、书籍与助手由所属插件维护不变量，跨所有者变更通过授权补丁计划组合。"
+    },
+    "shared_services": {
+      "status": "now",
+      "reason": "跨域复用已有 Markdown 投影、文本计量、空间索引和异步工具，避免复制私有业务。"
+    },
+    "plugins_extensions": {
+      "status": "now",
+      "reason": "托管与便携共用内置插件清单、生命周期和资源回收。未承诺不可信第三方代码隔离。"
+    },
+    "core": {
+      "status": "now",
+      "reason": "保留无界面内核与单一事务入口。全局文档历史和个人工作区分开。"
+    },
+    "data_state": {
+      "status": "now",
+      "reason": "权威文档、个人工作区、临时交互和缓存分域。分清书籍、插件数据、本机恢复及云存储版本。"
+    },
+    "infrastructure": {
+      "status": "now",
+      "reason": "保留两种启动策略、受管 Worker、浏览器持久化和可选 BYOC。无新供应商迁移要求。"
+    },
+    "security": {
+      "status": "now",
+      "reason": "沿用 manifest 声明、权限和一次性补丁授权。外部内容不授予权限，凭据不进入书籍及诊断。"
+    },
+    "performance": {
+      "status": "now",
+      "reason": "按 docs/PERFORMANCE-BUDGETS.md 约束大正文、视口和任务；独立测量设备与场景。"
+    },
+    "verification": {
+      "status": "now",
+      "reason": "保留六项本地门禁与既有 CI。Kit 结构检查和目录比对补充架构测试，检查范围见 verification.md。"
+    },
+    "continuous_evolution": {
+      "status": "now",
+      "reason": "沿用 V1.4 Brownfield 和 E0–E4 风险分级，按批准的架构基线评估增量，逐批验证并更新证据。"
+    },
+    "knowledge": {
+      "status": "now",
+      "reason": "echo8-engineering 按需引用已接入的 V1.4 规范、ADR-INDEX、文件格式和原始测试证据。旧架构技能按 ADR-0275 退役，项目知识继续维护现状、差距、决策引用和交接。"
+    }
+  },
+  "approval_ref": "docs/project/decisions.md#bf-20261214-v14",
+  "approval_date": "2026-12-15"
+}

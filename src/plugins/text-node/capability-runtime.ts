@@ -33,6 +33,8 @@ import {
   type ContentMovePlanRequest,
   type ContentMutationPlan,
   type ContentPlacementPlanRequest,
+  type ContentReadRequest,
+  type ContentReadResult,
   type ContentRenamePlan,
   type ContentRenamePlanRequest,
   type ContentStorageInfo,
@@ -360,7 +362,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
       }),
     });
 
-    context.capabilities.provide({
+    context.capabilities.provide<ContentReadRequest, ContentReadResult>({
       key: 'content.read@1',
       invoke: (input) => {
         if (!isRecord(input) || typeof input.nodeId !== 'string') throw new Error('content.read requires nodeId');

@@ -164,6 +164,26 @@ test('[A14 A21 A23 A31 A35 A65 X02 X09 X19 X22 X24 E02] separate document steps 
   assert.equal((await kernel.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1')).connections.length, 0);
 });
 
+test('content.read preserves UTF-16 offsets and checks range and revision before returning text', async () => {
+  const { kernel, run, nodes } = await harness();
+  await kernel.router.dispatch('node.create', { title: '原文', x: 0, y: 0, body: '甲🌿乙' }, source);
+  const node = (await nodes())[0]!;
+  const read = (id: string, range: Record<string, unknown>) => run(id, [{
+    id: 'read', action: 'content.read', arguments: { target: { id: node.id }, ...range },
+  }]);
+  const result = await read('slice', { start: 1, length: 2, expectedRevision: node.revision });
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.steps[0]!.result, {
+    nodeId: node.id, start: 1, text: '🌿', totalLength: 4, revision: node.revision,
+  });
+  await assert.rejects(read('string-start', { start: '1', length: 2 }), /参数无效/u);
+  await assert.rejects(read('string-length', { start: 1, length: '2' }), /参数无效/u);
+  await assert.rejects(read('oversized', { start: 0, length: 32769 }), /参数无效/u);
+  const stale = await read('stale', { start: 1, length: 2, expectedRevision: node.revision + 1 });
+  assert.equal(stale.status, 'failed');
+  assert.match(stale.steps[0]?.message ?? '', /原文范围已变化/u);
+});
+
 test('[A16 X21] a copied excerpt preview becomes stale if its read source changes before apply', async () => {
   const { kernel, run, nodes } = await harness();
   await kernel.router.dispatch('node.create', { title: '原文', x: 0, y: 0, body: '第一段原文。' }, source);

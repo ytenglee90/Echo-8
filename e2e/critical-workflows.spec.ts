@@ -1528,7 +1528,7 @@ test('ordinary and Shift double-clicks arbitrate editor panes and right-side pan
   const cards = page.locator('.text-node-card:not(.text-box)');
   const firstPreview = cards.nth(0).getByRole('paragraph');
   const secondPreview = cards.nth(1).getByRole('paragraph');
-  const panes = page.locator('.editor-pane-list > .editor-pane');
+  const panes = page.locator('.editor-pane-list .editor-pane');
 
   await firstPreview.dblclick({ position: { x: 80, y: 80 } });
   await expect(panes).toHaveCount(1);

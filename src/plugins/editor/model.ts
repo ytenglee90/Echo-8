@@ -30,7 +30,7 @@ import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui
 import { defineManifest } from '../manifest.ts';
 import { defineOperations } from '../../ui/operation-contributions.ts';
 import { CallerOperations, isOperationReference } from '../../services/caller-operations.ts';
-import { MARKDOWN_OPERATIONS } from './markdown-operations.ts';
+import { createMarkdownViews, MARKDOWN_OPERATIONS, type MountMarkdownView } from './markdown-operations.ts';
 import {
   DEFAULT_EDITOR_DOCK_WIDTH,
   EDITOR_PANE_DIVIDER_WIDTH,
@@ -60,9 +60,11 @@ interface StoredWritingMetrics extends WritingMetricsSnapshot {
 }
 
 export function createEditorPlugin(
-  dockView?: unknown,
-  immersiveView?: unknown,
-  replacementView?: unknown,
+  createViews?: (mount: MountMarkdownView) => {
+    dockView?: unknown;
+    immersiveView?: unknown;
+    replacementView?: unknown;
+  },
 ): PluginDefinition {
   let runtimeSessionId = createId('writing-session');
   let selections = new Map<string, EditorSelectionSnapshot>();
@@ -215,6 +217,9 @@ export function createEditorPlugin(
     }),
 
     start(context) {
+      const markdownViews = createMarkdownViews();
+      context.resources.track('other', markdownViews.dispose);
+      const { dockView, immersiveView, replacementView } = createViews?.(markdownViews.mount) ?? {};
       const operations = new CallerOperations<EditorOpenOperation>();
       let pendingOperationId: string | undefined;
       context.resources.track('other', () => operations.clear());
@@ -898,7 +903,11 @@ export function createEditorPlugin(
         handle: (payload) => {
           const id = payload.id ?? immersivePane() ?? activePane();
           if (!id || !openPanes().includes(id) || immersivePane() && immersivePane() !== id) return { result: false };
-          context.signals.emit('editor.markdown.requested@1', { ...payload, id, immersive: Boolean(immersivePane()) });
+          const intent = { ...payload, id, immersive: Boolean(immersivePane()) };
+          // A frame signal can coalesce two edits or arrive after the next keystroke.
+          // Deliver each validated edit in this turn. Preview and observers retain the signal.
+          if (intent.action !== 'preview') markdownViews.apply(intent);
+          context.signals.emit('editor.markdown.requested@1', intent);
           return { result: true };
         },
       });

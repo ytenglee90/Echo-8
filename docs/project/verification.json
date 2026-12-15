@@ -1,0 +1,139 @@
+{
+  "source_roots": [
+    "src"
+  ],
+  "forbidden_imports": [
+    {
+      "id": "core-no-plugins",
+      "from": "src/core",
+      "to": "src/plugins"
+    },
+    {
+      "id": "core-no-shell",
+      "from": "src/core",
+      "to": "src/shell"
+    },
+    {
+      "id": "core-no-app",
+      "from": "src/core",
+      "to": "src/app"
+    },
+    {
+      "id": "core-no-ui",
+      "from": "src/core",
+      "to": "src/ui"
+    },
+    {
+      "id": "protocols-no-plugins",
+      "from": "src/protocols",
+      "to": "src/plugins"
+    },
+    {
+      "id": "protocols-no-shell",
+      "from": "src/protocols",
+      "to": "src/shell"
+    },
+    {
+      "id": "protocols-no-app",
+      "from": "src/protocols",
+      "to": "src/app"
+    },
+    {
+      "id": "protocols-no-ui",
+      "from": "src/protocols",
+      "to": "src/ui"
+    },
+    {
+      "id": "protocols-no-services",
+      "from": "src/protocols",
+      "to": "src/services"
+    },
+    {
+      "id": "services-no-plugins",
+      "from": "src/services",
+      "to": "src/plugins"
+    },
+    {
+      "id": "services-no-shell",
+      "from": "src/services",
+      "to": "src/shell"
+    },
+    {
+      "id": "services-no-app",
+      "from": "src/services",
+      "to": "src/app"
+    },
+    {
+      "id": "services-no-ui",
+      "from": "src/services",
+      "to": "src/ui"
+    }
+  ],
+  "required_checks": [
+    "catalog",
+    "typecheck",
+    "lint",
+    "test",
+    "test:e2e",
+    "build:portable",
+    "test:portable"
+  ],
+  "commands": [
+    {
+      "id": "catalog",
+      "argv": [
+        "node",
+        "--experimental-strip-types",
+        "tools/echo8-catalog.mjs"
+      ]
+    },
+    {
+      "id": "typecheck",
+      "argv": [
+        "pnpm",
+        "run",
+        "typecheck"
+      ]
+    },
+    {
+      "id": "lint",
+      "argv": [
+        "pnpm",
+        "run",
+        "lint"
+      ]
+    },
+    {
+      "id": "test",
+      "argv": [
+        "pnpm",
+        "run",
+        "test"
+      ]
+    },
+    {
+      "id": "test:e2e",
+      "argv": [
+        "pnpm",
+        "run",
+        "test:e2e"
+      ]
+    },
+    {
+      "id": "build:portable",
+      "argv": [
+        "pnpm",
+        "run",
+        "build:portable"
+      ]
+    },
+    {
+      "id": "test:portable",
+      "argv": [
+        "pnpm",
+        "run",
+        "test:portable"
+      ]
+    }
+  ]
+}

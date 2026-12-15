@@ -55,6 +55,23 @@ export interface ContentCatalogInvalidation {
   geometry?: boolean;
 }
 
+/** content.read@1 offsets and lengths count UTF-16 code units in the raw text. */
+export interface ContentReadRequest {
+  nodeId: string;
+  start?: number;
+  /** Defaults to 64 Ki units. A single read returns at most 256 Ki units. */
+  length?: number;
+}
+
+export interface ContentReadResult {
+  nodeId: string;
+  /** The requested offset (default 0). Only the slice is clamped to the document. */
+  start: number;
+  text: string;
+  totalLength: number;
+  revision: number;
+}
+
 export interface ContentMetricsRequest {
   nodeIds: string[];
 }

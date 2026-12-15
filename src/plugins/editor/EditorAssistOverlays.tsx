@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useViewWindow } from '../../ui/window-host.ts';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { AnnotationMarkerAnchorsPreview, AnnotationRecord } from '../../protocols/annotations.ts';
 import { appearancePreviewTarget, type AppearancePreview } from '../../protocols/appearance.ts';
@@ -65,6 +66,7 @@ export function EditorAnnotationMarkers({
   measurementBlockedRef: RefObject<boolean>;
   recordsRef?: MutableRefObject<AnnotationRecord[]>;
 }) {
+  const viewWindow = useViewWindow();
   const layerRef = useRef<HTMLDivElement>(null);
   const anchorSourceId = useId();
   const capabilityVersion = useSyncExternalStore(
@@ -108,8 +110,8 @@ export function EditorAnnotationMarkers({
     if (!root || !shell) return;
     let frame = 0;
     const update = () => {
-      globalThis.cancelAnimationFrame?.(frame);
-      frame = globalThis.requestAnimationFrame?.(() => {
+      viewWindow?.cancelAnimationFrame(frame);
+      frame = viewWindow?.requestAnimationFrame(() => {
         if (measurementBlockedRef.current) return;
         const shellRect = shell.getBoundingClientRect();
         const rootRect = root.getBoundingClientRect();
@@ -142,11 +144,11 @@ export function EditorAnnotationMarkers({
     observer.observe(root);
     observer.observe(shell);
     return () => {
-      globalThis.cancelAnimationFrame?.(frame);
+      viewWindow?.cancelAnimationFrame(frame);
       root.removeEventListener('scroll', update);
       observer.disconnect();
     };
-  }, [layoutRevision, measurementBlockedRef, records, rootRef, shellRef, windowLength, windowStart]);
+  }, [layoutRevision, measurementBlockedRef, records, rootRef, shellRef, viewWindow, windowLength, windowStart]);
 
   const publishMarkerAnchors = () => {
     client.emit('annotations.markerAnchors.preview', {

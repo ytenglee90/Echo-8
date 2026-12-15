@@ -3,6 +3,7 @@ import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { createEditorPlugin } from '../src/plugins/editor/model.ts';
 import { planMarkdownEdit } from '../src/plugins/editor/markdown-edit.ts';
+import type { MountMarkdownView } from '../src/plugins/editor/markdown-operations.ts';
 import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import type { EditorMarkdownAction, EditorMarkdownIntent } from '../src/protocols/editor.ts';
 import type { TextFormattingSnapshot } from '../src/protocols/formatting.ts';
@@ -49,6 +50,56 @@ test('Markdown plans remain bounded at the existing 256 KiB editor window', () =
   const started = performance.now();
   assert.ok(apply(text, 0, text.length, 'code-block').next.startsWith('```\n'));
   assert.ok(performance.now() - started < 1000);
+});
+
+test('Markdown edits reach only the live window of the current editor activation', async () => {
+  let mount!: MountMarkdownView;
+  const editor = createEditorPlugin(register => {
+    mount = register;
+    return {};
+  });
+  const kernel = new ApplicationKernel([createTextNodePlugin(), editor], { persistenceLaunchPolicy: 'memory-only' });
+  await kernel.start();
+  const edits: string[] = [];
+  const record = (view: string) => (intent: EditorMarkdownIntent) => edits.push(view + '/' + intent.action);
+  try {
+    const { id } = await kernel.router.dispatch<{ id: string }>('node.create', { body: '甲' }, 'core.test');
+    const format = () => kernel.router.dispatch('editor.markdown@1', { id, action: 'italic' }, 'core.test');
+    const releaseOld = mount(id, false, record('old'));
+    assert.equal(await format(), false);
+    await kernel.router.dispatch('editor.open', { id }, 'core.test');
+    const release = mount(id, false, record('dock'));
+    releaseOld();
+    mount(id, true, record('immersive'));
+    mount('other', false, record('other'));
+    await kernel.router.dispatch('editor.markdown@1', { id, action: 'preview' }, 'core.test');
+    await assert.rejects(kernel.router.dispatch('editor.markdown@1', { id, action: 'html' }, 'core.test'));
+    assert.deepEqual(edits, []);
+    await Promise.all([format(), format()]);
+    assert.deepEqual(edits, ['dock/italic', 'dock/italic']);
+    await kernel.router.dispatch('editor.enterImmersive', { id }, 'core.test');
+    await kernel.router.dispatch('editor.markdown.bold@1', undefined, 'core.test');
+    await kernel.router.dispatch('editor.exitImmersive', undefined, 'core.test');
+    release();
+    await format();
+    assert.deepEqual(edits, ['dock/italic', 'dock/italic', 'immersive/bold']);
+
+    const staleMount = mount;
+    await kernel.plugins.stop('editor');
+    assert.equal(kernel.resources.count('editor'), 0);
+    await kernel.plugins.start('editor');
+    await kernel.router.dispatch('editor.open', { id }, 'core.test');
+    const unmount = mount(id, false, record('restarted'));
+    const staleUnmount = staleMount(id, false, record('stopped'));
+    await format();
+    assert.deepEqual(edits.slice(3), ['restarted/italic']);
+    staleUnmount();
+    unmount();
+  } finally {
+    await kernel.plugins.stop('editor');
+    await kernel.plugins.stop('text-node');
+    kernel.workers.dispose();
+  }
 });
 
 test('Markdown intent validates its target, selects one immersive view, survives owner stop and preserves legacy format on save/reopen', async () => {

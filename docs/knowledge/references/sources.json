@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-14",
+  "mode": "reference-only",
+  "sources": [
+    {
+      "id": "agent-skills",
+      "name": "Agent Skills",
+      "repository": "https://github.com/addyosmani/agent-skills",
+      "references": [
+        {
+          "title": "API 与接口设计",
+          "url": "https://github.com/addyosmani/agent-skills/blob/main/skills/api-and-interface-design/SKILL.md"
+        },
+        {
+          "title": "模块规格",
+          "url": "https://github.com/addyosmani/agent-skills/blob/main/skills/spec-driven-development/SKILL.md"
+        },
+        {
+          "title": "技能目录（前端、迁移、性能、测试）",
+          "url": "https://github.com/addyosmani/agent-skills/blob/main/README.md"
+        }
+      ],
+      "selection": "专业设计知识优先；从接口语义、模块边界、迁移和 UI 工程中选择所需内容。",
+      "constitution_rules": [
+        "C03",
+        "C05",
+        "C09",
+        "C10",
+        "C13"
+      ],
+      "revision": "floating upstream; verify and record exact revision before implementation reuse",
+      "license": "not cleared for redistribution; links only"
+    },
+    {
+      "id": "bmad",
+      "name": "BMAD Method",
+      "repository": "https://github.com/bmad-code-org/BMAD-METHOD",
+      "references": [
+        {
+          "title": "当前版本与技能变更",
+          "url": "https://github.com/bmad-code-org/BMAD-METHOD/releases"
+        },
+        {
+          "title": "架构角色与方法",
+          "url": "https://docs.bmad-method.org/"
+        }
+      ],
+      "selection": "参考架构决策、需求与质量属性的对应关系；当前版本可能已调整独立架构技能入口，按 release 和文档核对，不假定旧命令可用。",
+      "constitution_rules": [
+        "C03",
+        "C04",
+        "C05",
+        "C11",
+        "C14"
+      ],
+      "revision": "floating upstream; verify and record exact revision before implementation reuse",
+      "license": "not cleared for redistribution; links only"
+    },
+    {
+      "id": "spec-kit",
+      "name": "Spec Kit",
+      "repository": "https://github.com/github/spec-kit",
+      "references": [
+        {
+          "title": "设计计划模板",
+          "url": "https://github.com/github/spec-kit/blob/main/templates/plan-template.md"
+        },
+        {
+          "title": "任务模板",
+          "url": "https://github.com/github/spec-kit/blob/main/templates/tasks-template.md"
+        }
+      ],
+      "selection": "参考从产品要求到数据模型、契约、任务和验收的追踪关系。不得生成第二份竞争宪法。",
+      "constitution_rules": [
+        "C02",
+        "C05",
+        "C10",
+        "C13"
+      ],
+      "revision": "floating upstream; verify and record exact revision before implementation reuse",
+      "license": "not cleared for redistribution; links only"
+    },
+    {
+      "id": "openspec",
+      "name": "OpenSpec",
+      "repository": "https://github.com/Fission-AI/OpenSpec",
+      "references": [
+        {
+          "title": "仓库中的现有规范与变更示例",
+          "url": "https://github.com/Fission-AI/OpenSpec"
+        }
+      ],
+      "selection": "参考将当前行为与拟议变化分离，按变更描述增量演进、验证后更新事实基线。",
+      "constitution_rules": [
+        "C05",
+        "C10",
+        "C14"
+      ],
+      "revision": "floating upstream; verify and record exact revision before implementation reuse",
+      "license": "not cleared for redistribution; links only"
+    },
+    {
+      "id": "superpowers",
+      "name": "Superpowers",
+      "repository": "https://github.com/obra/superpowers",
+      "references": [
+        {
+          "title": "设计、调试、测试技能目录（README）",
+          "url": "https://github.com/obra/superpowers"
+        }
+      ],
+      "selection": "选取设计备选方案、根因分析、保护性测试与回归验证知识；不强制启动其全套开发流程。",
+      "constitution_rules": [
+        "C03",
+        "C13",
+        "C14"
+      ],
+      "revision": "floating upstream; verify and record exact revision before implementation reuse",
+      "license": "not cleared for redistribution; links only"
+    },
+    {
+      "id": "ecc",
+      "name": "ECC",
+      "repository": "https://github.com/affaan-m/ECC",
+      "references": [
+        {
+          "title": "契约优先",
+          "url": "https://github.com/affaan-m/ECC/blob/main/skills/contract-first/SKILL.md"
+        },
+        {
+          "title": "API 设计",
+          "url": "https://github.com/affaan-m/ECC/blob/main/.agents/skills/api-design/SKILL.md"
+        },
+        {
+          "title": "后端模式",
+          "url": "https://github.com/affaan-m/ECC/blob/main/skills/backend-patterns/SKILL.md"
+        }
+      ],
+      "selection": "参考接口错误语义、消费者与提供者一致性、基础设施设计；不启用 hooks、agent、记忆或全局设置。",
+      "constitution_rules": [
+        "C05",
+        "C07",
+        "C10",
+        "C11",
+        "C13"
+      ],
+      "revision": "floating upstream; verify and record exact revision before implementation reuse",
+      "license": "not cleared for redistribution; links only"
+    },
+    {
+      "id": "agent-os",
+      "name": "Agent OS",
+      "repository": "https://github.com/buildermethods/agent-os",
+      "references": [
+        {
+          "title": "原有代码标准发现与索引",
+          "url": "https://github.com/buildermethods/agent-os"
+        }
+      ],
+      "selection": "辅助从实际实现提炼已有模式，避免用外部规范覆盖当前事实；不把其标准注入流程变成主流程。",
+      "constitution_rules": [
+        "C03",
+        "C14",
+        "C16"
+      ],
+      "revision": "floating upstream; verify and record exact revision before implementation reuse",
+      "license": "not cleared for redistribution; links only"
+    }
+  ]
+}

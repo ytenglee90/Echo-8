@@ -318,7 +318,7 @@ Plugin activation validates manifest declarations, dependencies and required cap
 
 Automatic activation is dependency ordered rather than registration ordered. The plugin manager advances only manifests whose required plugins are active and whose required capabilities are already provided. Explicit cycles are rejected with the cycle path and missing or disabled providers are reported without partially starting the consumer. Optional dependencies never become mandatory graph edges. See ADR-0032.
 
-Stopping first suspends the owner's capability admission, cooperatively aborts capability requests that received an `AbortSignal`, and waits for every already-admitted provider promise to settle. It then cancels owned tasks and workers, invokes plugin cleanup, and forcibly releases every tracked resource. Plugin-owned document data remains in the store. Restarting reopens capability admission and rebuilds runtime resources against the retained data. See ADR-0060.
+When stopping an active plugin, `PluginManager.quiesceOwner` closes capability admission and signals cancellation to in-flight requests. It cancels the owner's tasks and workers before awaiting settlement of admitted calls, so a search cannot block shutdown while waiting for its own work. Plugin cleanup and resource release follow. Restarting reopens admission and rebuilds resources against the retained document data. See ADR-0060 and ADR-0126.
 
 Resources without a richer facade use `context.resources`: timer, listener, file and other leases are registered under the plugin owner and are forcibly disposed during pause, stop, uninstall or failed startup. Global interaction sessions are similarly owner-scoped; an interaction can end only when owner, optional mode and optional session token match the active gesture.
 
@@ -517,3 +517,5 @@ ADR-0245 adds attempt-local, declared parameter batches for bounded skill script
 精确文字成果契约 v3、脚本 v5 的唯一原句局部修订、回执 v2 的输入身份、诊断与提交分离，以及技能拥有的跨章状态交接见 [ADR-0253](ADR-0253-VERIFIED-TEXT-DELIVERY-AND-COMPUTATION-IDENTITY.md)。所有发布路径共用验收，业务章长和连续性判断仍由技能提供。
 
 执行页与聊天区的默认概览、单个主要恢复操作、按需影响清单及诊断记录分层见 [ADR-0254](ADR-0254-EXECUTION-OVERVIEW-AND-ON-DEMAND-DIAGNOSTICS.md)。仅调整 AI 所有的展示和临时视图状态，现有执行、资料、预算、事务与书籍协议保持不变。
+
+ADR-0274 provides ordinary detached editor windows containing only the writing area. UI-owned resources move the existing portal between dock and popup. The native title-bar close returns the same editor to the canvas. Pinning and the duplicate application close button were retired at the user’s request. Runtime window intents use v2, while all windows share the existing keyboard registry, theme, bounded reads, transactions and history.

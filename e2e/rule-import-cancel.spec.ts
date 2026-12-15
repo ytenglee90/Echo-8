@@ -46,8 +46,10 @@ test('missing-rule prompt can be dismissed and file chooser cancellation release
   await expect(notice(page)).toHaveCount(0);
   await command(page, '设置中心');
   await command(page, '从 TXT 更新纠错规则');
+  await expect(notice(page)).toBeVisible();
   await fileInput(page).setInputFiles('public/Echo-8-text-assist-rules.txt');
-  await expect(notice(page)).toHaveCount(0, { timeout: 15_000 });
+  // The selection label disappears as soon as reading starts. Escape still belongs to the import until it finishes.
+  await expect(page.locator('.text-assist-association-notice')).toHaveCount(0, { timeout: 15_000 });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: '设置中心', exact: true })).toHaveCount(0);
 });
