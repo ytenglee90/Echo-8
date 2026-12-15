@@ -22,7 +22,11 @@ HTML SHA-256 为 `84457971f9687fd5d09508f557e5cbf31efa7de3f08b446eb84c019b82ae8a
 
 上一版 GitHub run 49249775936 的单元失败已定位为 Node 22 缺少 Web Locks 时，迟到原生锁测试误用了同步进程锁。通过关闭 navigator 在本机复现原断言失败，再仅修订测试夹具；保留拒绝和释放断言，并新增持锁数量检查。产品 src、app、cloud 与浏览器验收启动时的逐文件摘要一致。托管全部用例完成后，Windows 测试服务收尾未退出；核实 PID 与专用 3057 端口后仅结束本轮 vinext 服务，其 workerd 随之退出，测试正常报告 446 passed、退出 0。性能回归改用显式管理的隔离服务，结束后关闭，无产品或门禁改动。
 
-原线上 Worker 版本为 `9008dee8-26fb-41a9-9597-a88786437cba`。已记录 D1 Time Travel 当前恢复书签，完整数据库导出被自动审批拒绝且未执行；采用 Cloudflare 原生备份记录，不进行数据迁移或恢复。GitHub main 远端预检与本地基线一致，推送凭据已用 dry-run 核验；待本轮部署后补记线上结果。
+原线上 Worker 版本为 `9008dee8-26fb-41a9-9597-a88786437cba`。已记录 D1 Time Travel 当前恢复书签，完整数据库导出被自动审批拒绝且未执行；采用 Cloudflare 原生备份记录，不进行数据迁移或恢复。GitHub main 远端预检与本地基线一致，推送凭据已用 dry-run 核验。
+
+产品与规范已提交为 `ae42fbe6257eec3d609ab2a09d5b615670f1f99e`。使用已通过门禁的 dist 构建执行 `pnpm exec vinext-cloudflare deploy --skip-build --config dist/server/wrangler.json`，退出 0，现有主站 [echo8.ytenglee90.workers.dev](https://echo8.ytenglee90.workers.dev) 的新 Worker 版本为 `ae000c1e-f1fc-49de-bc0a-e610e1dcdf7b`。既有 CONTROL_DB、ASSETS、Origin 绑定保留；没有执行数据库、个人数据 Worker 升级或秘密更新。
+
+2026-12-15T14:32:28Z，独立全新 Chromium 上下文对正式网址完成线上冒烟：HTTP 200、书库启动、新建本机节点、正文编辑、打开纯正文浮窗、窄窗编辑、系统关闭后原画布保留修改均通过。未捕获页面异常或本站 5xx，无模型请求；未登录个人账户或修改远端书籍。截图与脱敏 JSON 保存在本机日志目录。后续提交仅补充发布和交接记录，不改变已部署产品源码。
 
 本机日志和恢复元数据位于忽略目录 `test-results/release-20261215/`。本次没有验证其他浏览器、真实个人书籍、原生系统输入法、付费模型或跨设备云端授权流程；不宣称这些范围通过。正式交付的浏览器范围沿用负责人已批准的 Chromium 限定，现有 CI 配置保持原样。
 
