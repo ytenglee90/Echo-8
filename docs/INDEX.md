@@ -52,6 +52,7 @@
 | [project/architecture-acceptance.json](project/architecture-acceptance.json) | 十项目标判据、必需场景及同源码自动验收 |
 | [逐模块验收](project/module-acceptance.md)、[唯一矩阵](project/module-acceptance.json)、[原129项不适用复核](project/module-na-review.md) | 每个插件、细分内核与底层的十项目标判据、不适用原因及命名证据 |
 | [当前架构收口](ADR-0283-CURRENT-ARCHITECTURE-CLEANUP.md) | 全部公共协议使用具体类型；仅维护当前格式及 Chromium |
+| [当前控制库发布](ADR-0289-CURRENT-CONTROL-RELEASE.md) | 当前schema 4生产绑定、明确授权删除旧控制库及远程必需检查 |
 | [当前遗留收尾](ADR-0285-CURRENT-CONTRACTS-INPUT-AND-STARTUP.md) | 退役调色盘/动作兼容入口、长文本输入和14并发书库启动 |
 | [当前源码复核](ADR-0286-CURRENT-SOURCE-CLEANUP.md) | 选择/排列和助手旧字段、重复命令脚本、外壳样式职责及同源码复验 |
 | [相似代码逐项复核](ADR-0287-SCOPED-SIMILARITY-REDUCTION.md) | 四组保留项中三组参数化复用，表单/事务/面板状态独立，一组保留部署边界 |

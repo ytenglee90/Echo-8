@@ -13,9 +13,9 @@
       "id": "publish-current-20261218",
       "kind": "user",
       "source": "当前会话负责人提交、发布及远程门禁生效要求",
-      "scope": "整理并提交已验收改动、推送并跑通远程CI、发布现有Cloudflare主站、将必需检查配置到main分支保护；仅Chromium及当前版本",
+      "scope": "整理提交、远程CI、现有Cloudflare主站发布及main必需检查；后续明确授权新建schema 4控制库并切换，发布验证后删除旧控制库；仅Chromium及当前版本",
       "load_state": "loaded",
-      "evidence": "本轮明确授权提交、发布与分支保护管理，无需中途反复确认。见docs/project/decisions.md#publish-current-20261218。"
+      "evidence": "负责人对数据库授权问题明确回复“授权新建当前版本控制库并切换，不保留旧库”；新增资源与旧控制库删除现已获授权。见docs/project/decisions.md#publish-current-20261218及ADR-0289。"
     },
     {
       "id": "daily-gates-20261218",
