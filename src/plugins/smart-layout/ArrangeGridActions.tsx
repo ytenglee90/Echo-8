@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import type { ArrangeMode } from '../../protocols/layout.ts';
 import { IconButton } from '../../ui/Icon.tsx';
 import { ToolbarDropdown } from '../../ui/ToolbarDropdown.tsx';
@@ -20,7 +19,7 @@ export function ArrangeGridActions({ client }: { client: ViewClient }) {
   });
   useEffect(() => {
     let current = true;
-    void client.request<SelectionSnapshot>('selection.read@1').then(selection => {
+    void client.request('selection.read@1').then(selection => {
       if (current) setReady(selection.items.some(item => item.kind === 'text-node' || item.kind === 'unknown'));
     }, () => { if (current) setReady(false); });
     return () => { current = false; };

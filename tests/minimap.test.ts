@@ -1,24 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createMinimapPlugin } from '../src/plugins/minimap/model.ts';
-import { MAP_HEIGHT, MAP_WIDTH, mapPoint, mapProjection } from '../src/plugins/minimap/geometry.ts';
-import { defineManifest } from '../src/plugins/manifest.ts';
-import { mergeContentCatalogDeltas } from '../src/ui/runtime-hooks.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
-import type { MinimapState } from '../src/protocols/minimap.ts';
-import type { CanvasOverviewEntity } from '../src/protocols/canvas.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import type { ProjectSource } from '../src/protocols/files.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
 import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
 import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { MAP_HEIGHT,MAP_WIDTH,mapPoint,mapProjection } from '../src/plugins/minimap/geometry.ts';
+import { createMinimapPlugin } from '../src/plugins/minimap/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import type { CollaborationGraph } from '../src/protocols/ai-collaboration.ts';
-import type { CanvasOverviewEntityV2 } from '../src/protocols/canvas.ts';
+import type { CanvasOverviewEntity,CanvasOverviewEntityV2 } from '../src/protocols/canvas.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import type { MinimapState } from '../src/protocols/minimap.ts';
 import { readCanvasOverview } from '../src/services/canvas-overview.ts';
+import { mergeContentCatalogDeltas } from '../src/ui/runtime-hooks.ts';
 
 test('minimap visibility is workspace-only, retained on restart and removes all owned contributions on stop', async () => {
   const provider = { manifest: defineManifest('navigation-fixture', '导航环境', {

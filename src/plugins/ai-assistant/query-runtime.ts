@@ -1,30 +1,27 @@
 import {
-  isRecord,
-  type PluginContext,
+isRecord,
+type PluginContext,
 } from '../../core/contracts.ts';
+import type { AIAssistantState,AICatalogSnapshot,AITranscriptSnapshot } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIMemoryCatalogSnapshot,
-  AIMemoryIndexRecord,
-  AIPromptTemplateCatalog,
-  AIPreparedContext,
-  AISessionRecord,
+AIMemoryCatalogSnapshot,
+AIMemoryIndexRecord,
+AIPreparedContext,
+AIPromptTemplateCatalog,
+AISessionRecord,
 } from '../../protocols/ai.ts';
-import { buildMemoryCatalog } from './memory-retrieval.ts';
 import {
-  readContextCatalog,
-  readContextSource,
-  readContextSourceLength,
-  readContextSourceRevision,
+readContextCatalog,
+readContextSource,
+readContextSourceLength,
+readContextSourceRevision,
 } from './context-source-reader.ts';
-import {
-  sessionTranscriptSourceId,
-} from './transcript-storage.ts';
+import { buildMemoryCatalog } from './memory-retrieval.ts';
 import type { PreparedGeneration } from './request-runtime.ts';
-import type {
-  AIAssistantState,
-  AICatalogSnapshot,
-  AITranscriptSnapshot,
-} from './types.ts';
+import {
+sessionTranscriptSourceId,
+} from './transcript-storage.ts';
+
 
 export interface AIQueryRuntimeOptions {
   preparations: Map<string, PreparedGeneration>;

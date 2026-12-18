@@ -1,53 +1,26 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type {
-  AIGenerateRequest,
-  AIPromptPolicyContribution,
-  AIPromptPolicyRequest,
-  AIPromptTemplateCatalog,
-  AIPreparedContext,
-  AIPreparedSource,
-  AIProviderCatalog,
-  AIToolDefinition,
-  AISessionRecord,
-} from '../../protocols/ai.ts';
-import { AI_MEMORY_SYSTEM_INSTRUCTIONS } from './memory-protocol.ts';
-import { assertAssistantSourceReads, scopeAssistantContext } from './assistant-access.ts';
-import { SEARCH_MEMORY_TOOL } from './memory-search-tool.ts';
-import { prepareAgentSkills } from './agent-skills.ts';
-import { isCollaborationManager } from './collaboration-manager.ts';
-import { roleCapabilities } from './role-access.ts';
-import { withAgentMode } from './agent-mode.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
-import { evidenceBodies, focusedCanvasContentSource, nativeConversation } from './request-evidence.ts';
-import {
-  conversationHistoryBudget,
-  conversationOrientation,
-  readConversationState,
-  checkpointUsable,
-} from './conversation-state.ts';
-import { AI_SESSION_NAMESPACE } from './transcript-storage.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import type { AIInputCategory } from '../../protocols/ai-usage.ts';
-import {
-  operationCreatesWriteback,
-  operationInstruction,
-  operationLabel,
-  operationTemperature,
-} from './operations.ts';
-import { canvasTurnId, turnAssembly } from './turn-route.ts';
-import { canvasCommandText, canvasControlPurpose } from '../../services/ai-task-route.ts';
+import type { AIGenerateRequest,AIPreparedContext,AIPreparedSource,AIPromptPolicyContribution,AIPromptPolicyRequest,AIPromptTemplateCatalog,AISessionRecord,AIToolDefinition } from '../../protocols/ai.ts';
+import type { CanvasControlContextV2,CanvasControlTaskState } from '../../protocols/canvas-control.ts';
+import { canvasCommandText,canvasControlPurpose } from '../../services/ai-task-route.ts';
 import { NATURAL_QUOTED_NAME } from '../../services/natural-canvas-rules.ts';
-import { boundCanvasWriteInstructions, resolveBoundCanvasWrite } from './bound-canvas-write.ts';
-import type { CanvasControlContextV2, CanvasControlTaskState } from '../../protocols/canvas-control.ts';
-import type { CanvasAgentQueryResult } from '../../protocols/canvas-agent.ts';
-import { isAbortError, isCapabilityUnavailable } from './runtime-errors.ts';
-import {
-  CANVAS_AGENT_TOOLS,
-  CANVAS_AGENT_INSTRUCTIONS,
-  CANVAS_GEOMETRY_INSTRUCTIONS,
-  initialCanvasAgentState,
-} from './canvas-agent-tools.ts';
-import { agentDirectory, canvasRequestScope, mergeCanvasDirectories, projectCanvasObjects, readCanvasDirectory,
-  scopedCanvasInstructions, scopedCanvasTools } from './canvas-request-scope.ts';
+import { withAgentMode } from './agent-mode.ts';
+import { prepareAgentSkills } from './agent-skills.ts';
+import { assertAssistantSourceReads,scopeAssistantContext } from './assistant-access.ts';
+import { boundCanvasWriteInstructions,resolveBoundCanvasWrite } from './bound-canvas-write.ts';
+import { CANVAS_AGENT_INSTRUCTIONS,CANVAS_AGENT_TOOLS,CANVAS_GEOMETRY_INSTRUCTIONS,initialCanvasAgentState } from './canvas-agent-tools.ts';
+import { agentDirectory,canvasRequestScope,mergeCanvasDirectories,projectCanvasObjects,readCanvasDirectory,scopedCanvasInstructions,scopedCanvasTools } from './canvas-request-scope.ts';
+import { isCollaborationManager } from './collaboration-manager.ts';
+import { checkpointUsable,conversationHistoryBudget,conversationOrientation,readConversationState } from './conversation-state.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { AI_MEMORY_SYSTEM_INSTRUCTIONS } from './memory-protocol.ts';
+import { SEARCH_MEMORY_TOOL } from './memory-search-tool.ts';
+import { operationCreatesWriteback,operationInstruction,operationLabel,operationTemperature } from './operations.ts';
+import { evidenceBodies,focusedCanvasContentSource,nativeConversation } from './request-evidence.ts';
+import { roleCapabilities } from './role-access.ts';
+import { isAbortError,isCapabilityUnavailable } from './runtime-errors.ts';
+import { AI_SESSION_NAMESPACE } from './transcript-storage.ts';
+import { canvasTurnId,turnAssembly } from './turn-route.ts';
 
 /** Builds the reviewed provider request without mutating plugin or document state. */
 export async function buildGenerateRequest(
@@ -122,7 +95,7 @@ export async function buildGenerateRequest(
   };
   let contributions: AIPromptPolicyContribution[] = [];
   try {
-    contributions = await context.capabilities.requestAll<AIPromptPolicyContribution>(
+    contributions = await context.capabilities.requestAll(
       'ai.promptPolicy@1',
       {
         operation: prepared.operation,
@@ -168,9 +141,9 @@ export async function buildGenerateRequest(
       purpose: route.purpose,
       sourceIds: prepared.sources.filter(source => source.provider === 'text-node' && source.kind === 'text' && source.reason === 'explicit-reference').map(source => source.sourceId),
     };
-    controlContext = await context.capabilities.request<CanvasControlContextV2>('canvasControl.context@3', admission, signal).catch(error => {
+    controlContext = await context.capabilities.request('canvasControl.context@3', admission, signal).catch(error => {
       if (!isCapabilityUnavailable(error, 'canvasControl.context@3')) throw error;
-      return context.capabilities.request<CanvasControlContextV2>('canvasControl.context@2', admission, signal);
+      return context.capabilities.request('canvasControl.context@2', admission, signal);
     }).catch(error => {
       if (isCapabilityUnavailable(error, 'canvasControl.context@2')) throw new Error('请先在插件中心启用“AI 画布控制”');
       throw error;
@@ -179,7 +152,7 @@ export async function buildGenerateRequest(
   let canvasState = prepared.localMemoryDirective || prepared.fullSummary || !route.readCanvas && !prepared.sources.some(source=>source.kind==='text') ? undefined :
     await initialCanvasAgentState(context, prepared, signal, controlContext?.targetIds);
   if (canvasState && restructure?.reconnect) {
-    const related = await context.capabilities.request<CanvasAgentQueryResult>('canvasControl.agentQuery@1', {
+    const related = await context.capabilities.request('canvasControl.agentQuery@1', {
       preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt, sourceIds: restructure.ids,
       query: { mode: 'relations', ids: restructure.ids },
     }, signal);
@@ -191,7 +164,7 @@ export async function buildGenerateRequest(
   const boundNode = contentSource && canvasState?.nodes.find(node => node.id === contentSource.sourceId && node.revision === contentSource.revision);
   const boundCanvasWrite = options.canvasPlanning ? undefined : resolveBoundCanvasWrite(prepared, assembly, canvasState);
   assembly.boundCanvasWrite = boundCanvasWrite;
-  const providers = canvasState && !boundCanvasWrite ? await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1', undefined, signal)
+  const providers = canvasState && !boundCanvasWrite ? await context.capabilities.request('ai.provider.catalog@1', undefined, signal)
     .catch(error => { if (isAbortError(error)) throw error; return undefined; }) : undefined;
   const activeProvider = providers?.options.find(option => option.id === (prepared.providerProfileId ?? providers.activeId));
   const canvasAgentTransport = canvasState && !boundCanvasWrite
@@ -219,7 +192,7 @@ export async function buildGenerateRequest(
   let taskState: CanvasControlTaskState | undefined;
   const targetIds = prepared.sources.filter(source => source.reason === 'explicit-reference').map(source => source.sourceId);
   if (!canvasState && route.category !== 'chat' && route.continuation) {
-    taskState = await context.capabilities.request<CanvasControlTaskState>('canvasControl.taskState@1', {
+    taskState = await context.capabilities.request('canvasControl.taskState@1', {
       sessionId: prepared.sessionId, targetIds: targetIds.length ? targetIds : controlContext?.targetIds,
     }, signal).catch(error => { if (isAbortError(error)) throw error; return undefined; });
   }
@@ -337,7 +310,7 @@ export async function buildGenerateRequest(
   inputBreakdown.baseRules = (inputBreakdown.baseRules ?? 0) + 3;
   let responseSchema: Record<string, unknown> | undefined;
   if (controlContext?.responseSchema && !canvasAgentTransport && !boundCanvasWrite) {
-    const catalog = await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1', undefined, signal).catch(error => { if (isAbortError(error)) throw error; return undefined; });
+    const catalog = await context.capabilities.request('ai.provider.catalog@1', undefined, signal).catch(error => { if (isAbortError(error)) throw error; return undefined; });
     const provider = catalog?.options.find(option => option.id === (prepared.providerProfileId ?? catalog.activeId));
     if (provider?.structuredOutputSupported) responseSchema = controlContext.responseSchema;
   }
@@ -357,7 +330,7 @@ export async function buildGenerateRequest(
     usageContext: { taskId: prepared.sessionId, sessionId: prepared.sessionId, purpose: prepared.operation === 'canvas-control' && !boundCanvasWrite ? 'plan' : 'answer', outputKind: prepared.operation === 'canvas-control' && !boundCanvasWrite ? 'plan' : 'answer', inputBreakdown },
   };
   if (!boundCanvasWrite && !conversationDraft && !prepared.fullSummary) {
-    const provider = activeProvider ?? await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1', undefined, signal)
+    const provider = activeProvider ?? await context.capabilities.request('ai.provider.catalog@1', undefined, signal)
       .then(catalog => catalog.options.find(option => option.id === (prepared.providerProfileId ?? catalog.activeId)))
       .catch(error => { if (isAbortError(error)) throw error; return undefined; });
     const withSkills = await prepareAgentSkills(context, prepared, result,
@@ -378,7 +351,7 @@ async function availableReadOnlyTools(
   // guarantee: no hidden historical lookup happens behind the user's back.
   if (prepared.contextMode === 'explicit-only' || prepared.contextIntent === 'conversation') return [];
   try {
-    const catalog = await context.capabilities.request<AIProviderCatalog>(
+    const catalog = await context.capabilities.request(
       'ai.provider.catalog@1',
       undefined,
       signal,

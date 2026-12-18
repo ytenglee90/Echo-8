@@ -1,11 +1,12 @@
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIContextSource, AIMemoryIndexRecord } from '../src/protocols/ai.ts';
 import {
-  executeMemorySearchToolCalls,
-  parseSearchMemoryArguments,
+executeMemorySearchToolCalls,
+parseSearchMemoryArguments,
 } from '../src/plugins/ai-assistant/memory-search-tool.ts';
+import type { AIContextSource,AIMemoryIndexRecord } from '../src/protocols/ai.ts';
 
 const text = '[用户]\n发布窗口是否确定？\n\n[助手]\n@确认 发布窗口 = 十月\n';
 const source: AIContextSource = {
@@ -21,7 +22,7 @@ const index: AIMemoryIndexRecord = {
 
 function context(): PluginContext {
   return {
-    capabilities: {
+    capabilities: testCapabilities({
       requestAll: async (key: string, request: { start: number; length: number }) => {
         if (key !== 'context.read@1') return [];
         return [{
@@ -30,7 +31,7 @@ function context(): PluginContext {
           text: request.length > 0 ? text.slice(request.start, request.start + request.length) : '',
         }];
       },
-    },
+    }),
   } as unknown as PluginContext;
 }
 

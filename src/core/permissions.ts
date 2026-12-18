@@ -1,4 +1,4 @@
-import type { PluginManifest, UISlot } from './contracts.ts';
+import type { PluginManifest,UISlot } from './contracts.ts';
 
 const KNOWN_PERMISSIONS = new Set([
   'store.own.read',
@@ -25,6 +25,7 @@ const KNOWN_PERMISSIONS = new Set([
   'persistence.manage',
   'preferences.manage',
   'personal.assets.manage',
+  'local.buffers.manage',
   'content.context.read',
   'tasks.schedule',
   'workers.run',
@@ -80,7 +81,7 @@ const COMMAND_PERMISSIONS: Record<string, string> = {
   'system.personalAssets.set': 'personal.assets.manage',
   'system.recovery.restore': 'persistence.manage',
   'system.action.execute': 'ui.action.execute',
-  'system.action.invoke@1': 'ui.action.execute',
+  'system.action.invoke@2': 'ui.action.execute',
 };
 
 export function assertKnownPermissions(manifest: PluginManifest): void {

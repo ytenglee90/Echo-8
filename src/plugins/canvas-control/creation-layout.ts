@@ -1,5 +1,5 @@
-import type { CanvasControlPlan, ControlNodeAction } from '../../protocols/canvas-control.ts';
-import { type SpatialBounds, SpatialHashIndex } from '../../services/spatial-index.ts';
+import type { CanvasControlPlan,ControlNodeAction } from '../../protocols/canvas-control.ts';
+import { type SpatialBounds,SpatialHashIndex } from '../../services/spatial-index.ts';
 
 type NewNode = Extract<ControlNodeAction, { type: 'create-node' }>;
 const GAP_X = 60;

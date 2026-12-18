@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import type {AIGenerateRequest,AIGenerateResult} from '../src/protocols/ai.ts';
-import type {CollaborationPlan,CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {CollaborationPolicyView,CollaborationTracePage} from '../src/protocols/ai-collaboration-execution.ts';
-import type {ProjectSource} from '../src/protocols/files.ts';
-import {parseProject,serializeProject} from '../src/plugins/import-export/codec.ts';
-import {NetworkRequestNotSentError} from '../src/services/network-request-error.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CollaborationPolicyView,CollaborationTracePage } from '../src/protocols/ai-collaboration-execution.ts';
+import type { CollaborationPlan,CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AIGenerateRequest,AIGenerateResult } from '../src/protocols/ai.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import { NetworkRequestNotSentError } from '../src/services/network-request-error.ts';
 
 const output=(text:string):AIGenerateResult=>({text,provider:'fixture',model:'fixture',finishReason:'stop',usage:{inputTokens:100,outputTokens:50}});
 const role=(ref:string,upstreamRefs:string[]=[],inputNodeIds:string[]=[]):CollaborationPlan['tasks'][number]=>({ref,name:ref,instruction:'编写'+ref,upstreamRefs,inputNodeIds,memorySourceIds:[],outputTitles:[ref+'成果'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:['builtin/task-execution']}});
@@ -139,8 +139,8 @@ test('group membership changes invalidate consumers and downstream without affec
 test('legacy completed v6 runs are rejected without model replay or replacing the current run',async t=>{
  let calls=0;const h=await harness(t,async()=>{calls++;return output('旧书成果');});await h.plan([role('甲')]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed');
  const source=structuredClone(await h.ask<ProjectSource>('system.project.source'));const ns=source.document.namespaces.aiCollaboration!;const run=ns['run:'+done.run!.id] as NonNullable<CollaborationState['run']>;delete run.definition;for(const task of Object.values(run.tasks))delete task.lease;for(const key of Object.keys(ns))if(/^(?:execution:|request:|trace:|seen:|observedRun:|attempt:|candidate:)/u.test(key))delete ns[key];
- source.plugins.find(p=>p.id==='ai-assistant')!.dataVersion=6;await assert.rejects(h.dispatch('system.document.replace',await parseProject(await serializeProject(source))),/数据迁移/u);
- assert.equal(calls,1);assert.equal((await h.state()).run!.state,'completed');assert.notEqual((await h.policy()).ledger!.legacy,true);
+ source.plugins.find(p=>p.id==='ai-assistant')!.dataVersion=6;await assert.rejects(h.dispatch('system.document.replace',await parseProject(await serializeProject(source))),/只支持当前数据版本/u);
+ assert.equal(calls,1);assert.equal((await h.state()).run!.state,'completed');assert.equal(Object.hasOwn((await h.policy()).ledger!,'legacy'),false);
 });
 
 test('an imported staged reference cannot read or delete other orchestration data',async t=>{

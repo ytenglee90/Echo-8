@@ -1,9 +1,9 @@
 import { isRecord } from '../../core/contracts.ts';
-import type { AIPreparedContext, AIToolDefinition } from '../../protocols/ai.ts';
+import type { AIPreparedContext,AIToolDefinition } from '../../protocols/ai.ts';
 import type { CanvasAgentQueryResult } from '../../protocols/canvas-agent.ts';
-import { canvasCommandText, type NaturalCanvasOperation } from '../../services/ai-task-route.ts';
-import { turnAssembly } from './turn-route.ts';
+import { canvasCommandText,type NaturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { focusedCanvasContentSource } from './request-evidence.ts';
+import { turnAssembly } from './turn-route.ts';
 
 type Field = 'body' | 'position' | 'color' | 'links' | 'groups' | 'presentation' | 'settings' | 'creation' | 'title';
 export type CanvasRequestScope = ReadonlySet<Field>;

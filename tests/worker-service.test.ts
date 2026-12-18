@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import {
-  WorkerService,
-  type ManagedWorkerPort,
-  type WorkerCancelMessage,
-  type WorkerRequestMessage,
-  type WorkerResponseMessage,
+WorkerService,
+type ManagedWorkerPort,
+type WorkerCancelMessage,
+type WorkerRequestMessage,
+type WorkerResponseMessage,
 } from '../src/core/worker-service.ts';
 import {
-  analyzeSearchChunks,
-  buildSearchBloom,
-  buildCompressedSearchPostings,
-  buildSearchSignature,
-  findSearchPostingKeys,
-  mightContainSearchTerm,
-  rankSearchChunks,
+analyzeSearchChunks,
+buildCompressedSearchPostings,
+buildSearchBloom,
+buildSearchSignature,
+findSearchPostingKeys,
+mightContainSearchTerm,
+rankSearchChunks,
 } from '../src/plugins/search-index/worker-jobs.ts';
 
 class FakeManagedWorker implements ManagedWorkerPort {
@@ -62,6 +61,22 @@ class FakeManagedWorker implements ManagedWorkerPort {
     this.terminated = true;
   }
 }
+
+test('cooperative fallback shares owned cancellation without occupying parent task slots', async () => {
+  const service = new WorkerService();
+  let received!: AbortSignal;
+  const running = service.runCooperative('text-node', 'text-node.measure-chunk@1', async signal => {
+    received = signal;
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    return 'stale';
+  });
+  service.cancelOwner('text-node');
+  assert.equal(received.aborted, true);
+  await assert.rejects(running, { name: 'AbortError' });
+  await assert.rejects(service.runCooperative('text-node', 'another.job@1', async () => 'invalid'), /outside owner/u);
+  assert.equal(await service.runCooperative('text-node', 'text-node.measure-chunk@1', async () => 'ready'), 'ready');
+  service.dispose();
+});
 
 test('managed worker service enforces ownership and cancels plugin jobs', async () => {
   const port = new FakeManagedWorker();

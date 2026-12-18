@@ -1,18 +1,14 @@
-import { isRecord, type PluginContext, type RegisteredShortcut } from '../../core/contracts.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { ContentReadRequest } from '../../protocols/content.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
-import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
-import type { AnnotationRecord } from '../../protocols/annotations.ts';
-import type { ClipboardSourceSnapshot } from '../../protocols/clipboard.ts';
-import type { CameraState, CanvasViewportSize } from '../../protocols/canvas.ts';
+import type { WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
 import { canvasTitleAliases } from '../../services/canvas-titles.ts';
 import { naturalNames } from '../../services/natural-canvas-rules.ts';
-import type { TextFormattingSnapshot } from '../../protocols/formatting.ts';
-import type { WorkspaceActionIndex, WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
-import type { CatalogIntent } from './language/workspace-catalog-intent.ts';
-import { compileWorkspaceLanguage, bindLocalWorkspacePronouns, workspaceNameKey, type WorkspaceLanguageStep } from './language/workspace-language.ts';
+import { indexWorkspaceActions } from '../../services/workspace-action-index.ts';
 import { selectedWorkspaceName } from '../../services/workspace-selection-reference.ts';
+import type { CatalogIntent } from './language/workspace-catalog-intent.ts';
+import { bindLocalWorkspacePronouns,compileWorkspaceLanguage,workspaceNameKey,type WorkspaceLanguageStep } from './language/workspace-language.ts';
 import { isCapabilityUnavailable } from './runtime-errors.ts';
-import { indexWorkspaceActions, workspaceActionNames } from '../../services/workspace-action-index.ts';
 
 class MissingWorkspaceArgument extends Error {}
 class UnavailableWorkspaceResource extends Error {}
@@ -58,20 +54,20 @@ async function bindCatalogArguments(
   if (binding === 'session') return { sessionId };
   if (binding === 'selected-editor') {
     if (selectedIds?.length !== 1) throw new MissingWorkspaceArgument('请在发送时选中唯一要打开的节点。');
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: selectedIds }, signal);
+    const nodes = await context.capabilities.request('content.canvasSummariesById@1', { nodeIds: selectedIds }, signal);
     if (nodes.length !== 1) throw new MissingWorkspaceArgument('发送时选中的对象不是可编辑的文字节点。');
     return { target: { id: nodes[0]!.id } };
   }
   if (binding === 'provider') {
     if (!assistantId) throw new MissingWorkspaceArgument('请从需要切换模型的助手窗口发送。');
-    const catalog = await context.capabilities.request<{ options: Array<{ id: string; label: string; model: string; configured: boolean }> }>('ai.provider.catalog@1', undefined, signal);
+    const catalog = await context.capabilities.request('ai.provider.catalog@1', undefined, signal);
     const name = workspaceNameKey(intent.operand ?? '');
     const matches = catalog.options.filter(option => option.configured && [option.id, option.label, option.model].some(value => workspaceNameKey(value) === name));
     if (matches.length !== 1) throw new MissingWorkspaceArgument('请指定已配置的唯一模型名称；模型不存在或同名时不会自动选择。');
     return { assistantId, resourceId: matches[0]!.id };
   }
   if (binding === 'pane-ratios') {
-    const panes = await context.queries.ask<string[]>('editor.openPanes');
+    const panes = await context.queries.ask('editor.openPanes');
     if (!intent.ratioWeights || panes.length !== intent.ratioWeights.length) {
       throw new UnavailableWorkspaceResource('请先打开与所给比例数量一致的编辑窗格。');
     }
@@ -79,13 +75,13 @@ async function bindCatalogArguments(
   }
   if (binding === 'import-text') {
     const [camera, viewport] = await Promise.all([
-      context.capabilities.request<CameraState>('canvas.camera@1', undefined, signal),
-      context.capabilities.request<CanvasViewportSize>('canvas.viewport@1', undefined, signal),
+      context.capabilities.request('canvas.camera@1', undefined, signal),
+      context.capabilities.request('canvas.viewport@1', undefined, signal),
     ]);
     return { x: (viewport.width / 2 - camera.x) / camera.zoom, y: (viewport.height / 2 - camera.y) / camera.zoom };
   }
   if (binding === 'shortcut') {
-    const shortcuts = await context.queries.ask<RegisteredShortcut[]>('system.shortcuts');
+    const shortcuts = await context.queries.ask('system.shortcuts');
     const normalize = (value: string) => workspaceNameKey(value).replace(/选区|选中(?:的)?(?:对象|项)/gu, '选中');
     const operand = normalize(intent.operand ?? input);
     const matches = shortcuts.filter(shortcut => {
@@ -100,7 +96,7 @@ async function bindCatalogArguments(
   }
   if (binding === 'template') {
     if (!assistantId) throw new MissingWorkspaceArgument('请从需要调整模板的助手窗口发送。');
-    const catalog = await context.queries.ask<{ templates: Array<{ id: string; name: string }> }>('ai.promptTemplates');
+    const catalog = await context.queries.ask('ai.promptTemplates');
     if (catalog.templates.length === 0) throw new UnavailableWorkspaceResource('本机尚未配置任何可选的提示模板，请先在模板中心添加。');
     const operand = workspaceNameKey(intent.operand ?? input);
     const matches = catalog.templates.filter(template => operand.includes(workspaceNameKey(template.name)));
@@ -108,27 +104,27 @@ async function bindCatalogArguments(
     return { assistantId, resourceId: matches[0]!.id };
   }
   if (binding === 'checkpoint') {
-    const points = await context.queries.ask<Array<{ id: string; label?: string }>>('system.recovery.list');
+    const points = await context.queries.ask('system.recovery.list');
     const title = workspaceNameKey(input);
     const named = points.filter(point => point.label && title.includes(workspaceNameKey(point.label)));
     if (named.length !== 1) throw new MissingWorkspaceArgument('请给出要预览的恢复点名称。');
     return { id: named[0]!.id };
   }
   if (binding === 'clipboard-paste' && /^(?:内部)?剪贴板(?:里|中)(?:的)?(?:内容|节点|卡片?)$/u.test(intent.operand ?? '')) {
-    const snapshot = await context.capabilities.request<ClipboardSourceSnapshot>('clipboard.sources@1', undefined, signal);
+    const snapshot = await context.capabilities.request('clipboard.sources@1', undefined, signal);
     if (snapshot.copiedAt === undefined || !snapshot.sourceIds.length) throw new UnavailableWorkspaceResource('内部剪贴板为空，请先复制内容。');
     return { copiedAt: snapshot.copiedAt, sourceIds: snapshot.sourceIds };
   }
   let group: GroupRecord | undefined;
   if (binding === 'group' || binding === 'group-member' || binding === 'group-members') {
-    const groups = await context.capabilities.request<GroupRecord[]>('groups.list@1', undefined, signal);
+    const groups = await context.capabilities.request('groups.list@1', undefined, signal);
     const matches = mentionedObjects(intent.groupOperand ?? intent.operand ?? input, groups);
     if (matches.length !== 1) throw new MissingWorkspaceArgument('请给出唯一的群组名称。');
     group = matches[0]!;
     if (binding === 'group') return { id: group.id };
     if (binding === 'group-members') return { nodeIds: [...group.memberIds] };
   }
-  const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal);
+  const nodes = await context.capabilities.request('content.summaries@1', undefined, signal);
   const operand = intent.operand ?? (binding === 'paragraph-replacement' && typeof step.arguments?.text === 'string'
     ? input.replace(step.arguments.text, '') : input);
   if (binding === 'members' || binding === 'duplicate') {
@@ -177,7 +173,7 @@ async function bindCatalogArguments(
     return { entityId: node.id };
   }
   if (binding === 'clipboard-paste') {
-    const snapshot = await context.capabilities.request<ClipboardSourceSnapshot>('clipboard.sources@1', undefined, signal);
+    const snapshot = await context.capabilities.request('clipboard.sources@1', undefined, signal);
     if (snapshot.copiedAt === undefined || snapshot.sourceIds.length !== 1 || snapshot.sourceIds[0] !== node.id) {
       throw new MissingWorkspaceArgument('内部剪贴板中没有所指的唯一卡片，请先复制该卡。');
     }
@@ -190,7 +186,7 @@ async function bindCatalogArguments(
     return { groupId: group.id, nodeIds: [node.id] };
   }
   if (binding === 'annotation') {
-    const annotations = await context.capabilities.request<AnnotationRecord[]>('annotations.list@1', undefined, signal).catch(error => {
+    const annotations = await context.capabilities.request('annotations.list@1', undefined, signal).catch(error => {
       if (isCapabilityUnavailable(error, 'annotations.list@1')) throw new MissingWorkspaceArgument('当前无法在本地读取卡片标注。');
       throw error;
     });
@@ -211,15 +207,15 @@ async function bindCatalogArguments(
       throw new MissingWorkspaceArgument('指定的字符范围超出了这张卡片的正文。');
     }
     if (binding === 'range-reveal') return { target, revision: node.revision };
-    const format = await context.capabilities.request<TextFormattingSnapshot>('content.formatting@2', {
-      nodeId: node.id, start: start ?? 0, length: typeof start === 'number' && typeof end === 'number' ? end - start : 1,
+    const format = await context.capabilities.request('content.formatting@2', {
+      nodeId: node.id, start: typeof start === 'number' ? start : 0, length: typeof start === 'number' && typeof end === 'number' ? end - start : 1,
     }, signal);
     if (format.contentRevision !== node.revision) throw new MissingWorkspaceArgument('正文已变化，请重新发送。');
     return { target, expectedRevision: format.revision,
       ...(binding === 'range-format' || binding === 'format-clear' ? { expectedContentRevision: format.contentRevision } : {}) };
   }
   const size = 16_384;
-  const range = await context.capabilities.request<ContentReadResult>(
+  const range = await context.capabilities.request(
     'content.read@1', { nodeId: node.id, start: 0, length: size } satisfies ContentReadRequest, signal,
   );
   if (range.revision !== node.revision) throw new MissingWorkspaceArgument('正文已变化，请重新发送。');
@@ -238,12 +234,12 @@ export async function prepareCatalogIntent(
   context: PluginContext, intent: CatalogIntent, sessionId: string, assistantId: string | undefined,
   selectedIds: string[] | undefined, signal: AbortSignal,
 ): Promise<{ steps?: WorkspaceLanguageStep[]; clarify?: string; needsModel?: true }> {
-  const index = await context.queries.ask<WorkspaceActionIndex>('workspace.actions@1').catch(error => {
+  const index = await context.queries.ask('workspace.actions@1').catch(error => {
     if (error instanceof Error && error.message === 'Query unavailable: workspace.actions@1') return undefined;
     throw error;
   });
   signal.throwIfAborted();
-  const available = new Set(index?.actions.filter(action => action.status === 'available').flatMap(workspaceActionNames));
+  const available = new Set(index?.actions.filter(action => action.status === 'available').map(action => action.id));
   if (intent.steps.some(step => !available.has(step.action)) || intent.binding === 'range-reveal' && !available.has('editor.activate')) {
     return { clarify: '本地工作区动作当前无法使用，请检查对应功能是否启用。' };
   }
@@ -276,7 +272,7 @@ export async function prepareCatalogIntent(
     return steps.length <= 24 ? { steps } : { clarify: '组合步骤超过 24 项，请分批发送。' };
   }
   if (intent.primitive && intent.steps.some(step => step.arguments?.target || step.arguments?.targets)) {
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal);
+    const nodes = await context.capabilities.request('content.summaries@1', undefined, signal);
     const steps = compileWorkspaceLanguage(intent.input, new Set(nodes.map(node => workspaceNameKey(node.title))));
     const priorTarget = intent.steps[0]?.arguments?.target;
     // Re-parsing a clause against real titles must retain a reference already bound by the complete request.
@@ -334,13 +330,13 @@ export async function bindWorkspaceLanguage(
   const mayUseGroup = steps.some(step => groupTitle(step) !== undefined);
   const [groups, nodes, emptySelection] = await Promise.all([
     mayUseGroup ?
-    context.capabilities.request<GroupRecord[]>('groups.list@1', undefined, signal)
+    context.capabilities.request('groups.list@1', undefined, signal)
       .catch(error => { if (isCapabilityUnavailable(error, 'groups.list@1')) return []; throw error; }) : [],
     mayUseGroup ?
-    context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal)
+    context.capabilities.request('content.summaries@1', undefined, signal)
       .catch(error => { if (isCapabilityUnavailable(error, 'content.summaries@1')) return []; throw error; }) : [],
     selectedIds?.length && steps.some(step => step.selection?.emptyOnly) ?
-      context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: selectedIds }, signal) : [],
+      context.capabilities.request('content.canvasSummariesById@1', { nodeIds: selectedIds }, signal) : [],
   ]);
   return steps.map(({ group, selection, ...step }, index) => {
     delete step.literalTargets;

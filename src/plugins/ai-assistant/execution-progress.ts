@@ -1,5 +1,5 @@
-import type {CollaborationTask} from '../../protocols/ai-collaboration.ts';
-import type {AIExecutionKind} from '../../protocols/ai-execution.ts';
+import type { CollaborationTask } from '../../protocols/ai-collaboration.ts';
+import type { AIExecutionKind } from '../../protocols/ai-execution.ts';
 
 /** Called only by owner command handlers; no UI or model completion claims are accepted. */
 export function recordExecutionStep(task:CollaborationTask,kind:AIExecutionKind,status:'running'|'completed',message?:string,resources?:string[]):void {

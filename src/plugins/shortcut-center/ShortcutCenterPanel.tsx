@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { PluginSnapshot, RegisteredAction, RegisteredShortcut, ViewClient } from '../../core/contracts.ts';
+import { useEffect,useMemo,useState,useSyncExternalStore } from 'react';
+import type { PluginSnapshot,RegisteredAction,RegisteredShortcut,ViewClient } from '../../core/contracts.ts';
+import type { ShortcutCenterState } from '../../protocols/shortcut-center-requests.ts';
 import { IconButton } from '../../ui/Icon.tsx';
-import { buildOperationRows, groupOperations, operationSearchText } from './operation-rows.ts';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 import { formatShortcutChord } from '../../ui/shortcut-presentation.ts';
 import { SHORTCUT_CENTER_NAMESPACE } from './model.ts';
-import type { ShortcutCenterState } from './types.ts';
+import { buildOperationRows,groupOperations,operationSearchText } from './operation-rows.ts';
+
 
 const CLOSED_STATE: ShortcutCenterState = { open: false, overrides: [] };
 
@@ -30,10 +31,10 @@ export function ShortcutCenterPanel({ client }: { client: ViewClient }) {
   useEffect(() => {
     let current = true;
     void Promise.all([
-      client.ask<ShortcutCenterState>('shortcuts.state'),
-      client.ask<RegisteredShortcut[]>('system.shortcuts'),
-      client.ask<RegisteredAction[]>('system.actions'),
-      client.ask<PluginSnapshot[]>('system.plugins'),
+      client.ask('shortcuts.state'),
+      client.ask('system.shortcuts'),
+      client.ask('system.actions'),
+      client.ask('system.plugins'),
     ]).then(([nextState, nextShortcuts, nextActions, nextPlugins]) => {
       if (!current) return;
       setState(nextState);

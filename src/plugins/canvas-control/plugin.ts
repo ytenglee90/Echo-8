@@ -1,3 +1,5 @@
+import { lazy } from 'react';
 import { createCanvasControlPlugin } from './model.ts';
-import { CanvasControlPanel } from './ControlPanel.tsx';
+
+const CanvasControlPanel = lazy(() => import('./ControlPanel.tsx').then(module => ({ default: module.CanvasControlPanel })));
 export const canvasControlPlugin = createCanvasControlPlugin(CanvasControlPanel);

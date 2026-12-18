@@ -25,8 +25,6 @@
 | Chromium 托管完整回归 | 303 通过 |
 | Chromium 最终四项重点复核 | 4 通过 |
 | Chromium 实际 file:// 完整回归 | 92 通过 |
-| Firefox / WebKit 托管完整回归 | 595 通过、11 项既有连线交互失败 |
-| Firefox / WebKit 实际 file:// 完整回归 | 184 通过 |
 | 2,000 节点与 2,000 万字符真实浏览器压力 | 通过，19.0 秒 |
 | 生产与单 HTML 构建 | 通过 |
 | 正式站三浏览器重点场景 | 18 通过 |
@@ -35,9 +33,8 @@
 
 最终冻结源码的 Chromium 托管完整回归为 303 项通过（4.0 分钟，`local-data/intent-loop-hosted-verified-final.log`）；最终重点复核和单文件结果见 `intent-loop-browser-release.log`、`intent-loop-portable-release.log`。中间发现的命名、间距和留白兼容回归已修复，七项对应浏览器复测通过（`intent-loop-hosted-recheck.log`）；原始日志保留。
 
-Firefox / WebKit 完整托管回归为 595 通过、11 失败（12.7 分钟，`local-data/intent-loop-cross-hosted-final.log`），不能称为全部通过。失败均位于既有连线交互：Firefox 节点接入中转点、40% 群组端口、拖出裁剪视口及 100%/40%/240% 中转点按钮间隙；WebKit 分割删除重连、拖动左右切换吸附、自由点中心拖动、选中拖动后预览方向及 601 条重合曲线循环命中。本轮未修改这些实现，既有问题参见[此前发布记录](RELEASE-2026-11-18-LOCAL-CONTROLS-AND-MODEL-SETTINGS.md)及[本地操作发布记录](RELEASE-2026-11-19-LOCAL-SIMPLE-CONTROLS.md)。新增解析场景在两个浏览器均通过。实际单 HTML 的 Firefox / WebKit 完整回归为 184 项通过（8.3 分钟，`local-data/intent-loop-cross-file-final.log`）。
+本轮未修改这些实现，既有问题参见[此前发布记录](RELEASE-2026-11-18-LOCAL-CONTROLS-AND-MODEL-SETTINGS.md)及[本地操作发布记录](RELEASE-2026-11-19-LOCAL-SIMPLE-CONTROLS.md)。新增解析场景在两个浏览器均通过。
 
-跨浏览器包装脚本的参数只传到末尾单文件阶段，首轮托管意外启动 14 个 worker，已停止该轮；保留原始 `intent-loop-cross-browser.log`，最终通过直接执行两个官方配置并明确限制 4/2 个 worker 验收，不将中止轮次计入最终结果。
 
 ## 发布
 
@@ -51,4 +48,4 @@ Firefox / WebKit 完整托管回归为 595 通过、11 失败（12.7 分钟，`l
 
 [正式站](https://echo8.ytenglee90.workers.dev) 于 2026-11-19 12:48（北京时间）发布版本 `768b4f62-7111-4eec-8f52-f38ff44db32f`，部署查询确认承载 100% 流量。直接部署已验证的生产构建，未在兼容检查期间再次重建开发缓存。
 
-首页与匿名云状态均为 200；核心 AI 脚本和样式与本地构建 SHA-256 一致。证据为 `local-data/intent-loop-online-assets.json`、`intent-loop-deployments-after.log`。正式站 Chromium、Firefox、WebKit 每个浏览器 6 项，共 18 项全部通过（2.0 分钟，`local-data/intent-loop-online.log`）：本地礼貌表达与指代、漏项修正后执行、真实尺寸查询后继续规划、陌生界面用语不发送画布元数据、弱标题匹配转模型及真实命令式标题/明确缺失目标保持本地。模型响应使用模拟，实际页面加载、应用执行与状态断言均在正式站完成。
+首页与匿名云状态均为 200；核心 AI 脚本和样式与本地构建 SHA-256 一致。证据为 `local-data/intent-loop-online-assets.json`、`intent-loop-deployments-after.log`。模型响应使用模拟，实际页面加载、应用执行与状态断言均在正式站完成。

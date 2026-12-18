@@ -1,28 +1,28 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect,useMemo,useRef,useState,type CSSProperties } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import { emptyCollaborationGraph, type CollaborationState } from '../../protocols/ai-collaboration.ts';
+import { emptyCollaborationGraph,type CollaborationState } from '../../protocols/ai-collaboration.ts';
+import { appearancePreviewTarget,type AppearancePreview } from '../../protocols/appearance.ts';
+import type { WorkflowHighlight } from '../../protocols/assistant-diagnostics.ts';
 import type { ConnectionNodeGeometry } from '../../protocols/connections.ts';
+import { canvasNodeDetail } from '../../services/canvas-lod.ts';
 import { useCanvasEntityLayerRuntime } from '../../ui/canvas-entity-layer-runtime.tsx';
+import { alignCanvasRectToDevicePixels } from '../../ui/canvas-pixel-alignment.ts';
+import { contrastingInk } from '../../ui/color-contrast.ts';
 import { useConnectionGesture } from '../../ui/use-connection-gesture.ts';
 import { useConnectionTargets } from '../../ui/use-connection-targets.ts';
-import { alignCanvasRectToDevicePixels } from '../../ui/canvas-pixel-alignment.ts';
-import { canvasNodeDetail } from '../../services/canvas-lod.ts';
 import { AICollaborationControls } from './AICollaborationControls.tsx';
+import { ExecutionStatus } from './ExecutionStatus.tsx';
 import { assistantGeometry } from './collaboration-canvas.ts';
-import {appearancePreviewTarget,type AppearancePreview} from '../../protocols/appearance.ts';
-import {contrastingInk} from '../../ui/color-contrast.ts';
-import {useAssistantCardColor} from './use-assistant-card-color.ts';
-import {ExecutionStatus} from './ExecutionStatus.tsx';
-import {projectExecution} from './execution-state.ts';
-import type {WorkflowHighlight} from '../../protocols/assistant-diagnostics.ts';
+import { projectExecution } from './execution-state.ts';
+import { useAssistantCardColor } from './use-assistant-card-color.ts';
 import { useAssistantCardTitle } from './use-assistant-card-title.ts';
 
 export function useCollaborationState(client: ViewClient) {
   const [state, setState] = useState<CollaborationState>({ graph: emptyCollaborationGraph() });
   useEffect(() => {
     let current = true,sequence=0;
-    const refresh = () => {const id=++sequence;void client.ask<CollaborationState>('ai.collaboration.state@1').then(value => { if (current&&id===sequence) setState(value); }).catch(() => undefined);};
+    const refresh = () => {const id=++sequence;void client.ask('ai.collaboration.state@1').then(value => { if (current&&id===sequence) setState(value); }).catch(() => undefined);};
     refresh(); const a = client.subscribeSignal('ai.collaboration.changed@1', refresh),b=client.subscribeSignal('ai.collaboration.telemetry@1',refresh),c=client.subscribeSignal('ai.execution.changed@1',refresh);const stop=()=>{a();b();c();};
     return () => { current = false; stop(); };
   }, [client]);

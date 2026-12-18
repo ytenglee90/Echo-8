@@ -1,4 +1,4 @@
-import type { CanvasControlAction, CanvasControlPlan } from '../protocols/canvas-control.ts';
+import type { CanvasControlAction,CanvasControlPlan } from '../protocols/canvas-control.ts';
 
 const CANVAS_CONTROL_MAX_ACTIONS = 100;
 const CANVAS_CONTROL_MAX_TEXT = 100_000;

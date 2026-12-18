@@ -1,5 +1,5 @@
-import { estimateAITokens, fitRangeEndToTokenBudget } from './evidence-boundaries.ts';
-import { memoryTermOccurrences, MEMORY_STOP_TERMS } from './memory-terms.ts';
+import { estimateAITokens,fitRangeEndToTokenBudget } from './evidence-boundaries.ts';
+import { MEMORY_STOP_TERMS,memoryTermOccurrences } from './memory-terms.ts';
 
 export interface Excerpt { start: number; text: string; score: number }
 const MAX_CANDIDATES = 32;

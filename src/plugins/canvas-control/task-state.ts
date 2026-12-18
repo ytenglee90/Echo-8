@@ -1,9 +1,8 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { CanvasControlReview, CanvasControlTaskState } from '../../protocols/canvas-control.ts';
+import type { CanvasControlReview,CanvasControlTaskState } from '../../protocols/canvas-control.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import { readControlOwners, type ControlSnapshot } from './context.ts';
+import { readControlOwners,type ControlSnapshot } from './context.ts';
 import type { NativeCanvasAction } from './native-actions.ts';
-import type { AnnotationRecord } from '../../protocols/annotations.ts';
 import type { ControlArrangement } from './natural-operations.ts';
 import type { ControlRelativePlacement } from './relative-placement.ts';
 
@@ -27,9 +26,9 @@ function nodeMarker(node: ContentSummary, scope: MarkerScope): string {
 }
 export async function readTaskMarkers(context: PluginContext, ids: string[], signal?: AbortSignal, scope: MarkerScope = 'document') {
   const [nodes, owners, annotations] = await Promise.all([
-    context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: ids }, signal),
+    context.capabilities.request('content.summariesById@1', { nodeIds: ids }, signal),
     readControlOwners(context, signal),
-    ids.some(id => id.startsWith('annotation:')) ? context.capabilities.request<AnnotationRecord[]>('annotations.list@1', undefined, signal).catch(() => []) : [],
+    ids.some(id => id.startsWith('annotation:')) ? context.capabilities.request('annotations.list@1', undefined, signal).catch(() => []) : [],
   ]);
   const markers: Record<string, string> = Object.fromEntries(ids.map(id => [id, 'absent']));
   const labels: Record<string, string> = {};

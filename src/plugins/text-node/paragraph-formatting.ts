@@ -1,6 +1,6 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import { PARAGRAPH_FORMAT_FIELDS, type TextDocumentFormat, type TextFormatScope } from '../../protocols/formatting.ts';
-import { CHUNK_SIZE, readContentRange, type TextContentRecord } from './content-storage.ts';
+import { PARAGRAPH_FORMAT_FIELDS,type TextDocumentFormat,type TextFormatScope } from '../../protocols/formatting.ts';
+import { CHUNK_SIZE,readContentRange,type TextContentRecord } from './content-storage.ts';
 
 const PARAGRAPH_FIELDS = new Set<string>(PARAGRAPH_FORMAT_FIELDS);
 

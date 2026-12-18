@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { CameraState, CanvasZoomRequest } from '../../protocols/canvas.ts';
+import type { CameraState,CanvasZoomRequest } from '../../protocols/canvas.ts';
 import { useNonPassiveWheel } from '../../ui/use-non-passive-wheel.ts';
-import { MAX_ZOOM, MIN_ZOOM } from './surface-geometry.ts';
+import { MAX_ZOOM,MIN_ZOOM } from './surface-geometry.ts';
 
 const DEFAULT_ZOOM = 1;
 const MIN_PERCENT = MIN_ZOOM * 100;
@@ -25,7 +25,7 @@ export function CanvasToolbarStatus({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<CameraState>('canvas.camera@1').then((next) => {
+    void client.request('canvas.camera@1').then((next) => {
       if (!current) return;
       setCamera(next);
       if (!editing) setDraft(String(Math.round(next.zoom * 100)));

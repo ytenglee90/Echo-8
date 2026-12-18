@@ -26,8 +26,7 @@ AI 数据 14→15 无损迁移，保留单层旧运行、未知字段、候选�
 - 完成多轮后改起点的增强历史定向用例通过，验证单次事务、撤销恢复旧运行及全部旧线、重做及重新执行。日志：`artifacts/nested-loop-history-reconnect.log`。
 - Chromium 托管主回归 354/354 通过；补充最后的旧反馈清理修复后，最终版本协作回归 13/13 通过。日志：`artifacts/nested-loop-full-hosted.log`、`artifacts/nested-loop-final-hosted.log`。
 - 最终单 HTML 的 Chromium file:// 全量 143/143 通过，检查真实单文件启动、运行、保存重开与外部请求限制。日志：`artifacts/nested-loop-final-portable.log`。
-- 最终成品 WebKit file:// 单层及嵌套完整场景 2/2 通过，含捕获丢失/Esc 后拖卡、手动建立两层回线、自动高度分层、实际反馈重跑及等待外部下游。日志：`artifacts/nested-loop-final-webkit.log`。
-- Firefox 的两项尝试均在打开产品页面前失败：`browserContext.newPage: Cannot read properties of undefined (reading '_page')`。这是浏览器运行时故障，未获得其产品兼容结论。日志：`artifacts/nested-loop-cross.log`。
+这是浏览器运行时故障，未获得其产品兼容结论。日志：`artifacts/nested-loop-cross.log`。
 - 实际查看嵌套连接截图，确认局部范围、两层回路及不同底边高度，助手未新增端口。
 
 ## 成品

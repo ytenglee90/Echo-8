@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { WritableStoreDomain } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
-import type { WritableStoreDomain } from '../src/core/contracts.ts';
 
 for (const domain of ['document', 'workspace'] satisfies WritableStoreDomain[]) {
   test(`a ${domain} namespace collision leaves no partial ownership claims`, () => {

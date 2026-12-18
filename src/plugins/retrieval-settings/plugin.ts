@@ -1,4 +1,6 @@
+import { lazy } from 'react';
 import { createRetrievalSettingsPlugin } from './model.ts';
-import { RetrievalSettingsPanel } from './RetrievalSettingsPanel.tsx';
+
+const RetrievalSettingsPanel = lazy(() => import('./RetrievalSettingsPanel.tsx').then(module => ({ default: module.RetrievalSettingsPanel })));
 
 export const retrievalSettingsPlugin = createRetrievalSettingsPlugin(RetrievalSettingsPanel);

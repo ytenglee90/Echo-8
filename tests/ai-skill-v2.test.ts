@@ -1,27 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import {createSkillBundle,createStandardSkillBundle,ensureSkillLayout,updateSkillHeader,updateSkillBody,readSkillHeaderFields,validateSkillLayout,renameSkillResource} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {protectedSkillFiles,skillFileTree} from '../src/plugins/ai-assistant/skill-file-tree.ts';
-import {requiredSkillResources} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {readSkillImport,skillExportArtifact} from '../src/plugins/ai-assistant/skill-file-import.ts';
-import {validateSkillFiles} from '../src/plugins/ai-assistant/skill-package-format.ts';
-import {parseStandardSkill} from '../src/plugins/ai-assistant/skill-package-format.ts';
-import {parsePersonalSkillPackages} from '../src/plugins/ai-assistant/skill-package-persistence.ts';
-import {parseToolsAccess} from '../src/plugins/ai-assistant/tools-access.ts';
-import {assistantTools} from './fixtures/assistant-tools.ts';
-import type {AIGenerateRequest,AIGenerateResult} from '../src/protocols/ai.ts';
-import type {AISkillDescriptor,AISkillExport} from '../src/protocols/ai-skills.ts';
-import type {CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {AIExecutionView} from '../src/protocols/ai-execution.ts';
-import type {ProjectSource} from '../src/protocols/files.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createSkillBundle,createStandardSkillBundle,ensureSkillLayout,readSkillHeaderFields,renameSkillResource,requiredSkillResources,updateSkillBody,updateSkillHeader,validateSkillLayout } from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { readSkillImport,skillExportArtifact } from '../src/plugins/ai-assistant/skill-file-import.ts';
+import { protectedSkillFiles,skillFileTree } from '../src/plugins/ai-assistant/skill-file-tree.ts';
+import { parseStandardSkill,validateSkillFiles } from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { parsePersonalSkillPackages } from '../src/plugins/ai-assistant/skill-package-persistence.ts';
+import { parseToolsAccess } from '../src/plugins/ai-assistant/tools-access.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AIExecutionView } from '../src/protocols/ai-execution.ts';
+import type { AISkillDescriptor,AISkillExport } from '../src/protocols/ai-skills.ts';
+import type { AIGenerateRequest,AIGenerateResult } from '../src/protocols/ai.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import { assistantTools } from './fixtures/assistant-tools.ts';
 
 async function harness(t:{after(fn:()=>Promise<void>):void},generate:(request:AIGenerateRequest)=>Promise<AIGenerateResult>=async()=>({text:'# 真实成果\n完成当前任务。',provider:'fixture',model:'fixture',finishReason:'stop'})){
  const fixture={manifest:defineManifest('v2-fixture','fixture',{providesCapabilities:['ai.generate@1']}),start(c:import('../src/core/contracts.ts').PluginContext){c.capabilities.provide<AIGenerateRequest>({key:'ai.generate@1',invoke:generate});}};
@@ -107,14 +105,14 @@ test('the unified skill template always shows empty standard folders without cha
  assert.deepEqual(source,[{path:'scripts/check.js',text:'retained'},{path:'assets',text:'an existing root file'}]);
 });
 
-test('personal payload 9 restores standard skills, reads legacy payloads and rejects downgrade or unknown layouts',async t=>{
+test('personal payload 9 restores current standard skills and rejects every retired schema or unknown layout',async t=>{
  const h=await harness(t),bundle=createStandardSkillBundle('persist-standard','标准恢复','保存与恢复');
  const saved=await h.dispatch<AISkillDescriptor>('ai.skills.saveBundle@1',{version:1,...bundle});
  const records=h.kernel.store.snapshot().workspace.namespaces.aiSkillPackages!;
  const restored=parsePersonalSkillPackages(JSON.stringify({version:9,records}));
  assert.deepEqual((restored[saved.id] as {files:unknown}).files,[]);
- assert.throws(()=>parsePersonalSkillPackages(JSON.stringify({version:8,records})),/版本 9/);
- assert.deepEqual(Object.keys(parsePersonalSkillPackages('{"version":8,"records":{}}')),[]);
+ assert.throws(()=>parsePersonalSkillPackages(JSON.stringify({version:8,records})),/版本未知/);
+ assert.throws(()=>parsePersonalSkillPackages('{"version":8,"records":{}}'),/版本未知/);
  assert.throws(()=>ensureSkillLayout({...bundle,markdown:bundle.markdown.replace('echo8-layout: "2"','echo8-layout: "99"')}),/未知/);
 });
 

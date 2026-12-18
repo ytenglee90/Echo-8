@@ -1,9 +1,9 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
+import { assistantConnectionMeaningV1 } from './assistant-connection-contract.ts';
 import type { CanvasContextRequest } from './canvas.ts';
+import type { ConnectionLoopControl } from './connection-control.ts';
 import type { MessageContract as CapabilityContract } from './messages.ts';
-import type {ConnectionLoopControl} from './connection-control.ts';
-import {assistantConnectionMeaningV1} from './assistant-connection-contract.ts';
-export {isConnectionLoopControl,connectionExecutionControl,type ConnectionLoopControl} from './connection-control.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
+export { connectionExecutionControl,isConnectionLoopControl,type ConnectionLoopControl } from './connection-control.ts';
 
 export const MAX_CONNECTION_LABEL_LENGTH = 200;
 export const DEFAULT_CONNECTION_LABEL_WIDTH = 180;
@@ -461,3 +461,4 @@ export function connectionHorizontalSides(connection: Pick<ConnectionRecord, 'fr
 /** Logical relationships contracted through connection-owned routing vertices. Geometry never chooses direction. */
 export interface ConnectionLogicalGraph {version:1;links:Array<{id:string;from:ConnectionEndpoint;to:ConnectionEndpoint;relation:'flow'|'insert';segments:string[]}>}
 declare module './messages.ts' {interface ApplicationCapabilityMap {'connections.logicalGraph@1':MessageContract<undefined,ConnectionLogicalGraph>}}
+export const CONNECTION_DATA_VERSION = 19;

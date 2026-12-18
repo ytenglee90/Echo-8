@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {workflowHarness,workflowTask,generated} from './helpers/workflow-harness.ts';
+import { generated,workflowHarness,workflowTask } from './helpers/workflow-harness.ts';
 
 for(const mode of ['valid','fabricated-quote','outside-prose'] as const)test(`evidence report fence normalization preserves strict ${mode} validation`,async t=>{
   let sourceId='';

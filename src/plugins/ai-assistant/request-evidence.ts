@@ -1,9 +1,9 @@
-import type { AIChatMessage, AIPreparedContext, AIPreparedSource } from '../../protocols/ai.ts';
-import { deniesCanvasCapability } from '../../services/canvas-capabilities.ts';
+import type { AIChatMessage,AIPreparedContext,AIPreparedSource } from '../../protocols/ai.ts';
 import { isFocusedCanvasContentTask } from '../../services/ai-task-route.ts';
-import { extractTerms } from './memory-terms.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
+import { deniesCanvasCapability } from '../../services/canvas-capabilities.ts';
 import { longConversationMessage } from './conversation-excerpts.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { extractTerms } from './memory-terms.ts';
 
 function packConversation(messages: Array<AIChatMessage & { role: 'user' | 'assistant' }>, budget: number) {
   if (messages.length <= 32) return messages;

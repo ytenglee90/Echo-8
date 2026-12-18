@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { AIRequestInspectionState } from '../../protocols/ai-request-inspection.ts';
 import { IconButton } from '../../ui/Icon.tsx';
@@ -9,7 +9,7 @@ export function AIRequestInspectionDialog({ client }: { client: ViewClient }) {
   const [state, setState] = useState<AIRequestInspectionState>();
   useEffect(() => {
     let current = true;
-    const refresh = () => void client.ask<AIRequestInspectionState | undefined>('ai.request.inspection@1').then(next => { if (current) setState(next); }).catch(() => undefined);
+    const refresh = () => void client.ask('ai.request.inspection@1').then(next => { if (current) setState(next); }).catch(() => undefined);
     refresh();
     const stop = client.subscribeSignal('ai.request.inspection.changed@1', refresh);
     return () => { current = false; stop(); };

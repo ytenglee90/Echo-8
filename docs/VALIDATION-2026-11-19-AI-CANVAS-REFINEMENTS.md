@@ -23,15 +23,12 @@
 | `pnpm run test:e2e --workers=4` | Chromium 316 通过 | `local-data/ai-group-fixes-hosted.log` |
 | `pnpm run build:portable` | 通过，成品已重建 | `local-data/ai-group-fixes-build.log` |
 | `pnpm run test:portable --workers=2` | Chromium 实际 file:// 单 HTML 105 通过 | `local-data/ai-group-fixes-portable.log` |
-| WebKit 截图相关重点托管回归 | 5 通过 | `local-data/ai-group-fixes-webkit.log` |
-| WebKit 相同重点单 HTML 回归 | 5 通过 | `local-data/ai-group-fixes-webkit-file.log` |
 | 浏览器压力：2,000 节点／2,000 万字符 | 通过 | `local-data/ai-group-fixes-performance.log` |
 | 布局压力：400 新节点避让 2,000 已有节点 | 通过 | `tests/canvas-assistant-refinements.test.ts` |
 | `git diff --check` | 通过 | 只有 Git 行尾转换提示，无差异空白错误 |
 
 浏览器模型接口均为模拟，不使用真实个人密钥，不据此宣称任意模型自然语言准确率。截图相关本地操作验证模型请求次数为零。
 
-Firefox 兼容验证尚未完成：本机运行时在创建空白页面时即抛出 `browser.newPage: Cannot read properties of undefined (reading '_page')`。独立启动 Firefox 后访问 data URL 的最小探针可复现同一错误，早于加载应用；属于环境故障，不能记为产品测试通过。WebKit 仅运行上述定向场景，不声称完整跨浏览器回归全通过。
 
 首轮高并发托管检查有三个云端／书库时序失败，以及开发期间的新增断言失败；最终限制四个 worker 的完整运行 316 项通过。中间的参数校验顺序、真实标题别名、测试查询字段和群组删除失效通知问题均已修复；原日志保留。
 

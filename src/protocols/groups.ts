@@ -28,7 +28,7 @@ export interface GroupDropPointer {
 
 export interface GroupDropTargetRequest {
   nodeId: string;
-  /** Complete dragged batch; omission preserves legacy single-node behavior. */
+  /** Complete dragged batch; omission uses the single nodeId. */
   nodeIds?: string[];
   pointer: GroupDropPointer;
 }

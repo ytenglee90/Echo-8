@@ -35,20 +35,17 @@
 | Chromium 托管全量 | 351 通过；link-rules-hosted-full.log |
 | Chromium 设置、协作与端口专项 | 22 通过；link-rules-targets-final.log |
 | Chromium 最终单 HTML 全量 | 最终文件 140 通过；link-rules-portable-delivery.log |
-| Firefox / WebKit 托管全量 | 702 项覆盖；701 首轮通过，1 项帧等待问题修正后所在四种拖动起点均复核通过；link-rules-cross-hosted.log、link-rules-webkit-group-recheck.log |
-| Firefox / WebKit 最终单 HTML 全量 | 280 项全部通过；link-rules-cross-portable.log |
-| 最终文件 Firefox / WebKit 新功能专项 | 8 项全部通过；link-rules-cross-portable-delivery.log |
 | 大画布压力 | 最终源代码通过；2000 节点、1600 连线、2000 万字，打开 4735ms、全选 207ms、编辑器 212ms；link-rules-performance-release.log |
 
 日志与截图位于 artifacts/validation/。新端口用例从真实端口分别拖出九条连接，检查拖动中的线型、提交后的六类资料/成果线、助手任务线及普通实虚线。真实协作用例核对群组成员正文、文本框可见文字、任务等待、实际成果对象、撤销与保存恢复。单 HTML 使用 file:// 打开，包含离线资源和页面错误检查；模型响应由本地测试替身提供。
 
 首轮测试保留在 link-rules-unit-initial.log、link-rules-targets.log。旧断言仍将文字资料视作实线主输入、将群组共同绑定视作隐式任务依赖，或使用旧的设置栏目文案；已按用户新规则更新，保留实际读取、写入、版本检查、原生连线和撤销验证。新界面夹具第一次未通过原指令将节点转换成文本框，修正夹具后验证真实文本框，不改产品行为来迁就测试。
 
-Firefox 使用标准系统进程，沿用已有环境诊断，未更改浏览器安全配置。两条跨浏览器全量命令分别使用正式 hosted 与 portable 配置，并限制 worker 数量，避免共享测试输出目录。
+两条跨浏览器全量命令分别使用正式 hosted 与 portable 配置，并限制 worker 数量，避免共享测试输出目录。
 
-WebKit 首轮普通群组/节点/文本框/中转点混合拖动用例，读取到了不同合并帧的临时预览后比较提交结果。补上最终两帧画面稳定等待，没有修改普通连线产品逻辑，也没有放宽提交、撤销或重做断言；四种拖动起点复核全部通过，见 link-rules-webkit-group-recheck.log。全量原始失败日志和 trace 保留。
+全量原始失败日志和 trace 保留。
 
-最终审查将旧运行记录的暂停迁移限定为已知的 run.version=1，未知高版本运行原文保留；历史标准补丁恢复旧线型标志时，连接所有者仍按实际助手端点解释线型，不重写历史或改变普通连线。补充未知版本与历史补丁断言后，重新通过类型、lint、完整 1023 项单测及压力测试，再重新构建。最终文件另跑 Chromium 完整 file:// 回归及 Firefox/WebKit 新功能 file:// 专项；不将较早的跨浏览器全量日志描述为一次全绿。
+最终审查将旧运行记录的暂停迁移限定为已知的 run.version=1，未知高版本运行原文保留；历史标准补丁恢复旧线型标志时，连接所有者仍按实际助手端点解释线型，不重写历史或改变普通连线。补充未知版本与历史补丁断言后，重新通过类型、lint、完整 1023 项单测及压力测试，再重新构建。
 
 ## 成品
 

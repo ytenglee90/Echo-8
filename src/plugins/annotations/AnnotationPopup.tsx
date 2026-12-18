@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { AnnotationOpenState, AnnotationRecord } from '../../protocols/annotations.ts';
+import type { AnnotationOpenState,AnnotationRecord } from '../../protocols/annotations.ts';
 import { FloatingPanel } from '../../ui/FloatingPanel.tsx';
 import { IconButton } from '../../ui/Icon.tsx';
 import { ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
@@ -45,7 +45,7 @@ export function AnnotationPopup({
   }, []);
 
   const refresh = () => {
-    void client.request<AnnotationState>('annotations.state@1').then((next) => {
+    void client.request('annotations.state@1').then((next) => {
       if (!mounted.current) return;
       setState(next);
       const record = next.open ? next.records.find((item) => item.id === next.open?.id) : undefined;

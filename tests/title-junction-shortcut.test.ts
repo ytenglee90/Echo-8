@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { isTitleConnection, type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { isTitleConnection,type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 
 test('title toggle connects either selection order to a dashed junction, keeps solid links and supports undo', async () => {
   const source = 'core.test', kernel = new ApplicationKernel([textNodePlugin, createSelectionPlugin(), createConnectionsPlugin()]); await kernel.start();

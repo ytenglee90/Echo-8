@@ -1,60 +1,21 @@
 import { createId, isRecord, type PluginDefinition } from '../../core/contracts.ts';
-import {providerConfigurationFingerprint} from './configuration-identity.ts';
-import type {
-  AIGenerateRequest,
-  AIGenerateResult,
-  AIGenerateStream,
-  AIProviderCatalog,
-  AIProviderInfo,
-} from '../../protocols/ai.ts';
+import type { AIProviderConfiguration, AIProviderPanelState, AIProviderPreferences, AIProviderProfile, AIProviderProfileState } from '../../protocols/ai-provider-requests.ts';
+import type { AIRequestIdentity, AIRequestSnapshot } from '../../protocols/ai-request-inspection.ts';
+import { AI_USAGE_CHANGED } from '../../protocols/ai-usage.ts';
+import type { AIGenerateRequest, AIGenerateResult, AIGenerateStream, AIProviderCatalog, AIProviderInfo } from '../../protocols/ai.ts';
 import type { FileReadWriteTarget } from '../../protocols/files.ts';
-import { canReusePersistedFileHandle } from '../../services/native-file-permission.ts';
-import {
-  isOptionalProfileIdPayload,
-  isPersonalConnections,
-  resolveProfile,
-  type PersonalConnectionsPayload,
-  isRequiredProfileIdPayload,
-  isSessionKeyPayload,
-  type ProfileIdPayload,
-  type SessionKeyPayload,
-} from '../../services/provider-profile-payloads.ts';
-import { defineManifest } from '../manifest.ts';
+import { SEMANTIC_PROVIDER_CHANGED_SIGNAL, SEMANTIC_PROVIDER_COMMANDS, SEMANTIC_PROVIDER_PERSONAL_QUERY, SEMANTIC_PROVIDER_STATE_QUERY, type SemanticAPIStyle, type SemanticAuthentication, type SemanticProviderPersonalConnections, type SemanticProviderProfile } from '../../protocols/semantic.ts';
+import type { PersonalConnectionsPayload, ProfileIdPayload, SessionKeyPayload } from '../../protocols/shared-requests.ts';
 import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
+import { canReusePersistedFileHandle } from '../../services/native-file-permission.ts';
+import { isOptionalProfileIdPayload, isPersonalConnections, isRequiredProfileIdPayload, isSessionKeyPayload, resolveProfile } from '../../services/provider-profile-payloads.ts';
+import { defineManifest } from '../manifest.ts';
+import { providerConfigurationFingerprint } from './configuration-identity.ts';
+import { buildProviderRequest, fetchWithInitialRetry, parseCompletion, parseGeminiCompletion, providerTokenUsage, readCompletionEvents, readLimitedJson, validateGenerateRequest, webSearchCatalogFields } from './provider-transport.ts';
 import { AIRequestTraceBuffer } from './request-trace.ts';
+import type { AIProviderProfileDraft } from './types.ts';
 import { AIUsageLedger } from './usage-ledger.ts';
 import { observeProviderUsage } from './usage-observer.ts';
-import { AI_USAGE_CHANGED } from '../../protocols/ai-usage.ts';
-import type { AIRequestIdentity, AIRequestSnapshot } from '../../protocols/ai-request-inspection.ts';
-import {
-  SEMANTIC_PROVIDER_CHANGED_SIGNAL,
-  SEMANTIC_PROVIDER_COMMANDS,
-  SEMANTIC_PROVIDER_PERSONAL_QUERY,
-  SEMANTIC_PROVIDER_STATE_QUERY,
-  type SemanticAPIStyle,
-  type SemanticAuthentication,
-  type SemanticProviderPersonalConnections,
-  type SemanticProviderProfile,
-} from '../../protocols/semantic.ts';
-import type {
-  AIProviderConfiguration,
-  AIProviderPanelState,
-  AIProviderPreferences,
-  AIProviderProfile,
-  AIProviderProfileDraft,
-  AIProviderProfileState,
-} from './types.ts';
-import {
-  buildProviderRequest,
-  fetchWithInitialRetry,
-  parseCompletion,
-  parseGeminiCompletion,
-  providerTokenUsage,
-  readCompletionEvents,
-  readLimitedJson,
-  validateGenerateRequest,
-  webSearchCatalogFields,
-} from './provider-transport.ts';
 
 export const AI_PROVIDER_NAMESPACE = 'aiProvider';
 const DEFAULT_PREFERENCES: AIProviderPreferences = {
@@ -113,15 +74,19 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
         'aiProvider.state',
         SEMANTIC_PROVIDER_STATE_QUERY,
         SEMANTIC_PROVIDER_PERSONAL_QUERY,
-        'system.preferences.get',
+        'system.preferences.read@1',
       ],
       providesCapabilities: ['ai.provider.admission@1','ai.generate@1', 'ai.generate.stream@1', 'ai.provider.info@1', 'ai.provider.catalog@1', 'ai.provider.requestTrace@1','ai.provider.requestTrace@2', 'ai.provider.taskUsage@1'],
       ui: ['ai-provider.settings', 'ai-provider.semantic-settings'],
+      actions: ['ai-provider.open-action'],
+      shortcuts: ['ai-provider.open-shortcut'],
       permissions: [
         'store.own.read',
         'store.own.write',
         'ui.ai-settings.contribute',
         'ui.right.contribute',
+        'ui.action.register',
+        'ui.shortcut.register',
         'network.ai.generate',
         'network.origin.manage',
         'preferences.manage',
@@ -129,6 +94,15 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
     }),
 
     start(context) {
+      context.ui.action({
+        id: 'ai-provider.open-action',
+        localTool: { version: 1, effect: 'workspace', resultMode: 'returned', inputSchema: { type: 'null' } },
+        label: '配置 AI 模型连接与密钥', command: 'aiProvider.open@1', category: '设置',
+        keywords: ['模型', '平台', '接口', '密钥', 'KEY', 'endpoint', 'API'], priority: 70,
+      });
+      context.ui.shortcut({
+        id: 'ai-provider.open-shortcut', chord: 'mod+alt+m', command: 'aiProvider.open@1', label: '配置 AI 模型连接与密钥',
+      });
       const requestTrace = new AIRequestTraceBuffer();
       const usageLedger = new AIUsageLedger(() => context.signals.emit(AI_USAGE_CHANGED));
       context.events.subscribe('document.replaced', () => usageLedger.clear());
@@ -152,16 +126,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
         const stored = normalizeConfiguration(
           context.store.readValue(AI_PROVIDER_NAMESPACE, 'configuration'),
         );
-        if (stored.profiles.length > 0) return stored;
-        const legacy = normalizePreferences(context.store.readValue(AI_PROVIDER_NAMESPACE, 'preferences'));
-        if (!legacy.endpoint && !legacy.model) return stored;
-        const profile: AIProviderProfile = {
-          id: 'legacy-default',
-          label: '默认连接',
-          platform: 'OpenAI 兼容',
-          ...legacy,
-        };
-        return { profiles: [profile], activeProfileId: profile.id };
+        return stored;
       };
       const syncApprovedOrigins = (configuration = readConfiguration()) => {
         context.network.configureOrigins(configuration.profiles.map((profile) => profile.endpoint));
@@ -203,7 +168,7 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
       );
       const writePersonalBackupNow = async () => {
         if (!personalBackupHandle) return { saved: false, reason: 'unbound' as const };
-        const semantic = await context.queries.ask<SemanticProviderPersonalConnections>(
+        const semantic = await context.queries.ask(
           SEMANTIC_PROVIDER_PERSONAL_QUERY,
         ).then((value) => {
           lastSemanticConnections = value;
@@ -590,15 +555,17 @@ export function createAIProviderPlugin(panel?: unknown, semanticPanel?: unknown)
           priority: 85.5,
         });
       }
-      void context.queries.ask<unknown>('system.preferences.get', { key: PERSONAL_CONNECTIONS_KEY })
+      void context.queries.ask('system.preferences.read@1', { key: PERSONAL_CONNECTIONS_KEY }).then(receipt => receipt.value)
         .then((value) => {
           if (isPersonalConnections(value)) {
-            return context.commands.dispatch('aiProvider.restorePersonal', value);
+            return context.commands.dispatch('aiProvider.restorePersonal', {
+              configuration: normalizeConfiguration(value.configuration), apiKeys: value.apiKeys,
+            });
           }
           return undefined;
         })
         .catch((error) => context.diagnostics.warn('读取本机 AI 连接失败', error));
-      void context.queries.ask<unknown>('system.preferences.get', { key: PERSONAL_BACKUP_HANDLE_KEY })
+      void context.queries.ask('system.preferences.read@1', { key: PERSONAL_BACKUP_HANDLE_KEY }).then(receipt => receipt.value)
         .then(async (value) => {
           if (!isFileReadWriteTarget(value)) return;
           // A restored handle can be present while its browser permission is
@@ -826,15 +793,6 @@ function normalizeConfiguration(value: unknown): AIProviderConfiguration {
     ? value.activeProfileId
     : profiles[0]?.id;
   return { profiles, activeProfileId };
-}
-
-function normalizePreferences(value: unknown): AIProviderPreferences {
-  if (!isPreferences(value)) return { ...DEFAULT_PREFERENCES };
-  try {
-    return validatePreferences(value);
-  } catch {
-    return { ...DEFAULT_PREFERENCES };
-  }
 }
 
 function isPreferences(value: unknown): value is AIProviderPreferences {

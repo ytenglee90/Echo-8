@@ -1,59 +1,32 @@
-import { createId, isRecord, type PluginContext } from '../../core/contracts.ts';
-import { runWorkspacePlan } from './workspace-plan-operations.ts';
-import type {
-  AIGenerateRequest,
-  AIGenerateResult,
-  AIPreparedContext,
-  AIContextCatalogContribution,
-  AIProviderCatalog,
-} from '../../protocols/ai.ts';
+import { createId,isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../../protocols/ai.ts';
+import type { ConnectionGraphSnapshot } from '../../protocols/connections.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
-import type { ConnectionGraphSnapshot } from '../../protocols/connections.ts';
-import type {
-  WorkspaceActionIndex,
-  WorkspacePlan,
-  WorkspacePlanStep,
-  WorkspacePlanValidation,
-} from '../../protocols/workspace-actions.ts';
+import { OPERATION_LOG_STAGE_V2,type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
+import type { WorkspacePlan,WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
+import { canvasRequestDisposition } from '../../services/ai-task-route.ts';
+import { aggregateTokenUsage,withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
 import { canvasTitleAliases } from '../../services/canvas-titles.ts';
 import { indexWorkspaceActions } from '../../services/workspace-action-index.ts';
-import {
-  isWorkspaceModelAction,
-  isWorkspaceInterfaceRequest,
-  isWorkspaceInterfaceAction,
-  workspaceActionNeedsObjects,
-} from './language/workspace-model-actions.ts';
+import { IncompleteWorkspacePlan,SEMANTIC_OBSERVATION_ACTIONS,readSemanticWorkspacePlan,semanticObservations,workspaceRequirements,type SemanticWorkspacePlan } from '../../services/workspace-semantic-plan.ts';
+import { agentBudget,agentModeInstruction } from './agent-mode.ts';
+import { agentHandoff } from './agent-run-state.ts';
+import { runAIAgent } from './agent-runtime.ts';
+import { executeLoadSkill,executeReadSkillResource,prepareAgentSkills } from './agent-skills.ts';
+import { jsonWorkflowValue,runWorkflowTool,workflowTool } from './agent-workflow-tools.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
-import { aggregateTokenUsage, withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
-import { workspaceReply } from './workspace-reply.ts';
-import { OPERATION_LOG_STAGE_V2, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
-import { canvasRequestDisposition } from '../../services/ai-task-route.ts';
-import { compileWorkspaceLanguage, workspaceNameKey } from './language/workspace-language.ts';
-import {
-  IncompleteWorkspacePlan,
-  workspaceRequirements,
-  readSemanticWorkspacePlan,
-  semanticObservations,
-  SEMANTIC_OBSERVATION_ACTIONS,
-  type SemanticWorkspacePlan,
-} from '../../services/workspace-semantic-plan.ts';
-import {
-  TEXT_COMPOSITION_ACTION,
-  readModelTextComposition,
-  type TextCompositionTask,
-} from './text-composition.ts';
-import { decomposeSemanticRequest } from './semantic-decomposition.ts';
 import { validateIntentMapping } from './language/semantic-intents.ts';
 import { preservesKnownWorkspaceActions } from './language/workspace-known-actions.ts';
-import { verifyWorkflowResult } from './workflow-verification.ts';
-import { agentBudget, agentModeInstruction } from './agent-mode.ts';
-import { prepareAgentSkills, executeLoadSkill, executeReadSkillResource } from './agent-skills.ts';
-import { continueWorkspaceExecution } from './workspace-execution-continuation.ts';
-import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
-import { runAIAgent } from './agent-runtime.ts';
+import { compileWorkspaceLanguage,workspaceNameKey } from './language/workspace-language.ts';
+import { isWorkspaceInterfaceAction,isWorkspaceInterfaceRequest,isWorkspaceModelAction,workspaceActionNeedsObjects } from './language/workspace-model-actions.ts';
+import { decomposeSemanticRequest } from './semantic-decomposition.ts';
+import { TEXT_COMPOSITION_ACTION,readModelTextComposition,type TextCompositionTask } from './text-composition.ts';
 import { turnAssembly } from './turn-route.ts';
-import { agentHandoff } from './agent-run-state.ts';
+import { verifyWorkflowResult } from './workflow-verification.ts';
+import { continueWorkspaceExecution } from './workspace-execution-continuation.ts';
+import { runWorkspacePlan } from './workspace-plan-operations.ts';
+import { workspaceReply } from './workspace-reply.ts';
 
 export interface WorkspaceModelResult extends AIGenerateResult { composition?: TextCompositionTask; incomplete?: boolean }
 
@@ -66,7 +39,7 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
   onWorkspacePlan?: (plan: WorkspacePlan) => void, allowTextComposition = false,
   onReceipt?: (name: string, status: 'queried' | 'pending' | 'applied' | 'failed', message: string) => Promise<void>, verifyCompleted = false): Promise<WorkspaceModelResult> {
   signal.throwIfAborted();
-  const providers = await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1', undefined, signal).catch(() => { signal.throwIfAborted(); return undefined; });
+  const providers = await context.capabilities.request('ai.provider.catalog@1', undefined, signal).catch(() => { signal.throwIfAborted(); return undefined; });
   const selectedProvider = providers?.options.find(option => option.id === (prepared.providerProfileId ?? providers.activeId));
   if (!selectedProvider?.configured) return { text: '这项操作需要模型进一步解析。请先配置或选择模型，或补充明确的对象与改法；画布尚未修改。',
     provider: 'local', model: '解析待配置', usage: { inputTokens: 0, outputTokens: 0 }, incomplete: true };
@@ -84,15 +57,15 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
     ? [TEXT_COMPOSITION_ACTION.id] : knownSteps.get(req.id)!.map(step => step.action)]));
   const interfaceOnly = isWorkspaceInterfaceRequest(prepared.prompt);
   const [index, currentSelection] = await Promise.all([
-    context.queries.ask<WorkspaceActionIndex>('workspace.actions@1'),
-    interfaceOnly ? Promise.resolve({ ids: [] as string[] }) : context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal),
+    context.queries.ask('workspace.actions@1'),
+    interfaceOnly ? Promise.resolve({ ids: [] as string[] }) : context.capabilities.request('selection.read@1', undefined, signal),
   ]);
   const selection = { ids: interfaceOnly ? [] : prepared.selectionAtSend ?? currentSelection.ids };
   const [nodes, groups, graph, catalogs] = await Promise.all([
-    interfaceOnly ? Promise.resolve([]) : context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal),
-    interfaceOnly ? Promise.resolve([]) : context.capabilities.request<GroupRecord[]>('groups.list@1', undefined, signal).catch(() => []),
-    interfaceOnly ? Promise.resolve(undefined) : context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1', undefined, signal).catch(() => undefined),
-    interfaceOnly ? Promise.resolve([]) : context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1', undefined, signal),
+    interfaceOnly ? Promise.resolve([]) : context.capabilities.request('content.summaries@1', undefined, signal),
+    interfaceOnly ? Promise.resolve([]) : context.capabilities.request('groups.list@1', undefined, signal).catch(() => []),
+    interfaceOnly ? Promise.resolve(undefined) : context.capabilities.request('connections.graph@1', undefined, signal).catch(() => undefined),
+    interfaceOnly ? Promise.resolve([]) : context.capabilities.requestAll('context.catalog@1', undefined, signal),
   ]);
   const actions = allowTextComposition ? [TEXT_COMPOSITION_ACTION] : index.actions.filter(action => isWorkspaceModelAction(action) && (!interfaceOnly || isWorkspaceInterfaceAction(action)));
   if (!actions.length) throw new Error('当前没有可用于模型解析的工作区动作，请启用所需插件。');
@@ -176,7 +149,7 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
     ] };
     if (estimateAITokens(selector.messages.map(message => message.content).join('\n')) + selector.maxOutputTokens > budget) throw new Error('当前模型上下文不足以读取动作索引，请选择上下文更大的模型。尚未调用模型。');
     const selectedTool = await runWorkflowTool(context, prepared, selector, async active => {
-      const chosen = await context.capabilities.request<AIGenerateResult>('ai.generate@1', active, signal);
+      const chosen = await context.capabilities.request('ai.generate@1', active, signal);
       selectorUsage = withTokenUsageEstimates(chosen.usage, estimateAITokens(JSON.stringify(active.messages)), estimateAITokens(chosen.text + JSON.stringify(chosen.toolCalls ?? [])));
       return chosen;
     }, signal, { budget: workflowBudget, native, legacy: jsonWorkflowValue,
@@ -241,7 +214,7 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
     skillMessages.filter(message => message.role === 'system').map(message => message.content).join('\n') }, request.messages[1]!] };
   const retry = (id: string, error: string) => ({ messages: [{ role: 'tool' as const, toolCallId: id, content: JSON.stringify({ error, applied: false }) }], progress: false });
   return await runAIAgent<WorkspaceModelResult>(context, prepared, agentRequest, async active => {
-    const response = await context.capabilities.request<AIGenerateResult>('ai.generate@1', active, signal);
+    const response = await context.capabilities.request('ai.generate@1', active, signal);
     usages.push(withTokenUsageEstimates(response.usage, estimateAITokens(JSON.stringify(active.messages)) + estimateAITokens(JSON.stringify(active.tools ?? [])), estimateAITokens(response.text + JSON.stringify(response.toolCalls ?? []))));
     return response;
   }, signal, { budget: workflowBudget,
@@ -334,9 +307,9 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
       const ids = [...dependencies];
       const membershipOnly = !observedDependencies.size && steps.every(step => step.action === 'group.add' || step.action === 'group.remove');
       const [liveNodes, liveGroups, liveGraph] = await Promise.all([
-        context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: ids.filter(id => nodeIds.has(id)) }, signal),
-        ids.some(id => visibleGroups.some(group => group.id === id)) ? context.capabilities.request<GroupRecord[]>('groups.list@1', undefined, signal) : Promise.resolve(groups),
-        ids.some(id => visibleEdges.some(edge => edge.id === id)) ? context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1', undefined, signal) : Promise.resolve(graph),
+        context.capabilities.request('content.canvasSummariesById@1', { nodeIds: ids.filter(id => nodeIds.has(id)) }, signal),
+        ids.some(id => visibleGroups.some(group => group.id === id)) ? context.capabilities.request('groups.list@1', undefined, signal) : Promise.resolve(groups),
+        ids.some(id => visibleEdges.some(edge => edge.id === id)) ? context.capabilities.request('connections.graph@1', undefined, signal) : Promise.resolve(graph),
       ]);
       const mark = (id: string, ns: ContentSummary[], gs: GroupRecord[], edges: ConnectionGraphSnapshot['connections']) => {
         const node = ns.find(node => node.id === id);
@@ -351,7 +324,7 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
       }
     }
     const usesSelection = /选中|选区|这些|这[两三几]张/u.test(prepared.prompt);
-    const liveSelection = interfaceOnly ? currentSelection : await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+    const liveSelection = interfaceOnly ? currentSelection : await context.capabilities.request('selection.read@1', undefined, signal);
     if (usesSelection && (selection.ids.length !== liveSelection.ids.length || selection.ids.some((id, i) => id !== liveSelection.ids[i]))) {
       throw new Error('发送后的选区已变化，请重新发送以确认目标。');
     }
@@ -422,11 +395,11 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
       trace('completed', { reason: 'model-plan', actionIds: [TEXT_COMPOSITION_ACTION.id], matched: task.sourceIds?.length });
       return { messages: [], progress: true, terminal: { ...response, toolCalls: undefined, usage, composition: task } };
     }
-    const liveRevision = await context.queries.ask<{ revision: number }>('system.document.revision');
+    const liveRevision = await context.queries.ask('system.document.revision');
     const plan: WorkspacePlan = { version: 1, id: createId('semantic'), steps,
       ...(!interfaceOnly ? { constraints: { documentRevision: liveRevision.revision } } : {}) };
     if (parsed.phase === 'observe') plan.constraints = { ...plan.constraints, effectScope: 'read-only' };
-    const validation = await context.queries.ask<WorkspacePlanValidation>('workspace.plan.validate@1', plan);
+    const validation = await context.queries.ask('workspace.plan.validate@1', plan);
     signal.throwIfAborted();
     if (parsed.phase === 'observe') {
       if (steps.some(step => !SEMANTIC_OBSERVATION_ACTIONS.has(step.action)) || validation.steps.some(step => step.effect !== 'query')) throw new Error('规划查询只能读取受限公开元数据，未执行任何修改。');
@@ -470,11 +443,11 @@ export async function planWorkspaceWithModel(context: PluginContext, prepared: A
       const continued = await continueWorkspaceExecution(context, prepared, plan, receipt, allowed, objectIds, workflowBudget, signal, async () => {
         signal.throwIfAborted();
         if (plan.constraints?.documentRevision !== undefined &&
-          (await context.queries.ask<{ revision: number }>('system.document.revision')).revision !== plan.constraints.documentRevision) {
+          (await context.queries.ask('system.document.revision')).revision !== plan.constraints.documentRevision) {
           throw new Error('执行期间文档已变化，停止继续原计划');
         }
         if (usesSelection) {
-          const current = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+          const current = await context.capabilities.request('selection.read@1', undefined, signal);
           if (selection.ids.length !== current.ids.length || selection.ids.some((id, i) => current.ids[i] !== id)) throw new Error('选区已变化，停止继续原计划');
         }
       }, onReceipt, native);

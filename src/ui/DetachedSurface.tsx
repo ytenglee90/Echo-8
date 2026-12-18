@@ -1,9 +1,9 @@
 'use client';
 
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext,useEffect,useRef,useState,useSyncExternalStore,type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DetachedWindow, type DetachedWindowIntentV2, type DetachedWindowMode } from './detached-window.ts';
-import { ViewWindowContext, WindowHostContext } from './window-host.ts';
+import { DetachedWindow,type DetachedWindowIntentV2,type DetachedWindowMode } from './detached-window.ts';
+import { ViewWindowContext,WindowHostContext } from './window-host.ts';
 
 export interface DetachedSurfaceControls {
   mode: DetachedWindowMode;

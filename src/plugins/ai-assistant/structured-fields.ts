@@ -1,14 +1,12 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIInlineReference, AIPreparedSource } from '../../protocols/ai.ts';
+import type { AIContextSource,AIInlineReference,AIPreparedSource } from '../../protocols/ai.ts';
 import type { CanvasControlPlan } from '../../protocols/canvas-control.ts';
-import type { GroupRecord } from '../../protocols/groups.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import type { ContentSearchResultV2 } from '../../protocols/search.ts';
 import { yieldToMainThread } from '../../services/async-control.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
 import { readContextSource } from './context-source-reader.ts';
 import { recallConversation } from './conversation-recall.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
 
 const FIELDS = '身份|职业|年龄|外貌|动机|姓名|性格|出身|阵营|地点|时间|口头禅';
 const COMPLETE = new RegExp(String.raw`^(?:给|为)\s*(.+?组)(?:里|内|中的?)?\s*缺(?:少)?\s*(${FIELDS})\s*的(卡片?|节点|文本框)\s*(?:补上|补全|填写)\s*\2(?:[。！!])?$`, 'u');
@@ -85,7 +83,7 @@ async function prepareFieldChange(
   let candidates = scope.filter(source => explicit ? source.sourceId === explicit.sourceId : canvasTitleAliases(source.title).includes(name));
   const clarify = { clarify: '请用 @ 指定含有该字段的唯一卡片，画布尚未修改。' };
   if (!candidates.length && !explicit && task.description && scope.length) {
-    const result = await context.capabilities.request<ContentSearchResultV2>('content.search@2', {
+    const result = await context.capabilities.request('content.search@2', {
       query: task.target, nodeIds: scope.map(source => source.sourceId), matchCase: false, wholeWord: false, maxResults: 24,
     }, signal);
     if (result.truncated) return clarify;
@@ -124,7 +122,7 @@ export async function prepareStructuredFields(
     if (values.length !== 1) return ask;
     const query = values[0]!;
     if (!scope.length) return { clarify: '没有可自动读取的卡片。' };
-    const result = await context.capabilities.request<ContentSearchResultV2>('content.search@2', {
+    const result = await context.capabilities.request('content.search@2', {
       query, nodeIds: scope.map(source => source.sourceId), matchCase: true, wholeWord: false, maxResults: 24,
     }, signal);
     const byId = new Map(scope.map(source => [source.sourceId, source]));
@@ -156,7 +154,7 @@ export async function prepareStructuredFields(
       start: range.start, deleteCount: range.value.length, insert: originalValues[0]!, expectedRevision: source.revision,
     } }] } };
   }
-  const groups = task.group ? (await context.capabilities.request<GroupRecord[]>('groups.list@1', undefined, signal))
+  const groups = task.group ? (await context.capabilities.request('groups.list@1', undefined, signal))
     .filter(group => normalizeCanvasTitle(group.title) === normalizeCanvasTitle(task.group!)) : [];
   if (task.group && groups.length !== 1) return { clarify: `请指定唯一的「${task.group}」群组。` };
   const members = groups[0] && new Set(groups[0].memberIds);
@@ -164,7 +162,7 @@ export async function prepareStructuredFields(
   if (!candidates.length || candidates.length > 80) return { clarify: '请指定含有 1 至 80 张可读取卡片的群组。' };
   if (task.kind === 'age-conflicts') return checkAges(context, candidates, signal);
   if (task.presentation) {
-    const summaries = await context.capabilities.request<ContentSummary[]>('content.summariesById@1',
+    const summaries = await context.capabilities.request('content.summariesById@1',
       { nodeIds: candidates.map(item => item.sourceId) }, signal);
     const matching = new Set(summaries.filter(item => (item.presentation ?? 'card') === task.presentation).map(item => item.id));
     candidates = candidates.filter(source => matching.has(source.sourceId));

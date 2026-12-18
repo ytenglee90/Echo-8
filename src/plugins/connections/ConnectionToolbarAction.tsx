@@ -1,10 +1,8 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { ConnectionGraphSnapshot, ConnectionNodeGeometry, ConnectionTarget,ConnectionRecord } from '../../protocols/connections.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import type { SelectionSnapshot } from '../../protocols/selection.ts';
+import type { ConnectionNodeGeometry,ConnectionRecord } from '../../protocols/connections.ts';
 import { IconButton } from '../../ui/Icon.tsx';
 import { ToolbarDropdown } from '../../ui/ToolbarDropdown.tsx';
 import { connectionToolbarSelection } from './toolbar-selection.ts';
@@ -21,11 +19,11 @@ export function ConnectionToolbarAction({ client }: { client: ViewClient }) {
     let current = true;
     void (async () => {
       try {
-        const selection = await client.request<SelectionSnapshot>('selection.read@1');
+        const selection = await client.request('selection.read@1');
         const [nodes, graph, targets] = await Promise.all([
-          client.request<ContentSummary[]>('content.summariesById@1', { nodeIds: selection.ids }),
-          client.request<ConnectionGraphSnapshot>('connections.graph@1'),
-          client.requestAll<ConnectionTarget[]>('connections.targets@1'),
+          client.request('content.summariesById@1', { nodeIds: selection.ids }),
+          client.request('connections.graph@1'),
+          client.requestAll('connections.targets@1'),
         ]);
         const endpoints: ConnectionNodeGeometry[] = [...nodes, ...targets.flat(), ...graph.junctions.map(point => ({ ...point, width: 0, height: 0, kind: 'junction' as const }))];
         if (current) {setState(connectionToolbarSelection(selection.ids, graph, endpoints));setPropertyEdge(selection.ids.length===1?graph.connections.find(edge=>selection.ids.includes(edge.id)&&(edge.control||edge.from.kind==='assistant'&&edge.to.kind==='assistant')):undefined);}

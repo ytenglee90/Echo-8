@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { CloudSyncState } from '../src/cloud/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { createCloudSyncPlugin } from '../src/plugins/cloud-sync/model.ts';
-import type { CloudSyncState } from '../src/cloud/contracts.ts';
 
 test('versioned cloud Save As request opens the owned form without saving, keeps legacy sync and cleans up on stop', async () => {
   const kernel = new ApplicationKernel([createCloudSyncPlugin()]);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { CloudProjectDeleteConfirmation } from '../../cloud/contracts.ts';
 import type { ViewClient } from '../../core/contracts.ts';
 import { ConfirmationDialog } from '../../ui/ConfirmationDialog.tsx';
@@ -13,7 +13,7 @@ export function CloudProjectDeleteDialog({ client }: { client: ViewClient }) {
   useEffect(() => {
     let current = true;
     const refresh = () => {
-      void client.ask<CloudProjectDeleteConfirmation | undefined>('cloudSync.deleteConfirmation').then(
+      void client.ask('cloudSync.deleteConfirmation').then(
         (next) => {
           if (!current) return;
           setPending(next);

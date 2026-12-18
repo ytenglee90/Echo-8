@@ -1,8 +1,7 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type { CanvasControlAdmission } from '../../protocols/canvas-control.ts';
-import type { AIContextCatalogContribution } from '../../protocols/ai.ts';
 import { canvasCommandText } from '../../services/ai-task-route.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
 import { optionalControlOwner } from './context.ts';
 import type { StoredControlReview } from './task-state.ts';
 
@@ -18,7 +17,7 @@ export async function discoverControlTargets(context: PluginContext, input: Canv
 }
 
 async function findNamedNodes(context: PluginContext, command: string, signal?: AbortSignal): Promise<string[]> {
-  const catalogs = await context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1', undefined, signal).catch(optionalControlOwner);
+  const catalogs = await context.capabilities.requestAll('context.catalog@1', undefined, signal).catch(optionalControlOwner);
   const query = normalizeCanvasTitle(command);
   const matches = new Map<string, Set<string>>();
   for (const source of catalogs?.flatMap(catalog => catalog.sources) ?? []) {

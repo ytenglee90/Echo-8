@@ -1,5 +1,5 @@
 import { isRecord } from '../../core/contracts.ts';
-import type { AIChatToolCall, AIToolDefinition } from '../../protocols/ai.ts';
+import type { AIChatToolCall,AIToolDefinition } from '../../protocols/ai.ts';
 
 export interface AgentTaskPlanStep { description: string; status: 'pending' | 'in_progress' | 'completed' }
 export const AGENT_TASK_TOOLS: AIToolDefinition[] = [

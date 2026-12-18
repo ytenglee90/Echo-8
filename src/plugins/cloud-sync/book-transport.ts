@@ -1,9 +1,10 @@
-import { inspectBook, planBook, restoreBook } from '../../../cloud/data-worker/book-format.js';
-import type { CloudBootstrap, CloudProjectSummary } from '../../cloud/contracts.ts';
+import { inspectBook,planBook,restoreBook } from '../../../cloud/data-worker/book-format.js';
+import type { CloudProjectSummary } from '../../cloud/contracts.ts';
 import type { ProjectSource } from '../../protocols/files.ts';
 import type { TransactionCommitRecord } from '../../protocols/state.ts';
 
 export type BookPlan = Awaited<ReturnType<typeof planBook>>;
+export interface RemoteCloudBook { project:CloudProjectSummary; source?:ProjectSource; savedAt?:number }
 type Block = Awaited<ReturnType<typeof import('../../../cloud/data-worker/book-format.js').encodeBlock>>;
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>;
 interface Head { revision: number; rootHash: string; documentRevision: number; savedAt: number; readerId: string }
@@ -14,15 +15,17 @@ export class BookTransport {
   private plans = new Map<string, BookPlan>();
   private attempts=new Map<string,{plan:BookPlan;saveId:string;baseRevision:number;commits:string[]}>();
   private readonly request:Request;
-  private readonly formatVersion: () => number;
-  constructor(request:Request, formatVersion: () => number = () => 3) {this.request=request;this.formatVersion=formatVersion;}
+  constructor(request:Request) {this.request=request;}
 
   clear() { this.plans.clear();this.attempts.clear(); }
 
-  async bootstrap(projectId: string): Promise<CloudBootstrap | undefined> {
+  async bootstrap(projectId: string): Promise<RemoteCloudBook> {
     const prefix = `/v2/projects/${encodeURIComponent(projectId)}`;
     const response = await this.request<{ project: CloudProjectSummary; head: Head | null }>(`${prefix}/head?format=3`);
-    if (!response.head) return undefined;
+    if (!response.head) {
+      if(response.project.headRevision!==0)throw new Error('云端书籍不是当前存储格式');
+      return {project:response.project};
+    }
     const head = response.head;
     const blocks = new Map<string, Block>();
     const fetchBlocks = async (hashes: string[]) => {
@@ -45,16 +48,14 @@ export class BookTransport {
       if (!Array.isArray(root.pages) || root.pages.length > 2_000) throw new Error('云端书籍清单无效');
       await fetchBlocks(root.pages);
       const inspected = await inspectBook(head.rootHash, get, undefined, fetchBlocks);
+      if(inspected.root.formatVersion!==3)throw new Error('仅支持当前云端书籍格式');
       const missing = inspected.hashes.filter(hash => !blocks.has(hash));
       await fetchBlocks(missing);
       const source = await restoreBook(inspected, get) as ProjectSource;
       const plan = { ...inspected, blocks: new Map() } as BookPlan;
       this.plans.clear();
       this.plans.set(projectId, plan);
-      const chunks = Object.entries(source.document.namespaces.textContentChunk ?? {}).map(([id, value]) => ({ id, value }));
-      source.document.namespaces.textContentChunk = {};
-      return { project: response.project, checkpointRevision: head.revision,
-        checkpoint: { formatVersion: 1, savedAt: head.savedAt, ...source, contentChunkIds: chunks.map(chunk => chunk.id) }, chunks, operations: [] };
+      return {project:response.project,source,savedAt:head.savedAt};
     } finally {
       blocks.clear();
       await this.request(`${prefix}/reads`, json({ readerId: head.readerId }, 'DELETE')).catch(() => undefined);
@@ -78,8 +79,6 @@ export class BookTransport {
       }
     }
     const previous = this.plans.get(input.projectId);
-    const formatVersion = this.formatVersion();
-    if (previous && previous.root.formatVersion > formatVersion) throw new Error('请先升级个人数据服务，再保存这本新格式书籍');
     const incremental = previous && input.commits.length && input.commits.every(commit => commit.forward.length > 0);
     const source = uncertain ? undefined : incremental ? {
       document: { revision: input.commits.at(-1)?.documentRevision ?? previous.root.documentRevision + input.commits.filter(commit => commit.forward.some(patch => patch.domain === 'document')).length, namespaces: {} },
@@ -98,7 +97,7 @@ export class BookTransport {
       }
     };
     let plan: BookPlan;
-    try { plan = uncertain?.plan ?? await planBook(source!, incremental ? previous : undefined, patches, getBaseline, formatVersion) as BookPlan; }
+    try { plan = uncertain?.plan ?? await planBook(source!, incremental ? previous : undefined, patches, getBaseline) as BookPlan; }
     finally { baseline.clear(); }
     if (previous?.rootHash === plan.rootHash) return { revision: input.baseRevision, rootHash: plan.rootHash,
       savedAt: Date.now(), documentRevision: plan.root.documentRevision, uploadedBytes: 0, unchanged: true,acceptedIds:input.commits.map(commit=>commit.id) };
@@ -115,7 +114,7 @@ export class BookTransport {
     // from authoritative current content; never commit an incomplete manifest.
     let supply = plan.blocks;
     if (staged.missing.some(hash => !supply.has(hash))) {
-      const full = await planBook(await input.source(), undefined, undefined, undefined, formatVersion) as BookPlan;
+      const full = await planBook(await input.source()) as BookPlan;
       supply = new Map([...full.blocks, ...plan.blocks]);
       if (staged.missing.some(hash => !supply.has(hash))) throw new Error('本机保存基线已变化，请重试；修改仍保留');
     }

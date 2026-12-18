@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "exceptions": [
+    {
+      "digest": "39dab4dace8a577b25c701d41b60ee7caa581d53ecee87f096b09fd41281f1bc",
+      "members": [
+        {
+          "file": "src/server/cloud/crypto.ts",
+          "name": "base64UrlBytes"
+        },
+        {
+          "file": "cloud/data-worker/worker.js",
+          "name": "base64UrlBytes"
+        }
+      ],
+      "reason": "四行Base64解码分属独立交付的控制面和数据Worker；共享会增加源码资产与部署分发约束。",
+      "decision": "docs/ADR-0287-SCOPED-SIMILARITY-REDUCTION.md"
+    }
+  ]
+}

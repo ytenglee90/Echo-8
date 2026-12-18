@@ -1,5 +1,5 @@
 import type { NaturalCanvasOperation } from './ai-task-route.ts';
-import { connectionLabelOperation, NATURAL_QUOTED_NAME, naturalName } from './natural-canvas-rules.ts';
+import { connectionLabelOperation,NATURAL_QUOTED_NAME,naturalName } from './natural-canvas-rules.ts';
 import { workspaceRequirements } from './workspace-semantic-plan.ts';
 
 const SUBJECT = /工作区|画布|节点|卡片|正文|文本框|连接线|连线|群组|分组|编组|编辑器|编辑区|写作区|窗格|沉浸|主题|配色|工具|面板|菜单|窗口|界面|页面|标签|查找|搜索|小地图|吸附|参考线|快捷键|自动保存|书库|指令|偏好|配置|设置|插件|检索|索引|记忆中心|模型|模板|选中|选区|prompt/iu;

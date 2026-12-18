@@ -1,141 +1,138 @@
 import {
-  createId,
-  isRecord,
-  type PatchOperation,
-  type PluginContext,
+createId,
+isRecord,
+type PatchOperation,
+type PluginContext,
 } from '../../core/contracts.ts';
-import { registerTextControlPlans } from './control-plans.ts';
 import type {
-  AIContextCatalogContribution,
-  AIContextReadContribution,
-  AIContextReadRequest,
-  AIContextSearchContribution,
-  AIContextSearchRequest,
+AIContextCatalogContribution,
+AIContextReadContribution,
+AIContextReadRequest,
+AIContextSearchContribution,
+AIContextSearchRequest,
 } from '../../protocols/ai.ts';
 import type {
-  ClipboardFragment,
-  ClipboardInstantiateInput,
-  ClipboardInstantiatePlan,
+AppearanceColorContribution,
+AppearanceReadContribution,
+AppearanceReadRequest,
+AppearanceUpdatePlan,
+AppearanceUpdateRequest,
+} from '../../protocols/appearance.ts';
+import type {
+ClipboardFragment,
+ClipboardInstantiateInput,
+ClipboardInstantiatePlan,
 } from '../../protocols/clipboard.ts';
 import {
-  isAssistantContentOrigin,
-  type ContentAppendPlanRequest,
-  type ContentCatalogDelta,
-  type ContentCatalogRequest,
-  type ContentClonePlanRequest,
-  type ContentCreatePlanRequest,
-  type ContentDeltaPlanRequest,
-  type ContentMetricsRequest,
-  type ContentMetricsSnapshot,
-  type ContentMetricsSnapshotV2,
-  type ContentMetricsSnapshotV3,
-  type ContentMovePlan,
-  type ContentMovePlanRequest,
-  type ContentMutationPlan,
-  type ContentPlacementPlanRequest,
-  type ContentReadRequest,
-  type ContentReadResult,
-  type ContentRenamePlan,
-  type ContentRenamePlanRequest,
-  type ContentStorageInfo,
-  type ContentStorageInfoRequest,
-  type ContentSummariesRequest,
-  type ContentSummary,
+isAssistantContentOrigin,
+type ContentAppendPlanRequest,
+type ContentCatalogDelta,
+type ContentCatalogRequest,
+type ContentClonePlanRequest,
+type ContentCreatePlanRequest,
+type ContentCreationPlan,
+type ContentDeltaPlanRequest,
+type ContentMetricsRequest,
+type ContentMetricsSnapshot,
+type ContentMetricsSnapshotV2,
+type ContentMetricsSnapshotV3,
+type ContentMovePlan,
+type ContentMovePlanRequest,
+type ContentMutationPlan,
+type ContentPlacementPlanRequest,
+type ContentReadRequest,
+type ContentReadResult,
+type ContentRenamePlan,
+type ContentRenamePlanRequest,
+type ContentStorageInfo,
+type ContentStorageInfoRequest,
+type ContentSummariesRequest,
+type ContentSummary,
 } from '../../protocols/content.ts';
-import type {
-  ContentAnchorTransformPlan,
-  ContentAnchorTransformRequest,
-} from '../../protocols/annotations.ts';
-import type {
-  AppearanceColorContribution,
-  AppearanceReadContribution,
-  AppearanceReadRequest,
-  AppearanceUpdatePlan,
-  AppearanceUpdateRequest,
-} from '../../protocols/appearance.ts';
 import {
-  DEFAULT_TEXT_DOCUMENT_FORMAT,
-  type TextFormatSnapshot,
-  type TextFormattingRequest,
-  type TextFormattingSnapshot,
+DEFAULT_TEXT_DOCUMENT_FORMAT,
+type TextFormatSnapshot,
+type TextFormattingRequest,
+type TextFormattingSnapshot,
 } from '../../protocols/formatting.ts';
 import type {
-  ContentReplacePlan,
-  ContentReplaceRequest,
-  ContentSearchRequest,
-  ContentSearchResult,
-  ContentSearchResultV2,
-  SearchHit,
-  SearchHitV2,
+ContentReplacePlan,
+ContentReplaceRequest,
+ContentSearchRequest,
+ContentSearchResult,
+ContentSearchResultV2,
+SearchHit,
+SearchHitV2,
 } from '../../protocols/search.ts';
 import type {
-  EntityDeletePlan,
-  SelectionCatalogContribution,
+EntityDeletePlan,
+SelectionCatalogContribution,
 } from '../../protocols/selection.ts';
 import type { ContentStatistics } from '../../protocols/statistics.ts';
-import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
+import { assertNotAborted,waitForPromise,yieldToMainThread } from '../../services/async-control.ts';
 import {
-  createNodeTitleAllocator,
-  isNodeTitleTaken,
-  nodeTitleKey,
-  normalizeNodeTitle,
+CHUNK_SIZE,
+CONTENT_CHUNK_NAMESPACE,
+MAX_DOCUMENT_LENGTH,
+contentChunkIds,
+contentChunkLengths,
+createContentStorageFromChunks,
+planContentSubstitutions,
+readAllContentChunks,
+readContentChunk,
+readContentRange,
+readRange,
+type ContentSubstitution,
+type TextContentChunkRecord,
+type TextContentRecord,
+} from './content-storage.ts';
+import { registerTextControlPlans } from './control-plans.ts';
+import {
+FORMAT_MARK_NAMESPACE,
+FORMAT_NAMESPACE,
+planFormattingEdits,
+readFormatMarks,
+readFormatRecord,
+toFormatSnapshot,
+toFormattingSnapshot,
+validateDocumentFormat,
+type TextFormatRecord,
+} from './formatting-storage.ts';
+import { planTextMutation } from './mutation-plan.ts';
+import {
+CONTENT_NAMESPACE,
+NODE_NAMESPACE,
+buildMovePlan,
+buildTextColorPlan,
+buildTitleColorPlan,
+contentStatisticsSignature,
+countContentChunks,
+defaultNodeTitleColor,
+isCanvasTextNode,
+isMoveManyPayload,
+isSerializedTextNodes,
+nodeHeight,
+searchChunks,
+searchContextNodes,
+searchNodeTitle,
+toContextSource,
+validateAppearanceUpdate,
+validateSearchRequest,
+type CreateNodePayload,
+type SerializedTextNodes,
+type TextNodeRecord,
+} from './operations.ts';
+import {
+createNodeTitleAllocator,
+isNodeTitleTaken,
+nodeTitleKey,
+normalizeNodeTitle,
 } from './title-policy.ts';
 import {
-  CHUNK_SIZE,
-  CONTENT_CHUNK_NAMESPACE,
-  MAX_DOCUMENT_LENGTH,
-  contentChunkIds,
-  contentChunkLengths,
-  createContentStorageFromChunks,
-  planContentDelta,
-  planContentSubstitutions,
-  readAllContentChunks,
-  readContentChunk,
-  readContentRange,
-  readRange,
-  type TextContentChunkRecord,
-  type ContentSubstitution,
-  type TextContentRecord,
-} from './content-storage.ts';
-import {
-  findLinkedTitleHits,
-  isReferenceTitle,
-  MAX_TITLE_REFERENCE_REPLACEMENTS,
+MAX_TITLE_REFERENCE_REPLACEMENTS,
+findLinkedTitleHits,
+isReferenceTitle,
 } from './title-reference-sync.ts';
-import {
-  FORMAT_MARK_NAMESPACE,
-  FORMAT_NAMESPACE,
-  planFormattingEdits,
-  readFormatMarks,
-  readFormatRecord,
-  toFormatSnapshot,
-  toFormattingSnapshot,
-  validateDocumentFormat,
-  type TextFormatRecord,
-} from './formatting-storage.ts';
-import {
-  CONTENT_NAMESPACE,
-  NODE_NAMESPACE,
-  buildMovePlan,
-  buildTextColorPlan,
-  buildTitleColorPlan,
-  contentStatisticsSignature,
-  countContentChunks,
-  defaultNodeTitleColor,
-  isCanvasTextNode,
-  isMoveManyPayload,
-  isSerializedTextNodes,
-  nodeHeight,
-  searchChunks,
-  searchContextNodes,
-  searchNodeTitle,
-  toContextSource,
-  validateAppearanceUpdate,
-  validateSearchRequest,
-  type CreateNodePayload,
-  type SerializedTextNodes,
-  type TextNodeRecord,
-} from './operations.ts';
 
 interface NodeIndexSnapshot {
   nodes: TextNodeRecord[];
@@ -155,7 +152,6 @@ interface ContentStatisticsCacheEntry {
   graphemes: number;
   nonWhitespaceGraphemes: number;
   writingUnits: number;
-  words: number;
   lines: number;
 }
 
@@ -173,10 +169,6 @@ export interface TextNodeCapabilityRuntime {
   readNodes: () => Record<string, TextNodeRecord>;
   readNodeIndex: () => NodeIndexSnapshot;
   titleAllocator: (reservedTitles: Iterable<string>) => ReturnType<typeof createNodeTitleAllocator>;
-  planExternalAnchors: (
-    input: ContentAnchorTransformRequest,
-  ) => Promise<ContentAnchorTransformPlan[]>;
-  readContents: () => Record<string, TextContentRecord>;
   statisticsCache: Map<string, ContentStatisticsCacheEntry>;
   getCatalogVersion: () => number;
   catalogChanges: Array<{ version: number; ids?: string[]; reset?: true }>;
@@ -195,8 +187,6 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
   readNodes,
   readNodeIndex,
   titleAllocator,
-  planExternalAnchors,
-  readContents,
   statisticsCache,
   getCatalogVersion,
   catalogChanges,
@@ -204,6 +194,40 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
   buildCreateTransaction,
   planNodeRename,
   } = runtime;
+    let metricsEpoch = 0;
+    const countsInFlight = new Map<string, { controller: AbortController; users: number; promise: Promise<ContentStatisticsCacheEntry> }>();
+    context.events.subscribe('document.replaced', () => {
+      metricsEpoch++;
+      statisticsCache.clear();
+      for (const pending of countsInFlight.values()) pending.controller.abort();
+      countsInFlight.clear();
+    });
+    const readCounts = async (content: TextContentRecord, markdown: boolean, signal?: AbortSignal) => {
+      assertNotAborted(signal);
+      const epoch = metricsEpoch;
+      const signature = contentStatisticsSignature(content);
+      const cacheKey = markdown ? `markdown-text@1:${content.id}` : content.id;
+      const cached = statisticsCache.get(cacheKey);
+      if (cached?.signature === signature) return cached;
+      const key = `${epoch}:${cacheKey}:${signature}`;
+      let pending = countsInFlight.get(key);
+      if (!pending || pending.controller.signal.aborted) {
+        const controller = new AbortController();
+        const operation = { controller, users: 0, promise: undefined as unknown as Promise<ContentStatisticsCacheEntry> };
+        operation.promise = countContentChunks(context, content, controller.signal, markdown).then(counts => {
+          assertNotAborted(controller.signal);
+          if (epoch !== metricsEpoch) throw new Error('统计来源书籍已变化');
+          const result = { signature, ...counts };
+          statisticsCache.set(cacheKey, result);
+          return result;
+        }).finally(() => { if (countsInFlight.get(key) === operation) countsInFlight.delete(key); });
+        pending = operation;
+        countsInFlight.set(key, operation);
+      }
+      pending.users++;
+      try { return await waitForPromise(pending.promise, signal); }
+      finally { if (--pending.users === 0) pending.controller.abort(); }
+    };
     context.capabilities.provide({
       key: 'content.summaries@1',
       invoke: () => readSummaries(),
@@ -247,14 +271,12 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           input.nodeIds.some((id) => typeof id !== 'string')) {
           throw new Error('正文指标请求不正确');
         }
-        const nodes = readNodes();
-        const contents = readContents();
         let nodeCount = 0;
         let utf16Units = 0;
         for (const id of new Set(input.nodeIds)) {
-          const node = nodes[id];
+          const node = context.store.readValue<TextNodeRecord>(NODE_NAMESPACE, id);
           if (node && !isCanvasTextNode(node)) continue;
-          const content = node ? contents[node.contentId] : undefined;
+          const content = node ? context.store.readValue<TextContentRecord>(CONTENT_NAMESPACE, node.contentId) : undefined;
           if (!content) continue;
           nodeCount += 1;
           utf16Units += content.length;
@@ -271,8 +293,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           input.nodeIds.some((id) => typeof id !== 'string')) {
           throw new Error('正文精确指标请求不正确');
         }
-        const nodes = readNodes();
-        const contents = readContents();
+        const epoch = metricsEpoch;
         const result: ContentMetricsSnapshotV3 = {
           nodeCount: 0,
           utf16Units: 0,
@@ -283,17 +304,12 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
         };
         for (const id of new Set(input.nodeIds)) {
           assertNotAborted(signal);
-          const node = nodes[id];
+          const node = context.store.readValue<TextNodeRecord>(NODE_NAMESPACE, id);
           if (!node || !isCanvasTextNode(node)) continue;
-          const content = contents[node.contentId];
+          const content = context.store.readValue<TextContentRecord>(CONTENT_NAMESPACE, node.contentId);
           if (!content) continue;
-          const signature = contentStatisticsSignature(content);
-          const cacheKey = markdown ? `markdown-text@1:${content.id}` : content.id;
-          let counts = statisticsCache.get(cacheKey);
-          if (!counts || counts.signature !== signature) {
-            counts = { signature, ...await countContentChunks(context, content, signal, markdown) };
-            statisticsCache.set(cacheKey, counts);
-          }
+          const counts = await readCounts(content, markdown, signal);
+          if (epoch !== metricsEpoch) throw new Error('统计来源书籍已变化');
           result.nodeCount += 1;
           result.utf16Units += content.length;
           result.graphemes += counts.graphemes;
@@ -443,7 +459,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
       },
     });
 
-    context.capabilities.provide<ContentCreatePlanRequest, ContentMutationPlan>({
+    context.capabilities.provide<ContentCreatePlanRequest, ContentCreationPlan>({
       key: 'content.createPlan@1',
       invoke: (input) => {
         if (!input || typeof input.title !== 'string' ||
@@ -454,6 +470,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           assistantOrigin: input.assistantOrigin,
           title: input.title,
           body: input.body,
+          bodyChunks: input.bodyChunks,
           x: input.x,
           y: input.y,
           automaticContext: input.automaticContext,
@@ -665,57 +682,9 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
         if (content.length + input.text.length > MAX_DOCUMENT_LENGTH) {
           throw new Error('单个正文当前最多支持 3200 万 UTF-16 字符');
         }
-        const mutation = planContentDelta(context, content, content.length, 0, input.text);
-        const formatMutation = planFormattingEdits(context, node.id, [{
-          start: content.length,
-          deleteCount: 0,
-          insertLength: input.text.length,
-        }]);
-        const anchorPlans = await planExternalAnchors({
-          nodeId: node.id,
-          start: content.length,
-          deleteCount: 0,
-          insertLength: input.text.length,
-        });
-        const nextContent = mutation.content;
-        const nextNode = { ...node, ...(input.assistantOrigin ? { assistantOrigin: input.assistantOrigin } : {}), revision: node.revision + 1, updatedAt: Date.now() };
-        return {
-          nodeId: node.id,
-          revision: nextContent.revision,
-          length: nextContent.length,
-          patches: [
-            ...mutation.chunkPatches.map((patch) => ({ ...patch, schemaOwner: 'text-node' })),
-            {
-              op: 'set',
-              domain: 'document',
-              namespace: CONTENT_NAMESPACE,
-              key: content.id,
-              value: nextContent,
-              schemaOwner: 'text-node',
-            },
-            {
-              op: 'set',
-              domain: 'document',
-              namespace: NODE_NAMESPACE,
-              key: node.id,
-              value: nextNode,
-              schemaOwner: 'text-node',
-            },
-            ...formatMutation.patches.map((patch) => ({ ...patch, schemaOwner: 'text-node' as const })),
-            ...anchorPlans.flatMap((plan) => plan.patches),
-          ],
-          events: [
-            {
-              type: 'content.changed',
-              payload: { nodeId: node.id, revision: nextContent.revision, length: nextContent.length },
-            },
-            ...(formatMutation.revision === undefined ? [] : [{
-              type: 'content.format.changed',
-              payload: { nodeId: node.id, revision: formatMutation.revision },
-            }]),
-            ...anchorPlans.flatMap((plan) => plan.events ?? []),
-          ],
-        };
+        return planTextMutation(context, node, content, {
+          start: content.length, deleteCount: 0, insert: input.text, assistantOrigin: input.assistantOrigin,
+        }, true);
       },
     });
 
@@ -741,56 +710,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
         if (content.length - input.deleteCount + input.insert.length > MAX_DOCUMENT_LENGTH) {
           throw new Error('AI 提案写入后超过单节点 3200 万字符上限');
         }
-        const mutation = planContentDelta(context, content, input.start, input.deleteCount, input.insert);
-        const formatMutation = planFormattingEdits(context, node.id, [{
-          start: input.start,
-          deleteCount: input.deleteCount,
-          insertLength: input.insert.length,
-        }]);
-        const anchorPlans = await planExternalAnchors({
-          nodeId: node.id,
-          start: input.start,
-          deleteCount: input.deleteCount,
-          insertLength: input.insert.length,
-        });
-        const nextNode = { ...node, ...(input.assistantOrigin ? { assistantOrigin: input.assistantOrigin } : {}), revision: node.revision + 1, updatedAt: Date.now() };
-        return {
-          nodeId: node.id,
-          revision: mutation.content.revision,
-          length: mutation.content.length,
-          patches: [
-            ...mutation.chunkPatches.map((patch) => ({ ...patch, schemaOwner: 'text-node' as const })),
-            {
-              op: 'set',
-              domain: 'document',
-              namespace: CONTENT_NAMESPACE,
-              key: content.id,
-              value: mutation.content,
-              schemaOwner: 'text-node',
-            },
-            {
-              op: 'set',
-              domain: 'document',
-              namespace: NODE_NAMESPACE,
-              key: node.id,
-              value: nextNode,
-              schemaOwner: 'text-node',
-            },
-            ...formatMutation.patches.map((patch) => ({ ...patch, schemaOwner: 'text-node' as const })),
-            ...anchorPlans.flatMap((plan) => plan.patches),
-          ],
-          events: [
-            {
-              type: 'content.changed',
-              payload: { nodeId: node.id, revision: mutation.content.revision, length: mutation.content.length },
-            },
-            ...(formatMutation.revision === undefined ? [] : [{
-              type: 'content.format.changed',
-              payload: { nodeId: node.id, revision: formatMutation.revision },
-            }]),
-            ...anchorPlans.flatMap((plan) => plan.events ?? []),
-          ],
-        };
+        return planTextMutation(context, node, content, input, true);
       },
     });
 
@@ -1518,6 +1438,7 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
     });
 
     const readStatistics = async (nodeIds?: string[], signal?: AbortSignal): Promise<ContentStatistics> => {
+        const epoch = metricsEpoch;
         const allNodes = Object.values(readNodes()).filter(isCanvasTextNode);
         const selected = nodeIds && new Set(nodeIds);
         const nodes = selected ? allNodes.filter(node => selected.has(node.id)) : allNodes;
@@ -1527,7 +1448,6 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           utf16Units: 0,
           graphemes: 0,
           nonWhitespaceGraphemes: 0,
-          words: 0,
           lines: 0,
           revisions: {},
         };
@@ -1535,16 +1455,11 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
           assertNotAborted(signal);
           const content = context.store.readValue<TextContentRecord>(CONTENT_NAMESPACE, node.contentId);
           if (!content) continue;
-          const signature = contentStatisticsSignature(content);
-          let counts = statisticsCache.get(content.id);
-          if (!counts || counts.signature !== signature) {
-            counts = { signature, ...await countContentChunks(context, content, signal) };
-            statisticsCache.set(content.id, counts);
-          }
+          const counts = await readCounts(content, false, signal);
+          if (epoch !== metricsEpoch) throw new Error('统计来源书籍已变化');
           result.utf16Units += content.length;
           result.graphemes += counts.graphemes;
           result.nonWhitespaceGraphemes += counts.nonWhitespaceGraphemes;
-          result.words += counts.words;
           result.lines += counts.lines;
           result.revisions[node.id] = content.revision;
         }
@@ -1555,17 +1470,13 @@ export function registerTextNodeCapabilities(runtime: TextNodeCapabilityRuntime)
         }
         return result;
     };
-    context.capabilities.provide<undefined, ContentStatistics>({
-      key: 'content.statistics@1',
-      invoke: (_input, signal) => readStatistics(undefined, signal),
-    });
-    context.capabilities.provide<{ nodeIds: string[] }, ContentStatistics>({
-      key: 'content.statistics@2',
+    context.capabilities.provide<{ nodeIds?: string[] } | undefined, ContentStatistics>({
+      key: 'content.statistics@3',
       invoke: (input, signal) => {
-        if (!input || !Array.isArray(input.nodeIds) || input.nodeIds.length > 100 || input.nodeIds.some(id => typeof id !== 'string')) {
+        if (input !== undefined && (!input || typeof input !== 'object' || Object.keys(input).some(key => key !== 'nodeIds') || input.nodeIds !== undefined && (!Array.isArray(input.nodeIds) || input.nodeIds.length > 100 || input.nodeIds.some(id => typeof id !== 'string')))) {
           throw new Error('统计范围无效');
         }
-        return readStatistics(input.nodeIds, signal);
+        return readStatistics(input?.nodeIds, signal);
       },
     });
 

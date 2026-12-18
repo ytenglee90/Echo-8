@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { type ViewClient, createId } from '../../core/contracts.ts';
-import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
-import { Icon, IconButton } from '../../ui/Icon.tsx';
+import { useEffect,useRef,useState,type FormEvent } from 'react';
+import { createId,type ViewClient } from '../../core/contracts.ts';
 import {
-  ASSISTANT_PREFERENCE_ACTIONS, isAssistantPreferences, preferencePhrase, upgradeAssistantPreferences, type AssistantInstruction, type AssistantPreferenceAction,
-  type AssistantPreferenceEntry, type AssistantPreferenceState, type AssistantPreferences,
+isAssistantPreferences,preferencePhrase,type AssistantInstruction,type AssistantPreferenceAction,
+type AssistantPreferenceEntry,
+type AssistantPreferences,
+type AssistantPreferenceState,
 } from '../../protocols/assistant-preferences.ts';
-import { isPreferenceCandidate, PERSONAL_PREFERENCES_CHANGED, PREFERENCE_ACTION_LABELS, putPreferenceEntry } from './personal-preferences.ts';
-import { preferenceActionLabel, preferenceInstruction } from './assistant-instructions.ts';
+import { Icon,IconButton } from '../../ui/Icon.tsx';
+import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
+import { preferenceActionLabel,preferenceInstruction } from './assistant-instructions.ts';
+import { isPreferenceCandidate,PERSONAL_PREFERENCES_CHANGED,PREFERENCE_ACTION_LABELS,putPreferenceEntry } from './personal-preferences.ts';
 import { classifyAITurn } from './turn-route.ts';
 
 type Edit = { id?: string; kind: 'phrase' | 'gap'; phrase: string; action: AssistantPreferenceAction; gap: string; bookId?: string; layout?: 'horizontal' | 'vertical' | 'grid' };
@@ -36,7 +38,7 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
   const [catalogSearch, setCatalogSearch] = useState('');
   const [category, setCategory] = useState('');
   const [actionCategory, setActionCategory] = useState('');
-  const refreshCatalog = () => client.ask<{ instructions: AssistantInstruction[] }>('ai.instructions@1')
+  const refreshCatalog = () => client.ask('ai.instructions@1')
     .then(result => { setInstructions(result.instructions); setCatalogError(''); }).catch(reason => setCatalogError(String(reason)));
   const importInput = useRef<HTMLInputElement>(null);
   const editorInput = useRef<HTMLInputElement>(null);
@@ -48,14 +50,14 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
     let timer: ReturnType<typeof setTimeout>;
     const refreshInstructions = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => { void client.ask<{ instructions: AssistantInstruction[] }>('ai.instructions@1').then(result => {
+      timer = setTimeout(() => { void client.ask('ai.instructions@1').then(result => {
         if (active) { setInstructions(result.instructions); setCatalogError(''); }
       }).catch(reason => { if (active) setCatalogError(String(reason)); }); }, 120);
     };
     refreshInstructions();
     const unsubscribeCatalog = client.subscribeState(refreshInstructions);
     const unsubscribe = client.subscribeSignal<AssistantPreferenceState>(PERSONAL_PREFERENCES_CHANGED, event => setState(event.payload));
-    void client.ask<AssistantPreferenceState>('ai.personal.state@1').then(result => { if (active) setState(result); })
+    void client.ask('ai.personal.state@1').then(result => { if (active) setState(result); })
       .catch(reason => { if (active) setError(String(reason)); });
     return () => { active = false; clearTimeout(timer); unsubscribe(); unsubscribeCatalog(); };
   }, [client]);
@@ -81,7 +83,7 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
     (learningFilter === 'pending' ? isPreferenceCandidate(entry) : !isPreferenceCandidate(entry)));
   const exportableEntries = entries.filter(entry => !isPreferenceCandidate(entry));
   const selectedIds = exportableEntries.filter(entry => selected.includes(entry.id)).map(entry => entry.id);
-  const actionOptions = instructions.filter(item => item.customizable && (account?.extended || (ASSISTANT_PREFERENCE_ACTIONS as readonly string[]).includes(item.id)));
+  const actionOptions = instructions.filter(item => item.customizable);
   const chosenAction = actionOptions.find(item => item.id === edit?.action);
   const preview = edit?.kind === 'phrase' ? preferenceInstruction(edit.action, chosenAction?.gap && edit.gap.trim() ? Number(edit.gap) : undefined, instructions) :
     `${edit?.layout === 'vertical' ? '竖排' : edit?.layout === 'grid' ? '网格排列' : '横排'}未指定间距时使用 ${edit?.gap ?? 80}。`;
@@ -92,7 +94,7 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
     if (!account || !state.snapshot || disabled) return;
     setError('');
     try { await client.dispatch('ai.personal.update@1', { account, expectedRevision: state.snapshot.revision,
-      preferences: account.extended ? upgradeAssistantPreferences(next) : next }); }
+      preferences: next }); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   };
   const run = (operation: Promise<unknown>) => { void operation.catch(reason => setError(reason instanceof Error ? reason.message : String(reason))); };
@@ -110,8 +112,8 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
     const entry: AssistantPreferenceEntry = edit.kind === 'phrase'
       ? { ...base, kind: 'phrase', phrase: edit.phrase.trim(), action: edit.action, status: 'active',
         evidence: preferences.entries.find((entry): entry is Extract<AssistantPreferenceEntry, { kind: 'phrase' }> => entry.kind === 'phrase' && entry.id === edit.id)?.evidence ?? 1,
-        ...(account?.extended && chosenAction?.gap && edit.gap.trim() ? { gap: Number(edit.gap) } : {}) }
-      : { ...base, kind: 'gap', gap: Number(edit.gap), ...(account?.extended ? { layout: edit.layout ?? 'horizontal' } : {}) };
+        ...(chosenAction?.gap && edit.gap.trim() ? { gap: Number(edit.gap) } : {}) }
+      : { ...base, kind: 'gap', gap: Number(edit.gap), layout: edit.layout ?? 'horizontal' };
     if (entry.kind === 'phrase') {
       const conflict = phrases.some(phrase => { const standard = classifyAITurn(phrase);
         return standard.local || standard.native || standard.workspaceSteps || standard.catalogIntent || standard.compound || standard.operation !== 'general'; });
@@ -125,7 +127,7 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
       setFormError('这个适用范围已有同名条目，请编辑原条目。');
       return;
     }
-    const next = { ...(account?.extended ? upgradeAssistantPreferences(preferences) : preferences), entries: additions.reduce((all, entry) => putPreferenceEntry(all, entry), entries) };
+    const next = { ...preferences, entries: additions.reduce((all, entry) => putPreferenceEntry(all, entry), entries) };
     if (!isAssistantPreferences(next)) {
       setFormError(edit.kind === 'gap' ? '请输入 0 到 2000 的整数。' : '请输入 1 到 80 个字符的用语。');
       return;
@@ -220,13 +222,12 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
         <div className="ai-personal-heading"><strong>{item.label}</strong><small>{item.category} · {item.available ? item.example ? '本地指令' : item.modelEligible ? '模型解析' : '功能界面' : '当前不可用'}</small></div>
         {item.example && <p className="ai-instruction-example">例如：{item.example}</p>}
         {item.example && item.requirement && item.requirement !== '沿用对应功能的参数校验、确认和撤销规则。' && <small className="ai-instruction-requirement">{item.requirement}</small>}
-        {item.customizable && <button type="button" className="toolbar-button" disabled={disabled || !account?.extended && !(ASSISTANT_PREFERENCE_ACTIONS as readonly string[]).includes(item.id)}
+        {item.customizable && <button type="button" className="toolbar-button" disabled={disabled}
           onClick={() => { setActionCategory(item.category); openEditor({ ...emptyEdit, action: item.id, gap: '' }); }}>设置个人用语</button>}
       </li>)}</ul>
       {!filteredInstructions.length && !catalogError && <p className="settings-empty">{instructions.length ? '没有匹配的指令。' : '正在读取当前功能的指令目录…'}</p>}
     </div>}
     {tab !== 'all' && !account?.available && <p className="settings-empty">{account ? '请在云同步中升级个人数据服务后保存个人设置。' : '连接账户后可以保存个人设置，全部指令可直接浏览。'}</p>}
-    {tab !== 'all' && account?.available && !account.extended && <p className="settings-empty">升级云同步中的个人数据服务后，可为更多动作设置用语及竖排、网格间距。原有用语继续可用。</p>}
     {state.busy && <p role="status" className="settings-page-summary">正在同步账户设置…</p>}
     {(error || state.error) && <p role="alert" className="ai-personal-error">{error || state.error}</p>}
     {!preferences && tab === 'phrases' && <><p className="ai-preference-purpose">我的用语用于设置你习惯的说法，例如“收一下”“归到一块儿”都对应“给选中节点编组”。一个动作可保存多种说法。</p>
@@ -281,7 +282,7 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
                   {actionOptions.filter(item => !actionCategory || item.category === actionCategory).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               </label>
-              {chosenAction?.gap && account?.extended && <label className="ai-personal-field">本用语的间距（可选）<input type="number" min={0} max={2000} placeholder="使用默认间距" value={edit.gap}
+              {chosenAction?.gap && <label className="ai-personal-field">本用语的间距（可选）<input type="number" min={0} max={2000} placeholder="使用默认间距" value={edit.gap}
                 onChange={event => openEditor({ ...edit, gap: event.target.value })} /></label>}
               <label className="ai-personal-field">个人用语
                 <textarea ref={phraseInput} placeholder={'每行一种说法，例如：\n收一下\n归到一块儿'} maxLength={2500} rows={3} value={edit.phrase}
@@ -289,7 +290,7 @@ export function PersonalPreferencesPanel({ client }: { client: ViewClient }) {
               </label>
               <small>一个动作支持多种说法；每行一种，每种最多 80 字。</small>
             </> : <><label className="ai-personal-field">排列方式<select value={edit.layout ?? 'horizontal'} onChange={event => openEditor({ ...edit, layout: event.target.value as Edit['layout'] })}>
-              <option value="horizontal">横排</option>{account?.extended && <><option value="vertical">竖排</option><option value="grid">网格</option></>}
+              <option value="horizontal">横排</option><option value="vertical">竖排</option><option value="grid">网格</option>
             </select></label><label className="ai-personal-field">默认间距
               <input ref={editorInput} type="number" min={0} max={2000} value={edit.gap}
                 onChange={event => openEditor({ ...edit, gap: event.target.value })} />

@@ -1,7 +1,9 @@
+import { lazy } from 'react';
 import type { PluginDefinition } from '../../core/contracts.ts';
+import { PLUGIN_CATALOG_CHANGED,UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { defineManifest } from '../manifest.ts';
-import { PluginCenterPanel } from './PluginCenterPanel.tsx';
-import { PLUGIN_CATALOG_CHANGED, UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
+
+const PluginCenterPanel = lazy(() => import('./PluginCenterPanel.tsx').then(module => ({ default: module.PluginCenterPanel })));
 
 const PLUGIN_CENTER_NAMESPACE = 'pluginCenterUI';
 

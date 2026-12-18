@@ -18,11 +18,9 @@ AI 助手插件按已保存的所选技能顺序派生画布卡片和协作进�
 | `pnpm run test:e2e` | 398 项首轮通过 + 修正测试后的失败项复验 1 项通过，共覆盖 399 项 |
 | `pnpm run build:portable` | 通过，已生成 `artifacts/Echo-8.html` |
 | `pnpm run test:portable` | 186 项首轮通过 + 修正测试后的失败项复验 1 项通过，共覆盖 187 项，均为真实 `file://` |
-| WebKit hosted / `file://` | 各 3 项通过，覆盖标题生命周期、会话身份与卡片/缩略图/插件生命周期 |
 
 完整首轮日志为 `hosted.log` / `portable.log`；最终失败项复验日志为 `hosted-recheck.log` / `portable-recheck.log`；`targeted.log` / `portable-targeted.log` 保留最终生命周期用例的独立验证。
 
-Firefox 在独立空白页运行时探测中即失败：`browser.newPage: Cannot read properties of undefined (reading '_page')`，未进入应用测试。没有关闭或降低浏览器沙箱。Chromium 安装命令无输出挂起后已停止，回归使用现有可运行的 Chromium 与 WebKit。
 
 ## 构建产物
 

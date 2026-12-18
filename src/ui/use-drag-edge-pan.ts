@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback,useEffect,useRef } from 'react';
 import type { ViewClient } from '../core/contracts.ts';
 import type { CameraState } from '../protocols/canvas.ts';
 import { edgePanVelocity } from './canvas-edge-pan.ts';

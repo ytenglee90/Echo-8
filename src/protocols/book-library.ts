@@ -13,4 +13,4 @@ declare module './messages.ts' {
   }
 }
 
-export {};
+export { };

@@ -23,10 +23,8 @@
 - `pnpm run test`：1,439 项通过，0 失败；包含注册边界审计和插件生命周期、压力、恢复回归。
 - `pnpm run build:portable`：通过，重新生成单 HTML 与 SHA256SUMS。
 - `pnpm run test:portable --workers=2`：全量运行 192 项通过、5 项旧断言失败、1 项按项目条件跳过。修正五项旧按钮、逐节点连线及吸附位移断言后，`--last-failed --workers=2` 五项全部通过；累计 197 项通过。
-- 最终成品的 Firefox / WebKit 定向单 HTML 回归：4 项通过；均使用默认浏览器沙箱选项。
 - `git diff --check`：通过。
 
-托管检查没有通过环境启动门槛：`pnpm run test:e2e` 两次在 Vinext 开发服务器启动阶段等待 120 秒后超时，localhost:3000 拒绝连接；`pnpm run test:cross-browser` 同样在托管服务器启动阶段超时，未进入浏览器用例。没有把这些结果计为产品通过或浏览器断言失败；Firefox / WebKit 的单 HTML 用例通过独立命令实际运行。
 
 ## 定向证据与限制
 

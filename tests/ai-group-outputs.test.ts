@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import {migrateCollaborationGroupOutputs} from '../src/plugins/ai-assistant/collaboration-output-migration.ts';
-import {parseProject,serializeProject} from '../src/plugins/import-export/codec.ts';
-import {isTitleConnection,type ConnectionGraphSnapshot} from '../src/protocols/connections.ts';
-import type {AIGenerateRequest,AIGenerateResult} from '../src/protocols/ai.ts';
-import type {CollaborationPlan,CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {GroupRecord} from '../src/protocols/groups.ts';
-import type {ProjectSource} from '../src/protocols/files.ts';
-import {assertCollaborationExecution} from '../src/protocols/ai-collaboration-execution.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { assertCollaborationExecution } from '../src/protocols/ai-collaboration-execution.ts';
+import type { CollaborationPlan,CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AIGenerateRequest,AIGenerateResult } from '../src/protocols/ai.ts';
+import { isTitleConnection,type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import type { GroupRecord } from '../src/protocols/groups.ts';
 
 const slots=(request:AIGenerateRequest):string[]=>JSON.parse(request.messages.find(m=>m.content.startsWith('任务要求：\n'))!.content.split('\n成果标题（按顺序）：')[1]!);
 const result=(request:AIGenerateRequest):AIGenerateResult=>{const titles=slots(request),bodies=titles.map((title,index)=>({body:`独立成果 ${index+1}：${title}`}));return {provider:'fixture',model:'local',finishReason:'stop',text:bodies.length===1?bodies[0]!.body:JSON.stringify({outputs:bodies})};};
@@ -88,8 +87,8 @@ test('sequenced loop verdicts survive manual publication, a failed item retry an
  assert.deepEqual(task.sequence!.completed.map(item=>item.loopVerdict),[{version:1,passed:true,feedback:''},{version:1,passed:true,feedback:''}]);assert.equal(task.loopVerdict!.passed,true);
  assert.equal(calls.filter(name=>name==='A').length,2);assert.equal(calls.filter(name=>name==='B').length,5);assert.equal(calls.filter(name=>name==='C').length,1);assert.deepEqual((await h.groups())[0],group);
  await h.dispatch('system.document.replace',await h.save());assert.deepEqual((await h.state()).run!.tasks[controller!.id]!.sequence,task.sequence);
- const source=await h.save(),older=createAIAssistantPlugin();older.manifest.dataVersion=17;older.migrations=older.migrations!.filter(m=>m.to<=17);
- const oldKernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),older]);await oldKernel.start();try{await assert.rejects(oldKernel.router.dispatch('system.document.replace',source,'core.test'),/数据版本 28 高于/u);}finally{for(const plugin of oldKernel.plugins.list().reverse())if(plugin.status==='active')await oldKernel.plugins.stop(plugin.id);}
+ const source=await h.save(),older=createAIAssistantPlugin();older.manifest.dataVersion=17;
+ const oldKernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),older]);await oldKernel.start();try{await assert.rejects(oldKernel.router.dispatch('system.document.replace',source,'core.test'),/只支持当前数据版本/u);}finally{for(const plugin of oldKernel.plugins.list().reverse())if(plugin.status==='active')await oldKernel.plugins.stop(plugin.id);}
 });
 
 for(const invalid of ['missing-output','missing-verdict'] as const)test(`a ${invalid} loop reply never partially overwrites a group or releases downstream`,async t=>{
@@ -148,13 +147,6 @@ test('sequential group outputs keep their slots through manual publication and n
  const done=await h.wait(s=>s.run?.state==='completed');assert.equal(h.requests.length,4);assert.equal(Object.values(done.run!.tasks)[0]!.sequence!.completed.length,3);assert.deepEqual((await h.groups())[0],group);
 });
 
-test('v9 migration retains completed results and opaque data but holds old group candidates and descendants',()=>{
- const run={version:1,state:'running',paused:false,graph:{version:1,cards:[{id:'a',objectBindings:{outputGroupId:'g'}},{id:'b',upstreamIds:['a']},{id:'c',upstreamIds:[]}]},tasks:{a:{status:'running',delivery:{version:1,held:false,chunks:[['candidate']]}},b:{status:'waiting'},c:{status:'published',outputs:['keep']}}};
- const data={aiCollaboration:{unknown:{keep:true},'run:active':run,'run:done':{...run,state:'completed'},'run:future':{version:99,state:'running',opaque:'keep'},'candidate:old':'保留候选'}};
- const migrated=migrateCollaborationGroupOutputs(data),next=migrated.aiCollaboration!['run:active'] as typeof run;
- assert.equal(next.paused,true);assert.equal(next.tasks.a.status,'failed');assert.equal(next.tasks.a.delivery.held,true);assert.equal(next.tasks.b.status,'failed');assert.deepEqual(next.tasks.c,run.tasks.c);assert.deepEqual(migrated.aiCollaboration!['run:done'],data.aiCollaboration['run:done']);assert.deepEqual(migrated.aiCollaboration!['run:future'],data.aiCollaboration['run:future']);assert.equal(migrated.aiCollaboration!['candidate:old'],'保留候选');assert.equal(run.paused,false);assert.deepEqual(migrateCollaborationGroupOutputs(migrated),migrated);
-});
-
 test('staged group outputs survive reload and retry publishes every original target without another request',async t=>{
  let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});t.after(()=>release());
  const h=await harness(t,async request=>{await gate;return result(request);}),a=await h.node('甲','旧甲'),b=await h.node('乙','旧乙'),c=await h.node('独立','旧丙'),group=await h.group('输出组',[a,b]);
@@ -179,7 +171,7 @@ test('opening a v9 unfinished group run is rejected without replacing published 
  await h.plan([{...role('写入'),outputNodeIds:[c],objectBindings:{version:1,inputGroupIds:[],insertionGroupIds:[],outputGroupId:group.id}}]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed');
  const legacy=await h.save(),run=legacy.document.namespaces.aiCollaboration!['run:'+done.run!.id] as NonNullable<CollaborationState['run']>,card=done.graph.cards[0]!;
  legacy.manifest.plugins.find(plugin=>plugin.id==='ai-assistant')!.dataVersion=9;run.state='running';run.tasks[card.id]!.status='review';delete run.tasks[card.id]!.outputTargets;
- await assert.rejects(h.dispatch('system.document.replace',legacy),/数据迁移/u);assert.equal((await h.state()).run!.state,'completed');assert.equal(h.requests.length,1);assert.deepEqual((await h.groups())[0],group);assert.deepEqual((await h.state()).run!.tasks[card.id]!.outputs.map(source=>source.id),[a,b,c]);
+ await assert.rejects(h.dispatch('system.document.replace',legacy),/只支持当前数据版本/u);assert.equal((await h.state()).run!.state,'completed');assert.equal(h.requests.length,1);assert.deepEqual((await h.groups())[0],group);assert.deepEqual((await h.state()).run!.tasks[card.id]!.outputs.map(source=>source.id),[a,b,c]);
 });
 
 test('retry cannot bypass a group output count mismatch in explicit sequential input mappings',async t=>{

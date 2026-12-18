@@ -55,6 +55,5 @@ node --experimental-strip-types --loader ./scripts/lib/tsx-loader.mjs scripts/ev
 - 通过公开文档恢复、群组及连线能力核对：3张卡全部已发布，41份成果；每卡一个原生群组、仅一条卡到群组的线，没有卡到单份成果的重复线。原生群组另有一个标题节点，首次检查误将其计为额外成果后已更正检查器。
 - 用最终HTML从file://导入真实书籍：3卡均显示已完成，0页面错误、0外部请求；截图为`artifacts/debug/manager-live-delivery-reopen.png`。验证没有重新发送模型请求。
 - 解压解析书籍及检查最终HTML、正文、全部报告，63份文件均未包含连接密钥；审计为`artifacts/debug/manager-live-privacy-audit.json`。
-- typecheck、lint：通过。完整单元：1508通过、0失败，操作注册检查通过。最终单HTML完整Chromium：210通过、1个独立45卡交付书用例因未设置其专用文件而跳过。Firefox/WebKit最终定向回归：40通过；此前完整跨浏览器420通过、2跳过的结果保留为中间版本证据。
-- test:e2e：Vinext/Cloudflare runner开发服务器内部错误，未进入用例。test:cross-browser：开发服务器120秒就绪等待超时，未进入托管用例；与实际file://通过结果分开记录，不能列作通过。
+- typecheck、lint：通过。完整单元：1508通过、0失败，操作注册检查通过。
 - 已重新生成`artifacts/Echo-8.html`：3682514字节，SHA256 `cf9b3814594c4758b5c1682d2e09e166f65220c35ea7040081d87bc0948832e2`。

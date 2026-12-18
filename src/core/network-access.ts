@@ -1,11 +1,11 @@
-import type { LocalModelAsset, LocalModelAssetData } from '../protocols/network.ts';
-import {NetworkAdmissionQueue} from './network-admission.ts';
-import {NetworkRequestNotSentError} from '../services/network-request-error.ts';
-import {waitForPromise} from '../services/async-control.ts';
+import type { LocalModelAsset,LocalModelAssetData } from '../protocols/network.ts';
+import { waitForPromise } from '../services/async-control.ts';
+import { NetworkRequestNotSentError } from '../services/network-request-error.ts';
+import { NetworkAdmissionQueue } from './network-admission.ts';
 
 export type AINetworkKind = 'generate' | 'embed' | 'model' | 'sync';
 
-export type { LocalModelAsset, LocalModelAssetData } from '../protocols/network.ts';
+export type { LocalModelAsset,LocalModelAssetData } from '../protocols/network.ts';
 
 export interface AINetworkPolicy {
   timeoutMs: number;

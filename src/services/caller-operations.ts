@@ -1,4 +1,4 @@
-import { createId, isRecord } from '../core/contracts.ts';
+import { createId,isRecord } from '../core/contracts.ts';
 import type { OperationReference } from '../protocols/operations.ts';
 
 export function isOperationReference(input: unknown): input is OperationReference {

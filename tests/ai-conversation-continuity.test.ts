@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIGenerateRequest, AISessionRecord } from '../src/protocols/ai.ts';
-import type { PreparedGeneration } from '../src/plugins/ai-assistant/request-runtime.ts';
-import { nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
-import { estimateAITokens } from '../src/plugins/ai-assistant/evidence-boundaries.ts';
-import { advanceConversationState, conversationOrientation, readConversationState } from '../src/plugins/ai-assistant/conversation-state.ts';
-import { registerAIConversationRuntime } from '../src/plugins/ai-assistant/conversation-runtime.ts';
-import type { CanvasControlResult } from '../src/protocols/canvas-control.ts';
-import { runAIAgent } from '../src/plugins/ai-assistant/agent-runtime.ts';
-import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
 import { readAgentCheckpoint } from '../src/plugins/ai-assistant/agent-checkpoint.ts';
+import { runAIAgent } from '../src/plugins/ai-assistant/agent-runtime.ts';
+import { registerAIConversationRuntime } from '../src/plugins/ai-assistant/conversation-runtime.ts';
+import { advanceConversationState,conversationOrientation,readConversationState } from '../src/plugins/ai-assistant/conversation-state.ts';
+import { estimateAITokens } from '../src/plugins/ai-assistant/evidence-boundaries.ts';
+import { nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
+import type { PreparedGeneration } from '../src/plugins/ai-assistant/request-runtime.ts';
+import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import type { AIGenerateRequest,AISessionRecord } from '../src/protocols/ai.ts';
+import type { CanvasControlResult } from '../src/protocols/canvas-control.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 const prepared = (): PreparedGeneration => ({ id: 'turn:1', sessionId: 's', prompt: '继续修改第三段，保留日期', operation: 'general',
   createdAt: 1, expiresAt: Date.now() + 60_000, sources: [], totalCharacters: 0, estimatedTokens: 0 });
@@ -23,7 +24,7 @@ function harness(text: string) {
   type Handler = { handle(input: unknown): Output | Promise<Output> };
   const commands = new Map<string, Handler>();
   const deferred: unknown[] = [];
-  const context = { store: { readValue: () => session },
+  const context = ({ store: { readValue: () => session },
     commands: { register: (command: Handler & { type: string }) => commands.set(command.type, command),
       dispatch: async (type: string, input: unknown) => {
         const output = await commands.get(type)!.handle(input);
@@ -33,10 +34,10 @@ function harness(text: string) {
     events: { subscribe() {} },
     signals: { subscribe: (_key: string, listener: typeof resultListener) => { resultListener = listener; } },
     diagnostics: { warn() {} },
-    capabilities: { request: async () => ({ ids: selection }), requestAll: async (_key: string, input: { start: number; length: number }) => [{ handled: true,
+    capabilities: testCapabilities({ request: async () => ({ ids: selection }), requestAll: async (_key: string, input: { start: number; length: number }) => [{ handled: true,
       source: { sourceId: 'original', provider: 'test', kind: 'conversation', title: '原文', revision: session.transcriptRevision, length: text.length },
-      start: input.start, text: text.slice(input.start, input.start + input.length) }] },
-  } as unknown as PluginContext;
+      start: input.start, text: text.slice(input.start, input.start + input.length) }] }),
+  } as unknown as PluginContext);
   return { context, deferred, getSession: () => session, setSession: (next: AISessionRecord) => { session = next; }, setSelection: (ids: string[]) => { selection = ids; },
     emitResult: (payload: CanvasControlResult, sourcePlugin = 'canvas-control') => resultListener?.({ sourcePlugin, payload }) };
 }

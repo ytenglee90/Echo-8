@@ -1,27 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { CANVAS_AGENT_TOOLS, runCanvasAgentLoop } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { CANVAS_AGENT_TOOLS,initialCanvasAgentState,runCanvasAgentLoop } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
 import { canvasToolEvidence } from '../src/plugins/ai-assistant/canvas-tool-evidence.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { CanvasAgentQueryResult, CanvasAgentReadResult } from '../src/protocols/canvas-agent.ts';
-import type { CanvasControlAdmission, CanvasControlPlan, CanvasControlState } from '../src/protocols/canvas-control.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
-import type { ConnectionEndpoint, ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
-import { deniesCanvasCapability } from '../src/services/canvas-capabilities.ts';
-import { verifyControlApplication } from '../src/plugins/canvas-control/verification.ts';
+import { cardRestructureTask,validateCardRestructurePlan } from '../src/plugins/ai-assistant/card-restructure.ts';
+import { classifyAITurn,rememberTurnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
 import { captureControlSnapshot } from '../src/plugins/canvas-control/context.ts';
-import { OPERATION_LOG_QUERY_V2, type OperationLogSnapshotV2 } from '../src/protocols/operation-log.ts';
-import { initialCanvasAgentState } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
-import { classifyAITurn, rememberTurnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { shortestCanvasPath } from '../src/plugins/canvas-control/structured-operations.ts';
-import { cardRestructureTask, validateCardRestructurePlan } from '../src/plugins/ai-assistant/card-restructure.ts';
+import { verifyControlApplication } from '../src/plugins/canvas-control/verification.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
+import type { CanvasAgentQueryResult,CanvasAgentReadResult } from '../src/protocols/canvas-agent.ts';
+import type { CanvasControlAdmission,CanvasControlPlan,CanvasControlState } from '../src/protocols/canvas-control.ts';
+import type { ConnectionEndpoint,ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import { OPERATION_LOG_QUERY_V2,type OperationLogSnapshotV2 } from '../src/protocols/operation-log.ts';
+import { deniesCanvasCapability } from '../src/services/canvas-capabilities.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 test('a node-only search is partial and relations discovers its incoming labelled edge with real identity',async()=>{
   const h=await harness();
@@ -40,7 +40,7 @@ test('a node-only search is partial and relations discovers its incoming labelle
 async function harness() {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createSelectionPlugin(), createGroupsPlugin(), createConnectionsPlugin(), createCanvasControlPlugin()]);
   await kernel.start();
-  const context = { capabilities: kernel.capabilities, signals: { emit() {} } } as unknown as PluginContext;
+  const context = { capabilities: testCapabilities(kernel.capabilities), signals: { emit() {} } } as unknown as PluginContext;
   const input: CanvasControlAdmission = { preparationId: 'agent:test', sessionId: 'session:agent', prompt: '让那位修钟学徒的资料更完整，并和新场景建立联系' };
   const create = (title: string, body = '', automaticContext = true) => kernel.router.dispatch<{ id: string }>('node.create', { title, body, x: 0, y: 0, automaticContext }, 'core.test');
   const state = () => kernel.router.ask<CanvasControlState>('canvasControl.state@1', undefined, 'core.test');
@@ -410,7 +410,7 @@ test('verification reports an actual mismatch or unavailable read without claimi
   const review = { id: 'review:test', sessionId: h.input.sessionId, status: 'applied' as const, createdAt: Date.now(), titles: {}, actions: [{ type: 'update-node' as const, id: node.id, title: '未实际写入', text: '不同正文' }] };
   const result = await verifyControlApplication(h.context, { snapshot, review });
   assert.equal(result.status, 'mismatch'); assert.deepEqual(result.mismatches.map(item => item.field), ['metadata', 'body']);
-  const unavailable = await verifyControlApplication({ capabilities: { request: async () => { throw new Error('unavailable'); }, requestAll: async () => [] } } as unknown as PluginContext, { snapshot, review });
+  const unavailable = await verifyControlApplication({ capabilities: testCapabilities({ request: async () => { throw new Error('unavailable'); }, requestAll: async () => [] }) } as unknown as PluginContext, { snapshot, review });
   assert.equal(unavailable.status, 'unavailable');
   assert.equal((await h.kernel.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: [node.id] }))[0]?.title, '原名');
   await h.kernel.plugins.stop('canvas-control');

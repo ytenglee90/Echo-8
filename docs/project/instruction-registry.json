@@ -10,6 +10,86 @@
   ],
   "sources": [
     {
+      "id": "publish-current-20261218",
+      "kind": "user",
+      "source": "当前会话负责人提交、发布及远程门禁生效要求",
+      "scope": "整理并提交已验收改动、推送并跑通远程CI、发布现有Cloudflare主站、将必需检查配置到main分支保护；仅Chromium及当前版本",
+      "load_state": "loaded",
+      "evidence": "本轮明确授权提交、发布与分支保护管理，无需中途反复确认。见docs/project/decisions.md#publish-current-20261218。"
+    },
+    {
+      "id": "daily-gates-20261218",
+      "kind": "user",
+      "source": "当前会话负责人固化日常开发与门禁要求",
+      "scope": "十大目标、职责和清理要求进入日常流程和自动检查；有缺口直接补齐，含项目强制门禁及CI增强；仅Chromium和当前版本",
+      "load_state": "loaded",
+      "evidence": "本轮负责人明确授权流程与门禁补全，见docs/ADR-0288-DAILY-ARCHITECTURE-GATES.md"
+    },
+    {
+      "id": "similarity-cleanup-20261218",
+      "kind": "user",
+      "source": "当前会话负责人四组相似代码逐项复核与直接清理要求",
+      "scope": "逐项说明位置、保留理由和可合并性；有冗余直接清理；仅Chromium与当前版本",
+      "load_state": "loaded",
+      "evidence": "负责人明确要求检查四组保留相似实现并清理，见docs/ADR-0287-SCOPED-SIMILARITY-REDUCTION.md"
+    },
+    {
+      "id": "code-cleanup-20261218",
+      "kind": "user",
+      "source": "当前会话负责人整树源码复核与直接清理要求",
+      "scope": "复核重复、冗余、旧入口和职责越界；发现问题直接清理；仅Chromium和当前版本",
+      "load_state": "loaded",
+      "evidence": "负责人明确授权继续核查和清理，并再次要求goon；见docs/ADR-0286-CURRENT-SOURCE-CLEANUP.md"
+    },
+    {
+      "id": "final-residuals-20261217",
+      "kind": "user",
+      "source": "当前会话负责人遗留收尾要求",
+      "scope": "清理旧类型/入口/兼容路径并补门禁；优化长文本输入；解决14并发启动超时并逐项验收；仅Chromium和当前版本",
+      "load_state": "loaded",
+      "evidence": "负责人明确要求持续完成、无需中途反复确认；见docs/ADR-0285-CURRENT-CONTRACTS-INPUT-AND-STARTUP.md"
+    },
+    {
+      "id": "module-acceptance-20261217",
+      "kind": "user",
+      "source": "当前会话负责人逐模块审查与整改要求",
+      "scope": "全部插件、细分画布内核和底层逐一审查；建立职责化十项目标矩阵，不适用说明原因，缺证据补验证，问题直接整改；仅 Chromium 和当前格式",
+      "load_state": "loaded",
+      "evidence": "负责人明确授权持续执行直到各模块明确达标，无中途重复确认；见 docs/ADR-0284-PER-MODULE-ARCHITECTURE-ACCEPTANCE.md 和 docs/project/decisions.md#module-acceptance-20261217。"
+    },
+    {
+      "id": "current-only-20261217",
+      "kind": "user",
+      "source": "当前会话负责人范围收口",
+      "scope": "清理新版无关代码；取消旧书籍、旧检查点、旧协议兼容；保留新未提交输入保护",
+      "load_state": "loaded",
+      "evidence": "用户连续要求清理全部旧版本内容，不做兼容；见 docs/ADR-0283-CURRENT-ARCHITECTURE-CLEANUP.md 和 docs/project/decisions.md#residual-completion-20261216。"
+    },
+    {
+      "id": "chromium-only-20261216",
+      "kind": "user",
+      "source": "当前会话浏览器范围取消要求",
+      "scope": "删除其他浏览器兼容工程内容并统一规范、CI和验收为Chromium",
+      "load_state": "loaded",
+      "evidence": "负责人明确取消相关兼容并要求删除所有项目内容；见 docs/project/decisions.md#chromium-only-20261216。"
+    },
+    {
+      "id": "architecture-acceptance-20261216",
+      "kind": "user",
+      "source": "当前会话十大目标持续达标要求",
+      "scope": "执行审查修复、完成十大目标、建立普通测试和CI自动验收",
+      "load_state": "loaded",
+      "evidence": "负责人明确开始执行并要求清晰完成、明确达标，后续功能不重复全库人工审查；见 docs/project/decisions.md#architecture-acceptance-20261216。"
+    },
+    {
+      "id": "retire-desktop-20261216",
+      "kind": "user",
+      "source": "当前会话桌面退役请求",
+      "scope": "删除桌面产品代码、依赖、入口、测试和发行物",
+      "load_state": "loaded",
+      "evidence": "负责人明确要求停止更新并删除全部相关内容代码；见 docs/project/decisions.md#retire-desktop-20261216。"
+    },
+    {
       "id": "request",
       "kind": "user",
       "source": "2026-12-14 V1.3 请求",
@@ -296,6 +376,30 @@
       "scope": "其余 12 处 content.read@1 直接请求的类型统一与验证",
       "load_state": "loaded",
       "evidence": "负责人要求“剩余 12 个调用点的类型统一”。见 docs/project/decisions.md#t3-callers。"
+    },
+    {
+      "id": "goal-hardening-20261216",
+      "kind": "user",
+      "source": "2026-12-16 本会话任务",
+      "scope": "按十项目标落实已讨论改进",
+      "load_state": "loaded",
+      "evidence": "负责人明确要求“那就做吧，中途不用我批准”。具体范围和验证见 docs/project/decisions.md#goal-hardening-20261216，不授权部署或真实数据操作。"
+    },
+    {
+      "id": "goal-completion-20261216",
+      "kind": "user",
+      "source": "2026-12-16 当前会话追加要求",
+      "scope": "十项目标替换及恢复补齐",
+      "load_state": "loaded",
+      "evidence": "用户明确要求继续补齐未达标项，中途不用批准，并要求 goon；具体范围见 docs/project/decisions.md#goal-completion-20261216。"
+    },
+    {
+      "id": "editor-incremental-20261216",
+      "kind": "user",
+      "source": "当前会话继续优化请求",
+      "scope": "D08 编辑窗口 DOM/Markdown 响应优化与各入口回归",
+      "load_state": "loaded",
+      "evidence": "用户要求继续优化，沿用十项目标及无中途审批授权；见 docs/project/decisions.md#editor-incremental-20261216。"
     }
   ],
   "conflicts": [

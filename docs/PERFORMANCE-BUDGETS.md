@@ -18,6 +18,8 @@ These are engineering gates, not promises that every possible dataset fits in br
 
 ## Interactive frame targets
 
+ADR-0285 adds explicit mounted-editor regression cases at 20,000 and 262,120 UTF-16 units. After three warmups, twelve frame-aligned native insertions must preserve every source character. Synchronous insertion median budgets are 8/20 ms and p95 budgets 16/35 ms; next-frame p95 stays below 80 ms. Hosted Chromium and the real single HTML both execute them. These measured budgets supplement the existing extreme-canvas limits and do not certify native OS IME latency or single-frame rendering on every device.
+
 - Pointer pan, zoom and drag previews target 60 Hz on a normal visible viewport; a frame over 16.7 ms is a warning, not permission to commit on every pointer event.
 - Typing must update the active text window before low-priority statistics, indexing or checkpoint work. Nonessential derived work is delayed or cancelled on newer revisions.
 - Deterministic correction and title-reference analysis is limited to a 16 KiB caret-centred interactive window; distant text is reconsidered when the caret moves instead of being synchronously rescanned on every keystroke.
@@ -45,7 +47,7 @@ These are engineering gates, not promises that every possible dataset fits in br
 7. Confirm the portable artifact size and local HTTP availability.
 8. Run the real-browser extreme gate with 2,000 nodes and one 20,000,000-character node; verify culling, full selection, editor opening and input latency.
 9. If a budget fails, identify the phase and allocation source; do not hide the regression by raising the threshold without an ADR.
-10. Run the Chromium end-to-end gate and the Firefox/WebKit release matrix; reject any plugin-boundary isolation error, uncaught page error or command timeout.
+10. Run the Chromium hosted and portable end-to-end gates; reject any plugin-boundary isolation error, uncaught page error or command timeout.
 
 ## Recorded baseline — 2026-08-31
 
@@ -89,10 +91,6 @@ The release gate was rerun after editor projection/revision arbitration and nati
 
 - 250 architecture and behavior contracts passed;
 - all 19 hosted Chromium workflows passed in 21.2 seconds;
-- all 19 hosted WebKit workflows passed in 1.4 minutes;
-- the generated 1,129,252-byte portable HTML opened through a real `file://` URL, created a node and accepted editor input in both Chromium and WebKit without any external request or console/page error;
-- WebKit exposed and now guards a programmatic `@` mention/local-undo ordering race in the AI composer;
-- the downloaded Firefox runtime could not establish Playwright's automation pipe on this Windows host, before any Echo-8 page loaded. Firefox remains mandatory in the Linux release workflow rather than being reported as an application failure or a local pass.
 
 These remain measurements of the current machine. Product behavior is additionally protected by deterministic plain-text DOM projection, IME isolation, revision gates and the CI cross-engine matrix.
 

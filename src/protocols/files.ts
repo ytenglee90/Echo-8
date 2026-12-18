@@ -1,12 +1,11 @@
-import type { DomainSnapshot, PatchOperation } from './state.ts';
 import type { OperationReference } from './operations.ts';
+import type { DomainSnapshot,PatchOperation } from './state.ts';
 
 export const PROJECT_KIND = 'echo-8-project' as const;
 export const PROJECT_FORMAT_VERSION = 2 as const;
 export const PROJECT_FILE_EXTENSION = '.e8' as const;
 /** Compact project exports are gzip-compressed NDJSON snapshots. */
 export const PROJECT_MEDIA_TYPE = 'application/x-echo-8-canvas+gzip' as const;
-export const LEGACY_PROJECT_MEDIA_TYPE = 'application/x-echo-8-canvas+ndjson' as const;
 /** Opens a user-confirmed writable directory, preferring the current book's location. */
 export const PROJECT_RELATED_DIRECTORY_CAPABILITY = 'file.chooseDirectoryNearProject@1' as const;
 export const PROJECT_OPEN_ACCEPT = PROJECT_FILE_EXTENSION;
@@ -29,8 +28,7 @@ export function safeLocalFilename(value: string, fallback = '未命名节点'): 
 export interface ProjectPluginDescriptor {
   id: string;
   version: string;
-  /** Missing in older books and interpreted as version 1. */
-  dataVersion?: number;
+  dataVersion: number;
   namespaces: string[];
   available: boolean;
 }
@@ -53,17 +51,26 @@ export interface ProjectHistorySnapshot {
 export interface ProjectSource {
   document: DomainSnapshot;
   plugins: ProjectPluginDescriptor[];
-  /**
-   * Accepted only for legacy callers. Compact v2 exports deliberately omit
-   * undo/redo history so a shared book is a current document snapshot.
-   */
-  history?: ProjectHistorySnapshot;
+  /** Current runtime identity, excluded from the serialized book. */
+  identity?: { version: 1; epoch: number };
 }
 
 export interface DocumentRevisionSnapshot {
   revision: number;
   /** Runtime-only identity; content revisions may repeat when an older document is opened. */
   identity?: {version:1;epoch:number};
+}
+
+/** Sent only after a native book writer has closed successfully. No file handles or text. */
+export const FILE_DOCUMENT_WRITTEN = 'file.document.written@1';
+export type FileDocumentWritten = DocumentRevisionSnapshot & { identity: { version: 1; epoch: number } };
+
+/** Ephemeral owner veto before any document replacement; contains no draft body. */
+export interface DocumentReplaceGuardV1 { version: 1; blocked: boolean; message?: string }
+declare module './messages.ts' {
+  interface ApplicationCapabilityMap {
+    'document.replaceGuard@1': import('./messages.ts').MessageContract<undefined, DocumentReplaceGuardV1>;
+  }
 }
 
 export interface FileRuntimeState {
@@ -110,17 +117,7 @@ export interface LibraryProjectOpenPayload {
   destination?: FileSaveTarget;
 }
 
-export interface ProjectManifestV1 {
-  type: 'manifest';
-  kind: typeof PROJECT_KIND;
-  formatVersion: 1;
-  coreVersion: '0.1.0';
-  savedAt: number;
-  documentRevision: number;
-  plugins: ProjectPluginDescriptor[];
-}
-
-export interface ProjectManifestV2 {
+export interface ProjectManifest {
   type: 'manifest';
   kind: typeof PROJECT_KIND;
   formatVersion: typeof PROJECT_FORMAT_VERSION;
@@ -132,7 +129,6 @@ export interface ProjectManifestV2 {
   plugins: ProjectPluginDescriptor[];
 }
 
-export type ProjectManifest = ProjectManifestV1 | ProjectManifestV2;
 
 export interface ProjectFooterV1 {
   type: 'footer';
@@ -200,7 +196,7 @@ declare module './commands.ts' {
     'file.cancelOperation@1': CommandContract<{ taskId: string }, { requested: boolean }>;
     'system.document.new': CommandContract<undefined, { id: string }>;
     'file.saveLocal@1': CommandContract<undefined, { taskId: string }>;
-    'file.saveProjectAs': CommandContract<undefined, unknown>;
+    'file.saveProjectAs': CommandContract<undefined, import('./commands.ts').CommandResult<'file.saveProject'>>;
     'file.chooseOpenProject': CommandContract<undefined, ProjectOpenRequestResult>;
     'file.beginOpen@1': CommandContract<undefined, FileOpenOperation>;
     'file.cancelOpen@1': CommandContract<OperationReference, { requested: boolean }>;
@@ -224,7 +220,7 @@ export interface LocalFileTaskResult {
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
     'execution.lease@1': MessageContract<{action:'acquire'|'check'|'release';key:string;id?:string},boolean|{version:1;id:string;scope:'origin'|'process';release:()=>Promise<void>}>;
-    'persistence.barrier@1': MessageContract<undefined,{version:1;mode:'journal'|'session';revision:number}>;
+    'persistence.barrier@1': MessageContract<undefined,{version:1;mode:'journal'|'session';revision:number;restoresSession:boolean}>;
     'file.operationResult@1': MessageContract<{ taskId: string }, LocalFileTaskResult | undefined>;
   }
 }
@@ -267,6 +263,8 @@ export interface FileWritableTarget {
 export interface FileSaveTarget {
   name: string;
   createWritable(): Promise<FileWritableTarget>;
+  /** Proves file identity across separately obtained native handles. Never compare names. */
+  isSameEntry?(other: FileSaveTarget): Promise<boolean>;
   /** Native file handles support reading; write-only test/download adapters may omit it. */
   getFile?(): Promise<File>;
   /** Supported by newer native file-system handles; absent in fallback/download adapters. */

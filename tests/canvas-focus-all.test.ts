@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cameraForFocus, cameraForBounds } from '../src/plugins/canvas/surface-geometry.ts';
+import { cameraForBounds,cameraForFocus } from '../src/plugins/canvas/surface-geometry.ts';
 
 test('whole-canvas focus fits compact contents and centres an oversized canvas without changing its zoom', () => {
   const viewport = { width: 1000, height: 800 }, current = { x: 400, y: -300, zoom: .4 };

@@ -1,4 +1,4 @@
-import type { AIContextSearchContribution, AIContextSearchRequest } from './ai.ts';
+import type { AIContextSearchContribution,AIContextSearchRequest } from './ai.ts';
 
 export type RetrievalMode = 'keyword' | 'local' | 'cloud-fallback';
 export interface SemanticRetrievalRequest extends AIContextSearchRequest {
@@ -20,9 +20,9 @@ export interface RetrievalSettingsState {
 
 declare module './commands.ts' {
   interface ApplicationCommandMap {
-    'retrieval.open@1': CommandContract<undefined, unknown>;
-    'retrieval.close@1': CommandContract<undefined, unknown>;
-    'retrieval.configure@1': CommandContract<{ mode: RetrievalMode }, unknown>;
+    'retrieval.open@1': CommandContract<undefined>;
+    'retrieval.close@1': CommandContract<undefined>;
+    'retrieval.configure@1': CommandContract<{ mode: RetrievalMode }, {open: boolean; mode: RetrievalMode}>;
   }
 }
 declare module './messages.ts' {

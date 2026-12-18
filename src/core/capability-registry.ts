@@ -1,5 +1,6 @@
-import { isRecord, type CapabilityProvider, type PatchOperation } from './contracts.ts';
+import type { KnownCapabilityType } from '../protocols/messages.ts';
 import { assertNotAborted } from '../services/async-control.ts';
+import { isRecord,type CapabilityProvider,type PatchOperation } from './contracts.ts';
 
 interface RegisteredProvider extends CapabilityProvider {
   owner: string;
@@ -79,6 +80,10 @@ export class CapabilityRegistry {
     const provider = this.availableProviders(key)[0];
     if (!provider) throw new Error(`Capability unavailable: ${key}`);
     return (await this.invoke(provider, input, signal)) as TResult;
+  }
+
+  requestDynamic<TResult = unknown>(key: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<TResult> {
+    return this.request<TResult>(key, input, signal);
   }
 
   requestSync<TResult>(key: string, input?: unknown): TResult {

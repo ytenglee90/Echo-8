@@ -1,15 +1,15 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
+import { encodeBlock,inspectBook,planBook,restoreBook } from '../cloud/data-worker/book-format.js';
+import { packedBucket } from '../cloud/data-worker/book-packing.js';
 import dataWorker from '../cloud/data-worker/worker.js';
-import { planBook, inspectBook, restoreBook } from '../cloud/data-worker/book-format.js';
 import { signDataToken } from '../src/server/cloud/crypto.ts';
 import { SQLiteD1 } from './helpers/d1.ts';
-import { packedBucket } from '../cloud/data-worker/book-packing.js';
 
 interface TestResponseBody {
  status: number; revision: number; rootHash: string; errors: number;
  lease: {id:string}; missing:string[]; blocks:Array<Awaited<ReturnType<typeof import('../cloud/data-worker/book-format.js').encodeBlock>>>;
- head:{rootHash:string;readerId:string}; overrides:unknown[];
+ head:{rootHash:string;readerId:string}; overrides:unknown[]; project?:{name:string};
 }
 async function harness() {
   const db = new SQLiteD1();
@@ -63,7 +63,7 @@ test('cloud book round trips Unicode, unknown records and appearance; incrementa
   assert.deepEqual(JSON.parse(JSON.stringify(restored)),original);
   const duplicate=await h.request(`${h.prefix}/commit`,'POST',{...h.identity,saveId:second.saveId});
   assert.equal(duplicate.body.revision,second.revision);
-  assert.equal((await h.request('/v1/projects/project-book-v2/bootstrap')).status,426);
+  assert.equal((await h.request('/v1/projects/project-book-v2/bootstrap')).status,410);
 });
 
 test('bad hashes, incomplete uploads, stale revisions and taken-over leases cannot replace the current book',async()=>{
@@ -100,19 +100,22 @@ test('maintenance protects active readers and uploads, removes old generations, 
   assert.equal(h.db.sqlite.prepare('SELECT count(*) AS count FROM book_blocks').get()!.count,0);
 });
 
-test('legacy migration verifies a restorable new book before collecting old snapshots and journal rows',async()=>{
-  const h=await harness();
-  const checkpoint={formatVersion:1,savedAt:1,document:{revision:1,namespaces:{textNode:{node:{title:'旧书籍',x:9}},textContentChunk:{}}},plugins:[],contentChunkIds:['chunk-legacy']};
-  await h.request('/v1/projects/project-book-v2/chunks','POST',{...h.identity,chunks:[{id:'chunk-legacy',value:{text:'迁移内容😀'}}]});
-  await h.request('/v1/projects/project-book-v2/sync','POST',{...h.identity,baseRevision:0,commits:[],checkpoint,chunks:[]});
-  await h.request('/v1/projects/project-book-v2/lease','DELETE',h.identity);
-  const result=await h.request('/v2/maintenance','POST',{});
-  assert.equal(result.body.errors,0,JSON.stringify(result));
-  const head=await h.request(`${h.prefix}/head`);assert.ok(head.body.head.rootHash);
-  assert.equal(h.db.sqlite.prepare('SELECT count(*) AS count FROM checkpoint_parts').get()!.count,0);
-  const get=async(hash:string)=>(await h.request(`${h.prefix}/blocks`,'POST',{readerId:head.body.head.readerId,hashes:[hash]})).body.blocks[0];
-  const restored=await restoreBook(await inspectBook(head.body.head.rootHash,get),get);
-  assert.deepEqual(restored.document.namespaces.textContentChunk['chunk-legacy'],{text:'迁移内容😀'});
+test('retired cloud routes and valid-hash old roots cannot change a current book or its references',async()=>{
+  const h=await harness(),plan=await planBook(source()),saved=await h.save(plan,0);
+  const head=h.db.sqlite.prepare('SELECT * FROM book_heads').all(),refs=h.db.sqlite.prepare('SELECT * FROM book_refs ORDER BY hash').all();
+  for(const [action,method]of [['bootstrap','GET'],['changes','GET'],['chunks','POST'],['sync','POST']]){
+    assert.equal((await h.request('/v1/projects/project-book-v2/'+action,method,method==='POST'?{}:undefined)).status,410);
+  }
+  assert.equal((await h.request(h.prefix+'/head?format=2')).status,426);
+  const old=await encodeBlock(new TextEncoder().encode(JSON.stringify({...plan.root,formatVersion:2})));
+  const hashes=plan.hashes.map((hash:string)=>hash===plan.rootHash?old.hash:hash),identity={...h.identity,saveId:'unsupported-root'};
+  assert.equal((await h.request(h.prefix+'/uploads','POST',{...identity,baseRevision:saved.revision,rootHash:old.hash,hashes})).status,200);
+  assert.equal((await h.request(h.prefix+'/blocks','PUT',{...identity,blocks:[old]})).status,200);
+  assert.equal((await h.request(h.prefix+'/commit','POST',identity)).status,400);
+  assert.deepEqual(h.db.sqlite.prepare('SELECT * FROM book_heads').all(),head);
+  assert.deepEqual(h.db.sqlite.prepare('SELECT * FROM book_refs ORDER BY hash').all(),refs);
+  const renamed=await h.request('/v1/projects/project-book-v2','PATCH',{name:'当前名字'});assert.equal(renamed.status,200);
+  assert.equal(renamed.body.project?.name,'当前名字');
 });
 
 test('shortcut account storage accepts only shortcut fields and uses revision preconditions',async()=>{
@@ -126,7 +129,7 @@ test('shortcut account storage accepts only shortcut fields and uses revision pr
   assert.deepEqual((await h.request('/v2/shortcuts')).body.overrides,[]);
 });
 
-import {BookTransport} from '../src/plugins/cloud-sync/book-transport.ts';
+import { BookTransport } from '../src/plugins/cloud-sync/book-transport.ts';
 test('browser transport bootstraps a real book and incrementally saves after releasing its reader',async()=>{
  const h=await harness();const initial=source();const plan=await planBook(initial);const first=await h.save(plan,0);
  const request=async<T>(path:string,init:RequestInit={})=>{
@@ -182,61 +185,6 @@ test('an interrupted first upload expires and is reclaimed even before a book ha
  await h.request('/v2/maintenance','POST',{});
  assert.equal(h.db.sqlite.prepare('SELECT COUNT(*) AS count FROM book_blocks').get()!.count,0);
  assert.equal(h.db.sqlite.prepare('SELECT COUNT(*) AS count FROM projects').get()!.count,1);
-});
-
-test('idle format-2 books compact atomically, protect readers, stay within the free request budget and reject downgrade', async () => {
-  const h = await harness(), input = source();
-  Object.assign(input.document.namespaces, { small: Object.fromEntries(Array.from({length:600},(_,i)=>[`r${i}`,{title:`小记录 ${i}`,x:i,y:i%20,revision:1}])) });
-  const old = await planBook(input,undefined,undefined,undefined,2), first = await h.save(old,0);
-  await h.request('/v2/maintenance','POST',{});
-  assert.equal(h.db.sqlite.prepare('SELECT root_hash FROM book_heads').get()!.root_hash,old.rootHash,'a live editing lease prevents maintenance rewrites');
-  const reader = await h.request(`${h.prefix}/head`);
-  await h.request('/v1/projects/project-book-v2/lease','DELETE',h.identity);
-  h.db.sqlite.exec('UPDATE book_blocks SET updated_at=0');
-  let calls = 0, batching = false;
-  const prepare = h.db.prepare.bind(h.db), batch = h.db.batch.bind(h.db);
-  h.db.prepare = sql => {
-    const statement = prepare(sql);
-    const wrap = <T>(call:()=>Promise<T>) => async () => { if(!batching) calls++; return call(); };
-    statement.first=wrap(statement.first.bind(statement)); statement.all=wrap(statement.all.bind(statement)); statement.run=wrap(statement.run.bind(statement));
-    return statement;
-  };
-  h.db.batch = async statements => { calls++; batching=true; try { return await batch(statements); } finally { batching=false; } };
-  const maintenance = await h.request('/v2/maintenance','POST',{});
-  assert.equal(maintenance.body.errors,0); assert.ok(calls<=50,`maintenance used ${calls} D1 requests`);
-  const head = await h.request(`${h.prefix}/head`);
-  const get = async(hash:string)=>(await h.request(`${h.prefix}/blocks`,'POST',{readerId:head.body.head.readerId,hashes:[hash]})).body.blocks[0];
-  const packed = await inspectBook(head.body.head.rootHash,get);
-  assert.equal(packed.root.formatVersion,3); assert.deepEqual(JSON.parse(JSON.stringify(await restoreBook(packed,get))),input);
-  assert.equal((await h.request(`${h.prefix}/head?format=2`)).status,426,'old readers receive an actionable refresh response');
-  assert.ok(packed.hashes.length<old.hashes.length*.25);
-  assert.ok(h.db.sqlite.prepare('SELECT 1 FROM book_blocks WHERE hash=?').get(old.rootHash),'the old reader keeps its pinned generation');
-  await h.request(`${h.prefix}/reads`,'DELETE',{readerId:reader.body.head.readerId});
-  await h.request(`${h.prefix}/reads`,'DELETE',{readerId:head.body.head.readerId});
-  for(let pass=0;pass<8;pass++) {
-    await h.request('/v2/maintenance','POST',{});
-    if(h.db.sqlite.prepare('SELECT count(*) AS n FROM book_blocks').get()!.n===h.db.sqlite.prepare('SELECT count(*) AS n FROM book_refs').get()!.n) break;
-  }
-  assert.equal(h.db.sqlite.prepare('SELECT count(*) AS n FROM book_blocks').get()!.n,h.db.sqlite.prepare('SELECT count(*) AS n FROM book_refs').get()!.n);
-  const lease = await h.request('/v1/projects/project-book-v2/lease','POST',{deviceId:h.identity.deviceId});h.identity.leaseId=lease.body.lease.id;
-  const saveId='save-forbidden-downgrade';
-  const staged=await h.request(`${h.prefix}/uploads`,'POST',{...h.identity,saveId,rootHash:old.rootHash,hashes:old.hashes,baseRevision:first.revision+1});
-  for(let offset=0;offset<staged.body.missing.length;offset+=16) await h.request(`${h.prefix}/blocks`,'PUT',{...h.identity,saveId,blocks:staged.body.missing.slice(offset,offset+16).map(hash=>old.blocks.get(hash))});
-  assert.equal((await h.request(`${h.prefix}/commit`,'POST',{...h.identity,saveId})).status,426);
-  assert.equal(h.db.sqlite.prepare('SELECT root_hash FROM book_heads').get()!.root_hash,packed.rootHash);
-});
-
-test('a failed automatic compaction retains the old head, references and contents, then retries safely', async () => {
-  const h=await harness(), old=await planBook(source(),undefined,undefined,undefined,2);await h.save(old,0);
-  await h.request('/v1/projects/project-book-v2/lease','DELETE',h.identity);
-  h.db.sqlite.exec("CREATE TRIGGER compaction_fault BEFORE UPDATE ON book_heads BEGIN SELECT RAISE(ABORT,'compaction test failure'); END");
-  const result=await h.request('/v2/maintenance','POST',{});assert.equal(result.body.errors,1);
-  assert.equal(h.db.sqlite.prepare('SELECT root_hash FROM book_heads').get()!.root_hash,old.rootHash);
-  assert.equal(h.db.sqlite.prepare('SELECT count(*) AS n FROM book_refs').get()!.n,old.hashes.length);
-  assert.equal(h.db.sqlite.prepare('SELECT count(*) AS n FROM book_uploads').get()!.n,0);
-  h.db.sqlite.exec('DROP TRIGGER compaction_fault');
-  assert.equal((await h.request('/v2/maintenance','POST',{})).body.errors,0);
-  assert.notEqual(h.db.sqlite.prepare('SELECT root_hash FROM book_heads').get()!.root_hash,old.rootHash);
 });
 
 test('packed transport reads one affected group without a full source snapshot or per-edit reader references', async () => {

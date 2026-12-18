@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect,useRef,useState,type ReactNode } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { RecoveryPreview } from '../../protocols/files.ts';
 import type { PersistencePreferences } from '../../protocols/persistence-preferences.ts';
 import {
-  RECOVERY_RETENTION_OPTIONS,
-  type RecoveryCatalog,
-  type RecoveryDeleteRequest,
+RECOVERY_RETENTION_OPTIONS,
+type RecoveryCatalog,
+type RecoveryDeleteRequest,
 } from '../../protocols/recovery-management.ts';
 import { IconButton } from '../../ui/Icon.tsx';
 
@@ -45,7 +45,7 @@ export function RecoveryManager({ client, refreshToken, disabled, onChanged, ove
     let current = true;
     const requestState = requestVersion.current;
     requestState.value++;
-    void client.ask<RecoveryCatalog>('system.recovery.catalog@1').then((next) => {
+    void client.ask('system.recovery.catalog@1').then((next) => {
       if (!current) return;
       knownRetention.current = next.retentionLimit;
       setCatalog(next);
@@ -135,7 +135,7 @@ export function RecoveryManager({ client, refreshToken, disabled, onChanged, ove
               const version = ++requestVersion.current.value;
               setPreviewId(point.id);
               setPreview(undefined);
-              void client.ask<RecoveryPreview>('system.recovery.preview', { id: point.id }).then((next) => {
+              void client.ask('system.recovery.preview', { id: point.id }).then((next) => {
                 if (requestVersion.current.value === version) setPreview(next);
               }).catch((reason) => {
                 if (requestVersion.current.value === version) { setPreviewId(undefined); setError(String(reason)); }
@@ -158,7 +158,7 @@ export function RecoveryManager({ client, refreshToken, disabled, onChanged, ove
     {catalog?.nextCursor && <button type="button" className="toolbar-button" disabled={busy} onClick={() => {
       setWorking(true);
       const version = requestVersion.current.value;
-      void client.ask<RecoveryCatalog>('system.recovery.catalog@1', { before: catalog.nextCursor }).then((next) => {
+      void client.ask('system.recovery.catalog@1', { before: catalog.nextCursor }).then((next) => {
         if (version === requestVersion.current.value) setCatalog({ ...next, listedAt: catalog.listedAt, points: [...catalog.points, ...next.points] });
       }).catch((reason) => setError(String(reason))).finally(() => setWorking(false));
     }}>加载更多恢复副本</button>}

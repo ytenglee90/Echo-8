@@ -48,6 +48,10 @@ AI 每轮回复底部显示输入/输出 Token，平台未返回的部分明确�
 
 环境安装、源码交接和本机资料边界统一见 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)。
 
+工程门禁需要可运行的 Python 3.12；普通测试会执行治理结构、失败停止负例和插件能力目录检查。CI 配置相同的 Python 环境。
+
+外壳与本地存储替换契约见 [ADR-0277](docs/ADR-0277-ARCHITECTURE-GOAL-COMPLETION.md)。默认产品保持原界面与 IndexedDB；Node 宿主可以向 `ApplicationKernel` 注入磁盘 SQLite 适配器。相同存储契约和内核恢复场景分别在真实 IndexedDB 与 SQLite 上运行；测试外壳只在 `PLAYWRIGHT_TEST` 的开发服务提供，不进入生产路由。
+
 ```powershell
 pnpm run dev
 pnpm run typecheck
@@ -58,10 +62,13 @@ pnpm run test:e2e
 pnpm run test:performance-browser
 pnpm run build:portable
 pnpm run test:portable
+pnpm run test:architecture:report
 ```
 
-也可以运行 `pnpm run verify` 执行日常完整门禁。正式发布或修改编辑兼容性时，再执行 `pnpm exec playwright install firefox webkit` 与 `pnpm run test:cross-browser`。便携构建输出 `artifacts/Echo-8.html` 和同目录的 `artifacts/Echo-8-text-assist-rules.txt`。架构测试会阻止插件跨实现导入、核心依赖功能插件、模型层加载 React、绕过受控网络/后台任务和使用非托管持久化；浏览器回归会检查插件声明、关键命令、输入法、补全边界、编辑器、浮窗、管理面板，并直接通过 `file://` 打开最终单 HTML。
+也可以运行 `pnpm run verify` 执行日常完整门禁。浏览器运行、验收与发布范围统一为 Chromium。便携构建输出 `artifacts/Echo-8.html` 和同目录的 `artifacts/Echo-8-text-assist-rules.txt`。架构测试会阻止插件跨实现导入、核心依赖功能插件、模型层加载 React、绕过受控网络/后台任务和使用非托管持久化；浏览器回归会检查插件声明、关键命令、输入法、补全边界、编辑器、浮窗、管理面板，并直接通过 `file://` 打开最终单 HTML。
 
 ## 暴力测试夹具
 
 `npm run fixture:brutal` 会流式生成 `artifacts/Echo-8-Brutal-2000.e8`，包含2000个文本节点、2.199亿正文字符、8000条跨距连线和200个群组。生成器拒绝覆盖已有夹具；需要重建时请先明确移走旧文件。`npm run verify:brutal` 使用应用正式解析器复核CRC、正文分块、引用完整性和群组互斥关系。
+
+十项目标的范围和判据见 [验收矩阵](docs/project/architecture-acceptance.json)。普通测试包含 `pnpm run test:architecture`；全量验证结束后 `pnpm run test:architecture:report` 根据本次源码、真实测试和单 HTML 摘要逐项输出 PASS/FAIL，CI 同样强制执行。规则负例与证据失效测试阻止仅凭文档勾选宣称达标。新增功能在已有边界内增量补测试，无需从头人工审查全部源码。

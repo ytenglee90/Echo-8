@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AIPreparedContext } from '../src/protocols/ai.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { GenerationCancelPayload, PreparePayload } from '../src/plugins/ai-assistant/command-payloads.ts';
 import {
-  prunePreparedContexts,
-  requirePreparedContext,
-  type PreparedGeneration,
-  registerAIRequestRuntime,
+prunePreparedContexts,
+registerAIRequestRuntime,
+requirePreparedContext,
+type PreparedGeneration,
 } from '../src/plugins/ai-assistant/request-runtime.ts';
+import type { GenerationCancelPayload,PreparePayload } from '../src/protocols/ai-assistant-requests.ts';
+import type { AIPreparedContext } from '../src/protocols/ai.ts';
 
 function prepared(id: string, expiresAt: number): AIPreparedContext {
   return {

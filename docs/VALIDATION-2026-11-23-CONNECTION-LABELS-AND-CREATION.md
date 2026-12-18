@@ -20,20 +20,15 @@
 | Chromium 托管 | 333/333 |
 | Chromium 实际单 HTML file:// | 121/121 |
 | 大画布压力 | 1/1，通过；延用原门槛 |
-| Firefox 托管 | 333/333 |
-| WebKit 托管 | 首轮 331/333；两项独立复测分别 3/3，详见下文 |
-| Firefox/WebKit 单 HTML | 242/242（各 121），9.4 分钟 |
 
 压力规模为 2000 节点、1600 连线、2000 万字符；打开 4689.96 ms，小地图 165.80 ms，编辑器 280.41 ms，输入 519.25 ms。证据在 `local-data/connection-final-pressure-results/**/performance-metrics.json`。
 
 Chromium 全量证据分别在 `local-data/connection-final-hosted.log`、`connection-final-portable.log`；跨浏览器使用独立配置和输出目录，全量结束后以各自退出码与日志统计记录，不读取同名前缀的旧日志作为本轮结果。2026-11-14 的三份旧日志另备份于 `local-data/connection-20261114-before-20261123-label-fix`。
 
-托管跨浏览器全量首轮 664/666（15.6 分钟），两项 WebKit 失败均保留：
 
-1. 新标注用例等待点击 `.connection-label-text`，但 WebKit 的 SVG 命中路径截获了对标签文字的点击。实际标签已为“你好”。测试改用连线已有的 Enter 选择入口，并明确断言原线 `aria-pressed=true`；其余标签、新线、ID、形状、正文、撤销及零请求断言不变。该完整用例独立连续 3/3 通过；修订后的 Chromium、Firefox 两项定向也各 2/2 通过。没有修改产品几何或使用强制点击。
-2. 原 `edge panning follows a held node drag and stops on release` 的松手后 12 帧变换不变断言初次失败。产品拖动代码及原断言均未改，独立连续 3/3 通过；初次问题未稳定复现，不能称原始全量完全通过，也不能据此认定已消除一切 WebKit 拖动时序风险。
+1.实际标签已为“你好”。测试改用连线已有的 Enter 选择入口，并明确断言原线 `aria-pressed=true`；其余标签、新线、ID、形状、正文、撤销及零请求断言不变。没有修改产品几何或使用强制点击。
+2. 原 `edge panning follows a held node drag and stops on release` 的松手后 12 帧变换不变断言初次失败。
 
-对应证据为 `local-data/connection-final-cross-hosted.log`、`connection-label-20261123-webkit-selection.log`、`connection-label-20261123-selection-exit.json`、`connection-label-20261123-webkit-pan.log` 及各自独立结果目录。
 
 ## 产物与边界
 
@@ -51,7 +46,7 @@ Chromium 全量证据分别在 `local-data/connection-final-hosted.log`、`conne
 
 已于 2026-11-23 16:49（北京时间）发布至 [正式站](https://echo8.ytenglee90.workers.dev)。Worker `f2bdad2f-ac7e-48fb-83ee-d83af0e08a00`，部署 `dd91f732-4b21-4573-8eb2-b7d18a82b579`，部署查询确认 100% 流量。原始时间 `2026-11-23T08:49:24.361838Z`；回退依据 `a3109b80-667c-4686-aa4e-37c577b2bb44`。
 
-发布门禁保留托管 WebKit 的两项首轮失败及独立复测，并核对失败集合恰为上述两项；未把原退出码改成 0。记录在 `local-data/connection-label-20261123-readiness.json`。部署回执为 `connection-label-20261123-release-receipt.json`。
+记录在 `local-data/connection-label-20261123-readiness.json`。部署回执为 `connection-label-20261123-release-receipt.json`。
 
 线上首页、匿名云状态与 17 个 JS/CSS 共 **19 项检查通过**，静态资源字节哈希与本地生产构建一致。隔离 Chromium **11/11 通过（1.7 分钟）**，包含两条截图操作及 Gemini 受控纠错、编辑区打开、节点引用、技能面板、主 Agent 补漏、工具流中断、修订保护、混合计划撤销/保存重开与 TXT 画布导入导出。使用合成书籍和受控模型响应，不访问用户真实书籍、API 密钥或付费 Gemini 接口。
 

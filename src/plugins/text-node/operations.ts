@@ -1,47 +1,18 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import { StreamingGraphemeCounter, WritingUnitCounter } from '../../services/text-metrics.ts';
-import { MarkdownTextProjector } from '../../services/markdown-text.ts';
-import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
-import type {
-  AIContextSearchContribution,
-  AIContextSearchRequest,
-  AIContextSource,
-} from '../../protocols/ai.ts';
-import type {
-  ContentMovePlan,
-  ContentNodePresentation,
-  ContentNodeResizeLimits,
-  ContentPlacement,
-  NodePosition,
-} from '../../protocols/content.ts';
+import { createId, isRecord, type PluginContext } from '../../core/contracts.ts';
+import type { AIContextSearchContribution, AIContextSearchRequest, AIContextSource } from '../../protocols/ai.ts';
+import { MAX_ANNOTATION_BODY_LENGTH, MAX_ANNOTATION_CLIPBOARD_BODY, MAX_ANNOTATION_CLIPBOARD_ITEMS, type AnnotationClipboardItem } from '../../protocols/annotations.ts';
+import type { AppearanceEntityRef, AppearanceUpdatePlan, AppearanceUpdateRequest } from '../../protocols/appearance.ts';
+import type { ContentMovePlan, ContentNodePresentation, ContentNodeResizeLimits, ContentPlacement, CreateTextNodeRequest, NodePosition } from '../../protocols/content.ts';
 import type { ApplyContentDeltaRequest, MoveContentRangeRequest } from '../../protocols/editor.ts';
-import {
-  MAX_ANNOTATION_BODY_LENGTH,
-  MAX_ANNOTATION_CLIPBOARD_BODY,
-  MAX_ANNOTATION_CLIPBOARD_ITEMS,
-  type AnnotationClipboardItem,
-} from '../../protocols/annotations.ts';
-import type {
-  AppearanceEntityRef,
-  AppearanceUpdatePlan,
-  AppearanceUpdateRequest,
-} from '../../protocols/appearance.ts';
 import type { TextFormatMark } from '../../protocols/formatting.ts';
 import type { ContentSearchRequest, SearchHit, SearchHitV2 } from '../../protocols/search.ts';
+import type { MoveManyPayload, ResizeNodePayload } from '../../protocols/text-node-requests.ts';
+import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
+import { StreamingTextStatistics, type TextStatisticsCounts } from '../../services/streaming-text-statistics.ts';
+import { contentChunkLengths, readContentChunk, readRangeWithReader, type TextContentRecord } from './content-storage.ts';
+import { FORMAT_NAMESPACE, isFormatPatch, readFormatRecord, type TextFormatRecord } from './formatting-storage.ts';
 import { GRID_NODE_HEIGHT, GRID_NODE_WIDTH } from './grid-layout.ts';
-import {
-  contentChunkLengths,
-  isVersionTwoContent,
-  readContentChunk,
-  readRangeWithReader,
-  type TextContentRecord,
-} from './content-storage.ts';
-import {
-  FORMAT_NAMESPACE,
-  isFormatPatch,
-  readFormatRecord,
-  type TextFormatRecord,
-} from './formatting-storage.ts';
+import { TEXT_METRICS_JOB } from './metrics-worker-jobs.ts';
 
 export const NODE_NAMESPACE = 'textNode';
 export const CONTENT_NAMESPACE = 'textContent';
@@ -87,43 +58,12 @@ export interface TextNodeRecord {
   updatedAt: number;
 }
 
-export interface CreateNodePayload {
-  assistantOrigin?: import('../../protocols/content.ts').AssistantContentOrigin;
-  title?: string;
-  body?: string;
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  automaticContext?: boolean;
-  placement?: ContentPlacement;
-  history?: boolean;
-}
+export type CreateNodePayload = CreateTextNodeRequest;
 
 export interface MoveNodePayload {
   id: string;
   x: number;
   y: number;
-}
-
-export interface MoveManyPayload {
-  positions: NodePosition[];
-}
-
-export interface ResizeNodePayload {
-  id: string;
-  width: number;
-  height: number;
-  expectedRevision?: number;
-}
-
-export interface ResetNodeSizePayload {
-  id: string;
-}
-
-export interface RenameNodePayload {
-  id: string;
-  title: string;
 }
 
 export function nodePresentation(node: TextNodeRecord): ContentNodePresentation {
@@ -404,7 +344,7 @@ export async function buildMovePlan(
       ...(portable ? { schemaOwner: 'text-node' } : {}),
     };
   });
-  const attachments = await context.capabilities.requestAll<import('../../protocols/content.ts').ContentMoveAttachmentsPlan>('content.moveAttachmentsPlan@1', {
+  const attachments = await context.capabilities.requestAll('content.moveAttachmentsPlan@1', {
     positions: normalized,
     nodes: Object.values(context.store.readNamespace<Record<string, TextNodeRecord>>(NODE_NAMESPACE)).filter(isCanvasTextNode)
       .map(node => ({ id: node.id, x: node.x, y: node.y, width: node.width, height: nodeHeight(node), presentation: nodePresentation(node) })),
@@ -624,62 +564,39 @@ export async function searchChunks(
 }
 
 export function contentStatisticsSignature(content: TextContentRecord): string {
-  if (isVersionTwoContent(content)) {
-    return `${content.revision}:${content.length}:${content.chunkIds!.join('|')}`;
-  }
-  return `${content.revision}:${content.length}:legacy:${(content.chunks ?? []).join('\u0000')}`;
+  return `${content.revision}:${content.length}:${content.chunkIds!.join('|')}`;
 }
 
 export async function countContentChunks(
-  context: PluginContext,
-  content: TextContentRecord,
-  signal?: AbortSignal,
-  markdown = false,
-): Promise<{
-  graphemes: number;
-  nonWhitespaceGraphemes: number;
-  writingUnits: number;
-  words: number;
-  lines: number;
-}> {
-  let words = 0;
-  let newlines = 0;
-  let wordCarry = '';
-  const writingUnitCounter = new WritingUnitCounter();
-  const graphemeCounter = new StreamingGraphemeCounter((segment) => writingUnitCounter.pushGrapheme(segment));
-  const wordSegmenter = typeof Intl.Segmenter === 'function'
-    ? new Intl.Segmenter('zh-CN', { granularity: 'word' })
-    : undefined;
+  context: PluginContext, content: TextContentRecord, signal?: AbortSignal, markdown = false,
+): Promise<TextStatisticsCounts> {
   const lengths = contentChunkLengths(content);
-  const projector = markdown ? new MarkdownTextProjector() : undefined;
-  const accept = (chunk: string, last = false) => {
-    newlines += countNewlines(chunk);
-    graphemeCounter.push(chunk);
-    if (wordSegmenter) {
-      const segments = [...wordSegmenter.segment(wordCarry + chunk)];
-      const held = !last ? segments.pop()?.segment ?? '' : '';
-      words += segments.filter(segment => segment.isWordLike).length;
-      wordCarry = held;
-    } else words += (chunk.match(/[\p{L}\p{N}_]+/gu) ?? []).length;
-  };
-  for (let index = 0; index < lengths.length; index += 1) {
+  if (!context.workers.available()) return context.workers.runCooperative(TEXT_METRICS_JOB, async active => {
+    const counter = new StreamingTextStatistics(markdown);
+    for (let index = 0; index < lengths.length; index++) {
+      assertNotAborted(active);
+      counter.push(readContentChunk(context, content, index));
+      await yieldToMainThread();
+    }
+    return counter.finish();
+  }, signal);
+  const sessionId = createId('text-metrics');
+  let result: TextStatisticsCounts | undefined;
+  try {
+    for (let index = 0; index < lengths.length; index++) {
+      assertNotAborted(signal);
+      const text = readContentChunk(context, content, index);
+      const last = index === lengths.length - 1;
+      result = await context.workers.run<TextStatisticsCounts | undefined>(TEXT_METRICS_JOB, {
+        sessionId, action: index === 0 ? 'start' : 'append', index, text, markdown, last,
+      }, signal);
+    }
     assertNotAborted(signal);
-    const chunk = readContentChunk(context, content, index);
-    if (projector) for (const part of projector.push(chunk)) accept(part);
-    else accept(chunk, index === lengths.length - 1);
-    if (index % 8 === 7) await yieldToMainThread();
+    if (!result) throw new Error('Text metrics worker returned no completion');
+    return result;
+  } finally {
+    if (sessionId) await context.workers.run(TEXT_METRICS_JOB, { sessionId, action: 'release' }).catch(() => undefined);
   }
-  if (projector) {
-    for (const part of projector.finish()) accept(part);
-    if (wordCarry) accept('', true);
-  }
-  const graphemeCounts = graphemeCounter.finish();
-  return {
-    ...graphemeCounts,
-    writingUnits: writingUnitCounter.value,
-    words,
-    lines: content.length === 0 ? 0 : newlines + 1,
-  };
 }
 
 function hasWordBoundaries(window: string, start: number, end: number, query: string): boolean {
@@ -697,10 +614,4 @@ function isWordCharacter(value: string): boolean {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function countNewlines(value: string): number {
-  let count = 0;
-  for (let index = value.indexOf('\n'); index >= 0; index = value.indexOf('\n', index + 1)) count += 1;
-  return count;
 }

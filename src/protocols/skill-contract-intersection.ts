@@ -1,4 +1,4 @@
-import {assertOutputContract,isSkillOutputContract,type OutputSchema,type SkillOutputContract} from './skill-output-contract.ts';
+import { assertOutputContract,isSkillOutputContract,type OutputSchema,type SkillOutputContract } from './skill-output-contract.ts';
 
 /** Structural intersection only. Optional impossible fields are excluded unless required. */
 export function assertSkillContractsCompatible(entries:Array<{id:string;contract:SkillOutputContract}>):void{

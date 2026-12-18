@@ -13,7 +13,7 @@
 | F05 慢准备阻塞队列 | 启动准备交给可取消任务，正式提交重新验证冻结输入；核心路由复核注册身份 | 慢日志期间创建节点、取消无生成；来源或技能变化拒绝；提交排队期间替换注册拒绝；提交期间排队的取消终止对应运行 |
 | F06 unknown 无依据对账 | 执行器结算 v2 绑定完整操作身份与结果摘要 | 错误租约拒绝；旧 v1 布尔声明不能升级 unknown；v2 迟到结算可完成、重复幂等、冲突拒绝，不保存原始工具结果 |
 
-新增 18 项定向单元测试，集中在 tests/assistant-engine-hardening.test.ts；新增 4 项共享浏览器场景，由 hosted 与 file:// 两个入口及 WebKit 复用。工作流响应使用隔离模型夹具，验证真实调度、工具状态、事务与调用次数；没有调用收费模型，也没有以这些测试判断文章质量。
+工作流响应使用隔离模型夹具，验证真实调度、工具状态、事务与调用次数；没有调用收费模型，也没有以这些测试判断文章质量。
 
 ## 外部技能实件检查
 
@@ -42,13 +42,12 @@ AI 助手拥有适配、编译、成果校验和执行器回执；核心只增�
 | 六类问题定向单元测试 | 18/18 通过 | assistant-engine-hardening-targeted-final.log |
 | Chromium 最终托管全量 | 368/368 通过 | assistant-engine-hardening-hosted-final.log |
 | Chromium 最终 file:// 全量 | 157/157 通过 | assistant-engine-hardening-portable-delivery.log |
-| WebKit 引擎 hosted / file:// 定向 | 7/7、7/7 通过 | assistant-engine-hardening-webkit-final.log；assistant-engine-hardening-webkit-file-final.log |
 | 大画布压力测试 | 1/1 通过；2000 节点、1600 连线、2000 万字符 | assistant-engine-hardening-performance.log；assistant-engine-hardening-performance-results/ |
 | 最终单 HTML 构建 | 成功，3258260 字节 | assistant-engine-hardening-build.log；SHA256SUMS.txt |
 
 压力场景本机打开约 5.74 秒，小地图 199 毫秒，全选 180 毫秒，打开巨型编辑区 284 毫秒，输入并验证 559 毫秒，均通过既定预算。测量在其他浏览器回归结束后单独进行；原始数据位于压力测试结果目录的 performance-metrics.json。
 
-完整跨浏览器门禁未记为通过。已运行 test:cross-browser，Firefox 在 newPage 初始化时反复报 Cannot read properties of undefined (reading '_page')，随后中止重复环境失败；独立 Firefox about:blank 检查在应用加载前也报同错。安装 Firefox/WebKit 的两次尝试无输出停滞后中止；现有 WebKit 运行时可完成上述定向检查。证据：assistant-engine-hardening-cross-browser-attempt.log、assistant-engine-hardening-firefox-blank.log 及 browser-install 两份日志。此限制与产品断言失败明确区分，没有将 Firefox 静默跳过并计为通过。
+完整跨浏览器门禁未记为通过。
 
 最终单 HTML：artifacts/Echo-8.html。SHA-256：df7b4986b20a15883066b0c38de6bffbdf1ad3e192422c2567bbab33697c1aa0，与构建生成的 SHA256SUMS.txt 核对一致。该文件只通过正式构建生成，没有手工修改。
 

@@ -1,16 +1,13 @@
-import {isRecord,type PluginContext} from '../../core/contracts.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AIAutomationCapability } from '../../protocols/ai-skills.ts';
+import type { AIChatMessage,AIChatToolCall,AIPreparedContext,AIToolDefinition } from '../../protocols/ai.ts';
+import { parseCanvasAgentQuery,parseCanvasAgentRead,parseCanvasAgentSubmission } from '../../services/canvas-agent-validation.ts';
+import { CANVAS_CONTROL_ACTION_SCHEMA } from '../../services/canvas-control-validation.ts';
 import { scopeAssistantContext } from './assistant-access.ts';
-import type {AIAutomationCapability} from '../../protocols/ai-skills.ts';
-import type {AIChatToolCall,AIChatMessage,AIPreparedContext,AIToolDefinition} from '../../protocols/ai.ts';
-import type {CanvasAgentQueryResult,CanvasAgentReadResult} from '../../protocols/canvas-agent.ts';
-import {CANVAS_CONTROL_ACTION_SCHEMA,parseCanvasControlPlan} from '../../services/canvas-control-validation.ts';
-import {admittedRoleCapabilities} from './role-access.ts';
-import {assertManagerWriteScope} from './collaboration-manager.ts';
-import {canvasTurnId,turnAssembly} from './turn-route.ts';
-import {hasAutomationCapability,visibleAutomationCapabilities,isCanvasAutomation,workflowAutomationCapabilities} from './automation-capabilities.ts';
-import type {GroupRecord} from '../../protocols/groups.ts';
-import type {ConnectionGraphSnapshot} from '../../protocols/connections.ts';
-import type {ContentSummary} from '../../protocols/content.ts';
+import { hasAutomationCapability,isCanvasAutomation,visibleAutomationCapabilities,workflowAutomationCapabilities } from './automation-capabilities.ts';
+import { assertManagerWriteScope } from './collaboration-manager.ts';
+import { admittedRoleCapabilities } from './role-access.ts';
+import { canvasTurnId,turnAssembly } from './turn-route.ts';
 
 const workflowActionSchema = {...CANVAS_CONTROL_ACTION_SCHEMA, properties:{
   ...Object.fromEntries(Object.entries(CANVAS_CONTROL_ACTION_SCHEMA.properties).filter(([key])=>!['x','y','width','height','color','ids'].includes(key))),
@@ -35,30 +32,30 @@ export async function executeRoleCanvasTool(context:PluginContext,prepared:AIPre
   const admission={preparationId:canvasTurnId(prepared),sessionId:prepared.sessionId,prompt:prepared.prompt,sourceIds:prepared.sources.filter(source=>source.kind==='text'&&source.reason==='explicit-reference').map(source=>source.sourceId)};let result:unknown;
   const assertCapability=(capability:AIAutomationCapability)=>{if(!hasAutomationCapability(capabilities,capability))throw new Error('此角色未启用：'+capability);};
   if(call.name==='inspect_canvas_objects'){
-    const snapshot=await context.capabilities.request<CanvasAgentQueryResult>('canvasControl.agentQuery@2',{...admission,query:args},signal);
+    const snapshot=await context.capabilities.request('canvasControl.agentQuery@2',{...admission,query:parseCanvasAgentQuery(args)},signal);
     result={...snapshot,nodes:snapshot.nodes.map(node=>node.presentation==='text-box'?{...node,revision:node.nodeRevision,length:node.title.length,field:'title'}:node)};
   }
   else if(call.name==='read_canvas_text'){
     if(typeof args.id!=='string'||Object.keys(args).some(key=>!['id','start','length'].includes(key)))throw new Error('读取文字参数无效');
-    const node=(await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:[args.id]},signal))[0];
+    const node=(await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:[args.id]},signal))[0];
     if(node?.presentation==='text-box'){
-      await context.capabilities.request<CanvasAgentReadResult>('canvasControl.agentRead@2',{...admission,id:args.id,start:0,length:1,maxTotalCharacters:32000},signal);
+      await context.capabilities.request('canvasControl.agentRead@2',{...admission,id:args.id,start:0,length:1,maxTotalCharacters:32000},signal);
       const start=args.start??0,length=args.length??4000;if(!Number.isSafeInteger(start)||Number(start)<0||Number(start)>node.title.length||!Number.isSafeInteger(length)||Number(length)<1||Number(length)>8192)throw new Error('文本框读取范围无效');
       const text=node.title.slice(Number(start),Number(start)+Number(length)),assembly=turnAssembly(prepared);if((assembly.workflowTitleCharacters??0)+text.length>32000)throw new Error('本轮文本框读取超过 32000 字符');assembly.workflowTitleCharacters=(assembly.workflowTitleCharacters??0)+text.length;
       result={id:node.id,revision:node.nodeRevision??node.revision,nodeRevision:node.nodeRevision,start,text,totalLength:node.title.length,field:'title',...Number(start)+text.length<node.title.length?{nextStart:Number(start)+text.length}:{}};
-    }else result=await context.capabilities.request<CanvasAgentReadResult>('canvasControl.agentRead@2',{...admission,...args,maxTotalCharacters:32000},signal);
+    }else result=await context.capabilities.request('canvasControl.agentRead@2',{...admission,...parseCanvasAgentRead(args),maxTotalCharacters:32000},signal);
   }else if(call.name==='control_canvas_history'){
     assertManagerWriteScope(prepared);if(!['undo','redo'].includes(String(args.action))||Object.keys(args).some(key=>key!=='action'))throw new Error('历史操作参数无效');
     assertCapability(args.action==='undo'?'history-undo':'history-redo');
     const dispatch=turnAssembly(prepared).taskDispatch??context.commands.dispatch,changed=await dispatch(args.action==='undo'?'history.undo':'history.redo');
     result={changed,message:changed?(args.action==='undo'?'已撤销上一步操作。':'已重做上一步操作。'):'没有可'+(args.action==='undo'?'撤销':'重做')+'的操作。'};
   }else{
-    assertManagerWriteScope(prepared);if(Object.keys(args).some(key=>!['plan','focusIds','setting'].includes(key)))throw new Error('画布计划参数无效');const plan=parseCanvasControlPlan(JSON.stringify(args.plan));
+    assertManagerWriteScope(prepared);if(Object.keys(args).some(key=>!['plan','focusIds','setting'].includes(key)))throw new Error('画布计划参数无效');const submission=parseCanvasAgentSubmission(args);const plan=submission.plan;
     if(args.focusIds!==undefined)assertCapability('canvas-view');
     if(args.setting!==undefined){if(!isRecord(args.setting)||!['theme','background'].includes(String(args.setting.kind)))throw new Error('画布外观参数无效');assertCapability(args.setting.kind==='theme'?'theme':'canvas-background');}
     for(const action of plan.actions){
       if(action.type==='delete'){
-        const [groups,edges]=await Promise.all([context.capabilities.request<GroupRecord[]>('groups.list@1'),context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1')]);
+        const [groups,edges]=await Promise.all([context.capabilities.request('groups.list@1'),context.capabilities.request('connections.graph@1')]);
         for(const id of action.ids)assertCapability(groups.some(group=>group.id===id)?'group-remove':edges.connections.some(edge=>edge.id===id)||edges.junctions.some(point=>point.id===id)?'connection-delete':'node-delete');
       }else if(action.type==='create-connection'||action.type==='update-connection'){
         if(action.type==='create-connection')assertCapability('connection-create');else if(['from','to','line','label'].some(key=>key in action))assertCapability('connection-edit');if('color'in action)assertCapability('connection-color');
@@ -70,7 +67,7 @@ export async function executeRoleCanvasTool(context:PluginContext,prepared:AIPre
         if('x'in action||'y'in action)assertCapability('node-move');if('width'in action||'height'in action)assertCapability('node-resize');if('color'in action)assertCapability('node-color');
       }
     }
-    const proposal=await context.capabilities.request<{text:string}>('canvasControl.agentPlan@1',{...admission,plan,...args.focusIds!==undefined?{focusIds:args.focusIds}:{},...args.setting!==undefined?{setting:args.setting}:{}},signal);
+    const proposal=await context.capabilities.request('canvasControl.agentPlan@1',{...admission,...submission},signal);
     signal.throwIfAborted();const dispatch=turnAssembly(prepared).taskDispatch??context.commands.dispatch;
     const offer=await dispatch('canvasControl.offer@1',{...admission,text:proposal.text,complete:true});
     result=offer.directPlanId?await dispatch('canvasControl.generate@1',{id:offer.directPlanId}):offer;

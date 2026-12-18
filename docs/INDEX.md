@@ -6,6 +6,8 @@
 
 ## 架构设计从十项目标出发
 
+日常新增功能从[增量开发流程](../.agents/workflows/develop-echo-8.md)进入：自动列出影响模块及命名证据，按所属职责增量审查；普通测试和统一流水线持续保护全局边界。流程与门禁决定见[ADR-0288](ADR-0288-DAILY-ARCHITECTURE-GATES.md)。
+
 [架构宪法](CONSTITUTION.md)确定软件设计的最高目标。[十项目标设计与验收指南](knowledge/references/architecture-goals.md)提供机制、反例和测试思路。结合[项目目标及证据](project/requirements.md#十项目标与验收证据)判断实际差距，在[过渡计划](project/transition-plan.md)比较方案与风险。工程治理、流程和技能服务于这些判断。
 
 需要进一步研究时查[开源项目参考索引](knowledge/references/INDEX.md)或[来源目录](knowledge/references/sources.json)。其中查阅日期来自发行包。七个项目只供参考，链接可能变化，未在本项目固定版本、审计代码或批准引入。若实际采用，先核实来源和适用范围，记录版本、取舍及本项目验证证据。
@@ -47,6 +49,12 @@
 | [project/module-catalog.json](project/module-catalog.json) | 模块所有权、公开接口和位置 |
 | [project/capability-catalog.json](project/capability-catalog.json) | 能力目录及调用契约 |
 | [project/verification.json](project/verification.json) | 检查配置和真实项目验证命令 |
+| [project/architecture-acceptance.json](project/architecture-acceptance.json) | 十项目标判据、必需场景及同源码自动验收 |
+| [逐模块验收](project/module-acceptance.md)、[唯一矩阵](project/module-acceptance.json)、[原129项不适用复核](project/module-na-review.md) | 每个插件、细分内核与底层的十项目标判据、不适用原因及命名证据 |
+| [当前架构收口](ADR-0283-CURRENT-ARCHITECTURE-CLEANUP.md) | 全部公共协议使用具体类型；仅维护当前格式及 Chromium |
+| [当前遗留收尾](ADR-0285-CURRENT-CONTRACTS-INPUT-AND-STARTUP.md) | 退役调色盘/动作兼容入口、长文本输入和14并发书库启动 |
+| [当前源码复核](ADR-0286-CURRENT-SOURCE-CLEANUP.md) | 选择/排列和助手旧字段、重复命令脚本、外壳样式职责及同源码复验 |
+| [相似代码逐项复核](ADR-0287-SCOPED-SIMILARITY-REDUCTION.md) | 四组保留项中三组参数化复用，表单/事务/面板状态独立，一组保留部署边界 |
 | [project/requirements.md](project/requirements.md) | 产品目标、需求及验收追踪 |
 | [project/decisions.md](project/decisions.md) | 架构决策、修订及演进记录 |
 | [project/debt-handoff.md](project/debt-handoff.md) | 已知问题、债务、任务交接、经验 |

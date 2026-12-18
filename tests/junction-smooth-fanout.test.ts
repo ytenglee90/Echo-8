@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { connectionGraphPoints, connectionStrokeForEndpoints } from '../src/plugins/connections/routing.ts';
-import { connectionCurvePath, connectionCurveBounds, connectionStrokeGeometry, distanceToConnectionCurve } from '../src/plugins/connections/rendering.ts';
-import { connectionJunctionDragRequest, type ConnectionNodeGeometry, type ConnectionRecord } from '../src/protocols/connections.ts';
+import { connectionCurveBounds,connectionCurvePath,connectionStrokeGeometry,distanceToConnectionCurve } from '../src/plugins/connections/rendering.ts';
+import { connectionGraphPoints,connectionStrokeForEndpoints } from '../src/plugins/connections/routing.ts';
+import { connectionJunctionDragRequest,type ConnectionNodeGeometry,type ConnectionRecord } from '../src/protocols/connections.ts';
 
 type Point = { x: number; y: number };
 function segments(path: string) {

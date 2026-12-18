@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ExecutionLeases} from '../src/core/execution-leases.ts';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import type {TransactionCommitRecord} from '../src/protocols/state.ts';
+import { ExecutionLeases } from '../src/core/execution-leases.ts';
+import { indexedDBPersistenceStore } from '../src/core/indexeddb-persistence-store.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import type { PersistenceStoreV1 } from '../src/core/persistence-store.ts';
+import type { TransactionCommitRecord } from '../src/protocols/state.ts';
 
 test('execution leases exclude a second owner and reject a released fencing identity',async()=>{
   const first=new ExecutionLeases(),second=new ExecutionLeases();const a=await first.acquire('same-book');
@@ -34,8 +36,8 @@ test('cancelling a lease acquisition releases a late native grant',async()=>{
 
 function fixture(){
   const kernel=new ApplicationKernel([]),writes:TransactionCommitRecord[][]=[],transactions:Array<{oncomplete?:()=>void;onerror?:()=>void;error?:Error}>=[];
-  const persistence=kernel.persistence as unknown as {database:IDBDatabase};
-  persistence.database={transaction:()=>{const batch:TransactionCommitRecord[]=[];writes.push(batch);const tx={oncomplete:undefined as (()=>void)|undefined,onerror:undefined as (()=>void)|undefined,error:undefined as Error|undefined,objectStore:()=>({put:(record:TransactionCommitRecord)=>batch.push(record)})};transactions.push(tx);return tx;}} as unknown as IDBDatabase;
+  const persistence=kernel.persistence as unknown as {database:PersistenceStoreV1};
+  persistence.database=indexedDBPersistenceStore({transaction:()=>{const batch:TransactionCommitRecord[]=[];writes.push(batch);const tx={oncomplete:undefined as (()=>void)|undefined,onerror:undefined as (()=>void)|undefined,error:undefined as Error|undefined,objectStore:()=>({put:(record:TransactionCommitRecord)=>batch.push(record)})};transactions.push(tx);return tx;}} as unknown as IDBDatabase);
   const record=(id:string):TransactionCommitRecord=>({id,label:id,timestamp:Date.now(),sourceMessageId:id,historyAction:'none',forward:[{op:'set',domain:'document',namespace:'test',key:id,value:id}],inverse:[{op:'delete',domain:'document',namespace:'test',key:id}]});
   const tick=()=>new Promise<void>(resolve=>setImmediate(resolve));
   return {kernel,writes,transactions,record,tick};

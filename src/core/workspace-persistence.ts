@@ -1,5 +1,5 @@
+import type { StoreSnapshot,TransactionCommitRecord } from '../protocols/state.ts';
 import type { PluginManifest } from './contracts.ts';
-import type { StoreSnapshot, TransactionCommitRecord } from '../protocols/state.ts';
 
 export interface WorkspacePersistencePolicy {
   isSessionOnly(namespace: string, key: string): boolean;

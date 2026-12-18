@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AIRequestTraceBuffer } from '../src/plugins/ai-provider/request-trace.ts';
-import { buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
 import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
+import { buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import { AIRequestTraceBuffer } from '../src/plugins/ai-provider/request-trace.ts';
 
 test('actual request snapshots keep exact JSON while hiding URL, header and configured credentials', () => {
   const buffer = new AIRequestTraceBuffer();

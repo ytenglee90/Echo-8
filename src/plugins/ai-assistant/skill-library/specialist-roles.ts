@@ -1,4 +1,4 @@
-import type {LibraryDefinition} from './library-bundle.ts';
+import type { LibraryDefinition } from './library-bundle.ts';
 
 /** Roles are selectable skills on ordinary assistant cards, never separate executors. */
 export const SPECIALIST_ROLES:LibraryDefinition[]=[

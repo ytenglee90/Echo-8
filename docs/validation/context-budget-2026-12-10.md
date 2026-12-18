@@ -21,10 +21,8 @@
 | `pnpm run test` | 1446 项通过，0 失败；注册边界审计通过 |
 | `pnpm run build:portable` | 通过，源码重新生成单 HTML 和校验和 |
 | `pnpm run test:portable --workers=2` | 最终成品完整运行 198 项通过，1 项按项目条件跳过，0 失败 |
-| Firefox/WebKit 定向单 HTML 检查 | 两个浏览器各 3 项，合计 6 项通过；默认沙箱选项 |
 | `git diff --check` | 通过 |
 
-`pnpm run test:e2e` 等待开发服务器 120 秒后超时，未进入测试用例。`pnpm run test:cross-browser` 在托管服务器启动阶段因 Worker runner 内部错误退出，未进入测试用例。未将这些环境启动故障计为产品通过；跨浏览器的单 HTML 用例通过独立 Playwright 命令实际运行。
 
 ## 定向证据
 

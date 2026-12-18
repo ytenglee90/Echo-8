@@ -1,6 +1,6 @@
-import type {SkillAcceptanceContract} from '../../../protocols/skill-acceptance.ts';
-import type {LibraryDefinition} from './library-bundle.ts';
-import {JUDGEMENT_EXAMS} from './judgement-exams.ts';
+import type { SkillAcceptanceContract } from '../../../protocols/skill-acceptance.ts';
+import { JUDGEMENT_EXAMS } from './judgement-exams.ts';
+import type { LibraryDefinition } from './library-bundle.ts';
 
 /** Authored requirements, outside the engine. Creation from a brief remains valid. */
 export function libraryAcceptance(def:LibraryDefinition):SkillAcceptanceContract {

@@ -1,8 +1,8 @@
-import { isRecord, type CommandOutcome, type PluginContext } from '../../core/contracts.ts';
-import { isAIAgentOptions, type AIAgentOptions, type AIAgentOptionsView, type AIAssistantSettingsUpdate } from '../../protocols/ai-agent.ts';
-import {isCollaborationCard,type CollaborationState} from '../../protocols/ai-collaboration.ts';
+import { isRecord,type CommandOutcome,type PluginContext } from '../../core/contracts.ts';
+import { isAIAgentOptions,type AIAgentOptions,type AIAgentOptionsView,type AIAssistantSettingsUpdate } from '../../protocols/ai-agent.ts';
+import { isCollaborationCard,type CollaborationState } from '../../protocols/ai-collaboration.ts';
+import { readAssistantConnections } from './assistant-connections.ts';
 import { readAISkillCatalog } from './skills-runtime.ts';
-import {readAssistantConnections} from './assistant-connections.ts';
 
 export function registerAIAgentOptions(context: PluginContext, component: unknown, options: {
   read(assistantId: string): AIAgentOptions;
@@ -48,7 +48,7 @@ export function registerAIAgentOptions(context: PluginContext, component: unknow
   }});
   context.queries.register({type:'ai.agent.objects@1',validate:(input):input is {query:string;offset?:number;ids:string[]}=>isRecord(input)&&typeof input.query==='string'&&input.query.length<=200&&Array.isArray(input.ids)&&input.ids.length<=160&&input.ids.every(id=>typeof id==='string'&&id.length<=200)&&Number.isSafeInteger(input.offset??0)&&Number(input.offset??0)>=0,handle:async(input)=>{
     if(!input||typeof input.query!=='string'||input.query.length>200||!Array.isArray(input.ids)||input.ids.length>160||!Number.isSafeInteger(input.offset??0)||Number(input.offset??0)<0)throw new Error('画布对象查询无效');
-    const [nodes,groups]=await Promise.all([context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.summaries@1'),context.capabilities.request<import('../../protocols/groups.ts').GroupRecord[]>('groups.list@1').catch(()=>[])]);
+    const [nodes,groups]=await Promise.all([context.capabilities.request('content.summaries@1', undefined),context.capabilities.request('groups.list@1').catch(()=>[])]);
     const objects:import('../../protocols/ai-agent.ts').AIAssistantCanvasObject[]=[...nodes.map(node=>({id:node.id,title:node.title,kind:node.presentation==='text-box'?'text-box' as const:'text' as const})),...groups.map(group=>({id:group.id,title:group.title,kind:'group' as const})),...options.collaboration().graph.cards.map(card=>({id:card.id,title:card.name,kind:'assistant' as const}))];
     const query=input.query.trim().toLocaleLowerCase(),matches=objects.filter(object=>!query||object.title.toLocaleLowerCase().includes(query)),offset=input.offset??0;
     return {objects:matches.slice(offset,offset+50),selected:objects.filter(object=>input.ids.includes(object.id)),total:matches.length,...offset+50<matches.length?{nextOffset:offset+50}:{}};

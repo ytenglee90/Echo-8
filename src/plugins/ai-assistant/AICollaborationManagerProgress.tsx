@@ -1,11 +1,11 @@
 'use client';
 import type { ViewClient } from '../../core/contracts.ts';
+import { DAILY_PROVIDER_QUOTA_HELP,isDailyProviderQuota } from '../../protocols/assistant-fault.ts';
 import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
 import { useCollaborationState } from './AICollaborationLayer.tsx';
-import {ExecutionStatus} from './ExecutionStatus.tsx';
-import {projectExecution} from './execution-state.ts';
+import { ExecutionStatus } from './ExecutionStatus.tsx';
+import { projectExecution } from './execution-state.ts';
 import { useAssistantCardTitle } from './use-assistant-card-title.ts';
-import {isDailyProviderQuota,DAILY_PROVIDER_QUOTA_HELP} from '../../protocols/assistant-fault.ts';
 
 /** Live owner receipts, not generated claims or polling model calls. */
 export function AICollaborationManagerProgress({client,onError}:{client:ViewClient;onError:(message:string)=>void}) {

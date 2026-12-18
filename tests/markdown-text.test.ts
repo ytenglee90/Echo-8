@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MarkdownTextProjector, countMarkdownCharacters, markdownPlainText } from '../src/services/markdown-text.ts';
+import { planLiveMarkdown } from '../src/plugins/editor/markdown-plan.ts';
+import { MarkdownTextProjector,countMarkdownCharacters,markdownPlainText } from '../src/services/markdown-text.ts';
 import { countNonWhitespaceGraphemes } from '../src/services/text-metrics.ts';
-import { planLiveMarkdown } from '../src/plugins/editor/markdown-live.ts';
 
 const source = '# 标题\n\n**加粗** *斜体* ~~删除~~ [标签](https://example.com)\n1. 第一\n- [x] 完成\n\n```js\na * b\n```\n\n| 名称 | 状态 |\n| --- | --- |\n| 文稿 | 完成 |';
 const plain = '标题\n\n加粗 斜体 删除 标签\n第一\n完成\n\na * b\n\n名称 \t 状态\n文稿 \t 完成';

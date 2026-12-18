@@ -1,5 +1,5 @@
-import { naturalColor, NATURAL_QUOTED_NAME } from '../../../services/natural-canvas-rules.ts';
-import { readWorkspaceSelectionReference, workspaceCount } from '../../../services/workspace-selection-reference.ts';
+import { NATURAL_QUOTED_NAME,naturalColor } from '../../../services/natural-canvas-rules.ts';
+import { readWorkspaceSelectionReference,workspaceCount } from '../../../services/workspace-selection-reference.ts';
 import type { CatalogIntent } from './workspace-catalog-intent.ts';
 
 type Intent = Omit<CatalogIntent, 'input'>;

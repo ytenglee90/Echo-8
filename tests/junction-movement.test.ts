@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 
 async function setup() {

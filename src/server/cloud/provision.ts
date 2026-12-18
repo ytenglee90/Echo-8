@@ -1,16 +1,17 @@
-import dataWorkerSource from '../../../cloud/data-worker/worker.js?raw';
-import dataSchema from '../../../cloud/data-worker/schema.sql?raw';
-import bookFormatSource from '../../../cloud/data-worker/book-format.js?raw';
-import bookServiceSource from '../../../cloud/data-worker/book-service.js?raw';
-import maintenanceSource from '../../../cloud/data-worker/maintenance.js?raw';
 import bookBlockSource from '../../../cloud/data-worker/book-block.js?raw';
+import bookFormatSource from '../../../cloud/data-worker/book-format.js?raw';
 import bookPackingSource from '../../../cloud/data-worker/book-packing.js?raw';
+import bookServiceSource from '../../../cloud/data-worker/book-service.js?raw';
+import jsonBodySource from '../../../cloud/data-worker/json-body.js?raw';
+import maintenanceSource from '../../../cloud/data-worker/maintenance.js?raw';
+import dataSchema from '../../../cloud/data-worker/schema.sql?raw';
+import dataWorkerSource from '../../../cloud/data-worker/worker.js?raw';
 import {
-  CLOUD_D1_FREE_DATABASE_CAPACITY_BYTES,
-  CLOUD_DATA_WORKER_VERSION,
+CLOUD_D1_FREE_DATABASE_CAPACITY_BYTES,
+CLOUD_DATA_WORKER_VERSION,
 } from '../../cloud/contracts.ts';
-import type { StoredInstallation } from './control-store.ts';
 import { cloudflareApi } from './cloudflare-api.ts';
+import type { StoredInstallation } from './control-store.ts';
 
 export interface ProvisionInput {
   installation: StoredInstallation;
@@ -24,7 +25,9 @@ export async function provisionInstallation(input: ProvisionInput): Promise<Stor
   const { installation, accessToken } = input;
   const accountPath = `/accounts/${encodeURIComponent(installation.accountId)}`;
   let d1DatabaseId = installation.d1DatabaseId;
+  const renew = () => input.onProgress?.({ ...installation, d1DatabaseId });
   if (!d1DatabaseId) {
+    await renew();
     const database = await cloudflareApi<{ uuid?: string }>(accessToken, `${accountPath}/d1/database`, {
       method: 'POST',
       body: JSON.stringify({ name: resourceName('echo8-data', installation.id, 63) }),
@@ -40,6 +43,7 @@ export async function provisionInstallation(input: ProvisionInput): Promise<Stor
     .filter(Boolean);
 
   for (const sql of schemaStatements) {
+    await renew();
     await cloudflareApi(accessToken, `${accountPath}/d1/database/${encodeURIComponent(d1DatabaseId)}/query`, {
       method: 'POST',
       body: JSON.stringify({ sql }),
@@ -67,17 +71,20 @@ export async function provisionInstallation(input: ProvisionInput): Promise<Stor
   const form = new FormData();
   form.set('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }), 'metadata.json');
   form.set('worker.js', new Blob([dataWorkerSource], { type: 'application/javascript+module' }), 'worker.js');
-  for (const [name, source] of [['book-format.js', bookFormatSource], ['book-service.js', bookServiceSource], ['maintenance.js', maintenanceSource], ['book-block.js', bookBlockSource], ['book-packing.js', bookPackingSource]]) {
+  for (const [name, source] of [['book-format.js', bookFormatSource], ['book-service.js', bookServiceSource], ['maintenance.js', maintenanceSource], ['book-block.js', bookBlockSource], ['book-packing.js', bookPackingSource], ['json-body.js', jsonBodySource]]) {
     form.set(name, new Blob([source], { type: 'application/javascript+module' }), name);
   }
+  await renew();
   await cloudflareApi(accessToken, `${accountPath}/workers/scripts/${encodeURIComponent(installation.workerName)}`, {
     method: 'PUT',
     body: form,
   });
+  await renew();
   await cloudflareApi(accessToken, `${accountPath}/workers/scripts/${encodeURIComponent(installation.workerName)}/subdomain`, {
     method: 'POST',
     body: JSON.stringify({ enabled: true, previews_enabled: false }),
   });
+  await renew();
   await cloudflareApi(accessToken, `${accountPath}/workers/scripts/${encodeURIComponent(installation.workerName)}/schedules`, {
     method: 'PUT', body: JSON.stringify([{ cron: '*/5 * * * *' }]),
   });

@@ -1,76 +1,17 @@
-import { createId, isRecord, type PluginContext, type PluginDefinition, type CommandOutcome, type CommandRegistration,type CommandRegistrar } from '../../core/contracts.ts';
-import type {
-  AppearanceColorContribution,
-  AppearanceReadContribution,
-  AppearanceReadRequest,
-  AppearanceUpdatePlan,
-  AppearanceUpdateRequest,
-} from '../../protocols/appearance.ts';
-import type { CanvasAppearanceSnapshot, CanvasContextRequest, CanvasPointerSnapshot } from '../../protocols/canvas.ts';
-import type {
-  ClipboardFragment,
-  ClipboardInstantiateInput,
-  ClipboardInstantiatePlan,
-} from '../../protocols/clipboard.ts';
-import {
-  DEFAULT_CONNECTION_LABEL_HEIGHT,
-  DEFAULT_CONNECTION_LABEL_WIDTH,
-  resolveConnectionEndpoints,
-  connectionUsesTextBoxRegions,
-  isConnectionTitleOrigin,
-  isTitleConnection,
-  connectionJunctionRequest,
-  resolveConnectionRecordEndpoints,
-  MAX_CONNECTION_LABEL_LENGTH,
-  normalizeAssistantConnectionV2,
-  isConnectionLoopControl,
-  normalizeConnectionLabelSize,
-  type ConnectionCreatePlanRequest,
-  type ConnectionAddJunctionBatchRequest,
-  type ConnectionAddJunctionEdgesRequest,
-  type ConnectionAppearanceSnapshot,
-  type ConnectionEndpoint,
-  type ConnectionMutationPlan,
-  type ConnectionRecord,
-  type ConnectionJunction,
-  type ConnectionGraphSnapshot,
-  type ConnectionResizeLabelRequest,
-  type ConnectionReconnectRequest,
-  type ConnectionSetLabelRequest,
-  type ConnectionTargetAtRequest,
-  type ConnectionNodeGeometry,
-  type ConnectionTarget,
-} from '../../protocols/connections.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import type {
-  EntityDeletePlan,
-  EntityMovePlan,
-  EntityMoveRequest,
-  SelectionCatalogContribution,
-  SelectionItem,
-  SelectionSnapshot,
-  SelectionResolution,
-} from '../../protocols/selection.ts';
+import { createId,isRecord,type CommandOutcome,type CommandRegistrar,type CommandRegistration,type PluginContext,type PluginDefinition } from '../../core/contracts.ts';
+import type { AppearanceColorContribution,AppearanceReadContribution,AppearanceReadRequest,AppearanceUpdatePlan,AppearanceUpdateRequest } from '../../protocols/appearance.ts';
+import type { CanvasContextRequest } from '../../protocols/canvas.ts';
+import type { ClipboardFragment,ClipboardInstantiateInput,ClipboardInstantiatePlan } from '../../protocols/clipboard.ts';
+import { CONNECTION_DATA_VERSION,connectionJunctionRequest,connectionUsesTextBoxRegions,DEFAULT_CONNECTION_LABEL_HEIGHT,DEFAULT_CONNECTION_LABEL_WIDTH,isConnectionLoopControl,isConnectionTitleOrigin,isTitleConnection,MAX_CONNECTION_LABEL_LENGTH,normalizeAssistantConnectionV2,normalizeConnectionLabelSize,resolveConnectionEndpoints,resolveConnectionRecordEndpoints,type ConnectionAddJunctionBatchRequest,type ConnectionAddJunctionEdgesRequest,type ConnectionAppearanceSnapshot,type ConnectionCreatePlanRequest,type ConnectionEndpoint,type ConnectionGraphSnapshot,type ConnectionJunction,type ConnectionMutationPlan,type ConnectionNodeGeometry,type ConnectionReconnectRequest,type ConnectionRecord,type ConnectionResizeLabelRequest,type ConnectionSetLabelRequest,type ConnectionTargetAtRequest } from '../../protocols/connections.ts';
+import type { EntityDeletePlan,EntityMovePlan,EntityMoveRequest,SelectionCatalogContribution,SelectionItem } from '../../protocols/selection.ts';
 import type { StatisticsContribution } from '../../protocols/statistics.ts';
-import { defineManifest } from '../manifest.ts';
-import { connectionGraphPoints } from './routing.ts';
-import { registerConnectionControlPlans } from './control-plans.ts';
-import {registerConnectionControlEditor} from './control-editor.ts';
-import {migrateAssistantLinkRulesV2} from './assistant-link-migration.ts';
 import { canvasContrastColors } from '../../ui/canvas-contrast.ts';
-import {
-  CONNECTION_LASSO_REGION_PADDING,
-  connectionCurveBounds,
-  connectionCurveMidpoint,
-  connectionCurveLassoRegions,
-  connectionCurvePath, connectionStrokeGeometry,
-} from './rendering.ts';
-
-import {
-  assertJunctionChanges, assertJunctionLineTypes, canShareConnectionJunction,assertCanAddConnectionJunction,
-  JUNCTION_NAMESPACE, isJunction, isAddJunctionRequest, isMoveJunctionRequest,
-  junctionGeometry, logicalConnectionPaths, planConnectionGraphDeletion, serializeConnectionGraph, splitConnectionsAtJunction,
-} from './junctions.ts';
+import { defineManifest } from '../manifest.ts';
+import { registerConnectionControlEditor } from './control-editor.ts';
+import { registerConnectionControlPlans } from './control-plans.ts';
+import { assertCanAddConnectionJunction,assertJunctionChanges,assertJunctionLineTypes,canShareConnectionJunction,isAddJunctionRequest,isJunction,isMoveJunctionRequest,JUNCTION_NAMESPACE,junctionGeometry,logicalConnectionPaths,planConnectionGraphDeletion,serializeConnectionGraph,splitConnectionsAtJunction } from './junctions.ts';
+import { CONNECTION_LASSO_REGION_PADDING,connectionCurveBounds,connectionCurveLassoRegions,connectionCurveMidpoint,connectionCurvePath,connectionStrokeGeometry } from './rendering.ts';
+import { connectionGraphPoints } from './routing.ts';
 
 const CONNECTION_NAMESPACE = 'connections';
 const CONNECTION_APPEARANCE_NAMESPACE = 'connectionAppearance';
@@ -98,7 +39,7 @@ interface SerializedConnections {
 export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction?: unknown,controlDialog?:unknown): PluginDefinition {
   return {
     manifest: defineManifest('connections', '连线', {
-      dataVersion: 19,
+      dataVersion: CONNECTION_DATA_VERSION,
       namespaces: [CONNECTION_NAMESPACE, CONNECTION_APPEARANCE_NAMESPACE, JUNCTION_NAMESPACE],
       namespaceDomains: {
         [CONNECTION_NAMESPACE]: 'document',
@@ -210,68 +151,6 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
       ],
     }),
 
-    migrations: [{
-      from: 1,
-      to: 2,
-      migrate: (data) => data,
-    }, {
-      from: 2,
-      to: 3,
-      migrate: (data) => ({
-        ...data,
-        [CONNECTION_NAMESPACE]: Object.fromEntries(
-          Object.entries(data[CONNECTION_NAMESPACE] ?? {}).map(([id, value]) => [
-            id,
-            isRecord(value) && (!Number.isInteger(value.revision) || Number(value.revision) < 1)
-              ? { ...value, revision: 1 }
-              : value,
-          ]),
-        ),
-      }),
-    }, {
-      from: 3,
-      to: 4,
-      migrate: (data) => ({
-        ...data,
-        [CONNECTION_APPEARANCE_NAMESPACE]: data[CONNECTION_APPEARANCE_NAMESPACE] ?? {},
-      }),
-    }, {
-      from: 4,
-      to: 5,
-      migrate: (data) => ({
-        ...data,
-        [CONNECTION_NAMESPACE]: Object.fromEntries(
-          Object.entries(data[CONNECTION_NAMESPACE] ?? {}).map(([id, value]) => {
-            if (!isRecord(value)) return [id, value];
-            const size = normalizeConnectionLabelSize(value.labelWidth, value.labelHeight);
-            return [id, { ...value, labelWidth: size.width, labelHeight: size.height }];
-          }),
-        ),
-      }),
-    }, {
-      from: 5,
-      to: 6,
-      migrate: (data) => data,
-    }, {
-      from: 6,
-      to: 7,
-      migrate: (data) => ({ ...data, [JUNCTION_NAMESPACE]: data[JUNCTION_NAMESPACE] ?? {} }),
-    }, {
-      from: 7, to: 8, migrate: data => data,
-    }, {
-      from: 8, to: 9, migrate: data => data,
-    }, {
-      from: 9, to: 10, migrate: data => data,
-    }, {
-      from: 10, to: 11, migrate: data => data,
-    }, {
-      from: 11, to: 12, migrate: data => data,
-    }, {
-      from: 12, to: 13, migrate: data => data,
-    }, {
-      from: 13, to: 14, migrate: data => data,
-    }, {from:14,to:15,migrate:data=>data},{from:15,to:16,migrate:migrateAssistantLinkRulesV2},{from:16,to:17,migrate:data=>data},{from:17,to:18,migrate:data=>data},{from:18,to:19,migrate:data=>data}],
-
     start(context) {
       const readConnections = () => {
         const records=context.store.readNamespace<Record<string, ConnectionRecord>>(CONNECTION_NAMESPACE);
@@ -292,7 +171,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         }
         return points;
       };
-      const readTargets = async (excludedIds?: string[], nodes?: ConnectionNodeGeometry[]) => {const input=nodes||excludedIds?{nodes,excludedIds}:undefined;return [...(await context.capabilities.requestAll<ConnectionTarget[]>('connections.targets@1',input)).flat(),...(await context.capabilities.requestAll<import('../../protocols/connections.ts').ConnectionTargetV2[]>('connections.targets@2',input)).flat()].filter((target,index,all)=>all.findIndex(item=>item.id===target.id)===index);};
+      const readTargets = async (excludedIds?: string[], nodes?: ConnectionNodeGeometry[]) => {const input=nodes||excludedIds?{nodes,excludedIds}:undefined;return [...(await context.capabilities.requestAll('connections.targets@1',input)).flat(),...(await context.capabilities.requestAll('connections.targets@2',input)).flat()].filter((target,index,all)=>all.findIndex(item=>item.id===target.id)===index);};
       const readConnectionAppearance = (): ConnectionAppearanceSnapshot => {
         const value = context.store.readValue<unknown>(
           CONNECTION_APPEARANCE_NAMESPACE,
@@ -308,7 +187,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         const appearance = readConnectionAppearance();
         if (appearance.color) return appearance.color;
         try {
-          const canvas = await context.capabilities.request<CanvasAppearanceSnapshot>('canvas.appearance@1');
+          const canvas = await context.capabilities.request('canvas.appearance@1');
           return canvasContrastColors(canvas.color).line;
         } catch {
           return FALLBACK_CONNECTION_LINE_COLOR;
@@ -322,7 +201,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         const next={...readConnections()};for(const p of outcome.transaction.patches)if(p.namespace===CONNECTION_NAMESPACE){if(p.op==='set')next[p.key]=p.value as ConnectionRecord;else if(p.op==='delete')delete next[p.key];}
         const after=logicalConnectionPaths(Object.values(next)).map(item=>item.record),changes=[...new Set([...before,...after].map(edge=>edge.id))].flatMap(id=>{const a=before.find(edge=>edge.id===id),b=after.find(edge=>edge.id===id);return !a||!b||a.from.nodeId!==b.from.nodeId||a.to.nodeId!==b.to.nodeId||isTitleConnection(a)!==isTitleConnection(b)||JSON.stringify(a.control)!==JSON.stringify(b.control)?[{before:a,after:b}]:[];});
         if(!changes.length)return outcome;
-        const parts=await context.capabilities.requestAll<import('../../protocols/selection.ts').EntityDeletePlan>('connections.bindingChangesPlan@1',{changes});
+        const parts=await context.capabilities.requestAll('connections.bindingChangesPlan@1',{changes});
         return {...outcome,transaction:{...outcome.transaction,patches:[...outcome.transaction.patches,...parts.flatMap(part=>part.patches)],events:[...outcome.transaction.events??[],...parts.flatMap(part=>part.events??[])]}};
       }})) as CommandRegistrar;
       register({
@@ -353,7 +232,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         },
       });
       const selectedConnectionReferences = async () => {
-        const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+        const selection = await context.capabilities.request('selection.read@1');
         const records = readConnections();
         return selection.ids.flatMap((id) => records[id] ? [{ id, revision: records[id].revision }] : []);
       };
@@ -405,7 +284,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
           const shared = canShareConnectionJunction(edges);
           if (payload.shared && !shared) throw new Error('这些连线没有同一方向的公共端点，或线型不同。请明确要共用一个中转点的连线。');
           const nodeIds = [...new Set(all.flatMap(edge => [edge.from.nodeId, edge.to.nodeId]))];
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds });
+          const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds });
           const points = Object.values(readJunctions());
           const geometry = new Map<string, ConnectionNodeGeometry>([
             ...nodes, ...await readTargets(), ...points.map(point => ({ ...junctionGeometry(point), kind: 'junction' as const })),
@@ -432,7 +311,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         type: 'connection.toolbarToggle@1',
         validate: (value): value is { kind: 'body' | 'title' | 'junction' | 'disconnect' } => isRecord(value) && ['body', 'title', 'junction', 'disconnect'].includes(String(value.kind)),
         handle: async ({ kind }) => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           const all = Object.values(readConnections());
           const selectedIds = new Set(selection.ids);
           const edges = all.filter(edge => selectedIds.has(edge.id));
@@ -471,7 +350,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
           const references = await selectedConnectionReferences();
           if (references.length === 0) throw new Error('请先选中连接线');
           const records=readConnections();assertCanAddConnectionJunction(references.map(reference=>records[reference.id]));
-          const pointer = await context.capabilities.request<CanvasPointerSnapshot>('canvas.pointer@1');
+          const pointer = await context.capabilities.request('canvas.pointer@1');
           if (!('point' in pointer)) throw new Error('请先将鼠标移到画布中的中转位置');
           const result = await context.commands.invoke('connection.addJunction', { ...pointer.point, connections: references });
           return { result };
@@ -536,7 +415,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
       register({
         type: 'connection.removeSelectedJunctions',
         handle: async () => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           const points = Object.values(readJunctions());
           const selected = new Set(points.filter((point) => selection.ids.includes(point.id)).map((point) => point.id));
           const plan = planConnectionGraphDeletion(Object.values(readConnections()), points, selected);
@@ -560,11 +439,11 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         handle: async (payload) => {
           const point = readJunctions()[payload.id];
           if (!point) throw new Error('中转点已经不存在');
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           const selected = selection.ids.includes(point.id) ? Object.values(readJunctions()).filter(item => selection.ids.includes(item.id)) : [point];
-          const resolution = await context.capabilities.request<SelectionResolution>('selection.resolve@1', { ids: selection.ids.includes(point.id) ? selection.ids : [point.id], mode: 'replace' });
+          const resolution = await context.capabilities.request('selection.resolve@1', { ids: selection.ids.includes(point.id) ? selection.ids : [point.id], mode: 'replace' });
           const included = new Set(resolution.expandedIds);
-          const content = (await context.capabilities.request<ContentSummary[]>('content.summaries@1')).filter(node => included.has(node.id));
+          const content = (await context.capabilities.request('content.summaries@1', undefined)).filter(node => included.has(node.id));
           if (content.length) {
             await context.commands.invoke('selection.moveEntities', { positions: [...selected.map(item => ({ id: item.id, x: item.x + payload.dx, y: item.y + payload.dy, expectedRevision: item.revision })),
               ...content.map(node => ({ id: node.id, x: node.x + payload.dx, y: node.y + payload.dy }))] });
@@ -584,7 +463,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
       context.capabilities.provide<undefined, ConnectionGraphSnapshot>({
         key: 'connections.displayGraph@1',
         invoke: async () => {
-          const projected = await context.capabilities.requestAll<import('../../protocols/connections.ts').ConnectionProjection>('connections.projection@1');
+          const projected = await context.capabilities.requestAll('connections.projection@1');
           const records = [...Object.values(readConnections()), ...projected.flatMap(part => part.connections)];
           if (new Set(records.map(edge => edge.id)).size !== records.length) throw new Error('连线显示身份冲突');
           return { version: 1, connections: records, junctions: Object.values(readJunctions()) };
@@ -609,7 +488,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
           const current = reference ? readConnections()[reference.id] : undefined;
           if (reference && (!current || current.revision !== reference.expectedRevision)) throw new Error('连线已经变化，请重新拖动箭头');
           if (payload.from.nodeId === payload.to.nodeId) throw new Error('不能把节点连接到自己');
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const nodes = await context.capabilities.request('content.summaries@1', undefined);
           const known = new Map<string, ConnectionNodeGeometry>(nodes.map((node) => [node.id, node]));
           for (const target of await readTargets()) known.set(target.id, target);
           const points = readJunctions();
@@ -636,7 +515,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
           if (oriented.from.nodeId !== payload.from.nodeId) [fromNode,toNode] = [toNode,fromNode];
           payload = oriented;
           if(!reference&&!payload.control&&payload.from.kind==='assistant'&&payload.to.kind==='assistant'){
-            const controls=(await context.capabilities.requestAll<import('../../protocols/connections.ts').ConnectionLoopControl|undefined>('connections.creationControl@1',{from:payload.from,to:payload.to})).filter((control):control is import('../../protocols/connections.ts').ConnectionLoopControl=>!!control);
+            const controls=(await context.capabilities.requestAll('connections.creationControl@1',{from:payload.from,to:payload.to})).filter((control):control is import('../../protocols/connections.ts').ConnectionLoopControl=>!!control);
             if(controls.length>1||controls.some(control=>!isConnectionLoopControl(control)))throw new Error('循环连线配置不唯一或已失效');
             if(controls[0])payload={...payload,control:controls[0]};
           }
@@ -756,9 +635,9 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
       register({
         type: 'connection.connectSelectedEndpoints',
         handle: async () => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           const points = readJunctions();
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const nodes = await context.capabilities.request('content.summaries@1', undefined);
           const known = new Set(nodes.map(node => node.id));
           const groups = new Set((await readTargets()).map(target => target.id));
           const endpoints = selection.ids.flatMap<ConnectionEndpoint>(id => points[id]
@@ -778,7 +657,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         handle: async (payload) => {
           const current = readConnections()[payload.id];
           if (!current) {
-            const plans = (await context.capabilities.requestAll<import('../../protocols/connections.ts').ConnectionLabelDelegatePlan>('connections.labelPlan@1', payload)).filter(plan=>plan.handled);
+            const plans = (await context.capabilities.requestAll('connections.labelPlan@1', payload)).filter(plan=>plan.handled);
             if (plans.length !== 1) throw new Error('连线已经不存在或文字所有者不唯一');
             const plan=plans[0]!;
             return { result:{revision:plan.revision??payload.expectedRevision}, transaction:plan.patches.length?{label:'编辑连线文字',patches:plan.patches,events:plan.events}:undefined };
@@ -816,7 +695,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         handle: async (payload) => {
           const current = readConnections()[payload.id];
           if (!current) {
-            const plans = (await context.capabilities.requestAll<import('../../protocols/connections.ts').ConnectionResizeDelegatePlan>('connections.resizeLabelPlan@1', payload)).filter(plan => plan.handled);
+            const plans = (await context.capabilities.requestAll('connections.resizeLabelPlan@1', payload)).filter(plan => plan.handled);
             if (plans.length !== 1) throw new Error('连线已经不存在或文字所有者不唯一');
             const plan = plans[0]!, size = normalizeConnectionLabelSize(plan.width, plan.height);
             return { result: { ...size, revision: plan.revision ?? payload.expectedRevision }, transaction: plan.patches.length ? { label: '调整连线文字框大小', patches: plan.patches, events: plan.events } : undefined };
@@ -856,8 +735,8 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         type: 'connection.toggleSelected',
         handle: async () => {
           const [selection, nodes] = await Promise.all([
-            context.capabilities.request<SelectionSnapshot>('selection.read@1'),
-            context.capabilities.request<ContentSummary[]>('content.summaries@1'),
+            context.capabilities.request('selection.read@1'),
+            context.capabilities.request('content.summaries@1', undefined),
           ]);
           const targets = await readTargets();
           const known = new Map<string, ConnectionNodeGeometry>([...nodes, ...targets, ...Object.values(readJunctions()).map(point => ({ ...junctionGeometry(point), kind: 'junction' as const }))].map(node => [node.id, node]));
@@ -925,8 +804,8 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
         type: 'connection.toggleTitleSelected',
         handle: async () => {
           const [selection, nodes] = await Promise.all([
-            context.capabilities.request<SelectionSnapshot>('selection.read@1'),
-            context.capabilities.request<ContentSummary[]>('content.summaries@1'),
+            context.capabilities.request('selection.read@1'),
+            context.capabilities.request('content.summaries@1', undefined),
           ]);
           const targets = await readTargets();
           const points = Object.values(readJunctions()).map(point => ({ ...junctionGeometry(point), kind: 'junction' as const }));
@@ -999,7 +878,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
       context.capabilities.provide({
         key: 'connections.list@1',
         invoke: async () => {
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const nodes = await context.capabilities.request('content.summaries@1', undefined);
           const nodeMap = new Map<string, import('../../protocols/connections.ts').ConnectionNodeGeometry>(nodes.map((node) => [node.id, node]));
           for (const target of await readTargets()) nodeMap.set(target.id, target);
           for (const point of Object.values(readJunctions())) nodeMap.set(point.id, junctionGeometry(point));
@@ -1250,7 +1129,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
           const assistant=connection.from.kind==='assistant'||connection.to.kind==='assistant';
           const duplicate=logicalConnectionPaths(Object.values(readConnections())).map(item=>item.record).find(edge=>isTitleConnection(edge)===isTitleConnection(connection)&&(assistant?edge.from.nodeId===connection.from.nodeId&&edge.to.nodeId===connection.to.nodeId:sameNodeIds(edge,input.fromNodeId,input.toNodeId)));
           if(duplicate)return {id:duplicate.id,patches:[]};
-          const bindings=assistant?await context.capabilities.requestAll<import('../../protocols/selection.ts').EntityDeletePlan>('connections.bindingChangesPlan@1',{changes:[{after:connection}]}):[];
+          const bindings=assistant?await context.capabilities.requestAll('connections.bindingChangesPlan@1',{changes:[{after:connection}]}):[];
           return {
             id,
             patches: [{
@@ -1268,7 +1147,7 @@ export function createConnectionsPlugin(connectionLayer?: unknown, toolbarAction
       context.capabilities.provide<undefined, SelectionCatalogContribution>({
         key: 'selection.entities@1',
         invoke: async () => {
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const nodes = await context.capabilities.request('content.summaries@1', undefined);
           const nodeMap = new Map<string, import('../../protocols/connections.ts').ConnectionNodeGeometry>(nodes.map((node) => [node.id, node]));
           for (const target of await readTargets()) nodeMap.set(target.id, target);
           for (const point of Object.values(readJunctions())) nodeMap.set(point.id, junctionGeometry(point));
@@ -1584,7 +1463,7 @@ function isLocalConnectionAppearanceUpdate(value: AppearanceUpdateRequest): bool
 
 async function readCanvasColor(context: PluginContext): Promise<string> {
   try {
-    return (await context.capabilities.request<CanvasAppearanceSnapshot>('canvas.appearance@1')).color.toLowerCase();
+    return (await context.capabilities.request('canvas.appearance@1')).color.toLowerCase();
   } catch {
     return '#efefec';
   }

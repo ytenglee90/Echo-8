@@ -1,12 +1,10 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type { AIContextSource } from '../../protocols/ai.ts';
 import type { CanvasControlAction } from '../../protocols/canvas-control.ts';
-import type { ConnectionGraphSnapshot, ConnectionEndpoint } from '../../protocols/connections.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
+import type { ConnectionEndpoint,ConnectionGraphSnapshot } from '../../protocols/connections.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
-import type { ContentSearchResultV2 } from '../../protocols/search.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
 import type { NaturalControlResult } from './natural-operations.ts';
 
 const answer = (message: string): NaturalControlResult => ({ plan: { version: 1, actions: [], answer: message } });
@@ -14,7 +12,7 @@ const answer = (message: string): NaturalControlResult => ({ plan: { version: 1,
 export async function findCanvasText(context: PluginContext, allowedIds: string[], before: string, after?: string, signal?: AbortSignal): Promise<NaturalControlResult> {
   if (!allowedIds.length) return answer('没有允许搜索的正文卡片。');
   if (before === after) return answer('新旧原文相同。');
-  const result = await context.capabilities.request<ContentSearchResultV2>('content.search@2', {
+  const result = await context.capabilities.request('content.search@2', {
     query: before, nodeIds: allowedIds, matchCase: true, wholeWord: false, maxResults: 501,
   }, signal);
   const hits = result.hits.filter(hit => hit.field === 'body');
@@ -101,7 +99,7 @@ export async function planGroupColumns(
   if (!seen.size) return answer('没有可排版的已分组卡片。');
   if (seen.size + protectedIds.size > 80) return answer('排版涉及超过 80 张卡，请缩小范围。');
   const targets = [...seen, ...protectedIds];
-  const byId = new Map((await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: targets }, signal)).map(node => [node.id, node]));
+  const byId = new Map((await context.capabilities.request('content.summariesById@1', { nodeIds: targets }, signal)).map(node => [node.id, node]));
   if (byId.size !== targets.length) return answer('排版对象已经变化，请重试。');
   const nodes = [...byId.values()];
   const obstacles = [...protectedIds].map(id => byId.get(id)!);

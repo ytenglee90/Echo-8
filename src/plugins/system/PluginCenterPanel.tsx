@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import type { PluginSnapshot, ViewClient } from '../../core/contracts.ts';
-import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
-import { groupPlugins } from './plugin-groups.ts';
+import { useCallback,useEffect,useState,useSyncExternalStore } from 'react';
+import type { PluginSnapshot,ViewClient } from '../../core/contracts.ts';
 import { PLUGIN_CATALOG_CHANGED } from '../../protocols/ui.ts';
 import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
+import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
+import { groupPlugins } from './plugin-groups.ts';
 
 export function PluginCenterPanel({ client }: { client: ViewClient }) {
   const [plugins, setPlugins] = useState<PluginSnapshot[]>([]);
@@ -16,12 +16,12 @@ export function PluginCenterPanel({ client }: { client: ViewClient }) {
   const [open, setOpen] = useState(false);
 
   const refresh = useCallback(async () => {
-    setPlugins(await client.ask<PluginSnapshot[]>('system.plugins'));
+    setPlugins(await client.ask('system.plugins'));
   }, [client]);
 
   useEffect(() => {
     let current = true;
-    void client.ask<{ open: boolean }>('pluginCenter.state').then((state) => {
+    void client.ask('pluginCenter.state').then((state) => {
       if (current) setOpen(state.open);
     });
     return () => { current = false; };
@@ -29,11 +29,11 @@ export function PluginCenterPanel({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.ask<PluginSnapshot[]>('system.plugins').then((result) => {
+    void client.ask('system.plugins').then((result) => {
       if (current) setPlugins(result);
     });
     const unsubscribe = client.subscribeSignal(PLUGIN_CATALOG_CHANGED, () => {
-      void client.ask<PluginSnapshot[]>('system.plugins').then(result => { if (current) setPlugins(result); });
+      void client.ask('system.plugins').then(result => { if (current) setPlugins(result); });
     });
     return () => { current = false; unsubscribe(); };
   }, [client]);

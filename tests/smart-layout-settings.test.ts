@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createSmartLayoutPlugin } from '../src/plugins/smart-layout/model.ts';
-import type { SmartSnapResult, SmartResizeSnapResult } from '../src/protocols/layout.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { SmartResizeSnapResult,SmartSnapResult } from '../src/protocols/layout.ts';
 
 test('guides and snapping are independent personal switches registered with the keyboard centre and released on hot stop', async () => {
   const kernel = new ApplicationKernel([textNodePlugin, createSelectionPlugin(), createSmartLayoutPlugin()]); await kernel.start();

@@ -1,36 +1,38 @@
-import {assistantTools} from './fixtures/assistant-tools.ts';
+import { updateCurrentSkill } from './helpers/current-skill-writes.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
-import { type PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
-import { buildGenerateRequest } from '../src/plugins/ai-assistant/generation-request.ts';
-import { prepareAgentSkills, LOAD_SKILL_TOOL } from '../src/plugins/ai-assistant/agent-skills.ts';
-import { runReadOnlyAgent } from '../src/plugins/ai-assistant/agent-utility-tools.ts';
-import { runCanvasAgentLoop, CANVAS_AGENT_TOOLS } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
-import { AIAgentContext, switchAgentToJSON } from '../src/plugins/ai-assistant/agent-context.ts';
-import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
-import { readAISkillCatalog, readAISkill, registerAISkills } from '../src/plugins/ai-assistant/skills-runtime.ts';
 import { CapabilityRegistry } from '../src/core/capability-registry.ts';
-import type { AISkillDescriptor } from '../src/protocols/ai-skills.ts';
-import { isAIAgentOptions } from '../src/protocols/ai-agent.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
-import { serializeProject, parseProject } from '../src/plugins/import-export/codec.ts';
-import type { ProjectSource } from '../src/protocols/files.ts';
+import { type PluginContext } from '../src/core/contracts.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { runContentWorkflowTool,runTextWorkflowTool } from '../src/plugins/ai-assistant/agent-content-tools.ts';
+import { AIAgentContext,switchAgentToJSON } from '../src/plugins/ai-assistant/agent-context.ts';
 import { agentBudget } from '../src/plugins/ai-assistant/agent-mode.ts';
-import type { AIAssistantState } from '../src/plugins/ai-assistant/types.ts';
-import { runContentWorkflowTool, runTextWorkflowTool } from '../src/plugins/ai-assistant/agent-content-tools.ts';
-import { runWorkflowTool, runLocalAgentTool, workflowTool } from '../src/plugins/ai-assistant/agent-workflow-tools.ts';
 import { runAIAgent } from '../src/plugins/ai-assistant/agent-runtime.ts';
-import { buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import { LOAD_SKILL_TOOL,prepareAgentSkills } from '../src/plugins/ai-assistant/agent-skills.ts';
+import { runReadOnlyAgent } from '../src/plugins/ai-assistant/agent-utility-tools.ts';
+import { runLocalAgentTool,runWorkflowTool,workflowTool } from '../src/plugins/ai-assistant/agent-workflow-tools.ts';
+import { CANVAS_AGENT_TOOLS,runCanvasAgentLoop } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
 import { collaborationManagerRoute } from '../src/plugins/ai-assistant/collaboration-manager.ts';
-import {parsePersonalSkillPackages} from '../src/plugins/ai-assistant/skill-package-persistence.ts';
+import { buildGenerateRequest } from '../src/plugins/ai-assistant/generation-request.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { parsePersonalSkillPackages } from '../src/plugins/ai-assistant/skill-package-persistence.ts';
+import { readAISkill,readAISkillCatalog,registerAISkills } from '../src/plugins/ai-assistant/skills-runtime.ts';
+import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import { buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { isAIAgentOptions } from '../src/protocols/ai-agent.ts';
+import type { AIAssistantState } from '../src/protocols/ai-assistant-requests.ts';
+import type { AISkillDescriptor } from '../src/protocols/ai-skills.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
+import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import { assistantTools } from './fixtures/assistant-tools.ts';
 
 const request: AIGenerateRequest = { messages: [{ role: 'system', content: '应用规则保留' }, { role: 'user', content: '原始要求保留' }],
   tools: [LOAD_SKILL_TOOL], maxOutputTokens: 1000, temperature: 0 };
@@ -45,7 +47,7 @@ async function harness(t: { after(fn: () => Promise<void>): void }) {
   await kernel.start();
   t.after(async () => { for (const plugin of kernel.plugins.list().reverse()) if (plugin.status === 'active') await kernel.plugins.stop(plugin.id); });
   const dispatch = <T = unknown>(type: string, payload?: unknown) => kernel.router.dispatch<T>(type, payload, 'core.test');
-  const context = { capabilities: kernel.capabilities, signals: { emit() {} }, diagnostics: { warn() {} }, commands: { dispatch },
+  const context = { capabilities: testCapabilities(kernel.capabilities), signals: { emit() {} }, diagnostics: { warn() {} }, commands: { dispatch },
     queries: { ask: (type: string, input: unknown) => kernel.router.ask(type, input, 'core.test') } } as unknown as PluginContext;
   return { kernel, context, dispatch };
 }
@@ -235,7 +237,7 @@ test('manager business rules come only from the editable skill in native and JSO
   const original=(await readAISkillCatalog(h.context)).find(skill=>skill.id==='collaboration-manager')!;
   const defaults=await readAISkill(h.context,original,signal);
   const instructions='MANAGER-EDIT-681：先比较两种分工方案。用户选定后再配置角色，每次只汇报一句进度。';
-  const changed=await h.dispatch<AISkillDescriptor>('ai.skills.update@1',{version:1,id:original.id,expectedRevision:original.revision,name:original.name,description:original.description,instructions});
+  const changed=await updateCurrentSkill(h,{id:original.id,expectedRevision:original.revision,name:original.name,description:original.description,instructions});
   assert((await readAISkill(h.context,changed,signal)).includes(instructions));
   for(const native of [true,false]){
     const p={...prepared('讨论本次写作方案，先不写入'),agentOptions:{version:1 as const,mode:'auto' as const,skillIds:[original.id]}};
@@ -264,8 +266,8 @@ test('edited built-in rules keep their identity, reject stale saves and restore 
   await h.dispatch('ai.agent.options.update@1',{version:1,assistantId:opened.assistantId,mode:'auto',skillIds:[original.id]});
   const before=h.kernel.store.snapshot().document,undo=h.kernel.history.getState().undoCount;
   const input={version:1 as const,id:original.id,expectedRevision:original.revision,name:original.name,description:original.description,instructions:'RULE-EDIT-639：保留输入身份与事实，动作优先。'};
-  const changed=await h.dispatch<AISkillDescriptor>('ai.skills.update@1',input);assert.equal(changed.id,original.id);assert(changed.revision>original.revision);
-  await assert.rejects(h.dispatch('ai.skills.update@1',{...input,instructions:'不能覆盖新版本'}),/版本已变化/u);
+  const changed=await updateCurrentSkill(h,input);assert.equal(changed.id,original.id);assert(changed.revision>original.revision);
+  await assert.rejects(updateCurrentSkill(h,{...input,instructions:'不能覆盖新版本'}),/版本已变化/u);
   const catalog=await readAISkillCatalog(h.context);assert.equal(catalog.filter(skill=>skill.id===original.id).length,1);
   assert((await readAISkill(h.context,changed,new AbortController().signal)).includes(input.instructions));
   assert.deepEqual(h.kernel.store.snapshot().document,before);assert.equal(h.kernel.history.getState().undoCount,undo);
@@ -276,8 +278,9 @@ test('edited built-in rules keep their identity, reject stale saves and restore 
   assert.throws(()=>parsePersonalSkillPackages(asset.text.replace('"baseRevision":1','"baseRevision":99')),/版本未知/u);
   const fresh=await harness(t);await fresh.kernel.plugins.stop('ai-assistant');await fresh.kernel.persistence.writePersonalTextAsset(key,asset);await fresh.kernel.plugins.start('ai-assistant');await fresh.dispatch('ai.skills.persistPersonal@1');
   const restored=(await readAISkillCatalog(fresh.context)).find(skill=>skill.id===original.id)!;assert((await readAISkill(fresh.context,restored,new AbortController().signal)).includes(input.instructions));
-  await h.dispatch('ai.skills.remove@1',{version:1,id:original.id,expectedRevision:changed.revision});
-  assert.equal((await h.kernel.router.ask<AIAssistantState>('ai.state',undefined,'core.test')).assistants.find(a=>a.id===opened.assistantId)!.agentOptions!.skillIds[0],original.id);
+  await h.dispatch('ai.skills.remove@2',{version:1,id:original.id,expectedRevision:changed.revision});
+  assert.deepEqual((await h.kernel.router.ask<AIAssistantState>('ai.state',undefined,'core.test')).assistants.find(a=>a.id===opened.assistantId)!.agentOptions!.skillIds,[]);
+  await h.dispatch('ai.skills.restoreDefaults@1');
   const reset=(await readAISkillCatalog(h.context)).find(skill=>skill.id===original.id)!;assert.equal(reset.revision,original.revision);assert(!(await readAISkill(h.context,reset,new AbortController().signal)).includes('RULE-EDIT-639'));
 });
 
@@ -338,20 +341,20 @@ test('one budget carries across stages and managed generation is charged only on
 
 test('public skill providers coexist at different revisions, reject ambiguous identities and disappear on owner shutdown', async t => {
   const registry = new CapabilityRegistry();
-  registerAISkills({queries:{register(){}},commands:{register(){}},store:{readNamespace:()=>({})}, capabilities: { provide: (provider: Parameters<CapabilityRegistry['register']>[1]) => registry.register('ai-assistant', provider) } } as unknown as PluginContext);
-  const builtins=await readAISkillCatalog({capabilities:registry} as unknown as PluginContext);
+  registerAISkills({queries:{register(){}},commands:{register(){}},store:{readNamespace:()=>({})}, capabilities: testCapabilities({ provide: provider => { registry.register('ai-assistant', provider); } }) } as unknown as PluginContext);
+  const builtins=await readAISkillCatalog({capabilities:testCapabilities(registry)} as unknown as PluginContext);
   const skill: AISkillDescriptor = { version: 1, id: 'example-review', provider: 'example', revision: 3, name: '扩展查证', description: '检查扩展技能协议。' };
-  registry.register('example', { key: 'ai.skills.catalog@1', invoke: () => ({ version: 1, provider: 'example', skills: [skill] }) });
+  registry.register('example', { key: 'ai.skills.catalog@2', invoke: () => ({ version: 2, provider: 'example', skills: [skill] }) });
   registry.register<{ id: string; expectedRevision: number }>('example', { key: 'ai.skills.read@1', invoke: input => input.id === skill.id && input.expectedRevision === skill.revision
     ? { version: 1, handled: true, skill, instructions: '只核对用户已授权的来源。' } : { version: 1, handled: false } });
-  const context = { capabilities: registry } as unknown as PluginContext;
+  const context = { capabilities: testCapabilities(registry) } as unknown as PluginContext;
   assert.equal((await readAISkillCatalog(context)).length, builtins.length+1);
   assert.equal(await readAISkill(context, skill, new AbortController().signal), '只核对用户已授权的来源。');
-  registry.register('duplicate', { key: 'ai.skills.catalog@1', invoke: () => ({ version: 1, provider: 'duplicate', skills: [{ ...skill, provider: 'duplicate' }] }) });
+  registry.register('duplicate', { key: 'ai.skills.catalog@2', invoke: () => ({ version: 2, provider: 'duplicate', skills: [{ ...skill, provider: 'duplicate' }] }) });
   assert.equal((await readAISkillCatalog(context)).some(item => item.id === skill.id), false);
   const h = await harness(t);
   await h.kernel.plugins.stop('ai-assistant');
-  assert.equal(h.kernel.capabilities.has('ai.skills.catalog@1'), false);
+  assert.equal(h.kernel.capabilities.has('ai.skills.catalog@2'), false);
   await h.kernel.plugins.start('ai-assistant');
   assert.deepEqual((await readAISkillCatalog(h.context)).map(skill=>skill.id),builtins.map(skill=>skill.id));
 });

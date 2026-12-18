@@ -1,6 +1,6 @@
 'use client';
 
-import { createElement, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createElement,useEffect,useMemo,useRef,type ReactNode } from 'react';
 import { markdownInlineTokens } from '../../services/markdown-text.ts';
 
 /** No HTML injection, image fetches or executable URL schemes in document previews. */

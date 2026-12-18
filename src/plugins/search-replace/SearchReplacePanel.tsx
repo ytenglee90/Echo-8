@@ -1,29 +1,15 @@
 'use client';
 
-import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent,type MouseEvent as ReactMouseEvent,type PointerEvent as ReactPointerEvent,useEffect,useMemo,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type {
-  SearchMatchPreview,
-  SearchNavigationSignal,
-  SearchResult,
-  SearchStatus,
-} from '../../protocols/search.ts';
-import type { SelectionMode, SelectionSnapshot } from '../../protocols/selection.ts';
-import type { EditorContextSnapshot, EditorSelectionSnapshot } from '../../protocols/editor.ts';
+import type { EditorContextSnapshot,EditorSelectionSnapshot } from '../../protocols/editor.ts';
 import type { FloatingPanelRect } from '../../protocols/floating.ts';
+import type { SearchMatchPreview,SearchNavigationSignal,SearchResult,SearchStatus } from '../../protocols/search.ts';
+import type { SelectionMode } from '../../protocols/selection.ts';
 import { FloatingPanel } from '../../ui/FloatingPanel.tsx';
 import { Icon } from '../../ui/Icon.tsx';
 import { useLocalTextHistory } from '../../ui/use-local-text-history.ts';
-import { groupHitsByNode, sameSearchHit } from './result-order.ts';
+import { groupHitsByNode,sameSearchHit } from './result-order.ts';
 
 const DEFAULT_RECT: FloatingPanelRect = { x: 160, y: 88, width: 500, height: 620 };
 const DEFAULT_TEXTAREA_HEIGHT = 72;
@@ -86,7 +72,7 @@ export function SearchReplacePanel({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<{ open: boolean; rect: FloatingPanelRect }>('search.state@1').then((state) => {
+    void client.request('search.state@1').then((state) => {
       if (current) {
         setOpen(state.open);
         setRect(state.rect);
@@ -173,15 +159,15 @@ export function SearchReplacePanel({ client }: { client: ViewClient }) {
   useEffect(() => {
     if (!open) return;
     let current = true;
-    void client.request<EditorContextSnapshot>('editor.context@1').then(
+    void client.request('editor.context@1').then(
       (snapshot) => current && setEditorContext(snapshot),
       () => current && setEditorContext({ openPanes: [] }),
     );
-    void client.request<EditorSelectionSnapshot | undefined>('editor.selection@1').then(
+    void client.request('editor.selection@1').then(
       (selection) => current && setEditorSelection(selection),
       () => current && setEditorSelection(undefined),
     );
-    void client.request<SelectionSnapshot>('selection.read@1').then(
+    void client.request('selection.read@1').then(
       (selection) => current && setSelectedNodeIds(selection.items
         .filter((item) => item.kind === 'text-node')
         .map((item) => item.id)),
@@ -196,7 +182,7 @@ export function SearchReplacePanel({ client }: { client: ViewClient }) {
     () => client.subscribeSignal<EditorContextSnapshot>('search.editorContext', (message) => {
       selectionAnchor.current = undefined;
       setEditorContext(message.payload);
-      void client.request<EditorSelectionSnapshot | undefined>('editor.selection@1').then(
+      void client.request('editor.selection@1').then(
         setEditorSelection,
         () => setEditorSelection(undefined),
       );

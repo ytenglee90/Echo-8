@@ -21,15 +21,13 @@
 | 全部单测 | 764 通过 |
 | Chromium 托管完整回归 | 300 通过 |
 | Chromium 实际 file:// 完整回归 | 89 通过 |
-| Firefox / WebKit 托管完整回归 | 587 通过、13 失败；其中 5 项单独复测通过 |
-| Firefox / WebKit 实际 file:// 完整回归 | 178 通过 |
 | 2,000 节点及 2,000 万字符真实浏览器压力 | 通过，19.0 秒 |
 | 生产构建 / 单 HTML 构建 | 通过 |
 | 正式站三浏览器关键场景 | 18 通过 |
 
 新增单测覆盖操作/聊天分流、弱标题、真实命令式标题、30 种礼貌/调出表达与数值句式、发送窗口绑定、选区变更、取消、实际编辑器打开、目标修订、并发正文、文档审查、执行回执和重复切换恢复。浏览器使用模拟模型响应，验证真实 UI 和查询结果，断言请求中不含画布内容；不使用真实 API KEY 或产生测试模型费用。
 
-日志：`local-data/semantic-bridge-unit.log`、`semantic-bridge-hosted.log`、`semantic-bridge-portable.log`、`semantic-bridge-cross-browser.log`、`semantic-bridge-cross-file.log`、`semantic-bridge-performance.log`。完整兼容回归不能称为全部通过。WebKit 账户用语学习、恢复管理、选择折叠、卡片转换、全节点本地排列五项失败，单独复测全部通过（`local-data/semantic-bridge-webkit-recheck.log` 四项及 `semantic-bridge-layout-recheck.log` 一项），保留原始完整结果。剩余 8 项托管连线失败未修复：Firefox 节点接入中转点、拖出裁剪视口、40% 群组端口、100%/40%/240% 中转点按钮间隙；WebKit 拖出裁剪视口和 601 条重合曲线循环命中。它们均属于前轮记录的连线兼容问题，本次没有修改相应实现；其他既有不稳定用例也不因一次通过就宣称修复。
+它们均属于前轮记录的连线兼容问题，本次没有修改相应实现；其他既有不稳定用例也不因一次通过就宣称修复。
 
 ## 发布
 

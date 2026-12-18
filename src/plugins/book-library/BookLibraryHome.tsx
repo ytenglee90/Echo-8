@@ -1,22 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ViewClient } from '../../core/contracts.ts';
+import { useCallback,useEffect,useRef,useState,type ReactNode } from 'react';
 import type {
-  CloudInstallationSummary,
-  CloudProjectSummary,
-  CloudSyncState,
+CloudInstallationSummary,
+CloudProjectSummary,
+CloudSyncState,
 } from '../../cloud/contracts.ts';
+import type { ViewClient } from '../../core/contracts.ts';
 import {
-  AUTOSAVE_DISABLED_INTERVAL_MS,
-  PROJECT_OPEN_ACCEPT,
-  type FileOperationStatus,
-  type FileSaveTarget,
+AUTOSAVE_DISABLED_INTERVAL_MS,
+PROJECT_OPEN_ACCEPT,
+type FileOperationStatus,
+type FileSaveTarget,
 } from '../../protocols/files.ts';
 import { chooseNativeProjectOpen } from '../../services/native-save.ts';
-import { BookNameEditor, useInlineRename } from '../../ui/BookNameEditor.tsx';
+import { BookNameEditor,useInlineRename } from '../../ui/BookNameEditor.tsx';
 import { Icon } from '../../ui/Icon.tsx';
-import { BrandLoadingMark, ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
+import { BrandLoadingMark,ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
 
 const INITIAL: CloudSyncState = {
   phase: 'connecting', configured: false, authenticated: false, accounts: [], installations: [],
@@ -24,7 +24,7 @@ const INITIAL: CloudSyncState = {
 };
 
 export function BookLibraryHome({ client }: { client: ViewClient }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState<boolean>();
   const [cloud, setCloud] = useState(INITIAL);
   const [projects, setProjects] = useState<CloudProjectSummary[]>([]);
   const [busy, setBusy] = useState('');
@@ -35,8 +35,8 @@ export function BookLibraryHome({ client }: { client: ViewClient }) {
 
   const refresh = useCallback(async () => {
     const [nextCloud, nextProjects] = await Promise.all([
-      client.ask<CloudSyncState>('cloudSync.state'),
-      client.ask<CloudProjectSummary[]>('cloudSync.projects'),
+      client.ask('cloudSync.state'),
+      client.ask('cloudSync.projects'),
     ]);
     setCloud(nextCloud);
     setProjects(nextProjects);
@@ -45,12 +45,26 @@ export function BookLibraryHome({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    const updateCloud = () => void refresh().catch(() => undefined);
+    let openVersion = 0;
+    const updateCloud = () => void refresh().then((next) => {
+      if (!current) return;
+      const installation = readyInstallation(next);
+      if (!installation) { listedInstallation.current = undefined; return; }
+      if (listedInstallation.current === installation.id) return;
+      listedInstallation.current = installation.id;
+      void client.dispatch('cloudSync.listProjects').catch((reason) => {
+        if (current) setError(errorMessage(reason));
+      });
+    }).catch(() => current && setError('暂时无法读取书库状态'));
     const updateOpen = (message: { payload: { open?: unknown } }) => {
-      if (current && typeof message.payload.open === 'boolean') setOpen(message.payload.open);
+      if (current && typeof message.payload.open === 'boolean') { openVersion++; setOpen(message.payload.open); }
     };
     const cloudSubscription = client.subscribeSignal('cloudSync.updated', updateCloud);
     const librarySubscription = client.subscribeSignal('bookLibrary.updated', updateOpen);
+    const requestedVersion = openVersion;
+    void client.ask('bookLibrary.state@1').then(state => {
+      if (current && requestedVersion === openVersion) setOpen(state.open);
+    }, reason => { if (current) setError(errorMessage(reason)); });
     const fileSubscription = client.subscribeSignal<FileOperationStatus>('file.status', ({ payload }) => {
       if (!current || !localOpenPending.current || payload.operation !== 'project-open') return;
       if (payload.state === 'running') setBusy('open-local');
@@ -60,17 +74,7 @@ export function BookLibraryHome({ client }: { client: ViewClient }) {
         if (payload.state === 'error') setError(payload.message);
       }
     });
-    const timer = setTimeout(() => {
-      void refresh().then((next) => {
-        if (!current) return;
-        const installation = readyInstallation(next);
-        if (!installation || listedInstallation.current === installation.id) return;
-        listedInstallation.current = installation.id;
-        void client.dispatch('cloudSync.listProjects').catch((reason) => {
-          if (current) setError(errorMessage(reason));
-        });
-      }, () => current && setError('暂时无法读取书库状态'));
-    }, 0);
+    const timer = setTimeout(updateCloud, 0);
     return () => {
       current = false;
       clearTimeout(timer);
@@ -148,7 +152,7 @@ export function BookLibraryHome({ client }: { client: ViewClient }) {
   const storage = storageStatus(cloud, installation);
   const access = accessStatus(cloud);
   const isLocalFile = globalThis.location.protocol === 'file:';
-  const processing = Boolean(busy) || cloud.phase === 'connecting' || cloud.phase === 'syncing';
+  const processing = Boolean(busy) || cloud.phase === 'syncing' || (cloud.phase === 'connecting' && cloud.configured);
   const openingBook = busy === 'open-local' || busy.startsWith('open:');
 
   return (
@@ -255,7 +259,10 @@ export function BookLibraryHome({ client }: { client: ViewClient }) {
               )}
             </div>
 
-            {!cloud.configured && (
+            {cloud.phase === 'connecting' && (
+              <LibraryNotice title="正在连接云端书库">本地书籍已可使用。</LibraryNotice>
+            )}
+            {!cloud.configured && cloud.phase !== 'connecting' && (
               <LibraryNotice title={isLocalFile ? '单文件模式已保留云同步入口' : '当前部署未配置账户登录'}>
                 {isLocalFile
                   ? '直接以 file:// 打开时没有账户服务；通过配套的 HTTP(S) 部署地址打开即可登录并同步。你仍可以新建或打开本地书籍。'

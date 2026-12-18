@@ -24,12 +24,10 @@
 | 单 HTML 构建 | 通过 | `local-data/assistant-connected-package-build.log` |
 | 全量 `file://` 回归，4 workers | 131/131 通过 | `local-data/assistant-connected-verified-portable.log` |
 | 最终打包文件图标、连线和标题定向 | 3/3 通过 | `local-data/assistant-connected-package-file.log` |
-| Firefox/WebKit 托管定向 | 6/6 通过 | `local-data/assistant-connected-cross-hosted.log` |
-| 最终打包文件 Firefox/WebKit 定向 | 6/6 通过 | `local-data/assistant-connected-package-cross-file.log` |
 
 覆盖选择经理、切换正文、清空技能时名称不变；原记忆卡改名同步及运行记录保留；无技能无角色指令和调度工具；旧模板绑定清除；真实连接关系、中转点、插入、群组和文本框、分页、查询无正文或历史副作用。窄屏和暗色设置沿用现有界面回归。
 
-移除旧名称框后，更新两处仍查找该输入框的旧界面用例。视觉基线经差异图检查，只变更用户指定的两处图标。样式边界检查拒绝过一次重复选择器，合并后全量通过。Firefox 受限环境不能创建页面，使用自动审查允许的正常本机权限运行原测试，未关闭安全设置。
+移除旧名称框后，更新两处仍查找该输入框的旧界面用例。视觉基线经差异图检查，只变更用户指定的两处图标。
 
 本次测试使用本地提供者夹具与请求拦截，未调用真实或付费模型。新增公开只读查询 `ai.agent.connections@1`；书籍、记忆、本机技能格式和迁移版本不变，旧指令保持兼容。
 

@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { PersistenceService } from '../core/persistence.ts';
+import { useEffect,useMemo,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../core/contracts.ts';
-import type { ScheduledTaskSnapshot, TaskScheduler } from '../core/task-scheduler.ts';
+import type { PersistenceService } from '../core/persistence.ts';
+import type { ScheduledTaskSnapshot,TaskScheduler } from '../core/task-scheduler.ts';
 import { ProcessingIndicator } from '../ui/ProcessingIndicator.tsx';
 
 const MAX_VISIBLE_NOTICES = 3;

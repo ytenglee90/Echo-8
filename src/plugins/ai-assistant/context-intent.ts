@@ -1,4 +1,4 @@
-import type { AIContextIntent, AIOperation } from '../../protocols/ai.ts';
+import type { AIContextIntent,AIOperation } from '../../protocols/ai.ts';
 import { stripOperationCommands } from './command-parser.ts';
 
 const RECALL_CUES = /(?:之前|上次|历史|记得|回顾|回忆|曾经|说过|提到过|提及过|聊过|谈过|讨论过|原来|过去|那份|该项目|这个项目|资料里|文档里|设定|决策|why|previous|history|remember|recall)/iu;

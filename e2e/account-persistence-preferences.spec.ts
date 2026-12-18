@@ -10,7 +10,7 @@ async function command(page: Page, label: string) {
   await panel.getByRole('option', { name: new RegExp(`^${label}`, 'u') }).first().click();
 }
 
-async function account(browser: Browser, workerVersion = 6) {
+async function account(browser: Browser, workerVersion = 11) {
   const db = new SQLiteD1();
   const env = { DB: db, DATA_WORKER_VERSION: String(workerVersion), STORAGE_MODE: 'd1', INSTALLATION_ID: 'preferences-browser-installation', DATA_SIGNING_SECRET: 'browser-preferences-test-secret', ALLOWED_ORIGIN: new URL(test.info().project.use.baseURL ?? 'http://localhost:3000').origin };
   const contexts: Awaited<ReturnType<Browser['newContext']>>[] = [];
@@ -45,7 +45,7 @@ const interval = (page: Page) => page.getByRole('combobox', { name: '自动保�
 const retention = (page: Page) => page.getByRole('combobox', { name: '恢复副本自动保留数量' });
 
 test('multiple phrases and legacy layout entries remain manageable without a defaults tab', async ({ browser }, info) => {
-  const a = await account(browser, 9);
+  const a = await account(browser, 11);
   try {
     const page = await a.device();
     await page.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: '指令与偏好', exact: true }).click();
@@ -95,7 +95,7 @@ test('multiple phrases and legacy layout entries remain manageable without a def
 });
 
 test('assistant preferences keep switches compact and open a responsive form on demand', async ({ browser }, info) => {
-  const a = await account(browser, 8);
+  const a = await account(browser, 11);
   try {
     const page = await a.device();
     const center = page.getByRole('region', { name: '设置中心', exact: true });
@@ -145,7 +145,7 @@ test('assistant preferences keep switches compact and open a responsive form on 
 });
 
 test('assistant phrases are learned from a correction, confirmed in settings, and loaded on another device', async ({ browser }, info) => {
-  const a = await account(browser, 8);
+  const a = await account(browser, 11);
   try {
     const openPreferences = async (page: Page) => {
       await page.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: '指令与偏好', exact: true }).click();
@@ -217,7 +217,7 @@ async function keep(page: Page, value: string) {
 }
 
 test('three verified horizontal arrangements suggest an account preference without enabling it', async ({ browser }) => {
-  const a = await account(browser, 8);
+  const a = await account(browser, 11);
   try {
     const page = await a.device();
     const panel = page.getByRole('region', { name: 'AI 指令与偏好', exact: true });

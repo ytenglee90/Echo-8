@@ -1,4 +1,4 @@
-import type {CollaborationCard} from '../../protocols/ai-collaboration.ts';
+import type { CollaborationCard } from '../../protocols/ai-collaboration.ts';
 
 /** Count connected objects, not the individual text members of one source group/assistant. */
 export function primaryCollaborationInputs(card:CollaborationCard):string[]{

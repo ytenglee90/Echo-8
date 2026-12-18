@@ -1,55 +1,42 @@
-import { createId, type PluginContext, type TaskHandle, type CommandOutcome, type TransactionProposal } from '../../core/contracts.ts';
-import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2, type OperationStageUpdate, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
+import { createId,type CommandOutcome,type PluginContext,type TaskHandle,type TransactionProposal } from '../../core/contracts.ts';
+import type { AIAssistantState,AIGenerationAction,GenerationCancelPayload,PreparationIdPayload,PreparePayload } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIGenerateResult,
-  AIMemoryIndexRecord,
-  AIPreparedContext,
-  AISessionRecord,
-  AIStatusSignal,
-  AIProposalRecord,
+AIGenerateResult,
+AIMemoryIndexRecord,
+AIPreparedContext,
+AIProposalRecord,
+AISessionRecord,
+AIStatusSignal,
 } from '../../protocols/ai.ts';
-import { explicitAtOperation } from './command-parser.ts';
-import { classifyAITurn, isCanvasReceiptTurn } from './turn-route.ts';
+import { CANVAS_CONTROL_RESULT,CANVAS_CONTROL_RESUME,type CanvasControlResult,type CanvasControlResume } from '../../protocols/canvas-control.ts';
+import { OPERATION_LOG_STAGE,OPERATION_LOG_STAGE_V2,type OperationStageUpdate,type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import { canvasCommandText } from '../../services/ai-task-route.ts';
-import { catalogUsesSelection } from './language/workspace-catalog-intent.ts';
-import { naturalWritebackIntent } from './natural-writeback.ts';
-import { naturalMemoryDirective } from './memory-suggestion.ts';
-import { LOCAL_LANGUAGE_TIMEOUT_MS, mayUseLocalLanguage } from './local-turn-routing.ts';
-import { CANVAS_CONTROL_RESUME, CANVAS_CONTROL_RESULT, type CanvasControlResume, type CanvasControlResult } from '../../protocols/canvas-control.ts';
-import {
-  isGenerationCancelPayload,
-  isGenerationRetryPayload,
-  isPreparationIdPayload,
-  isPreparePayload,
-  type GenerationCancelPayload,
-  type GenerationRetryPayload,
-  type PreparationIdPayload,
-  type PreparePayload,
-} from './command-payloads.ts';
-import { prepareAIContext } from './context-preparation.ts';
 import { assistantMemoryGrants } from './assistant-access.ts';
-import type { PersonalTurn } from './personal-preferences.ts';
+import { collaborationConversation,collaborationManagerRoute } from './collaboration-manager.ts';
+import { explicitAtOperation } from './command-parser.ts';
+import { isGenerationCancelPayload,isGenerationRetryPayload,isPreparationIdPayload,isPreparePayload,type GenerationRetryPayload } from './command-payloads.ts';
+import { prepareAIContext } from './context-preparation.ts';
 import {
-  readContextSourceRevision,
-  revalidatePreparedSources,
+readContextSourceRevision,
+revalidatePreparedSources,
 } from './context-source-reader.ts';
-import { isAbortError } from './runtime-errors.ts';
-import { advanceConversationState, readConversationState } from './conversation-state.ts';
-import {
-  AI_SESSION_NAMESPACE,
-  formatAITranscriptEntry,
-  planTranscriptAppend,
-  type TranscriptMutationPlan,
-  sessionTranscriptSourceId,
-} from './transcript-storage.ts';
-import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
+import { advanceConversationState,readConversationState } from './conversation-state.ts';
+import { catalogUsesSelection } from './language/workspace-catalog-intent.ts';
+import { LOCAL_LANGUAGE_TIMEOUT_MS,mayUseLocalLanguage } from './local-turn-routing.ts';
+import { naturalMemoryDirective } from './memory-suggestion.ts';
+import { naturalWritebackIntent } from './natural-writeback.ts';
+import type { PersonalTurn } from './personal-preferences.ts';
 import { roleCapabilities } from './role-access.ts';
+import { isAbortError } from './runtime-errors.ts';
 import {
-  AI_GENERATION_ACTION_TTL_MS,
-  type AIGenerationAction,
-  type AIAssistantInstanceState,
-  type AIAssistantState,
-} from './types.ts';
+AI_SESSION_NAMESPACE,
+formatAITranscriptEntry,
+planTranscriptAppend,
+sessionTranscriptSourceId,
+type TranscriptMutationPlan,
+} from './transcript-storage.ts';
+import { classifyAITurn,isCanvasReceiptTurn } from './turn-route.ts';
+import { AI_GENERATION_ACTION_TTL_MS,type AIAssistantInstanceState } from './types.ts';
 
 export type PreparedGeneration = AIPreparedContext & {
   originalPrompt?:string;
@@ -142,7 +129,7 @@ export function registerAIRequestRuntime(
       ) : undefined;
       const selectionAtSend = route.compound || catalogUsesSelection(route.catalogIntent) || route.workspaceSteps?.some(step => step.selection) ||
         personalTurn?.instruction || route.operation === 'canvas-control' && /选中|选区/u.test(payload.prompt)
-        ? (await context.capabilities.request<{ ids: string[] }>('selection.read@1').catch(() => undefined))?.ids : undefined;
+        ? (await context.capabilities.request('selection.read@1').catch(() => undefined))?.ids : undefined;
       const mayLoadLocalLanguage = !manager && !personalTurn && !route.archiveSession && (!explicit || explicit === 'canvas-control') && !naturalMemoryDirective(payload.prompt) && mayUseLocalLanguage(payload.prompt, route);
       const normalizedPayload: PreparePayload = {
         ...payload,

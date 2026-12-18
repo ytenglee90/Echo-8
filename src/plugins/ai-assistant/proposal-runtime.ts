@@ -1,40 +1,29 @@
-import { createId, type PluginContext } from '../../core/contracts.ts';
-import { OPERATION_LOG_STAGE, type OperationStageUpdate } from '../../protocols/operation-log.ts';
+import { createId,type PluginContext } from '../../core/contracts.ts';
+import type { AcceptProposalPayload,AIResponseDetail,ProposalIdPayload } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIPreparedContext,
-  AIProposalRecord,
-  AISessionRecord,
+AIPreparedContext,
+AIProposalRecord,
+AISessionRecord,
 } from '../../protocols/ai.ts';
-import type {
-  ContentAppendPlanRequest,
-  ContentDeltaPlanRequest,
-  ContentMutationPlan,
-  ContentCreatePlanRequest,
-} from '../../protocols/content.ts';
-import {
-  isAcceptProposalPayload,
-  isGenerationRecordPayload,
-  isProposalIdPayload,
-  type AcceptProposalPayload,
-  type ProposalIdPayload,
-} from './command-payloads.ts';
-import {
-  readContextSource,
-  revalidateSourceRefs,
-} from './context-source-reader.ts';
-import { operationCreatesWriteback } from './operations.ts';
-import {
-  AI_SESSION_NAMESPACE,
-  formatAITranscriptEntry,
-  planTranscriptAppend,
-  sessionTranscriptSourceId,
-} from './transcript-storage.ts';
-import { collectAIResponseCitations } from './transcript-presentation.ts';
-import type { PreparedGeneration } from './request-runtime.ts';
-import { isCanvasReceiptTurn } from './turn-route.ts';
-import type { AIResponseDetail } from './types.ts';
+import type { ContentAppendPlanRequest,ContentCreatePlanRequest,ContentDeltaPlanRequest } from '../../protocols/content.ts';
+import { OPERATION_LOG_STAGE,type OperationStageUpdate } from '../../protocols/operation-log.ts';
 import { normalizeTokenUsage } from '../../services/ai-token-usage.ts';
+import { isAcceptProposalPayload,isGenerationRecordPayload,isProposalIdPayload } from './command-payloads.ts';
+import {
+readContextSource,
+revalidateSourceRefs,
+} from './context-source-reader.ts';
 import { advanceConversationState } from './conversation-state.ts';
+import { operationCreatesWriteback } from './operations.ts';
+import type { PreparedGeneration } from './request-runtime.ts';
+import { collectAIResponseCitations } from './transcript-presentation.ts';
+import {
+AI_SESSION_NAMESPACE,
+formatAITranscriptEntry,
+planTranscriptAppend,
+sessionTranscriptSourceId,
+} from './transcript-storage.ts';
+import { isCanvasReceiptTurn } from './turn-route.ts';
 
 export const AI_PROPOSAL_NAMESPACE = 'aiProposals';
 export const AI_RESPONSE_NAMESPACE = 'aiResponseDetails';
@@ -174,7 +163,7 @@ export function registerAIProposalRuntime(
       await revalidateSourceRefs(context, proposal.sourceRefs);
       if (proposal.outputNodeTitle) {
         if (payload.target) throw new Error('这个结果已指定保存为新节点。');
-        const plan = await context.capabilities.request<ContentMutationPlan>('content.createPlan@1', {
+        const plan = await context.capabilities.request('content.createPlan@1', {
           title: proposal.outputNodeTitle, body: proposal.text,
           assistantOrigin: { version: 1, sessionId: proposal.sessionId },
         } satisfies ContentCreatePlanRequest);
@@ -197,7 +186,7 @@ export function registerAIProposalRuntime(
       if (bound?.range && (target.nodeId !== bound.nodeId || target.expectedRevision !== bound.expectedRevision || target.mode !== bound.mode ||
         (target.mode === 'replace' && (target.start !== bound.range.start || target.end !== bound.range.end)))) throw new Error('此提案绑定了原来的正文范围，请重新生成后再修改其他位置');
       const plan = target.mode === 'append'
-        ? await context.capabilities.request<ContentMutationPlan>(
+        ? await context.capabilities.request(
             'content.appendPlan@1',
             {
               nodeId: target.nodeId,
@@ -206,7 +195,7 @@ export function registerAIProposalRuntime(
               expectedRevision: target.expectedRevision,
             } satisfies ContentAppendPlanRequest,
           )
-        : await context.capabilities.request<ContentMutationPlan>(
+        : await context.capabilities.request(
             'content.deltaPlan@1',
             {
               nodeId: target.nodeId,

@@ -94,7 +94,8 @@ class VerificationTests(unittest.TestCase):
 
     def test_project_checks_retain_order_and_native_script_names(self):
         config = json.loads((governance.ROOT / governance.PROJECT / 'verification.json').read_bytes())
-        names = ['catalog', 'typecheck', 'lint', 'test', 'test:e2e', 'build:portable', 'test:portable']
+        names = ['catalog', 'architecture:impact', 'typecheck', 'lint', 'test', 'test:e2e',
+                 'test:performance-browser', 'build', 'build:portable', 'test:portable', 'test:architecture:report']
         self.assertEqual(config['required_checks'], names)
         self.assertEqual([c['id'] for c in config['commands']], names)
         self.assertEqual(config['commands'][0]['argv'], ['node', '--experimental-strip-types', 'tools/echo8-catalog.mjs'])

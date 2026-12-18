@@ -1,9 +1,8 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { CanvasControlAdmission, CanvasControlPurpose, CanvasControlContextV2 } from '../../protocols/canvas-control.ts';
+import type { CanvasControlAdmission,CanvasControlContextV2,CanvasControlPurpose } from '../../protocols/canvas-control.ts';
+import { isTitleConnection,type ConnectionGraphSnapshot } from '../../protocols/connections.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import { isTitleConnection, type ConnectionGraphSnapshot } from '../../protocols/connections.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
-import type { SelectionResolution, SelectionSnapshot, SelectionCatalogContribution } from '../../protocols/selection.ts';
 import { CANVAS_CONTROL_MAX_OBJECTS } from '../../services/canvas-control-validation.ts';
 
 export interface ControlSnapshot extends CanvasControlAdmission {
@@ -37,15 +36,15 @@ export function deletionImpact(ids: Set<string>, groups: GroupRecord[], graph: C
 }
 export async function captureControlSnapshot(context: PluginContext, request: CanvasControlAdmission, scope: 'selection' | 'canvas', signal?: AbortSignal, discovery?: { names: string[]; relations: boolean; recentLineIds: string[] }, namedOnly = false): Promise<ControlSnapshot> {
   const [catalogs, owners] = await Promise.all([
-    context.capabilities.requestAll<SelectionCatalogContribution>('selection.entities@1', undefined, signal),
+    context.capabilities.requestAll('selection.entities@1', undefined, signal),
     readControlOwners(context, signal),
   ]);
   const groups = owners.groups ?? [];
   const graph = owners.graph ?? { version: 1 as const, connections: [], junctions: [] };
   const entities = catalogs.flatMap(catalog => catalog.entities);
   const selected = scope === 'canvas' ? entities.filter(entity => entity.kind !== 'connection-junction').map(entity => entity.id)
-    : namedOnly ? request.sourceIds ?? [] : [...(await context.capabilities.request<SelectionSnapshot>('selection.read@1', undefined, signal)).ids, ...(request.sourceIds ?? [])];
-  const resolution = await context.capabilities.request<SelectionResolution>('selection.resolve@1', { ids: selected, mode: 'replace' }, signal);
+    : namedOnly ? request.sourceIds ?? [] : [...(await context.capabilities.request('selection.read@1', undefined, signal)).ids, ...(request.sourceIds ?? [])];
+  const resolution = await context.capabilities.request('selection.resolve@1', { ids: selected, mode: 'replace' }, signal);
   const writable = new Set(resolution.expandedIds);
   const readable = new Set(writable);
   const namedTargetIds = discovery?.names ?? [];
@@ -70,7 +69,7 @@ export async function captureControlSnapshot(context: PluginContext, request: Ca
   }
   for (const group of groups) if (readable.has(group.id)) for (const id of group.memberIds) readable.add(id);
   if (readable.size > CANVAS_CONTROL_MAX_OBJECTS) throw new Error('本次控制范围超过 80 个对象，请缩小选择后重试');
-  const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: [...readable] }, signal);
+  const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: [...readable] }, signal);
   const visibleGroups = groups.filter(group => readable.has(group.id));
   const visibleEdges = graph.connections.filter(edge => writable.has(edge.id) || relatedLineIds.has(edge.id) || (writable.has(edge.from.nodeId) && writable.has(edge.to.nodeId)));
   for (const edge of visibleEdges) if (writable.has(edge.from.nodeId) && writable.has(edge.to.nodeId)) writable.add(edge.id);
@@ -79,7 +78,7 @@ export async function captureControlSnapshot(context: PluginContext, request: Ca
   // Placement uses local geometry. Discovery sends only scoped metadata, never neighboring bodies.
   const occupied = entities.flatMap(entity => entity.bounds ? [entity.bounds] : []);
   const anchors = nodes.length ? nodes : occupied;
-  const center = !nodes.length ? await context.capabilities.request<{ x: number; y: number }>('canvas.viewportCenter@1', undefined, signal).catch(error => {
+  const center = !nodes.length ? await context.capabilities.request('canvas.viewportCenter@1', undefined, signal).catch(error => {
     if (error instanceof Error && error.message === '画布视图尚未完成布局') return undefined;
     return optionalControlOwner(error);
   }) : undefined;
@@ -94,8 +93,8 @@ export function optionalControlOwner(error: unknown): undefined {
 }
 export async function readControlOwners(context: PluginContext, signal?: AbortSignal) {
   const [groups, graph] = await Promise.all([
-    context.capabilities.request<GroupRecord[]>('groups.list@1', undefined, signal).catch(optionalControlOwner),
-    context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1', undefined, signal).catch(optionalControlOwner),
+    context.capabilities.request('groups.list@1', undefined, signal).catch(optionalControlOwner),
+    context.capabilities.request('connections.graph@1', undefined, signal).catch(optionalControlOwner),
   ]);
   return { groups, graph };
 }

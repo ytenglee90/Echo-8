@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback,useEffect,useRef,type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 const LOCAL_HISTORY_LIMIT = 300;
 

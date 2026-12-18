@@ -1,44 +1,17 @@
-import {
-  createId,
-  isRecord,
-  type PatchOperation,
-  type PluginDefinition,
-  type RetiredDataScrubRule,
-} from '../../core/contracts.ts';
-import { countGraphemes } from '../../services/text-metrics.ts';
-import { removeOwnKeysInPlace } from '../../services/retired-data.ts';
-import {
-  type EditorContextSnapshot,
-  type EditorDocumentInvalidation,
-  type EditorOpenRequest,
-  type EditorOpenRequested,
-  type EditorOpenResult,
-  type EditorOpenOperation,
-  type EditorRevealRequest,
-  type EditorMetricsRequest,
-  type EditorMetricsSnapshot,
-  type EditorPaneState,
-  type EditorSelectionSnapshot,
-  type WritingActivityRequest,
-  type WritingMetricsSnapshot,
-  EDITOR_OPEN_REQUESTED_EVENT,
-  EDITOR_MARKDOWN_ACTIONS,
-  type EditorMarkdownRequest,
-} from '../../protocols/editor.ts';
+import { createId,isRecord,type PatchOperation,type PluginDefinition } from '../../core/contracts.ts';
+import { EDITOR_MARKDOWN_ACTIONS,EDITOR_OPEN_REQUESTED_EVENT,type EditorContextSnapshot,type EditorDocumentInvalidation,type EditorMarkdownRequest,type EditorMetricsRequest,type EditorMetricsSnapshot,type EditorOpenOperation,type EditorOpenRequest,type EditorOpenRequested,type EditorOpenResult,type EditorPaneState,type EditorRevealRequest,type EditorSelectionSnapshot,type WritingActivityRequest,type WritingMetricsSnapshot } from '../../protocols/editor.ts';
+import { FILE_DOCUMENT_WRITTEN } from '../../protocols/files.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
-import { defineManifest } from '../manifest.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
+import { CallerOperations,isOperationReference } from '../../services/caller-operations.ts';
+import { countGraphemes } from '../../services/text-metrics.ts';
 import { defineOperations } from '../../ui/operation-contributions.ts';
-import { CallerOperations, isOperationReference } from '../../services/caller-operations.ts';
-import { createMarkdownViews, MARKDOWN_OPERATIONS, type MountMarkdownView } from './markdown-operations.ts';
-import {
-  DEFAULT_EDITOR_DOCK_WIDTH,
-  EDITOR_PANE_DIVIDER_WIDTH,
-  EDITOR_READ_WINDOW,
-  MAX_EDITOR_DOCK_WIDTH,
-  MIN_EDITOR_DOCK_WIDTH,
-  minimumEditorDockWidth,
-} from './constants.ts';
+import { defineManifest } from '../manifest.ts';
+import { DEFAULT_EDITOR_DOCK_WIDTH,EDITOR_PANE_DIVIDER_WIDTH,EDITOR_READ_WINDOW,MAX_EDITOR_DOCK_WIDTH,MIN_EDITOR_DOCK_WIDTH,minimumEditorDockWidth } from './constants.ts';
+import { EditorInputJournal } from './input-journal.ts';
+import { registerInputRecovery } from './input-recovery.ts';
+import { createMarkdownViews,MARKDOWN_OPERATIONS,type MountMarkdownView } from './markdown-operations.ts';
+import { UncommittedEditorDrafts } from './uncommitted-drafts.ts';
 
 const additionalOperations = defineOperations(MARKDOWN_OPERATIONS.map(({ id, command, label }) => ({
   id, command, label, category: 'Markdown 写作', allowInEditable: true,
@@ -49,28 +22,23 @@ const EDITOR_METRICS_NAMESPACE = 'editorMetrics';
 const DEFAULT_PANE_WIDTH = 520;
 const IDLE_TIMEOUT_MS = 60_000;
 
-export const EDITOR_RETIRED_DATA: RetiredDataScrubRule = {
-  id: 'editor.remove-retired-recent-metrics-v1',
-  namespace: EDITOR_NAMESPACE,
-  scrubInPlace: (value) => removeOwnKeysInPlace(value, ['recentBuckets', 'recentWindowMs']),
-};
-
 interface StoredWritingMetrics extends WritingMetricsSnapshot {
   runtimeSessionId: string;
 }
 
 export function createEditorPlugin(
-  createViews?: (mount: MountMarkdownView) => {
+  createViews?: (mount: MountMarkdownView, drafts: UncommittedEditorDrafts) => {
     dockView?: unknown;
     immersiveView?: unknown;
     replacementView?: unknown;
+    inputRecoveryView?: unknown;
+    inputStatusView?: unknown;
   },
 ): PluginDefinition {
   let runtimeSessionId = createId('writing-session');
   let selections = new Map<string, EditorSelectionSnapshot>();
 
   return {
-    retiredDataScrubbers: [EDITOR_RETIRED_DATA],
     manifest: defineManifest('editor', '多文本编辑器', {
       category: 'core',
       namespaces: [EDITOR_NAMESPACE, EDITOR_METRICS_NAMESPACE],
@@ -83,6 +51,7 @@ export function createEditorPlugin(
         [EDITOR_METRICS_NAMESPACE]: true,
       },
       requiresCapabilities: [
+        'persistence.barrier@1', 'execution.lease@1', 'content.createPlan@1', 'content.deltaPlan@1',
         'content.summaries@1',
         'content.summariesById@1',
         'content.metrics@4',
@@ -98,12 +67,14 @@ export function createEditorPlugin(
         'annotations.forTarget@1',
       ],
       providesCapabilities: [
+        'document.replaceGuard@1',
         'editor.activeNode@1',
         'editor.context@1',
         'editor.selection@1',
         'editor.metrics@1',
       ],
       commands: [
+        'editor.inputs.show@1', 'editor.inputs.close@1', 'editor.inputs.discard@1', 'editor.inputs.restore@1', 'editor.inputs.commit@1',
         'editor.markdown@1',
         ...MARKDOWN_OPERATIONS.map(operation => operation.command),
         'editor.open',
@@ -144,6 +115,7 @@ export function createEditorPlugin(
         'editor.resetDocumentViews',
       ],
       dispatches: [
+        'bookLibrary.enterCanvas',
         'content.applyDelta',
         'content.moveRange',
         'content.setDocumentFormat',
@@ -175,8 +147,9 @@ export function createEditorPlugin(
         'document.replaced',
       ],
       queries: ['editor.openPanes', 'editor.state', 'editor.openResult@1'],
-      asks: ['editor.openPanes', 'editor.state'],
+      asks: ['editor.openPanes', 'editor.state', 'system.document.revision'],
       signals: [
+        FILE_DOCUMENT_WRITTEN,
         'editor.markdown.requested@1',
         'editor.body.preview',
         'editor.title.preview',
@@ -198,8 +171,10 @@ export function createEditorPlugin(
         'file.text-export-state.changed',
         EDITOR_OPEN_REQUESTED_EVENT,
       ],
-      ui: ['editor.dock', 'editor.immersive', 'editor.replacePrompt'],
+      ui: ['editor.dock', 'editor.immersive', 'editor.replacePrompt', 'editor.inputRecovery', 'editor.inputStatus'],
+      actions: ['editor.restore-input'],
       shortcuts: [
+        'editor.restore-input-shortcut',
         ...additionalOperations.shortcuts,
         'editor.open-selected-shortcut',
         'editor.previous-pane-shortcut',
@@ -207,6 +182,7 @@ export function createEditorPlugin(
         'editor.toggle-immersive-shortcut',
       ],
       permissions: [
+        'local.buffers.manage', 'ui.status.contribute', 'ui.action.register',
         'store.own.read',
         'store.own.write',
         'ui.editor.contribute',
@@ -217,9 +193,24 @@ export function createEditorPlugin(
     }),
 
     start(context) {
+      const journal = new EditorInputJournal(context.localBuffers, async () => {
+        const barrier = await context.capabilities.request('persistence.barrier@1');
+        return barrier.mode === 'journal' && barrier.restoresSession;
+      });
+      const drafts = new UncommittedEditorDrafts(journal);
+      context.resources.track('other', () => drafts.replaceDocument());
+      context.capabilities.provide({ key: 'document.replaceGuard@1', invoke: () => ({
+        version: 1 as const, blocked: drafts.failures.size > 0,
+        message: '编辑区有尚未保存的输入，请先重试保存或复制并确认放弃后再切换书籍',
+      }) });
       const markdownViews = createMarkdownViews();
       context.resources.track('other', markdownViews.dispose);
-      const { dockView, immersiveView, replacementView } = createViews?.(markdownViews.mount) ?? {};
+      const { dockView, immersiveView, replacementView, inputRecoveryView, inputStatusView } = createViews?.(markdownViews.mount, drafts) ?? {};
+      if (inputRecoveryView) context.ui.contribute({ id: 'editor.inputRecovery', slot: 'overlay.modal', kind: 'view', label: '恢复未提交输入', component: inputRecoveryView });
+      if (inputStatusView) context.ui.contribute({ id: 'editor.inputStatus', slot: 'bottom.status', kind: 'status', label: '未提交输入保护', component: inputStatusView });
+      registerInputRecovery(context,journal);
+      context.ui.action({ id:'editor.restore-input', command:'editor.inputs.show@1', label:'恢复未提交输入', category:'文本编辑' });
+      context.ui.shortcut({ id:'editor.restore-input-shortcut', command:'editor.inputs.show@1', label:'恢复未提交输入', category:'文本编辑' });
       const operations = new CallerOperations<EditorOpenOperation>();
       let pendingOperationId: string | undefined;
       context.resources.track('other', () => operations.clear());
@@ -448,11 +439,11 @@ export function createEditorPlugin(
         handle: async () => {
           let selection: SelectionSnapshot;
           try {
-            selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+            selection = await context.capabilities.request('selection.read@1');
           } catch {
             return { result: false };
           }
-          const summaries = await context.capabilities.request<Array<{ id: string }>>('content.summaries@1');
+          const summaries = await context.capabilities.request('content.summaries@1', undefined);
           const available = new Set(summaries.map((summary) => summary.id));
           const id = selection.ids.find((candidate) => available.has(candidate));
           if (!id) return { result: false };
@@ -1067,9 +1058,10 @@ export function createEditorPlugin(
       });
       context.events.subscribe('history.changed', () => invalidateDocuments({ all: true }));
       context.events.subscribe('document.replaced', () => {
+        drafts.replaceDocument();
         for (const operation of operations.values()) operation.state = 'expired';
         pendingOperationId = undefined;
-        invalidateDocuments({ all: true });
+        invalidateDocuments({ all: true, replaced: true });
         void context.commands.dispatch('editor.resetDocumentViews');
       });
       context.events.subscribe<{ ids: string[] }>('nodes.deleted', (message) => {

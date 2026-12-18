@@ -1,7 +1,7 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { LocalAction } from './actions.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import type { WorkspaceStepReceipt } from '../../protocols/workspace-actions.ts';
-import { cancelWorkspaceQuery, settleWorkspaceQuery } from './query-tasks.ts';
+import type { LocalAction } from './actions.ts';
+import { cancelWorkspaceQuery,settleWorkspaceQuery } from './query-tasks.ts';
 
 export async function settleAction(context: PluginContext, action: LocalAction, result: unknown):
 Promise<Omit<WorkspaceStepReceipt, 'id' | 'action'> | undefined> {

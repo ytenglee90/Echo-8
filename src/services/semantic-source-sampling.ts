@@ -1,18 +1,7 @@
 import type { PluginContext } from '../core/contracts.ts';
+import type { AIContextSource } from '../protocols/ai.ts';
 import { assertNotAborted } from './async-control.ts';
-import type {
-  AIContextCatalogContribution,
-  AIContextReadContribution,
-  AIContextSource,
-} from '../protocols/ai.ts';
-import {
-  FULL_SEMANTIC_COVERAGE_LENGTH,
-  MAX_SEMANTIC_BLOCKS_PER_SOURCE,
-  SEMANTIC_BLOCK_LENGTH,
-  partitionSemanticText,
-  semanticBlockAround,
-  stratifiedSemanticAnchors,
-} from './semantic-blocks.ts';
+import { FULL_SEMANTIC_COVERAGE_LENGTH,MAX_SEMANTIC_BLOCKS_PER_SOURCE,SEMANTIC_BLOCK_LENGTH,partitionSemanticText,semanticBlockAround,stratifiedSemanticAnchors } from './semantic-blocks.ts';
 
 const SOURCE_READ_WINDOW = 64 * 1024;
 const LARGE_SOURCE_PROBE_MARGIN = 640;
@@ -29,7 +18,7 @@ export interface SemanticSourceSamples {
  * behavior cannot drift.
  */
 export async function readSemanticCatalog(context: PluginContext, signal: AbortSignal): Promise<AIContextSource[]> {
-  const contributions = await context.capabilities.requestAll<AIContextCatalogContribution>(
+  const contributions = await context.capabilities.requestAll(
     'context.catalog@1', undefined, signal,
   );
   const sources = new Map<string, AIContextSource>();
@@ -127,7 +116,7 @@ async function readSemanticSource(
   length: number,
   signal: AbortSignal,
 ): Promise<string> {
-  const contributions = await context.capabilities.requestAll<AIContextReadContribution>(
+  const contributions = await context.capabilities.requestAll(
     'context.read@1', { sourceId, start, length }, signal,
   );
   return contributions.find((contribution) => contribution.handled)?.text ?? '';

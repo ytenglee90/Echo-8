@@ -1,31 +1,31 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import {
-  type FileArtifact,
-  type FileOperationStatus,
-  type FileRuntimeState,
-  AUTOSAVE_DISABLED_INTERVAL_MS,
-  AUTOSAVE_INTERVAL_OPTIONS,
-  AUTOSAVE_REALTIME_INTERVAL_MS,
-  DEFAULT_AUTOSAVE_INTERVAL_MS,
-  PROJECT_FILE_EXTENSION,
-  PROJECT_OPEN_ACCEPT,
-  type PersistenceSnapshot,
-  type FileSaveTarget,
-} from '../../protocols/files.ts';
 import { PRODUCT_NAME } from '../../product.ts';
-import { Icon, IconButton } from '../../ui/Icon.tsx';
-import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
-import { ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
-import type { LocalStorageUsage } from '../../protocols/local-storage.ts';
-import { RecoveryManager, formatStorageBytes } from './RecoveryManager.tsx';
 import {
-  chooseNativeTextExport,
-  chooseNativeTextExportDirectory,
-  chooseNativeProjectOpen,
+AUTOSAVE_DISABLED_INTERVAL_MS,
+AUTOSAVE_INTERVAL_OPTIONS,
+AUTOSAVE_REALTIME_INTERVAL_MS,
+DEFAULT_AUTOSAVE_INTERVAL_MS,
+PROJECT_FILE_EXTENSION,
+PROJECT_OPEN_ACCEPT,
+type FileArtifact,
+type FileOperationStatus,
+type FileRuntimeState,
+type FileSaveTarget,
+type PersistenceSnapshot,
+} from '../../protocols/files.ts';
+import type { LocalStorageUsage } from '../../protocols/local-storage.ts';
+import {
+chooseNativeProjectOpen,
+chooseNativeTextExport,
+chooseNativeTextExportDirectory,
 } from '../../services/native-save.ts';
+import { Icon,IconButton } from '../../ui/Icon.tsx';
+import { ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
+import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
+import { RecoveryManager,formatStorageBytes } from './RecoveryManager.tsx';
 
 export function FilePanel({ client }: { client: ViewClient }) {
   const fileVersion = useSyncExternalStore(
@@ -48,7 +48,7 @@ export function FilePanel({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<{ open: boolean }>('file.state@1').then((state) => current && setOpen(state.open));
+    void client.request('file.state@1').then((state) => current && setOpen(state.open));
     return () => {
       current = false;
     };
@@ -60,8 +60,8 @@ export function FilePanel({ client }: { client: ViewClient }) {
       current = false;
     };
     void Promise.all([
-      client.ask<PersistenceSnapshot>('system.persistence'),
-      client.ask<LocalStorageUsage>('system.storage.usage'),
+      client.ask('system.persistence'),
+      client.ask('system.storage.usage'),
     ]).then(([nextPersistence,nextStorage]) => {
       if (!current) return;
       setPersistence(nextPersistence);
@@ -82,7 +82,7 @@ export function FilePanel({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    const refresh = () => void client.request<FileRuntimeState>('file.state@1')
+    const refresh = () => void client.request('file.state@1')
       .then((state) => {
         if (!current) return;
         setFileState(state);
@@ -336,7 +336,7 @@ export function ArtifactDownloadHost({ client }: { client: ViewClient }) {
   const authorizationRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     let current = true;
-    void client.request<FileRuntimeState>('file.state@1').then((state) => {
+    void client.request('file.state@1').then((state) => {
       if (!current) return;
       setSaveLocationRequired(state.saveLocationRequired);
       setPendingOpen(state.pendingOpen);

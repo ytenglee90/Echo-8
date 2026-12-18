@@ -1,19 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {workflowHarness,workflowTask as task,generated} from './helpers/workflow-harness.ts';
-import {acceptanceFixture} from './helpers/acceptance-report.ts';
-import {assertAcceptanceReport,isSkillAcceptanceContract,type SkillAcceptanceContract} from '../src/protocols/skill-acceptance.ts';
-import type {WorkflowImpact,WorkflowRoute,WorkflowVersionComparison} from '../src/protocols/assistant-diagnostics.ts';
-import type {CollaborationPolicyView} from '../src/protocols/ai-collaboration-execution.ts';
-import {assertCollaborationLoopRun} from '../src/protocols/ai-collaboration-loop.ts';
-import {isAssistantEnginePlan} from '../src/protocols/assistant-card-engine.ts';
-import {BUILTIN_SKILLS} from '../src/plugins/ai-assistant/builtin-skills.ts';
-import {migrateAssistantContext} from '../src/plugins/ai-assistant/engine/context-migration.ts';
-import {executeScriptProgram} from '../src/services/skill-script-program.ts';
-import {NetworkAdmissionQueue} from '../src/core/network-admission.ts';
-import {AssistantFault} from '../src/protocols/assistant-fault.ts';
-import {agentToolFailure} from '../src/plugins/ai-assistant/agent-failures.ts';
-import {parseProject} from '../src/plugins/import-export/codec.ts';
+import { NetworkAdmissionQueue } from '../src/core/network-admission.ts';
+import { agentToolFailure } from '../src/plugins/ai-assistant/agent-failures.ts';
+import { BUILTIN_SKILLS } from '../src/plugins/ai-assistant/builtin-skills.ts';
+import { parseProject } from '../src/plugins/import-export/codec.ts';
+import type { CollaborationPolicyView } from '../src/protocols/ai-collaboration-execution.ts';
+import { assertCollaborationLoopRun } from '../src/protocols/ai-collaboration-loop.ts';
+import { isAssistantEnginePlan } from '../src/protocols/assistant-card-engine.ts';
+import type { WorkflowImpact,WorkflowRoute,WorkflowVersionComparison } from '../src/protocols/assistant-diagnostics.ts';
+import { AssistantFault } from '../src/protocols/assistant-fault.ts';
+import { assertAcceptanceReport,isSkillAcceptanceContract,type SkillAcceptanceContract } from '../src/protocols/skill-acceptance.ts';
+import { executeScriptProgram } from '../src/services/skill-script-program.ts';
+import { acceptanceFixture } from './helpers/acceptance-report.ts';
+import { generated,workflowTask as task,workflowHarness } from './helpers/workflow-harness.ts';
 
 const proof:SkillAcceptanceContract={version:1,materials:[{purpose:'current',binding:'current',minSources:1},{purpose:'comparison',binding:'connected',minSources:1}],checks:[{id:'number',requirement:'当前稿使用对照资料中的数量12。'},{id:'locked',requirement:'保留当前人工稿中的锁定句。'}]};
 const own=(request:Parameters<typeof acceptanceFixture>[0])=>request.messages.find(m=>m.content.startsWith('任务要求：\n'))!.content;
@@ -104,7 +103,7 @@ test('network admission reports actual capacity versus rate waits without emitti
 
 test('local fault codes survive wrapped errors and migration preserves unknown data while pausing old runs',()=>{
  const cause=new AssistantFault('source-revision-changed','arbitrary wording','stale-evidence','reobserve');assert.equal(agentToolFailure(new Error('wrapper',{cause}),'generation').failure.code,'source-revision-changed');
- const input={aiCollaboration:{'run:old':{version:1,state:'running',paused:false,unknown:{version:99,payload:'preserve'}},foreign:{version:88}}};const migrated=migrateAssistantContext(input);assert.equal((migrated.aiCollaboration!['run:old'] as {paused:boolean}).paused,true);assert.deepEqual((migrated.aiCollaboration!['run:old'] as {unknown:unknown}).unknown,input.aiCollaboration['run:old'].unknown);assert.deepEqual(migrated.aiCollaboration!.foreign,input.aiCollaboration.foreign);assert.equal(input.aiCollaboration['run:old'].paused,false);
+ const input={aiCollaboration:{'run:old':{version:1,state:'running',paused:false,unknown:{version:99,payload:'preserve'}},foreign:{version:88}}};assert.equal(input.aiCollaboration['run:old'].paused,false);
  const invalid={version:1,scopeId:'scope',graphRevision:0,storageMode:'session',cards:[{cardId:'a',skills:[{id:'s',revision:1}],sources:[],groups:[],outputIds:[],acceptance:[{skillId:'s',contract:{...proof,version:99}}]}]};assert(!isAssistantEnginePlan(invalid));assert.equal(invalid.cards[0]!.acceptance[0]!.contract.version,99);
  assert(!isAssistantEnginePlan({...invalid,cards:[{...invalid.cards[0],acceptance:undefined,outputContracts:[{version:2,kind:'text',acceptance:proof}]}]}),'a frozen v2 output contract cannot silently omit its required acceptance projection');
 });

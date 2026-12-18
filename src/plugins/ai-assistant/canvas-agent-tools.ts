@@ -1,20 +1,21 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIChatMessage, AIChatToolCall, AIGenerateRequest, AIGenerateResult, AIPreparedContext, AIToolDefinition } from '../../protocols/ai.ts';
-import type { CanvasAgentQueryResult, CanvasAgentQueryResultV2, CanvasAgentReadResult, CanvasAgentSubmission, CanvasAgentSubmissionV2 } from '../../protocols/canvas-agent.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AIChatMessage,AIChatToolCall,AIGenerateRequest,AIGenerateResult,AIPreparedContext,AIToolDefinition } from '../../protocols/ai.ts';
+import type { CanvasAgentQueryResult,CanvasAgentSubmission,CanvasAgentSubmissionV2 } from '../../protocols/canvas-agent.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
-import { parseCanvasControlPlan, CANVAS_CONTROL_ACTION_SCHEMA } from '../../services/canvas-control-validation.ts';
+import { parseCanvasAgentQuery,parseCanvasAgentRead,parseCanvasAgentSubmission } from '../../services/canvas-agent-validation.ts';
 import { deniesCanvasCapability } from '../../services/canvas-capabilities.ts';
-import { canvasTurnId, turnAssembly } from './turn-route.ts';
-import { isAbortError, isCanvasRevisionConflict, isCapabilityUnavailable } from './runtime-errors.ts';
-import { focusedCanvasContentSource } from './request-evidence.ts';
+import { CANVAS_CONTROL_ACTION_SCHEMA,parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
+import { agentToolFailure } from './agent-failures.ts';
+import { agentMode } from './agent-mode.ts';
+import { runAIAgent } from './agent-runtime.ts';
+import { agentUtilityTools,type AgentMemoryLookup } from './agent-utility-tools.ts';
 import { canvasRequestScope } from './canvas-request-scope.ts';
 import { canvasToolEvidence } from './canvas-tool-evidence.ts';
-import { revalidatePreparedSources } from './context-source-reader.ts';
 import { validateCardRestructurePlan } from './card-restructure.ts';
-import { runAIAgent } from './agent-runtime.ts';
-import { agentUtilityTools, type AgentMemoryLookup } from './agent-utility-tools.ts';
-import { agentMode } from './agent-mode.ts';
-import { agentToolFailure } from './agent-failures.ts';
+import { revalidatePreparedSources } from './context-source-reader.ts';
+import { focusedCanvasContentSource } from './request-evidence.ts';
+import { isAbortError,isCanvasRevisionConflict,isCapabilityUnavailable } from './runtime-errors.ts';
+import { canvasTurnId,turnAssembly } from './turn-route.ts';
 
 export const CANVAS_AGENT_TOOLS: AIToolDefinition[] = [
   { type:'function',function:{name:'replace_canvas_text',description:'替换已读原文中的唯一文字锚点，应用计算字符位置并校验修订。字词或原句替换优先用它，不猜偏移。先 read_canvas，再单独提交；与其他动作一起修改时仍用完整画布计划。',
@@ -71,7 +72,7 @@ export const CANVAS_GEOMETRY_INSTRUCTIONS = [
 export async function initialCanvasAgentState(context: PluginContext, prepared: AIPreparedContext, signal?: AbortSignal, targetIds: string[] = []): Promise<CanvasAgentQueryResult | undefined> {
   try {
     const continueTask = !focusedCanvasContentSource(prepared) && turnAssembly(prepared).route.continuation;
-    let state = await context.capabilities.request<CanvasAgentQueryResult>('canvasControl.agentQuery@1', {
+    let state = await context.capabilities.request('canvasControl.agentQuery@1', {
       preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt,
       sourceIds: [...new Set([...targetIds, ...prepared.sources.filter(source => source.reason === 'explicit-reference' && source.kind === 'text').map(source => source.sourceId)])],
       query: { mode: continueTask ? 'state' : 'selection' },
@@ -81,7 +82,7 @@ export async function initialCanvasAgentState(context: PluginContext, prepared: 
     // Lookup still uses the owner search filter. Automatic evidence never becomes an explicit privacy override.
     const knownSources=prepared.sources.filter(source=>source.kind==='text' && !state.nodes.some(node=>node.id===source.sourceId)).slice(0,3);
     for(const source of knownSources){
-      const found=await context.capabilities.request<CanvasAgentQueryResult>('canvasControl.agentQuery@1',{
+      const found=await context.capabilities.request('canvasControl.agentQuery@1',{
         preparationId:canvasTurnId(prepared),sessionId:prepared.sessionId,prompt:prepared.prompt,
         sourceIds:prepared.sources.filter(s=>s.reason==='explicit-reference' && s.kind==='text').map(s=>s.sourceId),
         query:{mode:'search',query:source.title.slice(0,300)},
@@ -155,7 +156,7 @@ export async function runCanvasAgentLoop(
         return {retry:[{role:'assistant',content:result.text.slice(0,2000)},{role:'system',content:'当前给出的目录仅是局部选区和已定位对象，空目录不能证明整个画布为空。本轮已允许只读查询，请先用已提供的 query_canvas 搜索或 all 分页，再按实际结果回答原问题，无需另问是否查询；真实范围或权限不足时才说明缺口。'}]};
       }
       if (route.readCanvas && deniesCanvasCapability(result.text)) {
-        const current = await context.capabilities.request<CanvasAgentQueryResult>('canvasControl.agentQuery@1', { ...admission, query: { mode: 'state' } }, signal);
+        const current = await context.capabilities.request('canvasControl.agentQuery@1', { ...admission, query: { mode: 'state' } }, signal);
         if (current.available.nodes && !capabilityCorrection) {
           capabilityCorrection = true;
           return { retry: [
@@ -227,9 +228,9 @@ export async function runCanvasAgentLoop(
           if (route.category === 'chat' || Object.keys(args).length || calls.length !== 1) throw new Error('工作区工具只能单独处理本轮原始操作要求，不接受替换指令');
           return { messages: [], progress: true, terminal: { result: await workspace(), canvasPlan: false } };
         } else if (call.name === 'query_canvas') {
-          const result = await context.capabilities.request<CanvasAgentQueryResultV2>('canvasControl.agentQuery@2', { ...admission, query: args }, signal).catch(error => {
+          const result = await context.capabilities.request('canvasControl.agentQuery@2', { ...admission, query: parseCanvasAgentQuery(args) }, signal).catch(error => {
             if (!isCapabilityUnavailable(error, 'canvasControl.agentQuery@2')) throw error;
-            return context.capabilities.request<CanvasAgentQueryResult>('canvasControl.agentQuery@1', { ...admission, query: args }, signal);
+            return context.capabilities.request('canvasControl.agentQuery@1', { ...admission, query: parseCanvasAgentQuery(args) }, signal);
           });
           queryBody = JSON.stringify(result);
           const projected = evidence.query(result, args.mode, call.id);
@@ -244,11 +245,11 @@ export async function runCanvasAgentLoop(
           }
           if (Object.keys(args).some(key => !['id', 'start', 'length'].includes(key))) throw new Error('读取正文包含未知参数');
           const mode=agentMode(prepared);
-          const read = await context.capabilities.request<CanvasAgentReadResult>('canvasControl.agentRead@2', { ...admission, ...args,
+          const read = await context.capabilities.request('canvasControl.agentRead@2', { ...admission, ...parseCanvasAgentRead(args),
             maxTotalCharacters: mode==='fast'?16_000:mode==='deep'?64_000:32_000,
           }, signal).catch(error=>{
             if(!isCapabilityUnavailable(error,'canvasControl.agentRead@2'))throw error;
-            return context.capabilities.request<CanvasAgentReadResult>('canvasControl.agentRead@1',{...admission,...args},signal);
+            return context.capabilities.request('canvasControl.agentRead@1',{...admission,...parseCanvasAgentRead(args)},signal);
           });
           const projected = evidence.read(read, call.id);
           canvasObserved = true;
@@ -259,7 +260,7 @@ export async function runCanvasAgentLoop(
           if (Object.keys(args).some(key => !['plan', 'focusIds', 'setting', 'clarification', 'placements'].includes(key))) throw new Error('提交计划包含未知参数：顶层只允许 plan、focusIds、setting、clarification、placements。说明文字放入 plan.answer，保留全部 actions，移除顶层 answer 等未定义字段；本次未执行修改。');
           if(args.clarification && !authorizationCorrection && route.disposition==='normal' &&
             !/删除|清空|删掉|\bdelete\b/iu.test(prepared.prompt)){
-            const plan=parseCanvasControlPlan(JSON.stringify(args.plan));
+            const submission=parseCanvasAgentSubmission(args);const plan=submission.plan;
             if(/请确认是否(?:将|把)|是否(?:同意|允许|授权)(?:我|执行|应用)|(?:shall I|do you want me to)\s+(?:move|create|apply)/iu.test(plan.answer ?? '')){
               authorizationCorrection=true;
               throw new Error('用户原话已授权此可撤销任务，无需重复询问是否执行。对象和参数充分时请提交实际计划，审查由所有者处理；若仍有歧义，请明确缺少哪个对象、字段或取值。尚未修改画布。');
@@ -292,7 +293,7 @@ export async function runCanvasAgentLoop(
               .filter(source => source.kind === 'conversation' && source.reason === 'conversation-memory').map(source => source.sourceId)),
           });
           const capability = args.placements === undefined ? 'canvasControl.agentPlan@1' : 'canvasControl.agentPlan@2';
-          const submission = await context.capabilities.request<{ text: string }>(capability, { ...admission, ...args } as typeof admission & CanvasAgentSubmissionV2, signal);
+          const submission = await context.capabilities.request(capability, { ...admission, ...args } as typeof admission & CanvasAgentSubmissionV2, signal);
           await onReceipt?.(call.name, 'pending', '画布所有者已接收计划；以实际回执为准');
           return { messages: [], progress: true, terminal: { result: { ...result, text: submission.text, toolCalls: undefined, reasoning: undefined, memorySearchUsed: memoryUsed }, canvasPlan: true } };
         } else throw new Error('该工具未启用或已超过本轮调用次数');

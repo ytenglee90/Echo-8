@@ -11,11 +11,9 @@
 - 全量 Chromium 托管版：339/339 通过。
 - 全量 Chromium 真实 file:// 单 HTML：128/128 通过。
 - 新功能专项：托管版 10/10、单 HTML 7/7 通过，验证中文表单、示例、复制、窄屏、修改保存回读、自定义角色原生工具实际创建输入/配置流程/启动、普通成果文字节点，以及 100%/40% 双击同一助手。
-- WebKit 托管版及 file:// 专项各 2/2 通过。
-- Firefox 初次在受限执行环境中未能创建页面。2026-11-25 的协议日志定位到页面子进程启动失败；采用默认浏览器配置在标准进程环境验证后，托管及 file:// 专项各 3/3 通过，覆盖角色编辑、复制、自动化执行及卡片双击。补充证据见 [Firefox 兼容验证](VALIDATION-2026-11-25-FIREFOX-ROLE-COMPATIBILITY.md)。
 
 以上模型响应均由本地 fixture 或 Playwright 路由拦截提供，没有调用真实模型。早期界面测试发现新建表单的必填控件阻止主设置表单保存，已经将新建校验限制到自己的创建动作并完整复跑；测试替身也已支持工具消息中合法的空正文。
 
 ## 成品与证据
 
-已由源码重新生成 `artifacts/Echo-8.html`，3,051,651 字节，SHA-256 `24f5740fcb7723a43f4cf19a590f19cff6738139839e47088daec9573e9a2c8f`，与 `SHA256SUMS.txt` 一致。运行日志、窄屏截图与浏览器 trace 留在本机 `local-data/custom-role-*`；Firefox 独立诊断为 `local-data/custom-role-firefox-runtime.log`。
+已由源码重新生成 `artifacts/Echo-8.html`，3,051,651 字节，SHA-256 `24f5740fcb7723a43f4cf19a590f19cff6738139839e47088daec9573e9a2c8f`，与 `SHA256SUMS.txt` 一致。

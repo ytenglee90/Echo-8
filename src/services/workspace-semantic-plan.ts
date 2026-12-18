@@ -1,5 +1,5 @@
 import { isRecord } from '../core/contracts.ts';
-import type { WorkspacePlanStep, WorkspaceStepReceipt } from '../protocols/workspace-actions.ts';
+import type { WorkspacePlanStep,WorkspaceStepReceipt } from '../protocols/workspace-actions.ts';
 import { NATURAL_QUOTED_NAME } from './natural-canvas-rules.ts';
 
 export interface WorkspaceRequirement { id: string; text: string }

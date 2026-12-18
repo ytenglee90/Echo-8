@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {measureText} from '../src/services/text-measurements.ts';
+import { measureText } from '../src/services/text-measurements.ts';
 
 test('text measurements distinguish UTF16, Unicode, whitespace and Han without altering the supplied text',()=>{
   const text='A中😀 𠀀\r\ne\u0301';

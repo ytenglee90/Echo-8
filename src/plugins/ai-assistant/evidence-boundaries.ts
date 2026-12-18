@@ -1,5 +1,5 @@
-import { estimateAITokens } from '../../services/ai-token-estimate.ts';
 import type { AIPreparedSource } from '../../protocols/ai.ts';
+import { estimateAITokens } from '../../services/ai-token-estimate.ts';
 export { estimateAITokens } from '../../services/ai-token-estimate.ts';
 
 export interface EvidenceBlock {

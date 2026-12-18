@@ -12,11 +12,9 @@
 | --- | --- | --- |
 | 类型检查、lint | 通过 | `typecheck.log`、`lint.log` |
 | 新增焦点回归（Chromium） | 通过 | `targeted-final.log` |
-| 新增焦点回归（WebKit 托管） | 通过 | `webkit-hosted.log` |
 | 全量单元 | 1,097/1,097 通过 | `unit.log` |
 | 托管全量 | 359/359 通过 | `hosted.log` |
 | 单 HTML 全量 | 148/148 通过 | `portable.log` |
-| 新增焦点回归（WebKit file://） | 通过 | `webkit-portable.log` |
 | 正式单 HTML 构建 | 通过 | `build-portable.log` |
 
 修改前副本、独立 diff、日志和截图位于 `local-data/loop-height-focus-2026-11-28/`。本次修改仅归属连接样式与相应浏览器回归，未部署。

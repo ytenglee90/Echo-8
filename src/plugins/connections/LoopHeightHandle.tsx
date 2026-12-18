@@ -1,8 +1,8 @@
 'use client';
-import {useEffect,useRef,type PointerEvent as ReactPointerEvent} from 'react';
-import {createId,type ViewClient} from '../../core/contracts.ts';
-import type {ConnectionRecord} from '../../protocols/connections.ts';
-import type {RoutePlan} from './route-geometry.ts';
+import { useEffect,useRef,type PointerEvent as ReactPointerEvent } from 'react';
+import { createId,type ViewClient } from '../../core/contracts.ts';
+import type { ConnectionRecord } from '../../protocols/connections.ts';
+import type { RoutePlan } from './route-geometry.ts';
 
 export interface LoopHeightPreview {token:string;id?:string;laneY?:number;committed?:boolean;clear?:boolean}
 interface Session {token:string;id:string;revision:number;pointerId:number;startY:number;origin:number;laneY:number;zoom:number}

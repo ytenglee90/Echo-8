@@ -1,10 +1,10 @@
 import type { ConnectionNodeGeometry } from '../../protocols/connections.ts';
 import type {
-  GroupDropTarget,
-  GroupDropTargetRequest,
-  GroupRecord,
+GroupDropTarget,
+GroupDropTargetRequest,
+GroupRecord,
 } from '../../protocols/groups.ts';
-import { computeGroupBounds, pointInsideBounds } from './layout.ts';
+import { computeGroupBounds,pointInsideBounds } from './layout.ts';
 
 export function resolveGroupDropTarget(
   groups: readonly GroupRecord[],

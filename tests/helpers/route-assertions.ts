@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { RoutePlan, RoutePoint, RouteSegment } from '../../src/plugins/connections/route-geometry.ts';
+import type { RoutePlan,RoutePoint,RouteSegment } from '../../src/plugins/connections/route-geometry.ts';
 export function derivative(s: RouteSegment, t: number): RoutePoint {
   return { x: 3 * (1 - t) ** 2 * (s.controlFrom.x - s.from.x) + 6 * (1 - t) * t * (s.controlTo.x - s.controlFrom.x) + 3 * t ** 2 * (s.to.x - s.controlTo.x),
     y: 3 * (1 - t) ** 2 * (s.controlFrom.y - s.from.y) + 6 * (1 - t) * t * (s.controlTo.y - s.controlFrom.y) + 3 * t ** 2 * (s.to.y - s.controlTo.y) };

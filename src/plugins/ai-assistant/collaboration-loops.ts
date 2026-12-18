@@ -1,14 +1,14 @@
-import {createId,type PluginContext,type CommandOutcome,type CommandRegistration} from '../../core/contracts.ts';
-import type {CollaborationCard,CollaborationRun,CollaborationTaskKey,CollaborationSource} from '../../protocols/ai-collaboration.ts';
-import {collaborationLoopMembers,collaborationLoopGroups,collaborationLoopAncestors,collaborationLoopDescendants,collaborationLoopsContaining,collaborationRunComplete,isLoopVerdict} from '../../protocols/ai-collaboration-loop.ts';
-import {collaborationLoopReady} from '../../protocols/ai-collaboration-scheduling.ts';
-import type {CanvasControlAction,CanvasOperationReceipt} from '../../protocols/canvas-control.ts';
-import {assertCollaborationSources,collaborationTextSnapshot,collaborationTextSources,readCollaborationSource} from './collaboration-generation.ts';
-import {assertCollaborationBindings,changedCollaborationTasks,invalidateCollaboration} from './collaboration-integrity.ts';
-import {advanceWorkflowProgress,workflowProgressStop} from '../../protocols/workflow-progress.ts';
-import {prepareLoopProgress,loopProgressAttempts,type PreparedLoopProgress} from './engine/loop-progress.ts';
-import type {CollaborationLedger} from '../../protocols/ai-collaboration-execution.ts';
-import {agentToolFailure} from './agent-failures.ts';
+import { createId,type CommandOutcome,type CommandRegistration,type PluginContext } from '../../core/contracts.ts';
+import type { CollaborationLedger } from '../../protocols/ai-collaboration-execution.ts';
+import { collaborationLoopAncestors,collaborationLoopDescendants,collaborationLoopGroups,collaborationLoopMembers,collaborationLoopsContaining,collaborationRunComplete,isLoopVerdict } from '../../protocols/ai-collaboration-loop.ts';
+import { collaborationLoopReady } from '../../protocols/ai-collaboration-scheduling.ts';
+import type { CollaborationCard,CollaborationRun,CollaborationSource,CollaborationTaskKey } from '../../protocols/ai-collaboration.ts';
+import type { CanvasControlAction,CanvasOperationReceipt } from '../../protocols/canvas-control.ts';
+import { advanceWorkflowProgress,workflowProgressStop } from '../../protocols/workflow-progress.ts';
+import { agentToolFailure } from './agent-failures.ts';
+import { assertCollaborationSources,collaborationTextSnapshot,collaborationTextSources,readCollaborationSource } from './collaboration-generation.ts';
+import { assertCollaborationBindings,changedCollaborationTasks,invalidateCollaboration } from './collaboration-integrity.ts';
+import { loopProgressAttempts,prepareLoopProgress,type PreparedLoopProgress } from './engine/loop-progress.ts';
 
 export function initializeCollaborationLoops(run:CollaborationRun):void{
   const controllers=run.graph.cards.filter(card=>card.loop);
@@ -83,7 +83,7 @@ export function registerCollaborationLoops(context:PluginContext,options:{
         return options.save(run,'共同循环达到轮数上限，保留成果并暂停',true);
       }
       const names=group.controllers.map(peer=>peer.name).join('、').slice(0,80);
-      const caption=await context.capabilities.request<{resolvedTitle:string}>('content.createPlan@1',{title:`${names} · 第${round}轮修改意见`});
+      const caption=await context.capabilities.request('content.createPlan@1',{title:`${names} · 第${round}轮修改意见`});
       const actions:CanvasControlAction[]=[{type:'create-node',ref:'loop-feedback',title:caption.resolvedTitle,text:`循环判断依据：验收助手本轮已选技能。\n\n第 ${round} 轮未通过，下一轮修改意见：\n${feedback}`,x:controller.x+340,y:controller.y+240+round*160}];
       const action=actions[0] as Extract<CanvasControlAction,{type:'create-node'}>;
       for(const peer of group.controllers){const state=run.loops![peer.id]!;state.entryOutputs=structuredClone(run.tasks[peer.loop!.entryId]!.outputs);state.feedbackSource={id:'loop-feedback',revision:1,title:action.title!,length:action.text!.length,kind:'text'};state.round++;}

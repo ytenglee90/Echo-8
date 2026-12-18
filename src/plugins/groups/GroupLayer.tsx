@@ -1,41 +1,25 @@
 'use client';
 
-import { useDragEdgePan } from '../../ui/use-drag-edge-pan.ts';
-
-import {
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties,type PointerEvent as ReactPointerEvent } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
+import { appearancePreviewTarget,type AppearancePreview } from '../../protocols/appearance.ts';
+import type { CanvasPointerSnapshot,CanvasSnapPreview,DragPreview } from '../../protocols/canvas.ts';
+import { CONNECTION_GROUP_PORT_SCREEN_HEIGHT,CONNECTION_GROUP_PORT_SCREEN_WIDTH,type ConnectionNodeGeometry } from '../../protocols/connections.ts';
+import type { ContentSummary,NodePosition } from '../../protocols/content.ts';
+import type { GroupMembershipPreview,GroupRecord } from '../../protocols/groups.ts';
+import { boundsIntersect,clientPointInWorld,worldViewport } from '../../protocols/viewport.ts';
 import { SpatialHashIndex } from '../../services/spatial-index.ts';
-import { appearancePreviewTarget, type AppearancePreview } from '../../protocols/appearance.ts';
-import type {
-  CanvasPointerSnapshot,
-  CanvasSnapPreview,
-  DragPreview,
-  CanvasWheelZoomRequest,
-} from '../../protocols/canvas.ts';
-import type { ContentSummary, NodePosition } from '../../protocols/content.ts';
-import type { GroupMembershipPreview, GroupRecord } from '../../protocols/groups.ts';
-import { CONNECTION_GROUP_PORT_SCREEN_WIDTH, CONNECTION_GROUP_PORT_SCREEN_HEIGHT, type ConnectionGraphSnapshot, type ConnectionNodeGeometry } from '../../protocols/connections.ts';
-import type { SelectionResolution } from '../../protocols/selection.ts';
-import { boundsIntersect, clientPointInWorld, worldViewport } from '../../protocols/viewport.ts';
-import { entitySelectionMode } from '../../ui/selection-modifiers.ts';
-import { useNonPassiveWheel } from '../../ui/use-non-passive-wheel.ts';
-import { useCanvasLayerEnvironment } from '../../ui/use-canvas-layer-environment.ts';
 import { canvasContrastVariables } from '../../ui/canvas-contrast.ts';
-import { resolveGroupDropTarget } from './drop-target.ts';
-import { computeGroupBounds } from './layout.ts';
+import { IconButton } from '../../ui/Icon.tsx';
+import { includesJunctionMoves,moveCanvasEntities,selectedJunctionOrigins,snapCanvasPositions } from '../../ui/mixed-canvas-move.ts';
+import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
+import { entitySelectionMode } from '../../ui/selection-modifiers.ts';
+import { useCanvasLayerEnvironment,useCanvasLayerWheel } from '../../ui/use-canvas-layer-environment.ts';
 import { useConnectionGesture } from '../../ui/use-connection-gesture.ts';
 import { useConnectionTargets } from '../../ui/use-connection-targets.ts';
-import { selectedJunctionOrigins, includesJunctionMoves, moveCanvasEntities, snapCanvasPositions } from '../../ui/mixed-canvas-move.ts';
-import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
-import { IconButton } from '../../ui/Icon.tsx';
+import { useDragEdgePan } from '../../ui/use-drag-edge-pan.ts';
+import { resolveGroupDropTarget } from './drop-target.ts';
+import { computeGroupBounds } from './layout.ts';
 
 const CULL_MARGIN = 360;
 const SNAP_THRESHOLD_PX = 18;
@@ -88,7 +72,7 @@ export function GroupLayer({ client }: { client: ViewClient }) {
   const connectionAvailable = useCommandAvailability(client, 'connection.create');
   useEffect(() => {
     let current = true;
-    const refresh = () => void client.request<ConnectionGraphSnapshot>('connections.graph@1').then(graph => {
+    const refresh = () => void client.request('connections.graph@1').then(graph => {
       if (current) setJunctions(graph.junctions.map(point => ({ ...point, width: 0, height: 0, kind: 'junction' })));
     }).catch(() => { if (current) setJunctions([]); });
     refresh();
@@ -98,7 +82,7 @@ export function GroupLayer({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<GroupRecord[]>('groups.list@1').then((nextGroups) => {
+    void client.request('groups.list@1').then((nextGroups) => {
       if (!current) return;
       setGroups(nextGroups);
     }).catch(() => undefined);
@@ -116,7 +100,7 @@ export function GroupLayer({ client }: { client: ViewClient }) {
 
   useEffect(
     () => client.subscribeSignal('groups.invalidated', () => {
-      void client.request<GroupRecord[]>('groups.list@1')
+      void client.request('groups.list@1')
         .then(setGroups)
         .catch(() => setGroups([]));
     }),
@@ -257,7 +241,7 @@ export function GroupLayer({ client }: { client: ViewClient }) {
     event.currentTarget.setPointerCapture(event.pointerId);
     const mode = duplicateOnCommit ? 'replace' : entitySelectionMode(event);
     void client.dispatch('interaction.begin', { mode: 'dragging-node' }).then(() =>
-      client.request<SelectionResolution>('selection.resolve@1', {
+      client.request('selection.resolve@1', {
         items: [{ id: group.id, kind: 'group' }],
         mode,
         preserveIfSelected: true,
@@ -403,15 +387,7 @@ export function GroupLayer({ client }: { client: ViewClient }) {
     } satisfies CanvasPointerSnapshot);
   };
 
-  useNonPassiveWheel(layerRef, (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    client.emit('canvas.wheel.requested', {
-      clientX: event.clientX,
-      clientY: event.clientY,
-      deltaY: event.deltaY,
-    } satisfies CanvasWheelZoomRequest);
-  });
+  useCanvasLayerWheel(client, layerRef);
 
   return (
     <div

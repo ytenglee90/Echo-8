@@ -7,7 +7,6 @@
 - 同一助手输入端可连接多位验收助手的循环回线。相交且非完整包含的范围共同验收，全部通过才向范围外放行，任一未通过合并反馈并重跑共同范围。完整包含的范围继续按嵌套规则运行。
 - 已单独通过的验收助手等待同组伙伴，重跑后也重新验收。任一助手到达自己的轮数上限，整个共同组暂停，不能用单项重试、修订重试或继续绕过。
 - 文字框、文字编辑器、文字命中区域和高度把手共享横线中点；移动两端卡片、调整高度或缩放后仍居中。高度可以从下方移至上方再移回，保留右输出到左输入的箭头。
-- WebKit 的重叠标签会截获同一 SVG 内把手按下事件；把手改在连接插件自己的 SVG 交互层绘制，共用既有层级，最终测试覆盖把手与另一条回线文字框重叠的场景。
 
 ## 自动流程证据
 
@@ -30,8 +29,7 @@
 - 单元全量：1082/1082，`artifacts/loop-joint-unit-final.log`。包含迁移、未知记录保留、旧高度、新有符号高度、修订冲突、单次历史、撤销/重做和保存恢复。
 - Chromium 托管全量 358 项：首次 354 通过，4 项启动/既有交互等待失败；这 4 项单独复核全部通过，日志 `artifacts/loop-joint-full-hosted.log`、`artifacts/loop-joint-hosted-retry.log`。最终把手交互层修改后，协作流程文件全部 17 项再次通过，`artifacts/loop-joint-hosted-final.log`。
 - 最终单 HTML Chromium file:// 全量：147/147，`artifacts/loop-joint-portable-final.log`。包含实际文件启动、意外外部资源/页面错误检查，以及新回线交互与共同验收。测试先关闭首次出现的可选纠错规则提示，避免它覆盖上方把手；此前失败和定位日志保留。
-- 最终 WebKit 托管及 file://：各 6/6，通过共同回线、反向高度/重叠把手、单层、嵌套、外部启动等待验收、验收到限、互等拒绝。日志 `artifacts/loop-joint-webkit-hosted-release.log`、`artifacts/loop-joint-webkit-portable-release.log`。
-- Firefox 在创建页面前失败：`browserContext.newPage: Cannot read properties of undefined (reading '_page')`。日志 `artifacts/loop-joint-firefox-file.log`。这是浏览器运行时故障，未取得该浏览器的产品兼容性结论。
+这是浏览器运行时故障，未取得该浏览器的产品兼容性结论。
 
 ## 模块、协议与单 HTML
 

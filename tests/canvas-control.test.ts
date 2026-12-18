@@ -1,30 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { PluginContext } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import type { CanvasControlAction, CanvasControlAdmission, CanvasControlReceipt, CanvasControlState, CanvasControlGroupPlan, CanvasControlTaskState, CanvasControlContextV2 } from '../src/protocols/canvas-control.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
-import type { GroupRecord } from '../src/protocols/groups.ts';
-import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
-import { parseCanvasControlPlan } from '../src/services/canvas-control-validation.ts';
-import { naturalCanvasOperation } from '../src/services/ai-task-route.ts';
-import { serializeProject, parseProject } from '../src/plugins/import-export/codec.ts';
-import type { ProjectSource } from '../src/protocols/files.ts';
-import { createAIProviderPlugin } from '../src/plugins/ai-provider/model.ts';
-import { buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import { compoundGenerateRequest,readCompoundOutput } from '../src/plugins/ai-assistant/compound-turn.ts';
 import { interpretLocalTurn } from '../src/plugins/ai-assistant/local-turn-routing.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { compoundGenerateRequest, readCompoundOutput } from '../src/plugins/ai-assistant/compound-turn.ts';
-import type { CanvasCompoundPreparation } from '../src/protocols/canvas-control.ts';
-import type { AIPreparedContext } from '../src/protocols/ai.ts';
-import type { PluginContext } from '../src/core/contracts.ts';
+import { createAIProviderPlugin } from '../src/plugins/ai-provider/model.ts';
+import { buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
-import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { AIPreparedContext } from '../src/protocols/ai.ts';
+import type { CanvasCompoundPreparation,CanvasControlAction,CanvasControlAdmission,CanvasControlContextV2,CanvasControlGroupPlan,CanvasControlReceipt,CanvasControlState,CanvasControlTaskState } from '../src/protocols/canvas-control.ts';
+import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import { isTitleConnection } from '../src/protocols/connections.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import type { GroupRecord } from '../src/protocols/groups.ts';
+import { naturalCanvasOperation } from '../src/services/ai-task-route.ts';
+import { parseCanvasControlPlan } from '../src/services/canvas-control-validation.ts';
+import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 async function harness(execution: 'direct' | 'review' = 'review') {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createSelectionPlugin(), createConnectionsPlugin(), createGroupsPlugin(), createCanvasControlPlugin()]);
@@ -81,7 +81,7 @@ test('reported creation creates exactly six cards, groups the four blanks and co
   const before = await nodes(kernel);
   const beforeIds = new Set(before.map(card => card.id));
   const signal = new AbortController().signal;
-  const language = { capabilities: { request() { throw new Error('classifier must stay unused'); } },
+  const language = { capabilities: testCapabilities({ request() { throw new Error('classifier must stay unused'); } }),
     diagnostics: { warn() { throw new Error('classifier must stay unused'); } } } as unknown as PluginContext;
   const prompt = '造一张角色，一张人物，4张空白卡，空白卡群组，角色连接到人物。';
   const instructions = (await interpretLocalTurn(language, prompt, classifyAITurn(prompt), signal)).instructions!;
@@ -143,7 +143,7 @@ test('numbered incoming dashed links and a shared junction are local and reject 
   const graph = () => kernel.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');
   const original = await graph();
   assert.equal(original.connections.filter(isTitleConnection).length, 5);
-  const nativeContext = { capabilities: kernel.capabilities, commands: {
+  const nativeContext = { capabilities: testCapabilities(kernel.capabilities), commands: {
     invoke: (type: string, payload: unknown) => kernel.router.dispatch(type, payload, 'core.test'),
   } } as unknown as PluginContext;
   const intent = nativeCanvasIntent('所有虚线，添加一个中转点')!;
@@ -173,7 +173,7 @@ test('counted grouping in a generated batch binds only its new blank cards and p
   const existing = await kernel.router.dispatch<{ id: string }>('node.create', { title: '旧空白', x: 4_000, y: 4_000 }, 'core.test');
   const before = (await nodes(kernel)).map(card => card.id).sort();
   await kernel.router.dispatch('selection.set', { ids: [existing.id], mode: 'replace' }, 'core.test');
-  const language = { capabilities: { request() { throw new Error('the classifier must stay unused'); } },
+  const language = { capabilities: testCapabilities({ request() { throw new Error('the classifier must stay unused'); } }),
     diagnostics: { warn() { throw new Error('the classifier must stay unused'); } } } as unknown as PluginContext;
   const signal = new AbortController().signal;
   const prompt = '生成一张角色，一张人物，3张空白，1张武器，3张空白群组，武器连接到人物。';

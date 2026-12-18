@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readAgentToolCalls} from '../src/plugins/ai-assistant/agent-runtime.ts';
-import {workflowHarness,workflowTask,generated} from './helpers/workflow-harness.ts';
+import { readAgentToolCalls } from '../src/plugins/ai-assistant/agent-runtime.ts';
+import { generated,workflowHarness,workflowTask } from './helpers/workflow-harness.ts';
 const raw='run_skill_script({"id":"inspect-text","script":"script","text":"这是被错误包进调用里的章节正文。"})';
 const body='雨终于停了，林砚将旧信封放回抽屉，转身走向门外。';
 for(const text of [raw,'functions.'+raw,'```json\n'+raw+'\n```',JSON.stringify({name:'run_skill_script',arguments:{text:body}}),JSON.stringify({functionCall:{name:'run_skill_script',args:{text:body}}}),JSON.stringify({functionCall:{name:'run_skill_script'}})])test('admitted tool syntax is rejected as content and never executed by parsing',()=>{

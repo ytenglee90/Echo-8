@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { connectionGraphPoints, connectionStrokeForEndpoints } from '../src/plugins/connections/routing.ts';
 import { connectionCurvePath } from '../src/plugins/connections/rendering.ts';
-import { connectionJunctionDragRequest, type ConnectionGraphSnapshot, type ConnectionNodeGeometry } from '../src/protocols/connections.ts';
+import { connectionGraphPoints,connectionStrokeForEndpoints } from '../src/plugins/connections/routing.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { connectionJunctionDragRequest,type ConnectionGraphSnapshot,type ConnectionNodeGeometry } from '../src/protocols/connections.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
-import { serializeProject, parseProject } from '../src/plugins/import-export/codec.ts';
 
 const source = 'core.test';
 const definitions = () => [textNodePlugin, createSelectionPlugin(), createConnectionsPlugin()];

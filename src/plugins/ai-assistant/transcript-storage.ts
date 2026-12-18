@@ -1,17 +1,17 @@
 import {
-  createId,
-  type EventDeclaration,
-  type PatchOperation,
-  type PluginContext,
+createId,
+type EventDeclaration,
+type PatchOperation,
+type PluginContext,
 } from '../../core/contracts.ts';
 import type {
-  AIContextReadContribution,
-  AIContextReadRequest,
-  AIContextSource,
-  AIOperation,
-  AISessionRecord,
+AIContextReadContribution,
+AIContextReadRequest,
+AIContextSource,
+AIOperation,
+AISessionRecord,
 } from '../../protocols/ai.ts';
-import type { ContentAppendPlanRequest, ContentMutationPlan } from '../../protocols/content.ts';
+import type { ContentAppendPlanRequest } from '../../protocols/content.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
 import { operationLabel } from './operations.ts';
 
@@ -126,7 +126,7 @@ export async function planTranscriptAppend(
   expectedRevision: number,
 ): Promise<TranscriptMutationPlan> {
   if (session.transcriptSourceId) {
-    const append = await context.capabilities.request<ContentMutationPlan>(
+    const append = await context.capabilities.request(
       'content.appendPlan@1',
       {
         nodeId: session.transcriptSourceId,

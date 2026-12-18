@@ -1,20 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { MessageEnvelope, ViewClient } from '../../core/contracts.ts';
+import { useCallback,useEffect,useRef,useState,type RefObject } from 'react';
+import type { MessageEnvelope,ViewClient } from '../../core/contracts.ts';
+import type { AIAssistantState } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIGenerationDeltaSignal,
-  AIPreparedContext,
-  AIStatusSignal,
+AIGenerationDeltaSignal,
+AIPreparedContext,
+AIStatusSignal,
 } from '../../protocols/ai.ts';
 import type {
-  ContentReferenceDragPreview,
-  ContentReferenceDrop,
+ContentReferenceDragPreview,
+ContentReferenceDrop,
 } from '../../protocols/content.ts';
-import type { AIAssistantState } from './types.ts';
 import {
-  applyAIStreamingDeltaBatch,
-  type AIStreamingResponseState,
+applyAIStreamingDeltaBatch,
+type AIStreamingResponseState,
 } from './streaming-delta-batch.ts';
 
 export type { AIStreamingResponseState } from './streaming-delta-batch.ts';

@@ -1,7 +1,7 @@
+import type { AISkillExport,AISkillFile } from '../../protocols/ai-skills.ts';
+import { createZip,readZip,type ZipEntry } from '../../services/zip-archive.ts';
+import { adaptImportedSkill } from './skill-import-adapter.ts';
 import { parseStandardSkill } from './skill-package-format.ts';
-import {adaptImportedSkill} from './skill-import-adapter.ts';
-import type { AISkillFile, AISkillExport } from '../../protocols/ai-skills.ts';
-import {readZip,createZip,type ZipEntry} from '../../services/zip-archive.ts';
 
 const base64=(bytes:Uint8Array)=>{let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(text);};
 const attachment=(path:string,bytes:Uint8Array):AISkillFile=>{try{const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);if(text.includes('\u0000'))throw new Error('binary');return {path,text};}catch{return {path,text:base64(bytes),encoding:'base64'};}};

@@ -1,8 +1,8 @@
-import type {PluginContext} from '../../../core/contracts.ts';
-import {assistantConnectionMeaningV1,type AssistantConnectionContractV1} from '../../../protocols/assistant-connection-contract.ts';
-import {isTitleConnection,connectionExecutionControl,type ConnectionGraphSnapshot,type ConnectionLogicalGraph} from '../../../protocols/connections.ts';
-import type {CollaborationGraph,CollaborationRun} from '../../../protocols/ai-collaboration.ts';
-import {collaborationLinks} from '../collaboration-canvas.ts';
+import type { PluginContext } from '../../../core/contracts.ts';
+import type { CollaborationGraph,CollaborationRun } from '../../../protocols/ai-collaboration.ts';
+import { assistantConnectionMeaningV1,type AssistantConnectionContractV1 } from '../../../protocols/assistant-connection-contract.ts';
+import { connectionExecutionControl,isTitleConnection,type ConnectionGraphSnapshot,type ConnectionLogicalGraph } from '../../../protocols/connections.ts';
+import { collaborationLinks } from '../collaboration-canvas.ts';
 
 /** One bounded metadata audit shared by preview, execution, publication and recovery. */
 export function auditAssistantConnectionContract(graph:CollaborationGraph,logical:ConnectionLogicalGraph,native:ConnectionGraphSnapshot,run?:CollaborationRun,allowLegacyLoopLines=false):AssistantConnectionContractV1{
@@ -34,6 +34,6 @@ export function auditAssistantConnectionContract(graph:CollaborationGraph,logica
  return report;
 }
 export async function inspectAssistantConnectionContract(context:PluginContext,graph:CollaborationGraph,run?:CollaborationRun,allowLegacyLoopLines=false,native?:ConnectionGraphSnapshot){
- const [logical,connections]=await Promise.all([context.capabilities.request<ConnectionLogicalGraph>('connections.logicalGraph@1'),native??context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1')]);
+ const [logical,connections]=await Promise.all([context.capabilities.request('connections.logicalGraph@1'),native??context.capabilities.request('connections.graph@1')]);
  return auditAssistantConnectionContract(graph,logical,connections,run,allowLegacyLoopLines);
 }

@@ -1,16 +1,9 @@
-import type {PluginContext} from '../../core/contracts.ts';
-import type {GroupRecord} from '../../protocols/groups.ts';
-import {
-  type CollaborationGraph,
-  type CollaborationRun,
-  type CollaborationSource,
-  type CollaborationTask,
-  collaborationDependencies,
-} from '../../protocols/ai-collaboration.ts';
-import {collaborationTextSnapshot} from './collaboration-generation.ts';
-import {inspectAssistantConnectionContract} from './engine/connection-contract.ts';
-import {readAISkillCatalog} from './skills-runtime.ts';
-import {collaborationLoopMembers} from '../../protocols/ai-collaboration-loop.ts';
+import type { PluginContext } from '../../core/contracts.ts';
+import { collaborationLoopMembers } from '../../protocols/ai-collaboration-loop.ts';
+import { type CollaborationGraph,type CollaborationRun,type CollaborationSource,type CollaborationTask,collaborationDependencies } from '../../protocols/ai-collaboration.ts';
+import { collaborationTextSnapshot } from './collaboration-generation.ts';
+import { inspectAssistantConnectionContract } from './engine/connection-contract.ts';
+import { readAISkillCatalog } from './skills-runtime.ts';
 
 export async function assertCollaborationBindings(context:PluginContext,graph:CollaborationGraph,run?:CollaborationRun,allowLegacyLoopLines=false){
  await context.queries.ask('canvasControl.state@1').catch(()=>{throw new Error('画布操作模块不可用，请启用后再执行；未发出新的模型请求');});
@@ -31,7 +24,7 @@ export async function changedCollaborationTasks(context:PluginContext,run:Collab
  for(const task of candidates){const editable=pendingEditableOutputIds(run,task);references.set(task.cardId,[...task.inputs,...task.sequence?.completed.flatMap(item=>item.inputs)??[],...task.outputTargets?task.destinations??[]:[],...task.outputs].filter(s=>s.kind==='text'&&!editable.has(s.id)).map(s=>task.outputs.find(o=>o.id===s.id)??s));}
  for(const [controller,state]of Object.entries(run.loops??{}))if(state.limitSource)references.set(controller,[...references.get(controller)??[],state.limitSource]);
  const ids=[...new Set([...references.values()].flat().map(s=>s.id))],current=new Map((await collaborationTextSourcesPresent(context,ids)).map(s=>[s.id,s]));
- const groups=Object.values(run.tasks).some(t=>t.groups?.length)?await context.capabilities.request<GroupRecord[]>('groups.list@1'):[];
+ const groups=Object.values(run.tasks).some(t=>t.groups?.length)?await context.capabilities.request('groups.list@1'):[];
  const catalog=run.definition?.skills.length?await readAISkillCatalog(context):[],changedSkills=new Set(run.definition?.skills.filter(s=>!catalog.some(c=>c.id===s.id&&c.revision===s.revision)).map(s=>s.id));
  const changed=new Map<string,{reason:string;sourceIds:string[]}>();
  for(const card of run.graph.cards){
@@ -48,7 +41,7 @@ export async function changedCollaborationTasks(context:PluginContext,run:Collab
 async function collaborationTextSourcesPresent(context:PluginContext,ids:string[]){
  // Missing objects are evidence of invalidation; ordinary source binding remains strict.
  const summaries:import('../../protocols/content.ts').ContentSummary[]=[];
- for(let i=0;i<ids.length;i+=100)summaries.push(...await context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:ids.slice(i,i+100)}));
+ for(let i=0;i<ids.length;i+=100)summaries.push(...await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:ids.slice(i,i+100)}));
  return summaries.map(collaborationTextSnapshot);
 }
 export function invalidateCollaboration(run:CollaborationRun,changed:Map<string,{reason:string;sourceIds:string[]}>){

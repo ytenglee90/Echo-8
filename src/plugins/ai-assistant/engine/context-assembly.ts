@@ -1,27 +1,27 @@
-import {AssistantFault} from '../../../protocols/assistant-fault.ts';
-import type {PluginContext} from '../../../core/contracts.ts';
-import type {AIGenerateRequest,AIPreparedContext,AIProviderCatalog,AIChatMessage} from '../../../protocols/ai.ts';
-import type {CollaborationCard,CollaborationSource} from '../../../protocols/ai-collaboration.ts';
-import {CONTEXT_CATEGORIES,type AssistantContextReport,type AssistantContextItem,type AssistantContextIssue,type AssistantContextPolicy,type AssistantSourceCategory} from '../../../protocols/assistant-context.ts';
-import type {SkillOutputContract} from '../../../protocols/skill-output-contract.ts';
-import {scopeAssistantContext,assistantAccessScope,assertAssistantAccessCurrent,assertAssistantSourceAccess} from '../assistant-access.ts';
-import {prepareAgentSkills} from '../agent-skills.ts';
-import {withAgentMode} from '../agent-mode.ts';
-import {AIAgentContext} from '../agent-context.ts';
-import {isStandaloneConversation} from '../context-intent.ts';
-import {estimateAITokens} from '../evidence-boundaries.ts';
-import {turnAssembly} from '../turn-route.ts';
-import {collaborationMessages} from '../collaboration-prompt.ts';
-import {readCollaborationSource,assertCollaborationSources} from '../collaboration-sources.ts';
-import {readAssistantRules,type AssistantRules} from './skill-rules.ts';
-import {measureText,type TextMeasurements} from '../../../services/text-measurements.ts';
-import {cardResultTool} from './result-submission.ts';
-import {readWorkflowModelCatalog,selectWorkflowModel} from './model-admission.ts';
-import {acceptanceInstructions,inspectAcceptanceMaterials,materialSources,type SelectedAcceptance} from './acceptance.ts';
+import type { PluginContext } from '../../../core/contracts.ts';
+import type { CollaborationCard,CollaborationSource } from '../../../protocols/ai-collaboration.ts';
+import type { AIChatMessage,AIGenerateRequest,AIPreparedContext,AIProviderCatalog } from '../../../protocols/ai.ts';
+import { CONTEXT_CATEGORIES,type AssistantContextIssue,type AssistantContextItem,type AssistantContextPolicy,type AssistantContextReport,type AssistantSourceCategory } from '../../../protocols/assistant-context.ts';
+import { AssistantFault } from '../../../protocols/assistant-fault.ts';
+import type { SkillOutputContract } from '../../../protocols/skill-output-contract.ts';
+import { measureText,type TextMeasurements } from '../../../services/text-measurements.ts';
+import { AIAgentContext } from '../agent-context.ts';
+import { estimatedAgentInputTokens as inputTokens } from '../agent-input-budget.ts';
+import { withAgentMode } from '../agent-mode.ts';
+import { prepareAgentSkills } from '../agent-skills.ts';
+import { assertAssistantAccessCurrent,assertAssistantSourceAccess,assistantAccessScope,scopeAssistantContext } from '../assistant-access.ts';
+import { collaborationMessages } from '../collaboration-prompt.ts';
+import { assertCollaborationSources,readCollaborationSource } from '../collaboration-sources.ts';
+import { isStandaloneConversation } from '../context-intent.ts';
+import { estimateAITokens } from '../evidence-boundaries.ts';
+import { turnAssembly } from '../turn-route.ts';
+import { acceptanceInstructions,inspectAcceptanceMaterials,materialSources,type SelectedAcceptance } from './acceptance.ts';
+import { readWorkflowModelCatalog,selectWorkflowModel } from './model-admission.ts';
+import { cardResultTool } from './result-submission.ts';
+import { readAssistantRules,type AssistantRules } from './skill-rules.ts';
 
 export const CONTEXT_SOURCE_CHARACTERS=48000;
 export const contextSourceCategory=(source:CollaborationSource):AssistantSourceCategory=>source.kind==='memory'?'memory':source.relation==='insert'?'reference':'flow';
-const inputTokens=(request:AIGenerateRequest)=>estimateAITokens(JSON.stringify(request.messages))+estimateAITokens(JSON.stringify(request.tools??[]))+(request.responseSchema?estimateAITokens(JSON.stringify(request.responseSchema)):0);
 const evidenceSource=(s:CollaborationSource):CollaborationSource=>s.content?{...s,title:'文本框 · '+s.id}:s;
 const message=(error:unknown)=>String(error instanceof Error?error.message:error).slice(0,2000);
 const sourceItem=(s:CollaborationSource):AssistantContextItem=>({key:'source:'+s.kind+':'+s.id,category:contextSourceCategory(s),id:s.id,title:s.content?'文本框 · '+s.id:s.title.slice(0,500),revision:s.revision,characters:s.length,includedCharacters:0,estimatedTokens:0,required:true,status:'omitted',ranges:[]});
@@ -67,7 +67,6 @@ export async function assembleAssistantContext(base:PluginContext,card:Collabora
   for(const source of sources)try{assertAssistantSourceAccess(context,source.id);}catch(error){issue('source-access',error,'error',[source.id]);const item=report.items.find(i=>i.key==='source:'+source.kind+':'+source.id)!;item.status='blocked';item.reason=message(error);}
   if(report.issues.some(i=>i.code==='source-access'))return result();
   if(!card.instruction.trim())issue('task-missing','当前助手卡尚未设置任务');
-  if(card.legacyCheck||card.qualityGate)issue('legacy-check','旧交接检查需转换为所选技能');
   if(options.retryContext&&(options.retryContext.version!==1||options.retryContext.reason.length>2000))issue('retry-version','不支持的修订诊断版本');
   let providers:AIProviderCatalog|undefined,provider:import('../../../protocols/ai.ts').AIProviderOption|undefined;
   try{providers=await readWorkflowModelCatalog(context,signal);provider=selectWorkflowModel(providers,card.providerId);}catch(error){signal.throwIfAborted();issue(error instanceof AssistantFault?error.failure.code:'model-catalog',error);return result();}

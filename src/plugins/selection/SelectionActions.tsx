@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import { IconButton } from '../../ui/Icon.tsx';
@@ -15,7 +15,7 @@ export function SelectionActions({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<SelectionSnapshot>('selection.read@1').then((next) => {
+    void client.request('selection.read@1').then((next) => {
       if (current) setSelection(next);
     });
     return () => {

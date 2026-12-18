@@ -19,7 +19,9 @@ export async function cloudflareApi<TResult>(
   if (init.body && !(init.body instanceof FormData) && !headers.has('content-type')) {
     headers.set('content-type', 'application/json');
   }
-  const response = await fetch(`${API_ROOT}${path}`, { ...init, headers, cache: 'no-store' });
+  const response = await fetch(`${API_ROOT}${path}`, {
+    ...init, signal: init.signal ?? AbortSignal.timeout(60_000), headers, cache: 'no-store',
+  });
   let body: ApiEnvelope<TResult> | undefined;
   try { body = await response.json() as ApiEnvelope<TResult>; } catch { /* handled below */ }
   if (!response.ok || body?.success === false || body?.result === undefined) {

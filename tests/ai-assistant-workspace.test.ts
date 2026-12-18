@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AISessionRecord } from '../src/protocols/ai.ts';
 import {
-  AI_UI_NAMESPACE,
-  buildAssistantWorkspacePatches,
-  createAssistantInstance,
-  createAssistantSession,
-  readAssistantInstancesFromWorkspace,
-  selectPrimaryAssistant,
+AI_UI_NAMESPACE,
+buildAssistantWorkspacePatches,
+createAssistantInstance,
+createAssistantSession,
+readAssistantInstancesFromWorkspace,
+selectPrimaryAssistant,
 } from '../src/plugins/ai-assistant/assistant-workspace.ts';
+import type { AISessionRecord } from '../src/protocols/ai.ts';
 
 function session(id: string, createdAt = 1): AISessionRecord {
   return {
@@ -70,34 +70,6 @@ test('assistant workspace restores valid windows only and keeps per-session choi
   assert.deepEqual(assistants[1]?.memorySourceIds, ['memory:second']);
   assert.equal(assistants[1]?.contextMode, 'explicit-only');
   assert.equal(assistants[1]?.autoMemoryCandidates, true);
-});
-
-test('assistant workspace converts the legacy single-window state without creating document data', () => {
-  const sessions = { legacy: session('legacy', 42) };
-  const assistants = readAssistantInstancesFromWorkspace({
-    sessions,
-    storedAssistants: undefined,
-    legacyOpen: true,
-    legacySessionId: 'legacy',
-    legacyPanelRect: { x: 60, y: 80, width: 640, height: 700 },
-    legacyComposerHeight: 140,
-    legacyView: 'provider',
-  });
-
-  assert.deepEqual(assistants, [{
-    id: 'ai-assistant-primary',
-    sessionId: 'legacy',
-    rect: { x: 60, y: 80, width: 640, height: 700 },
-    composerHeight: 140,
-    view: 'chat',
-    createdAt: 42,
-  }]);
-  assert.deepEqual(readAssistantInstancesFromWorkspace({
-    sessions,
-    storedAssistants: undefined,
-    legacyOpen: false,
-    legacySessionId: 'legacy',
-  }), []);
 });
 
 test('assistant workspace patches stay personal, select the active window and prune deleted session settings', () => {
@@ -167,7 +139,6 @@ test('assistant session and window factories are deterministic when identity and
     inheritLayout: false,
     panelRect: { x: 1, y: 1, width: 1, height: 1 },
     composerHeight: 900,
-    legacyView: 'provider',
     createdAt: 100,
   });
   assert.equal(assistant.view, 'chat');

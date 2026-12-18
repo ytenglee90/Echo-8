@@ -1,4 +1,4 @@
-import type { EditorMarkdownFormatAction, EditorMarkdownIntent, EditorMarkdownShortcutCommand } from '../../protocols/editor.ts';
+import type { EditorMarkdownFormatAction,EditorMarkdownIntent,EditorMarkdownShortcutCommand } from '../../protocols/editor.ts';
 
 type ApplyMarkdown = (intent: EditorMarkdownIntent) => void;
 export type MountMarkdownView = (id: string, immersive: boolean, apply: ApplyMarkdown) => () => void;

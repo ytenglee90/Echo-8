@@ -1,4 +1,6 @@
+import { lazy } from 'react';
 import { createShortcutCenterPlugin } from './model.ts';
-import { ShortcutCenterPanel } from './ShortcutCenterPanel.tsx';
+
+const ShortcutCenterPanel = lazy(() => import('./ShortcutCenterPanel.tsx').then(module => ({ default: module.ShortcutCenterPanel })));
 
 export const shortcutCenterPlugin = createShortcutCenterPlugin(ShortcutCenterPanel);

@@ -1,5 +1,5 @@
 import type { AIGenerateResult } from '../../protocols/ai.ts';
-import {AssistantFault} from '../../protocols/assistant-fault.ts';
+import { AssistantFault } from '../../protocols/assistant-fault.ts';
 
 /** Request-local bounds shared by planning, observations, recovery and verification. */
 export class AIWorkflowBudget {

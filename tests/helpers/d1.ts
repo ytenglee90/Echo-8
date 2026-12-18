@@ -1,5 +1,5 @@
-import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 
 /** Real SQLite constraints and rollback, behind the D1 binding surface. */
 export class SQLiteD1 {

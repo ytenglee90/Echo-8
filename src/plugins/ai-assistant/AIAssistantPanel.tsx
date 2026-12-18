@@ -1,58 +1,33 @@
 'use client';
-import {AICollaborationExecutionView} from './AICollaborationExecutionView.tsx';
-import {AIExecutionProcess} from './AIExecutionProcess.tsx';
-import {LOCAL_COMMAND_PROVIDER} from './local-provider.ts';
-
-
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-} from 'react';
+import { useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import { FloatingPanel } from '../../ui/FloatingPanel.tsx';
 import { IconButton } from '../../ui/Icon.tsx';
 import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
 import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
-import { AIMemoryCenter } from './AIMemoryViews.tsx';
 import { AIAssistantWindowActions } from './AIAssistantWindowActions.tsx';
-import { AICollaborationManagerProgress } from './AICollaborationManagerProgress.tsx';
-import { isCollaborationManager } from './collaboration-manager.ts';
 import { AIChatHeader } from './AIChatHeader.tsx';
-import {
-  AIChatEmptyState,
-  AICommandHints,
-  AIGenerationFollowupButton,
-  AIMemorySuggestionNotice,
-  AIStreamingResponse,
-} from './AIChatPresentation.tsx';
-import { AIComposer } from './AIComposer.tsx';
+import { AIChatEmptyState,AICommandHints,AIGenerationFollowupButton,AIMemorySuggestionNotice,AIStreamingResponse } from './AIChatPresentation.tsx';
 import { AIChatScrollbar } from './AIChatScrollbar.tsx';
-import {
-  AIContextReview,
-  AIWritebackReview,
-} from './AIReviewViews.tsx';
-import { AITranscriptView } from './AITranscriptView.tsx';
+import { AICollaborationExecutionView } from './AICollaborationExecutionView.tsx';
+import { AICollaborationManagerProgress } from './AICollaborationManagerProgress.tsx';
+import { AIComposer } from './AIComposer.tsx';
+import { AIExecutionProcess } from './AIExecutionProcess.tsx';
+import { AIMemoryCenter } from './AIMemoryViews.tsx';
+import { AIContextReview,AIWritebackReview } from './AIReviewViews.tsx';
 import { AITaskUsageView } from './AITaskUsageView.tsx';
+import { AITranscriptView } from './AITranscriptView.tsx';
+import { isCollaborationManager } from './collaboration-manager.ts';
+import { LOCAL_COMMAND_PROVIDER } from './local-provider.ts';
 import { chooseAIMemoryDirectory } from './memory-directory-picker.ts';
 import { inferMemorySuggestion } from './memory-suggestion.ts';
 import { AI_UI_NAMESPACE } from './model.ts';
-import {
-  resolveAIWritebackTarget,
-  type AIWritebackMode,
-} from './proposal-writeback.ts';
-import { useAIWindowData } from './use-ai-window-data.ts';
-import { useAIDropZone } from './use-ai-drop-zone.ts';
-import { useAIWindowSignals } from './use-ai-window-signals.ts';
-import {
-  type AIAssistantInstanceState,
-  type AIAssistantState,
-} from './types.ts';
+import { resolveAIWritebackTarget,type AIWritebackMode } from './proposal-writeback.ts';
+import { type AIAssistantInstanceState } from './types.ts';
 import { useAIComposerController } from './use-ai-composer-controller.ts';
+import { useAIDropZone } from './use-ai-drop-zone.ts';
+import { useAIWindowData } from './use-ai-window-data.ts';
+import { useAIWindowSignals } from './use-ai-window-signals.ts';
 
 const AI_DROP_OWNER = 'ai-assistant';
 export function AIAssistantPanel({
@@ -66,13 +41,13 @@ export function AIAssistantPanel({
   useEffect(() => {
     let current = true;
     const unsubscribe = client.subscribeSignal<{ open: boolean }>('bookLibrary.updated', ({ payload }) => setLibraryOpen(payload.open));
-    void client.ask<{ open: boolean }>('bookLibrary.state@1').then(state => { if (current) setLibraryOpen(state.open); })
+    void client.ask('bookLibrary.state@1').then(state => { if (current) setLibraryOpen(state.open); })
       .catch(() => { if (current) setLibraryOpen(false); });
     return () => { current = false; unsubscribe(); };
   }, [client]);
   useEffect(() => {
     let current = true;
-    void client.ask<AIAssistantState>('ai.state').then((state) => {
+    void client.ask('ai.state').then((state) => {
       if (current) setAssistants(state.assistants);
     });
     return () => { current = false; };

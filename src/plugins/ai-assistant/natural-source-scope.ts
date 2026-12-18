@@ -1,7 +1,5 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIOperation } from '../../protocols/ai.ts';
-import type { GroupRecord } from '../../protocols/groups.ts';
-import type { SelectionSnapshot } from '../../protocols/selection.ts';
+import type { AIContextSource,AIOperation } from '../../protocols/ai.ts';
 import { operationLabel } from './operations.ts';
 import { isCapabilityUnavailable } from './runtime-errors.ts';
 
@@ -31,7 +29,7 @@ export async function bindNaturalSourceScope(
   const empty = { ids: [], group: false };
   if (operation === 'general' || operation === 'canvas-control') return empty;
   if (/^(?:请\s*|帮我\s*|把|将|对比|比较|总结|概括|归纳|分析|检查|提取|结合|根据)*(?:这两个|这两张|这几个|选中的?)(?:文字节点|文本框|节点|卡片|内容|的?正文)?(?:[，,。；：\s]|$)/u.test(prompt)) {
-    const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1', undefined, signal)
+    const selection = await context.capabilities.request('selection.read@1', undefined, signal)
       .catch(error => { if (isCapabilityUnavailable(error, 'selection.read@1')) return undefined; throw error; });
     const selected = new Set(selection?.ids ?? []);
     const ids = catalog.filter(source => source.kind === 'text' && selected.has(source.sourceId)).map(source => source.sourceId);
@@ -39,7 +37,7 @@ export async function bindNaturalSourceScope(
     if (!ids.length || (pair && ids.length !== 2)) throw new Error(pair ? '请在画布选中两个正文节点。' : '请先在画布选中要处理的正文节点。');
     return { ids, group: false };
   }
-  const groups = /组/u.test(prompt) ? await context.capabilities.request<GroupRecord[]>('groups.list@1', undefined, signal)
+  const groups = /组/u.test(prompt) ? await context.capabilities.request('groups.list@1', undefined, signal)
     .catch(error => { if (isCapabilityUnavailable(error, 'groups.list@1')) return []; throw error; }) : [];
   const sources = new Map<string, AIContextSource[]>();
   for (const source of catalog) {

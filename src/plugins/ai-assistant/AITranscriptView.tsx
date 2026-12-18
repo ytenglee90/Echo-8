@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
+import type { AIResponseCitation,AIResponseDetail } from '../../protocols/ai-assistant-requests.ts';
 import type { AIContextSource } from '../../protocols/ai.ts';
-import type { AIResponseCitation, AIResponseDetail } from './types.ts';
 import { formatTokenUsage } from '../../services/ai-token-usage.ts';
 import { IconButton } from '../../ui/Icon.tsx';
 import {
-  parseTranscriptMessages,
-  splitAIResponseCitations,
+parseTranscriptMessages,
+splitAIResponseCitations,
 } from './transcript-presentation.ts';
 
 export function AITranscriptView({

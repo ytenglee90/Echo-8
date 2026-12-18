@@ -1,18 +1,18 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { useEffect,useRef,useState,type CSSProperties } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { SearchMatchPreview } from '../../protocols/search.ts';
-import {
-  useCanvasEntityLayerRuntime,
-  type CanvasEntityCharacterCount,
-} from '../../ui/canvas-entity-layer-runtime.tsx';
-import { Icon } from '../../ui/Icon.tsx';
-import { alignCanvasRectToDevicePixels } from '../../ui/canvas-pixel-alignment.ts';
-import { ensureCanvasColorContrast } from '../../ui/canvas-contrast.ts';
-import { contrastTextColor } from '../../ui/color-contrast.ts';
-import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
-import { endEllipsis, nodeTitleLimit } from '../../ui/title-ellipsis.ts';
 import { canvasNodeDetail } from '../../services/canvas-lod.ts';
+import { ensureCanvasColorContrast } from '../../ui/canvas-contrast.ts';
+import {
+useCanvasEntityLayerRuntime,
+type CanvasEntityCharacterCount,
+} from '../../ui/canvas-entity-layer-runtime.tsx';
+import { alignCanvasRectToDevicePixels } from '../../ui/canvas-pixel-alignment.ts';
+import { contrastTextColor } from '../../ui/color-contrast.ts';
+import { Icon } from '../../ui/Icon.tsx';
+import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
+import { endEllipsis,nodeTitleLimit } from '../../ui/title-ellipsis.ts';
 
 interface TextNodeCanvasLayerProps {
   client: ViewClient;

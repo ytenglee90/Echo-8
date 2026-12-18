@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  contextSourceReasonText,
-  collectAIResponseCitations,
-  evidenceBoundaryText,
-  parseTranscriptMessages,
-  splitAIResponseCitations,
+collectAIResponseCitations,
+contextSourceReasonText,
+evidenceBoundaryText,
+parseTranscriptMessages,
+splitAIResponseCitations,
 } from '../src/plugins/ai-assistant/transcript-presentation.ts';
 
 test('history coverage remains visible after reload while malformed legacy metadata is ignored', () => {

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {AssistantFault,isModelToolFormatFault} from '../src/protocols/assistant-fault.ts';
-import type {AIGenerateStreamEvent} from '../src/protocols/ai.ts';
-import {parseGeminiCompletion,readCompletionEvents} from '../src/plugins/ai-provider/provider-transport.ts';
-import {geminiFailureUsage,inspectGeminiResponse,mergeGeminiResponse} from '../src/plugins/ai-provider/gemini-response-state.ts';
-import {observeProviderUsage} from '../src/plugins/ai-provider/usage-observer.ts';
-import {AIUsageLedger} from '../src/plugins/ai-provider/usage-ledger.ts';
+import { geminiFailureUsage,inspectGeminiResponse,mergeGeminiResponse } from '../src/plugins/ai-provider/gemini-response-state.ts';
+import { parseGeminiCompletion,readCompletionEvents } from '../src/plugins/ai-provider/provider-transport.ts';
+import { AIUsageLedger } from '../src/plugins/ai-provider/usage-ledger.ts';
+import { observeProviderUsage } from '../src/plugins/ai-provider/usage-observer.ts';
+import type { AIGenerateStreamEvent } from '../src/protocols/ai.ts';
+import { AssistantFault,isModelToolFormatFault } from '../src/protocols/assistant-fault.ts';
 
 const candidate=(finishReason:string,parts:unknown[]=[])=>({candidates:[{finishReason,finishMessage:'PRIVATE_PROVIDER_PROSE',content:{parts}}]});
 const usage={promptTokenCount:41,candidatesTokenCount:0,thoughtsTokenCount:19};

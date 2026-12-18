@@ -389,3 +389,6 @@
 .toolbar-dropdown-menu .icon-button { background: transparent; color: var(--toolbar-ink); border-color: transparent; }
 .toolbar-dropdown-menu .icon-button:hover { background: var(--toolbar-hover); }
 .toolbar-dropdown-menu .icon-button:focus-visible { outline: 2px solid var(--toolbar-ink); outline-offset: 1px; }
+
+.application-status { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 24px); pointer-events: auto; }
+.application-status :is(span, button) { padding: 5px 9px; border: 1px solid var(--toolbar-border); border-radius: 6px; background: var(--toolbar); color: var(--toolbar-ink); font-size: 12px; }

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIChatToolCall, AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
-import { AIAgentContext, switchAgentToJSON } from '../src/plugins/ai-assistant/agent-context.ts';
-import { AGENT_TASK_TOOLS } from '../src/plugins/ai-assistant/agent-task-tools.ts';
+import { AIAgentContext,switchAgentToJSON } from '../src/plugins/ai-assistant/agent-context.ts';
+import { agentInputBudget,cacheAgentInputBudget,inheritAgentInputBudget } from '../src/plugins/ai-assistant/agent-input-budget.ts';
 import { runAIAgent } from '../src/plugins/ai-assistant/agent-runtime.ts';
+import { AGENT_TASK_TOOLS } from '../src/plugins/ai-assistant/agent-task-tools.ts';
 import { AIWorkflowBudget } from '../src/plugins/ai-assistant/workflow-budget.ts';
 import { validateGenerateRequest } from '../src/plugins/ai-provider/provider-transport.ts';
-import {agentInputBudget,cacheAgentInputBudget,inheritAgentInputBudget} from '../src/plugins/ai-assistant/agent-input-budget.ts';
+import type { AIChatToolCall,AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
 
 const signal = new AbortController().signal;
 const call = (name: string, args: unknown, id = name): AIChatToolCall => ({ id, name, arguments: JSON.stringify(args) });

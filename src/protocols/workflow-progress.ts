@@ -1,4 +1,4 @@
-import {isRecord} from '../core/contracts.ts';
+import { isRecord } from '../core/contracts.ts';
 export interface WorkflowProgressPolicy {version:1;maxUnchangedRounds:number;maxRepeatedFindings:number}
 export interface WorkflowProgress {version:1;attempt:string;outputDigest:string;findingsDigest:string;unchangedRounds:number;repeatedFindings:number}
 export function isWorkflowProgressPolicy(v:unknown):v is WorkflowProgressPolicy {return isRecord(v)&&v.version===1&&Object.keys(v).every(k=>['version','maxUnchangedRounds','maxRepeatedFindings'].includes(k))&&[v.maxUnchangedRounds,v.maxRepeatedFindings].every(n=>Number.isInteger(n)&&(n===0||Number(n)>=2&&Number(n)<=10));}

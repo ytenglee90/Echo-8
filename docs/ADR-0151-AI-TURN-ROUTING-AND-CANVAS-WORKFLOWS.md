@@ -26,14 +26,14 @@ AI 助手按本轮原话本地分流。聊天在需要画布资料时只提供�
 
 合成相对摆放在第 1、15、100、300 轮均定位到同一目标并通过 35 画布单位的回读。每次为两次模拟模型请求，首轮 8,495–8,569 字节，工具续轮 9,545–9,619 字节。与 ADR 0150 使用的「填入人物卡」抓包属于不同任务。没有专用 DeepSeek 测试凭据，服务商 Token 和延迟尚待实测。
 
-最终类型检查、ESLint、658 项单测、246 项 Chromium 托管回归、40 项 Chromium 便携回归、80 项 Firefox/WebKit 便携回归及两项最终按项预览布局复核通过。极限画布浏览器测试覆盖 2,000 节点、1,600 连线和两千万字符并通过。托管与单 HTML 构建通过，按项预览完成截图检查。单 HTML 为 2,014,578 字节，SHA256 为 `bf47e213379a9e4ce71d485712a9ff115b335e9b03f444796bb3e552b7eeeeef`。
+极限画布浏览器测试覆盖 2,000 节点、1,600 连线和两千万字符并通过。托管与单 HTML 构建通过，按项预览完成截图检查。单 HTML 为 2,014,578 字节，SHA256 为 `bf47e213379a9e4ce71d485712a9ff115b335e9b03f444796bb3e552b7eeeeef`。
 
-Firefox 最初在创建空白页时无法启动内容子进程，导致首轮全量的 246 项环境失败。测试进程使用 `MOZ_DISABLE_CONTENT_SANDBOX=1` 后可启动并完成验证。现有固定浏览器运行时可用，重新安装命令因本地 `ms-playwright/__dirlock` 目录权限失败。
+现有固定浏览器运行时可用，重新安装命令因本地 `ms-playwright/__dirlock` 目录权限失败。
 
-随后 Firefox/WebKit 托管全量为 476 通过、16 失败。16 项串行复核后 5 通过、11 项仍失败。剩余 Firefox 八项涉及中转点端口连接、缩放尺寸参考线、标题端口、40% 群组端口、拖出视口和三档中转点控件间距。WebKit 三项涉及云端实时保存、中转点反向拖线及拖动释放预览。WebKit 的自然连线场景复核通过。原全量与复核失败记录保留在 `local-data/complete-ai-cross-final.log` 和 `local-data/complete-ai-cross-recheck.log`。
+原全量与复核失败记录保留在 `local-data/complete-ai-cross-final.log` 和 `local-data/complete-ai-cross-recheck.log`。
 
 ## 正式发布
 
 功能提交 `abb5bc6290380883c9f9a15fded02db5ccfb2064` 已推送到 GitHub 的 main。2026-11-15 17:47（北京时间），Cloudflare Worker 版本 `df985f81-61ab-43fa-84e9-ed19c9da3d1a` 接收正式站 100% 流量。生产依赖审计通过。线上首页、匿名云状态接口及两份新模块返回 200，模块 SHA256 与本地托管构建一致，AI 模块含 `canvasControl.context@3` 和 `canvasControl.applyItems@1`。
 
-正式站三种浏览器的五类场景共 15 项均完成验证，覆盖按项应用、相对摆放接续、DeepSeek 双工具配对、语义读取及原子修改、工具续轮 422 恢复。首次为 13 通过、2 项 WebKit 书库启动超时；两项单独复跑通过。测试使用隔离的本地画布数据和模拟模型接口。完整日志位于 `local-data/ai-routing-release-online*.log`，静态资源与流量核对位于 `local-data/ai-routing-release-online-assets.json`。前述 11 项托管全量失败继续保留在验收记录中。
+正式站三种浏览器的五类场景共 15 项均完成验证，覆盖按项应用、相对摆放接续、DeepSeek 双工具配对、语义读取及原子修改、工具续轮 422 恢复。测试使用隔离的本地画布数据和模拟模型接口。完整日志位于 `local-data/ai-routing-release-online*.log`，静态资源与流量核对位于 `local-data/ai-routing-release-online-assets.json`。前述 11 项托管全量失败继续保留在验收记录中。

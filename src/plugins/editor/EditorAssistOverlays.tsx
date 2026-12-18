@@ -1,27 +1,27 @@
 import {
-  type CSSProperties,
-  type MutableRefObject,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
+useEffect,
+useId,
+useRef,
+useState,
+useSyncExternalStore,
+type CSSProperties,
+type MutableRefObject,
+type PointerEvent as ReactPointerEvent,
+type RefObject,
 } from 'react';
-import { useViewWindow } from '../../ui/window-host.ts';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { AnnotationMarkerAnchorsPreview, AnnotationRecord } from '../../protocols/annotations.ts';
-import { appearancePreviewTarget, type AppearancePreview } from '../../protocols/appearance.ts';
+import type { AnnotationMarkerAnchorsPreview,AnnotationRecord } from '../../protocols/annotations.ts';
+import { appearancePreviewTarget,type AppearancePreview } from '../../protocols/appearance.ts';
 import type {
-  TextCompletionCandidate,
-  TextCorrectionDecoration,
-  TextNodeReferenceDecoration,
-  TextNodeReferenceTarget,
+TextCompletionCandidate,
+TextCorrectionDecoration,
+TextNodeReferenceDecoration,
+TextNodeReferenceTarget,
 } from '../../protocols/text-assist.ts';
 import { Icon } from '../../ui/Icon.tsx';
 import { collectAnnotationMarkerAnchors } from '../../ui/annotation-marker-anchors.ts';
 import { contrastingInk } from '../../ui/color-contrast.ts';
+import { useViewWindow } from '../../ui/window-host.ts';
 import { textOffsetToDomPoint } from './dom-text-selection.ts';
 
 export type TextAssistMenu =
@@ -91,7 +91,7 @@ export function EditorAnnotationMarkers({
   );
   useEffect(() => {
     const controller = new AbortController();
-    void client.request<AnnotationRecord[]>('annotations.forTarget@1', { targetId: nodeId }, controller.signal)
+    void client.request('annotations.forTarget@1', { targetId: nodeId }, controller.signal)
       .then((items) => {
         const next = items.filter((item) => item.target.kind === 'text-range');
         if (recordsRef) recordsRef.current = next;

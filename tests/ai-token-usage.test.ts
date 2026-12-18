@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aggregateTokenUsage, formatTokenUsage, normalizeTokenUsage, withTokenUsageEstimates } from '../src/services/ai-token-usage.ts';
-import { buildProviderRequest, fetchWithInitialRetry, parseCompletion, parseGeminiCompletion, readCompletionEvents, validateGenerateRequest } from '../src/plugins/ai-provider/provider-transport.ts';
-import {NetworkRequestNotSentError} from '../src/services/network-request-error.ts';
-import {observeProviderUsage} from '../src/plugins/ai-provider/usage-observer.ts';
-import {AIUsageLedger} from '../src/plugins/ai-provider/usage-ledger.ts';
+import { parseTranscriptMessages } from '../src/plugins/ai-assistant/transcript-presentation.ts';
+import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
+import { buildProviderRequest,fetchWithInitialRetry,parseCompletion,parseGeminiCompletion,readCompletionEvents,validateGenerateRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import { AIUsageLedger } from '../src/plugins/ai-provider/usage-ledger.ts';
+import { observeProviderUsage } from '../src/plugins/ai-provider/usage-observer.ts';
+import { aggregateTokenUsage,formatTokenUsage,normalizeTokenUsage,withTokenUsageEstimates } from '../src/services/ai-token-usage.ts';
+import { NetworkRequestNotSentError } from '../src/services/network-request-error.ts';
 
 test('Gemini malformed function termination is an actionable failure and never a successful empty artifact',()=>{
  assert.throws(()=>parseGeminiCompletion({candidates:[{finishReason:'MALFORMED_FUNCTION_CALL',finishMessage:'untrusted raw content',content:{parts:[{text:''}]}}]}),/模型工具调用格式无效.*未执行工具/u);
@@ -80,8 +82,6 @@ test('OpenAI-compatible wire turns serialize parallel tool calls and match their
     usageContext: { taskId: 'plan', sessionId: 'plan', purpose: 'plan' } }, false);
   assert.deepEqual(JSON.parse(String(plan.init.body)).thinking, { type: 'disabled' });
 });
-import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
-import { parseTranscriptMessages } from '../src/plugins/ai-assistant/transcript-presentation.ts';
 
 test('every provider gets both counts, preserves actual zero and labels only missing counts as estimates', () => {
   assert.deepEqual(withTokenUsageEstimates({ inputTokens: 0, outputTokens: 12 }, 99, 88), { inputTokens: 0, outputTokens: 12 });

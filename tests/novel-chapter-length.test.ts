@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {workflowHarness,workflowTask,generated} from './helpers/workflow-harness.ts';
-import {measureText} from '../src/protocols/text-measurements.ts';
+import { measureText } from '../src/protocols/text-measurements.ts';
+import { generated,workflowHarness,workflowTask } from './helpers/workflow-harness.ts';
 
 const anchor='窗外响起敲门声。';
 const shortDraft='甲'.repeat(1084-measureText(anchor).hanCodePoints)+anchor;

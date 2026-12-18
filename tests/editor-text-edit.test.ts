@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  countGraphemes,
-  countNonWhitespaceGraphemes,
-} from '../src/services/text-metrics.ts';
-import {
-  calculateTextDelta,
-  classifyWritingInput,
-  rebaseTextDelta,
-  planTextRangeMove,
-} from '../src/plugins/editor/text-edit.ts';
-import {
-  collectAnnotationClipboardItems,
-  decodeAnnotationClipboard,
-  encodeAnnotationClipboard,
-  moveEditorAnnotationRecords,
-  rebaseEditorAnnotationRecords,
+collectAnnotationClipboardItems,
+decodeAnnotationClipboard,
+encodeAnnotationClipboard,
+moveEditorAnnotationRecords,
+rebaseEditorAnnotationRecords,
 } from '../src/plugins/editor/annotation-clipboard.ts';
-import type { AnnotationRecord } from '../src/protocols/annotations.ts';
 import { editorDocumentTextColor } from '../src/plugins/editor/formatted-text-dom.ts';
+import {
+calculateTextDelta,
+classifyWritingInput,
+planTextRangeMove,
+rebaseTextDelta,
+} from '../src/plugins/editor/text-edit.ts';
+import type { AnnotationRecord } from '../src/protocols/annotations.ts';
+import {
+countGraphemes,
+countNonWhitespaceGraphemes,
+} from '../src/services/text-metrics.ts';
 
 test('editor default writing ink follows the paper contrast token without overriding chosen colors', () => {
   assert.equal(editorDocumentTextColor('#2f3035'), 'var(--editor-paper-ink)');

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { StoreSnapshot, TransactionCommitRecord } from '../src/protocols/state.ts';
 import { createWorkspacePersistencePolicy } from '../src/core/workspace-persistence.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
+import type { StoreSnapshot,TransactionCommitRecord } from '../src/protocols/state.ts';
 
 const policy = createWorkspacePersistencePolicy([
   defineManifest('layout-probe', 'Layout probe', {

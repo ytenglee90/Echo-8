@@ -1,14 +1,14 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
-import { readSemanticIntents, type SemanticIntentGraph } from './language/semantic-intents.ts';
-import { workspaceRequirements } from '../../services/workspace-semantic-plan.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../../protocols/ai.ts';
+import { OPERATION_LOG_STAGE_V2,type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import { withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
-import { OPERATION_LOG_STAGE_V2, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
-import { compileWorkspaceLanguage } from './language/workspace-language.ts';
+import { workspaceRequirements } from '../../services/workspace-semantic-plan.ts';
+import { jsonWorkflowValue,runWorkflowTool,workflowTool } from './agent-workflow-tools.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { readSemanticIntents,type SemanticIntentGraph } from './language/semantic-intents.ts';
 import { preservesKnownWorkspaceActions } from './language/workspace-known-actions.ts';
+import { compileWorkspaceLanguage } from './language/workspace-language.ts';
 import type { AIWorkflowBudget } from './workflow-budget.ts';
-import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
 
 export async function decomposeSemanticRequest(context: PluginContext, prepared: AIPreparedContext & { usageTaskId?: string; userTurn?: number },
   contextWindowTokens: number | undefined, signal: AbortSignal, budget?: AIWorkflowBudget, native = false): Promise<{ graph: SemanticIntentGraph; usages: AIGenerateResult['usage'][]; calls: number; response: AIGenerateResult }> {
@@ -40,7 +40,7 @@ export async function decomposeSemanticRequest(context: PluginContext, prepared:
     const tokens = estimateAITokens(JSON.stringify(active.messages)) + estimateAITokens(JSON.stringify(active.tools ?? []));
     if (contextWindowTokens && tokens + active.maxOutputTokens > contextWindowTokens) throw new Error('当前模型上下文不足以拆解这份请求，未发送后续操作。');
     calls++;
-    const response = await context.capabilities.request<AIGenerateResult>('ai.generate@1', active, signal);
+    const response = await context.capabilities.request('ai.generate@1', active, signal);
     signal.throwIfAborted();
     usages.push(withTokenUsageEstimates(response.usage, tokens, estimateAITokens(response.text)));
     if (response.text.length > 32000) throw new Error('自然语言动作拆解未完整返回，未执行任何操作。');

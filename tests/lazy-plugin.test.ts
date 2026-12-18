@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { PluginContext, PluginDefinition, PluginManifest } from '../src/core/contracts.ts';
+import type { PluginContext,PluginDefinition,PluginManifest } from '../src/core/contracts.ts';
 import { createLazyPlugin } from '../src/core/lazy-plugin.ts';
 
 function manifest(id = 'lazy-probe'): PluginManifest {

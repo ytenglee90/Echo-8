@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+import test,{ type TestContext } from 'node:test';
+import type { PluginContext,PluginDefinition } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { createImportExportPlugin } from '../src/plugins/import-export/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createWorkspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import type { PluginContext, PluginDefinition } from '../src/core/contracts.ts';
-import { defineManifest } from '../src/plugins/manifest.ts';
-import type { WorkspacePlan, WorkspacePlanReceipt, WorkspacePlanResume, WorkspaceQueryTaskReceipt } from '../src/protocols/workspace-actions.ts';
-import type { EditorOpenOperation, EditorPaneState } from '../src/protocols/editor.ts';
-import type { FileOpenOperation, FileRuntimeState, LocalFileTaskResult, FileSaveTarget, ProjectSource } from '../src/protocols/files.ts';
-import type { ContentStatistics } from '../src/protocols/statistics.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
 import { runWorkspacePlan } from '../src/plugins/ai-assistant/workspace-plan-operations.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createImportExportPlugin } from '../src/plugins/import-export/model.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { createWorkspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import type { EditorOpenOperation,EditorPaneState } from '../src/protocols/editor.ts';
+import type { FileOpenOperation,FileRuntimeState,FileSaveTarget,LocalFileTaskResult,ProjectSource } from '../src/protocols/files.ts';
+import type { ContentStatistics } from '../src/protocols/statistics.ts';
+import type { WorkspacePlan,WorkspacePlanReceipt,WorkspacePlanResume,WorkspaceQueryTaskReceipt } from '../src/protocols/workspace-actions.ts';
 
 const caller = 'core.continuation-tests';
 async function setup(t: TestContext, extra: PluginDefinition[] = []) {
@@ -144,7 +144,7 @@ test('statistics tasks are plan-scoped, receipts are caller-scoped, and cancelli
   const { kernel, create, run, resume, cancel } = await setup(t);
   const node = await create('长正文', '字'.repeat(270000));
   const started: Array<{ finish(): void; aborted: boolean }> = [];
-  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@2', priority: 100,
+  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@3', priority: 100,
     invoke: (_input, signal) => new Promise((resolve, reject) => {
       const state = { aborted: false, finish: () => { signal?.removeEventListener('abort', abort); resolve({ nodeCount: 1 }); } };
       const abort = () => { state.aborted = true; reject(new DOMException('Aborted', 'AbortError')); };
@@ -170,7 +170,7 @@ for (const matches of [true, false]) test(`asynchronous verification compares th
   const { kernel, create, run, resume } = await setup(t);
   const node = await create('待核验长文', '字'.repeat(270000));
   let finish!: () => void; let calls = 0;
-  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@2', priority: 100,
+  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@3', priority: 100,
     invoke: () => new Promise(resolve => { calls++; finish = () => resolve({ nodeCount: 1 } satisfies Partial<ContentStatistics>); }),
   });
   t.after(release);
@@ -230,7 +230,7 @@ test('a completed background statistic is revalidated at resume and stale values
   const { kernel, create, run, resume } = await setup(t);
   const node = await create('旧统计', '字'.repeat(270000));
   let finish: (() => void) | undefined;
-  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@2', priority: 100,
+  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@3', priority: 100,
     invoke: () => new Promise(resolve => { finish = () => resolve({ nodeCount: 1 }); }),
   });
   t.after(release);
@@ -249,7 +249,7 @@ test('cancelling an async verification or evicting its plan releases only the re
   const { kernel, create, run, cancel } = await setup(t);
   const node = await create('取消核验', '字'.repeat(270000));
   let aborted = 0;
-  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@2', priority: 100,
+  const release = kernel.capabilities.register('core.statistics-fixture', { key: 'content.statistics@3', priority: 100,
     invoke: (_input, signal) => new Promise((_resolve, reject) => {
       signal?.addEventListener('abort', () => { aborted++; reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
     }),
@@ -407,7 +407,7 @@ test('the serialized replacement boundary rejects changed revisions, changed doc
   const node = await create('边界原文');
   const source = await kernel.router.ask<ProjectSource>('system.project.source', undefined, caller);
   const project = await parseProject(await serializeProject(source));
-  const expectedCurrent = await kernel.router.ask('system.document.revision', undefined, caller);
+  const expectedCurrent = await kernel.router.ask<{ revision: number; identity: { version: 1; epoch: number } }>('system.document.revision', undefined, caller);
   assert.equal(kernel.plugins.canDispatch('no-replace-permission', 'system.document.replaceChecked@1'), false);
   const newer = kernel.router.dispatch('node.rename', { id: node.id, title: '队列中排在前面的修改' }, caller);
   const stale = kernel.router.dispatch('system.document.replaceChecked@1', { ...project, expectedCurrent }, caller);

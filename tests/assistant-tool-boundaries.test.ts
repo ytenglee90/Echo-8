@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import {engineToolGuard} from '../src/plugins/ai-assistant/engine/tool-operations.ts';
-import type {PluginContext} from '../src/core/contracts.ts';
-import type {CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {ProjectSource} from '../src/protocols/files.ts';
-import {parseProject,serializeProject} from '../src/plugins/import-export/codec.ts';
+import type { PluginContext } from '../src/core/contracts.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { engineToolGuard } from '../src/plugins/ai-assistant/engine/tool-operations.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
 
 const delay=()=>new Promise<void>(resolve=>setTimeout(resolve,10));
 async function fixture(t:{after(fn:()=>Promise<void>):void}){

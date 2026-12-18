@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import { IconButton } from '../../ui/Icon.tsx';
@@ -24,8 +24,8 @@ export function ClipboardActions({ client }: { client: ViewClient }) {
   useEffect(() => {
     let current = true;
     void Promise.all([
-      client.request<SelectionSnapshot>('selection.read@1'),
-      client.request<ClipboardState>('clipboard.state@1'),
+      client.request('selection.read@1'),
+      client.request('clipboard.state@1'),
     ]).then(([nextSelection, nextClipboard]) => {
       if (!current) return;
       setSelection(nextSelection);

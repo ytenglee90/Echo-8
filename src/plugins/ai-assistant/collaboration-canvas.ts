@@ -1,20 +1,20 @@
 import type { PluginContext } from '../../core/contracts.ts';
+import { loopParentOutputs } from '../../protocols/ai-collaboration-loop.ts';
 import type {
-  CollaborationGraph,
-  CollaborationRun,
-  CollaborationCard,
+CollaborationCard,
+CollaborationGraph,
+CollaborationRun,
 } from '../../protocols/ai-collaboration.ts';
-import type { ConnectionTargetsRequest, ConnectionTargetV2 } from '../../protocols/connections.ts';
-import type { CanvasOverviewEntityV2, CanvasOverviewRequest } from '../../protocols/canvas.ts';
-import type {
-  EntityDeletePlan,
-  EntityMovePlan,
-  EntityMoveRequest,
-  SelectionCatalogContribution,
-} from '../../protocols/selection.ts';
-import {loopParentOutputs} from '../../protocols/ai-collaboration-loop.ts';
-import { readAssistantDefault } from './collaboration-appearance.ts';
 import { PALETTE_PREFERENCES_CHANGED } from '../../protocols/appearance.ts';
+import type { CanvasOverviewEntityV2,CanvasOverviewRequest } from '../../protocols/canvas.ts';
+import type { ConnectionTargetsRequest,ConnectionTargetV2 } from '../../protocols/connections.ts';
+import type {
+EntityDeletePlan,
+EntityMovePlan,
+EntityMoveRequest,
+SelectionCatalogContribution,
+} from '../../protocols/selection.ts';
+import { readAssistantDefault } from './collaboration-appearance.ts';
 
 export const ASSISTANT_CARD_WIDTH = 300, ASSISTANT_CARD_HEIGHT = 96;
 export const assistantGeometry = (card: CollaborationCard): ConnectionTargetV2 & { kind: 'assistant' } => ({ id: card.id, x:card.x,y:card.y,width:ASSISTANT_CARD_WIDTH,height:ASSISTANT_CARD_HEIGHT,kind:'assistant',...card.loopEnabled&&!card.loop?{creationControl:{version:1,kind:'loop',maxRounds:3}}:{} });

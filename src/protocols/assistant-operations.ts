@@ -1,8 +1,8 @@
-import type { FloatingPanelRect } from './floating.ts';
-import type { AIContextMode } from './ai.ts';
 import type { AIAgentOptions } from './ai-agent.ts';
+import type { AIContextMode } from './ai.ts';
+import type { FloatingPanelRect } from './floating.ts';
 
-export type AIAssistantView = 'chat' | 'memory' | 'prompt' | 'provider';
+export type AIAssistantView = 'chat' | 'memory' | 'prompt';
 export interface AIAssistantInstanceState {
   automationEnabled?: boolean;
   skillNames?: string[];

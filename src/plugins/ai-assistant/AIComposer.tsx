@@ -1,14 +1,14 @@
 import type {
-  ChangeEvent,
-  CompositionEvent,
-  KeyboardEvent,
-  PointerEvent,
-  RefObject,
-  SyntheticEvent,
-  ReactNode,
+ChangeEvent,
+CompositionEvent,
+KeyboardEvent,
+PointerEvent,
+ReactNode,
+RefObject,
+SyntheticEvent,
 } from 'react';
 import type { AIStatusSignal } from '../../protocols/ai.ts';
-import { Icon, IconButton } from '../../ui/Icon.tsx';
+import { Icon,IconButton } from '../../ui/Icon.tsx';
 import type { AIMentionSuggestion } from './mention-suggestions.ts';
 import { AI_COMPOSER_HEIGHT_MIN } from './types.ts';
 

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+import test,{ type TestContext } from 'node:test';
+import type { PluginDefinition,ShortcutOverride } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
 import { createMinimapPlugin } from '../src/plugins/minimap/model.ts';
 import { createRetrievalSettingsPlugin } from '../src/plugins/retrieval-settings/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
 import { buildOperationRows } from '../src/plugins/shortcut-center/operation-rows.ts';
-import type { PluginDefinition, ShortcutOverride } from '../src/core/contracts.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import type { MinimapState } from '../src/protocols/minimap.ts';
 
 async function setup(t: TestContext) {

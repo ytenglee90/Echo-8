@@ -1,7 +1,7 @@
 import {
-  PARAGRAPH_FORMAT_FIELDS,
-  type TextDocumentFormat,
-  type TextFormatMark,
+PARAGRAPH_FORMAT_FIELDS,
+type TextDocumentFormat,
+type TextFormatMark,
 } from '../../protocols/formatting.ts';
 
 export type FormatTarget = 'document' | 'selection' | 'paragraph';

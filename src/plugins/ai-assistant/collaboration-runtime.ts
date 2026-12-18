@@ -1,115 +1,51 @@
-import type {DocumentRevisionSnapshot} from '../../protocols/files.ts';
-import {agentToolFailure} from './agent-failures.ts';
-import {assertTaskAcceptance} from './engine/acceptance.ts';
-import {projectWorkflowRoute,projectWorkflowImpact} from './engine/workflow-diagnostics.ts';
-import type {WorkflowContinueInput} from '../../protocols/assistant-diagnostics.ts';
-import {AssistantFault,type AssistantFailure} from '../../protocols/assistant-fault.ts';
-import {revisedTaskOutputs,revisionRerunReason,retainLoopOutputs} from './engine/rerun-context.ts';
-import {registerArtifactDirectory,planWorkflowAdoption} from './engine/artifact-directory.ts';
-import {registerSourceVersions,inheritSourceArchive} from './engine/source-versions.ts';
-import {registerWorkflowTemplates} from './engine/workflow-templates.ts';
-import type {WorkflowTakeover,WorkflowWorkbenchState} from '../../protocols/assistant-workbench.ts';
-import {registerAssistantContextRuntime} from './engine/context-runtime.ts';
-import {resolveAssistantContextInputs} from './engine/context-inputs.ts';
-import {engineExecutionLease} from './engine/execution-lease.ts';
-import {registerEngineToolOperations,recoverEngineToolOperations,engineToolGuard} from './engine/tool-operations.ts';
-import {compileAssistantEngine,assertEngineCardSources,assertEngineModel,LEGACY_CHECK_NOTICE} from './engine/compiler.ts';
-import {registerCollaborationExecution,collaborationGenerateWithBudget,AssistantUnsentAttemptError} from './collaboration-execution.ts';
-import {assertCollaborationExecution} from '../../protocols/ai-collaboration-execution.ts';
-import {
-  assertCollaborationBindings,
-  changedCollaborationTasks,
-  invalidateCollaboration,
-  pendingEditableOutputIds,
-  sourceMatches,
-} from './collaboration-integrity.ts';
-import { isAIAgentOptions, type AIAssistantSettingsUpdate, type AIAutomationUpdate } from '../../protocols/ai-agent.ts';
-import { readToolsAccess } from './tools-access.ts';
-import type {EntityDeletePlan} from '../../protocols/selection.ts';
-import {registerCollaborationAppearance} from './collaboration-appearance.ts';
-import {collaborationOutputTitle} from './collaboration-title.ts';
-import {canvasRequestDisposition} from '../../services/ai-task-route.ts';
-import {AI_EXECUTION_KINDS,type AIExecutionStepRequest} from '../../protocols/ai-execution.ts';
-import {projectExecution} from './execution-state.ts';
-import {recordExecutionStep} from './execution-progress.ts';
-import {isStandaloneConversation} from './context-intent.ts';
-import type {GroupRecord} from '../../protocols/groups.ts';
-import {registerCollaborationBindingPlans} from './collaboration-binding-plans.ts';
-import {registerCollaborationOperations} from './collaboration-operations.ts';
-import {cleanCollaborationInsertion} from './collaboration-relations.ts';
-import type {CanvasControlAction,CanvasOperationReceipt} from '../../protocols/canvas-control.ts';
-import {
-  createId,
-  isRecord,
-  type CommandRegistration,
-  type CommandRegistrar,
-  type CommandOutcome,
-  type PatchOperation,
-  type PluginContext,
-  type TaskHandle,
-} from '../../core/contracts.ts';
-import {
-  type CollaborationRoleSync,
-  AI_COLLABORATION_NAMESPACE as NS,
-  assertCollaborationGraph,
-  collaborationId,
-  emptyCollaborationGraph,
-  isCollaborationCard,
-  isCollaborationPlan,
-  type CollaborationCard,
-  type CollaborationGraph,
-  type CollaborationRun,
-  type CollaborationState,
-  type CollaborationTask,
-  type CollaborationTaskKey,
-  type CollaborationLinkLabels,
-  type CollaborationInputsRequest,
-  type CollaborationReviseFailedRequest,
-  type CollaborationSource,
-  type CollaborationStartFromV2,
-} from '../../protocols/ai-collaboration.ts';
-import { MAX_CONNECTION_LABEL_LENGTH } from '../../protocols/connections.ts';
-import type { AIAssistantInstanceState } from './types.ts';
-import { AI_SESSION_NAMESPACE, formatAITranscriptEntry, planTranscriptAppend } from './transcript-storage.ts';
+import { createId,isRecord,type CommandOutcome,type CommandRegistrar,type CommandRegistration,type PatchOperation,type PluginContext,type TaskHandle } from '../../core/contracts.ts';
+import { isAIAgentOptions,type AIAssistantSettingsUpdate,type AIAutomationUpdate } from '../../protocols/ai-agent.ts';
+import { collaborationForwardScope } from '../../protocols/ai-collaboration-entry.ts';
+import { assertCollaborationExecution } from '../../protocols/ai-collaboration-execution.ts';
+import { collaborationLoopMembers,collaborationRunComplete } from '../../protocols/ai-collaboration-loop.ts';
+import { assertCollaborationExecutionOrder,assertCollaborationExecutionScope,assertCollaborationRunConstraints,collaborationExecutionScope,collaborationStallReason,collaborationTaskReady } from '../../protocols/ai-collaboration-scheduling.ts';
+import { assertCollaborationGraph,collaborationId,emptyCollaborationGraph,isCollaborationCard,isCollaborationPlan,AI_COLLABORATION_NAMESPACE as NS,type CollaborationCard,type CollaborationGraph,type CollaborationInputsRequest,type CollaborationLinkLabels,type CollaborationReviseFailedRequest,type CollaborationRoleSync,type CollaborationRun,type CollaborationSource,type CollaborationStartFromV2,type CollaborationState,type CollaborationTask,type CollaborationTaskKey } from '../../protocols/ai-collaboration.ts';
+import { AI_EXECUTION_KINDS,type AIExecutionStepRequest } from '../../protocols/ai-execution.ts';
 import type { AISessionRecord } from '../../protocols/ai.ts';
-import {
-  assertCollaborationSources,
-  collaborationTextSnapshot,
-  collaborationMemorySources,
-  collaborationTextSources,
-  readCollaborationSource,
-  generateCollaboration,
-} from './collaboration-generation.ts';
-import {
-  AI_UI_NAMESPACE,
-  createAssistantSession,
-  type AssistantSessionSettings,
-} from './assistant-workspace.ts';
-import { registerCollaborationCanvas, collaborationLinks } from './collaboration-canvas.ts';
-import {
-  collaborationWorkCard,
-  publishCollaborationWork,
-} from './collaboration-sequence.ts';
-import {
-  initializeCollaborationLoops,
-  resolveCollaborationLoopLimits,
-  loopWorkCard,
-  registerCollaborationLoops,
-} from './collaboration-loops.ts';
-import {
-  collaborationRunComplete,
-  collaborationLoopMembers,
-} from '../../protocols/ai-collaboration-loop.ts';
-import {
-  assertCollaborationExecutionOrder,
-  assertCollaborationExecutionScope,
-  assertCollaborationRunConstraints,
-  collaborationExecutionScope,
-  collaborationTaskReady,
-  collaborationStallReason,
-} from '../../protocols/ai-collaboration-scheduling.ts';
-import {readAISkillCatalog} from './skills-runtime.ts';
-import {collaborationForwardScope} from '../../protocols/ai-collaboration-entry.ts';
+import type { WorkflowContinueInput } from '../../protocols/assistant-diagnostics.ts';
+import { AssistantFault,type AssistantFailure } from '../../protocols/assistant-fault.ts';
+import type { WorkflowTakeover,WorkflowWorkbenchState } from '../../protocols/assistant-workbench.ts';
+import type { CanvasControlAction,CanvasOperationReceipt } from '../../protocols/canvas-control.ts';
+import { MAX_CONNECTION_LABEL_LENGTH } from '../../protocols/connections.ts';
+import type { DocumentRevisionSnapshot } from '../../protocols/files.ts';
+import type { EntityDeletePlan } from '../../protocols/selection.ts';
+import { canvasRequestDisposition } from '../../services/ai-task-route.ts';
+import { agentToolFailure } from './agent-failures.ts';
+import { AI_UI_NAMESPACE,createAssistantSession,type AssistantSessionSettings } from './assistant-workspace.ts';
+import { registerCollaborationAppearance } from './collaboration-appearance.ts';
+import { registerCollaborationBindingPlans } from './collaboration-binding-plans.ts';
+import { collaborationLinks,registerCollaborationCanvas } from './collaboration-canvas.ts';
+import { AssistantUnsentAttemptError,collaborationGenerateWithBudget,registerCollaborationExecution } from './collaboration-execution.ts';
+import { assertCollaborationSources,collaborationMemorySources,collaborationTextSnapshot,collaborationTextSources,generateCollaboration,readCollaborationSource } from './collaboration-generation.ts';
+import { assertCollaborationBindings,changedCollaborationTasks,invalidateCollaboration,pendingEditableOutputIds,sourceMatches } from './collaboration-integrity.ts';
+import { initializeCollaborationLoops,loopWorkCard,registerCollaborationLoops,resolveCollaborationLoopLimits } from './collaboration-loops.ts';
+import { registerCollaborationOperations } from './collaboration-operations.ts';
+import { cleanCollaborationInsertion } from './collaboration-relations.ts';
+import { collaborationWorkCard,publishCollaborationWork } from './collaboration-sequence.ts';
+import { collaborationOutputTitle } from './collaboration-title.ts';
+import { isStandaloneConversation } from './context-intent.ts';
+import { assertTaskAcceptance } from './engine/acceptance.ts';
+import { planWorkflowAdoption,registerArtifactDirectory } from './engine/artifact-directory.ts';
+import { assertEngineCardSources,assertEngineModel,compileAssistantEngine } from './engine/compiler.ts';
+import { resolveAssistantContextInputs } from './engine/context-inputs.ts';
+import { registerAssistantContextRuntime } from './engine/context-runtime.ts';
+import { engineExecutionLease } from './engine/execution-lease.ts';
+import { retainLoopOutputs,revisedTaskOutputs,revisionRerunReason } from './engine/rerun-context.ts';
+import { inheritSourceArchive,registerSourceVersions } from './engine/source-versions.ts';
+import { engineToolGuard,recoverEngineToolOperations,registerEngineToolOperations } from './engine/tool-operations.ts';
+import { projectWorkflowImpact,projectWorkflowRoute } from './engine/workflow-diagnostics.ts';
+import { registerWorkflowTemplates } from './engine/workflow-templates.ts';
+import { recordExecutionStep } from './execution-progress.ts';
+import { projectExecution } from './execution-state.ts';
+import { readAISkillCatalog } from './skills-runtime.ts';
+import { readToolsAccess } from './tools-access.ts';
+import { AI_SESSION_NAMESPACE,formatAITranscriptEntry,planTranscriptAppend } from './transcript-storage.ts';
+import type { AIAssistantInstanceState } from './types.ts';
 
 const changed = 'ai.collaboration.changed@1';
 const cardKey = (v: unknown): v is { cardId: string } => isRecord(v) && collaborationId(v.cardId);
@@ -135,7 +71,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
 }) {
   const ownership=engineExecutionLease(context);
   let executionSlots=8;
-  const capacityReady=context.capabilities.request<import('../../protocols/network.ts').ExecutionCapacity>('execution.capacity@1').then(capacity=>{executionSlots=Math.max(1,Math.min(capacity.taskSlots,capacity.generationSlots));}).catch(()=>undefined);
+  const capacityReady=context.capabilities.request('execution.capacity@1').then(capacity=>{executionSlots=Math.max(1,Math.min(capacity.taskSlots,capacity.generationSlots));}).catch(()=>undefined);
   let editingId: string | undefined, stopped = false, historyHeld = false, historyEpoch = 0;
   let validation:TaskHandle<void>|undefined;const delivering=new Set<string>();
   let preparation:{id:string;cardId?:string;identity:Promise<DocumentRevisionSnapshot>;handle:TaskHandle<unknown>}|undefined;
@@ -246,7 +182,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
       const handle=context.tasks.schedule({category:'ai-collaboration',label:card.name,priority:20,timeoutMs:limits.timeoutMs,maxRetries:0,run:async(signal,_report,control)=>{
         const deadline=Date.now()+limits.timeoutMs;
         const dispatch=control.commands?.dispatch??control.dispatch;if(!dispatch||!task.lease)throw new Error('执行尝试缺少已登记的授权，未调用模型');
-        const begin=await dispatch('ai.collaboration.execution.begin@1',{...key,leaseId:task.lease.id});if(!begin.started){const current=await context.queries.ask<CollaborationState>('ai.collaboration.state@1'),snapshot=context.store.readValue<{started:boolean}>(NS,`attempt:${key.runId}:${key.attempt}`);if(current.run?.id===key.runId&&current.run.paused&&snapshot?.started===false)throw new AssistantUnsentAttemptError(new Error('任务在开始执行前已暂停'));throw new Error(begin.reason??'尝试已经执行过，未重复调用模型');}
+        const begin=await dispatch('ai.collaboration.execution.begin@1',{...key,leaseId:task.lease.id});if(!begin.started){const current=await context.queries.ask('ai.collaboration.state@1'),snapshot=context.store.readValue<{started:boolean}>(NS,`attempt:${key.runId}:${key.attempt}`);if(current.run?.id===key.runId&&current.run.paused&&snapshot?.started===false)throw new AssistantUnsentAttemptError(new Error('任务在开始执行前已暂停'));throw new Error(begin.reason??'尝试已经执行过，未重复调用模型');}
         let sequence=task.execution?.sequence??0;
         const progress:import('./collaboration-generation.ts').CollaborationProgress=async(kind,status,message,resources)=>{await dispatch('ai.collaboration.step@1',{version:1,...key,leaseId:task.lease!.id,sequence:++sequence,kind,status,message,resources});};
         const frozenProvider=run.engine?.cards.find(plan=>plan.cardId===card.id)?.provider;
@@ -292,8 +228,8 @@ export function registerAICollaboration(context: PluginContext, components: { la
     const run=currentRun(),view=projectExecution({graph:graph(),run},input.sessionId,input.offset);if(!run||view.status!=='running'||view.current!=='generate'||!view.cardId||!view.attempt)return view;
     const ledger=context.store.readValue<import('../../protocols/ai-collaboration-execution.ts').CollaborationLedger>(NS,'execution:'+run.id),receipt=ledger?.pending.map(id=>context.store.readValue<import('../../protocols/ai-collaboration-execution.ts').CollaborationRequestReceipt>(NS,'request:'+id)).find(r=>!!r&&r.cardId===view.cardId&&r.attempt===view.attempt&&r.status==='reserved');
     if(!receipt)return view;
-    const statuses=await context.capabilities.requestAll<import('../../protocols/network.ts').NetworkAdmissionSnapshot>('ai.provider.admission@1'),status=statuses.length===1?statuses[0]:undefined;if(!status||status.version!==1||status.queued<=0)return view;
-    const pages=await context.capabilities.requestAll<import('../../protocols/ai-request-inspection.ts').AIWorkflowTracePage>('ai.provider.requestTrace@2',{sessionId:input.sessionId,workflow:{version:1,runId:run.id,cardId:view.cardId,attempt:view.attempt,requestId:receipt.id}});if(pages.length!==1||pages[0]!.requests.length)return view;
+    const statuses=await context.capabilities.requestAll('ai.provider.admission@1'),status=statuses.length===1?statuses[0]:undefined;if(!status||status.version!==1||status.queued<=0)return view;
+    const pages=await context.capabilities.requestAll('ai.provider.requestTrace@2',{sessionId:input.sessionId,workflow:{version:1,runId:run.id,cardId:view.cardId,attempt:view.attempt,requestId:receipt.id}});if(pages.length!==1||pages[0]!.requests.length)return view;
     return {...view,status:'waiting' as const,label:status.reason==='rate-limit'?'等待发送 · 当前连接限流':'等待发送 · 当前网络并发已满',detail:`本卡请求尚未出现在实际发送记录；当前连接有 ${status.queued} 个排队请求。${status.retryAt?'预计 '+new Date(status.retryAt).toLocaleTimeString('zh-CN')+' 可再次准入。':''}`};
   }});
   context.commands.register({type:'ai.collaboration.step@1',validate:(v):v is AIExecutionStepRequest=>taskKey(v)&&isRecord(v)&&v.version===1&&collaborationId(v.leaseId)&&Number.isSafeInteger(v.sequence)&&Number(v.sequence)>0&&AI_EXECUTION_KINDS.includes(v.kind as import('../../protocols/ai-execution.ts').AIExecutionKind)&&['running','completed'].includes(String(v.status))&&(v.message===undefined||typeof v.message==='string'&&v.message.length<=400)&&(v.resources===undefined||Array.isArray(v.resources)&&v.resources.length<=24&&v.resources.every(path=>typeof path==='string'&&path.length<=240)),handle:input=>{
@@ -312,7 +248,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
     deletePlan:async ids=>{
       if(operations.busy())return {patches:[]};
       const before=graph(),links=collaborationLinks(before,currentRun());
-      const logical=await context.capabilities.requestAll<import('../../protocols/connections.ts').ConnectionLogicalGraph>('connections.logicalGraph@1');
+      const logical=await context.capabilities.requestAll('connections.logicalGraph@1');
       for(const path of logical.flatMap(part=>part.links))if(path.segments.some(id=>ids.has(id)))ids.add(path.id);
       for(const [logical,edge]of Object.entries(operations.bindings().values))if(ids.has(edge.id))ids.add(logical);
       const cards=before.cards.filter(c=>!ids.has(c.id)).map(c=>{
@@ -336,7 +272,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
       value.nodes.every(node => isRecord(node) && typeof node.title === 'string' && node.title.trim().length > 0 && node.title.length <= 120 && typeof node.body === 'string' && node.body.trim().length > 0 && node.body.length <= 12000) &&
       value.nodes.reduce((total,node) => total + node.body.length,0) <= 24000,
     handle: async input => {
-      const camera = await context.capabilities.request<{x:number;y:number;zoom:number}>('canvas.camera@1').catch(() => ({x:0,y:0,zoom:1}));
+      const camera = await context.capabilities.request('canvas.camera@1').catch(() => ({x:0,y:0,zoom:1}));
       const actions:CanvasControlAction[]=input.nodes.map((node,index)=>({type:'create-node',ref:'input-'+index,title:node.title,text:node.body,x:(80-camera.x)/camera.zoom+index*340,y:(100-camera.y)/camera.zoom}));
       const receipt=await operations.execute({transaction:{label:'建立协作输入文字',patches:[]}},actions,async()=>({}));
       const nodes=(receipt.result as CanvasOperationReceipt).nodes;
@@ -347,7 +283,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
     const assistant = options.assistants().find(a => a.id === input.assistantId); if (!assistant) throw new Error('助手窗口已关闭');
     const existing = graph().cards.find(card => card.sessionId === assistant.sessionId); if (existing) { show(existing.id); return { result: existing.id }; }
     const id = createId('assistant-card'), count = graph().cards.length;
-    const camera = await context.capabilities.request<{ x: number; y: number; zoom: number }>('canvas.camera@1').catch(() => ({ x: 0, y: 0, zoom: 1 }));
+    const camera = await context.capabilities.request('canvas.camera@1').catch(() => ({ x: 0, y: 0, zoom: 1 }));
     const card: CollaborationCard = { id, sessionId: assistant.sessionId, name: options.sessions()[assistant.sessionId]?.title ?? 'AI 助手',
       x: (80 - camera.x) / camera.zoom + (count % 3) * 340, y: (100 - camera.y) / camera.zoom + Math.floor(count / 3) * 300,
       instruction: '', inputNodeIds: [], memorySourceIds: assistant.memorySourceIds ?? [], upstreamIds: [], outputTitles: ['任务成果'], autoPublish: readToolsAccess(context,assistant.sessionId).enabled,
@@ -429,7 +365,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
     await capacityReady;
     if(preparation)throw new Error('已有流程正在准备，请先取消准备或等待完成');
     startedPreparation=undefined;
-    const id=createId('collaboration-prepare'),identity=context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+    const id=createId('collaboration-prepare'),identity=context.queries.ask('system.document.revision');
     const handle=context.tasks.schedule<PreparedStart>({category:'ai-collaboration-prepare',label:'准备助手流程',priority:10,timeoutMs:30000,maxRetries:0,run:async(signal,_report,control)=>{
       const dispatch=control.commands?.dispatch??control.dispatch;if(!dispatch)throw new Error('缺少准备任务指令通道');
       try{return await buildStart(cardId,signal,dispatch,automatic,input,fromSubmission);}catch(error){if(preparation?.id===id){preparation=undefined;context.signals.emit(changed);}throw error;}
@@ -440,7 +376,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
     const prepared=value as PreparedStart;
     if(prepared?.version!==1||preparation?.id!==prepared.preparationId)throw new Error('流程准备已取消或失效');
     try{
-      const initial=(await preparation.identity).identity,current=(await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity;
+      const initial=(await preparation.identity).identity,current=(await context.queries.ask('system.document.revision')).identity;
       if(!initial||!current||initial.version!==1||current.version!==1||initial.epoch!==current.epoch)throw new Error('准备期间书籍已替换，请重新启动');
       if(stopped||currentRun()?.state==='running'||definitionSignature(graph())!==prepared.signature)throw new Error('准备期间流程或来源已变化，请重新启动');
       const run=prepared.run;for(const card of run.graph.cards){await assertEngineCardSources(context,run,card.id);await assertEngineModel(context,run,card.id);}
@@ -448,8 +384,9 @@ export function registerAICollaboration(context: PluginContext, components: { la
       await assertCollaborationBindings(context,graph(),currentRun());await ownership.acquire(run.engine!.scopeId);historyHeld=false;
       startedPreparation={id:prepared.preparationId,runId:run.id};
       const live=graph();
-      run.graph.cards=run.graph.cards.map(card=>{const current=live.cards.find(c=>c.id===card.id)!;return {...card,name:current.name,x:current.x,y:current.y};});
-      const updatedGraph=prepared.updatedGraph?{...prepared.updatedGraph,revision:live.revision+1,cards:prepared.updatedGraph.cards.map(card=>{const current=live.cards.find(c=>c.id===card.id)!;return {...card,name:current.name,x:current.x,y:current.y};})}:undefined;
+      const withLivePosition=(card:CollaborationCard)=>{const current=live.cards.find(c=>c.id===card.id)!;return {...card,name:current.name,x:current.x,y:current.y};};
+      run.graph.cards=run.graph.cards.map(withLivePosition);
+      const updatedGraph=prepared.updatedGraph?{...prepared.updatedGraph,revision:live.revision+1,cards:prepared.updatedGraph.cards.map(withLivePosition)}:undefined;
       const patches:PatchOperation[]=[...updatedGraph?[patch('graph',updatedGraph)]:[],patch('latestRunId',run.id),patch('run:'+run.id,run)];
       const events:NonNullable<NonNullable<CommandOutcome['transaction']>['events']>=[];
       if(prepared.submission){
@@ -474,7 +411,6 @@ export function registerAICollaboration(context: PluginContext, components: { la
   }});
   register({ type: 'ai.collaboration.plan@1', validate: isCollaborationPlan, handle: async input => {
     if (input.expectedRevision !== graph().revision) throw new Error('协作配置已变化，请重新读取');
-    if(input.tasks.some(task=>task.qualityGate))throw new Error(LEGACY_CHECK_NOTICE);
     const identities = new Map(input.tasks.map(t => [t.ref, { cardId: createId('assistant-card'), sessionId: createId('ai-session') }]));
     if (identities.size !== input.tasks.length) throw new Error('任务 ref 不能重复');
     const cards = input.tasks.map((task, i): CollaborationCard => ({ ...task, id: identities.get(task.ref)!.cardId, sessionId: identities.get(task.ref)!.sessionId,
@@ -537,14 +473,14 @@ export function registerAICollaboration(context: PluginContext, components: { la
       const invalid=await changedCollaborationTasks(context,run);if(invalidateCollaboration(run,invalid))return saveRun(run,'停止过期成果发布');
       await assertCollaborationBindings(context,graph(),runNow);
       await assertCollaborationSources(context, [...task.inputs,...task.destinations??[]]);
-      const groups=task.groups?.length?await context.capabilities.request<GroupRecord[]>('groups.list@1'):[];
+      const groups=task.groups?.length?await context.capabilities.request('groups.list@1'):[];
       for(const expected of task.groups??[]){const current=groups.find(group=>group.id===expected.id);if(!current)throw new Error('绑定的群组已删除，请重试任务');if((card.objectBindings?.inputGroupIds.includes(expected.id)||task.outputTargets?.groupId===expected.id)&&(current.revision!==expected.revision||JSON.stringify(current.memberIds)!==JSON.stringify(expected.memberIds)))throw new Error('生成期间输入或输出群组已变化，请重试任务');}
       if(generated.bodies.length!==work.outputTitles.length)throw new Error('成果数量与绑定的输出目标不一致，未写入任何节点');
       const titles=generated.bodies.map((body,i)=>collaborationOutputTitle(work.outputTitles[i]!,body,card.name));
       const actions:CanvasControlAction[]=generated.bodies.map((body,i)=>{const target=task.destinations?.[i];if(target?.content){return {type:'update-node',id:target.id,title:body};}return target?{type:'update-node',id:target.id,edit:{start:0,deleteCount:target.length,insert:body,expectedRevision:target.revision}}:{type:'create-node',ref:'result-'+i,title:titles[i]!,text:body,x:card.x+(i+offset)*340,y:card.y+240};});
       task.outputs=[...(task.sequence?.completed.flatMap(item=>item.outputs)??[]),...generated.bodies.map((body,i)=>({id:task.destinations?.[i]?.id??'result-'+i,revision:(task.destinations?.[i]?.revision??0)+1,title:task.destinations?.[i]?.title??titles[i]!,length:body.length,kind:'text' as const}))];
       if(run.automation&&!card.objectBindings?.outputGroupId&&!card.outputNodeIds?.length){
-        const groupId=run.automation.outputGroups[card.id],existing=groupId?(await context.capabilities.request<GroupRecord[]>('groups.list@1')).find(g=>g.id===groupId):undefined;
+        const groupId=run.automation.outputGroups[card.id],existing=groupId?(await context.capabilities.request('groups.list@1')).find(g=>g.id===groupId):undefined;
         if(groupId&&!existing)throw new Error('成果群组已删除，请保留成果并重新启动流程');
         const members=[...new Set([...existing?.memberIds??[],...task.outputs.map(o=>o.id)])];
         if(existing)actions.push({type:'update-group',id:existing.id,members});
@@ -636,14 +572,14 @@ export function registerAICollaboration(context: PluginContext, components: { la
   });
   register({ type: 'ai.collaboration.control@1', validate: (v): v is { runId: string; action: 'pause' | 'resume' | 'cancel' } => isRecord(v) && collaborationId(v.runId) && ['pause', 'resume', 'cancel'].includes(String(v.action)), handle: async input => {
     if(input.action==='resume'&&takeover?.runId===input.runId)throw new Error('请通过人工接管中的继续入口确认修订与影响范围');if(input.action==='cancel')takeover=undefined;
-    if(input.action==='resume'){const snapshot=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');if(snapshot.identity)await context.commands.invoke('ai.collaboration.recover@2',{epoch:snapshot.identity.epoch});}
+    if(input.action==='resume'){const snapshot=await context.queries.ask('system.document.revision');if(snapshot.identity)await context.commands.invoke('ai.collaboration.recover@2',{epoch:snapshot.identity.epoch});}
     if(input.action==='resume'){const run=requireRun(input.runId);assertLoopBudget(run);assertRunExecution(run);if(!run.engine)throw new Error('旧执行记录请保留成果并重新启动');await ownership.acquire(run.engine.scopeId);}
     const run = requireRun(input.runId);if(input.action==='resume'&&Object.values(run.loops??{}).some(loop=>loop.status==='exhausted'))throw new Error('循环已达轮数上限，请停止流程后调整循环设置再运行');if(input.action==='resume'){historyHeld=false;for(const task of Object.values(run.tasks))if(task.delivery)delete task.delivery.held;} if (input.action === 'cancel') run.state = 'cancelled'; else run.paused = input.action === 'pause';
     return saveRun(run, input.action === 'cancel' ? '取消助手协作' : run.paused ? '暂停后续协作任务' : '继续助手协作', true);
   } });
   const workbench=async(cardId:string):Promise<WorkflowWorkbenchState>=>{
     const run=currentRun(),card=graph().cards.find(c=>c.id===cardId),task=run?.tasks[cardId];if(!card)throw new Error('助手卡不存在');
-    const invalid=run?await changedCollaborationTasks(context,run,true):new Map<string,{reason:string;sourceIds:string[]}>(),targetIds=[...new Set([...(task?.outputs.map(o=>o.id)??[]),...card.outputNodeIds??[]])],targets=await context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:targetIds});
+    const invalid=run?await changedCollaborationTasks(context,run,true):new Map<string,{reason:string;sourceIds:string[]}>(),targetIds=[...new Set([...(task?.outputs.map(o=>o.id)??[]),...card.outputNodeIds??[]])],targets=await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:targetIds});
     const own=invalid.get(cardId)??task?.stale,outputIds=new Set(task?.outputs.map(o=>o.id)),inLoop=!!run&&run.graph.cards.some(c=>c.loop&&collaborationLoopMembers(run.graph,c.id).includes(cardId));
     const adopt=!!own&&!!task?.outputs.length&&!card.loop&&!card.sequence&&!inLoop&&own.sourceIds.length>0&&own.sourceIds.every(id=>outputIds.has(id));
     return {takeover:takeover?.cardId===cardId&&takeover.runId===run?.id?takeover:undefined,targets:targets.map(s=>({id:s.id,title:s.title.slice(0,120)})),affected:new Set([...invalid.keys(),...Object.values(run?.tasks??{}).filter(t=>t.stale).map(t=>t.cardId)]).size,action:adopt?'adopt':invalid.size||Object.values(run?.tasks??{}).some(t=>t.stale)?'rerun':task?.status==='failed'?'retry':'resume',chatBusy:options.chatBusy?.(card.sessionId)??false};
@@ -652,7 +588,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
   context.queries.register({type:'ai.workflow.route@1',handle:()=>projectWorkflowRoute(graph(),currentRun())});
   context.queries.register({type:'ai.workflow.impact@1',validate:(v):v is {cardId:string}=>isRecord(v)&&collaborationId(v.cardId),handle:async input=>{
     const run=currentRun();if(!run||run.state==='cancelled')return undefined;
-    const before=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision'),view=await workbench(input.cardId),invalid=await changedCollaborationTasks(context,run,true),after=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+    const before=await context.queries.ask('system.document.revision'),view=await workbench(input.cardId),invalid=await changedCollaborationTasks(context,run,true),after=await context.queries.ask('system.document.revision');
     if(before.revision!==after.revision||before.identity?.epoch!==after.identity?.epoch)throw new AssistantFault('impact-preview-stale','预览期间画布已变化，请刷新影响预览','stale-evidence','reobserve');
     return projectWorkflowImpact(run,invalid,input.cardId,view.action==='adopt',{version:1,epoch:after.identity?.epoch??0,revision:after.revision});
   }});
@@ -668,13 +604,13 @@ export function registerAICollaboration(context: PluginContext, components: { la
   }});
   const continueRegistration:CommandRegistration<WorkflowContinueInput>={type:'ai.workflow.continue@1',validate:(v):v is WorkflowContinueInput=>isRecord(v)&&collaborationId(v.runId)&&collaborationId(v.cardId)&&(v.adopt===undefined||typeof v.adopt==='boolean'),prepare:{version:1,run:async input=>{
     if(!input.adopt)return undefined;const run=requireRun(input.runId);if(!run.paused)throw new Error('先暂停流程');
-    const task=context.tasks.schedule({category:'workflow-adoption-prepare',priority:18,run:async signal=>{const revision=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision'),engine=await compileAssistantEngine(context,run.graph,signal);return {engine,revision};}});return task.result;
+    const task=context.tasks.schedule({category:'workflow-adoption-prepare',priority:18,run:async signal=>{const revision=await context.queries.ask('system.document.revision'),engine=await compileAssistantEngine(context,run.graph,signal);return {engine,revision};}});return task.result;
   }},handle:async(input,_envelope,prepared)=>{
-    if(input.preview){const now=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');if(input.preview.version!==1||input.preview.epoch!==(now.identity?.epoch??0)||input.preview.revision!==now.revision)throw new AssistantFault('impact-preview-stale','改稿影响预览已过期，请查看最新预览后继续；尚未重跑或采用成果','stale-evidence','reobserve');}
+    if(input.preview){const now=await context.queries.ask('system.document.revision');if(input.preview.version!==1||input.preview.epoch!==(now.identity?.epoch??0)||input.preview.revision!==now.revision)throw new AssistantFault('impact-preview-stale','改稿影响预览已过期，请查看最新预览后继续；尚未重跑或采用成果','stale-evidence','reobserve');}
     const run=requireRun(input.runId),view=await workbench(input.cardId);if(!run.paused)throw new Error('流程尚未暂停');if(view.chatBusy)throw new Error('对话仍在执行，请完成后继续自动化');
     const extra:PatchOperation[]=[];
     if(input.adopt){
-      const compiled=prepared as {engine:import('../../protocols/assistant-card-engine.ts').AssistantEnginePlan;revision:DocumentRevisionSnapshot}|undefined,currentRevision=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');if(!compiled||compiled.revision.identity?.epoch!==currentRevision.identity?.epoch||compiled.revision.revision!==currentRevision.revision)throw new Error('采用修订的准备期间画布已变化，请重新检查后继续');
+      const compiled=prepared as {engine:import('../../protocols/assistant-card-engine.ts').AssistantEnginePlan;revision:DocumentRevisionSnapshot}|undefined,currentRevision=await context.queries.ask('system.document.revision');if(!compiled||compiled.revision.identity?.epoch!==currentRevision.identity?.epoch||compiled.revision.revision!==currentRevision.revision)throw new Error('采用修订的准备期间画布已变化，请重新检查后继续');
       if(view.action!=='adopt')throw new Error('当前修改需要重新执行技能或验收，不能直接采用');
       const task=run.tasks[input.cardId]!,sources=await collaborationTextSources(context,task.outputs.map(o=>o.id));let total=0;const bodies:string[]=[];
       for(const source of sources){total+=source.length;if(total>100000)throw new Error('成果超过单次采用上限');bodies.push(await readCollaborationSource(context,source,new AbortController().signal));}
@@ -695,7 +631,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
   register(continueRegistration);
   register({...continueRegistration,type:'ai.workflow.continue@2',validate:(v):v is WorkflowContinueInput=>!!continueRegistration.validate?.(v)&&isRecord(v.preview)&&v.preview.version===1&&Number.isSafeInteger(v.preview.epoch)&&v.preview.epoch>=0&&Number.isSafeInteger(v.preview.revision)&&v.preview.revision>=0});
   register({ type: 'ai.collaboration.recover@1', handle: async () => {
-    const snapshot=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');recoveredEpoch=snapshot.identity?.epoch??-1;
+    const snapshot=await context.queries.ask('system.document.revision');recoveredEpoch=snapshot.identity?.epoch??-1;
     const previous = currentRun(); if(!graph().cards.length)return {};
     if (!previous || previous.state !== 'running') {
       if(context.store.readValue(NS,'canvasBindings')){
@@ -710,7 +646,7 @@ export function registerAICollaboration(context: PluginContext, components: { la
     for (const task of Object.values(run.tasks)) if (task.status === 'running'&&!task.delivery) { task.status = 'failed'; task.error = '执行已中断，请确认输入后重试';task.failure={version:1,code:'attempt-interrupted',category:'unknown',recovery:'stop',writeConfirmed:false}; }
     const result=saveRun(run, '恢复中断的协作任务');result.transaction!.patches.push(...recoverEngineToolOperations(context,run));return result;
   } });
-  register({type:'ai.collaboration.recover@2',validate:(v):v is {epoch:number}=>isRecord(v)&&Number.isSafeInteger(v.epoch)&&Number(v.epoch)>=0,handle:async input=>{const snapshot=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');if(snapshot.identity?.epoch!==input.epoch||recoveredEpoch===input.epoch)return {};return {result:await context.commands.invoke('ai.collaboration.recover@1')};}});
+  register({type:'ai.collaboration.recover@2',validate:(v):v is {epoch:number}=>isRecord(v)&&Number.isSafeInteger(v.epoch)&&Number(v.epoch)>=0,handle:async input=>{const snapshot=await context.queries.ask('system.document.revision');if(snapshot.identity?.epoch!==input.epoch||recoveredEpoch===input.epoch)return {};return {result:await context.commands.invoke('ai.collaboration.recover@1')};}});
   register({type:'ai.collaboration.rerunAffected@1',validate:(v):v is {runId:string}=>isRecord(v)&&collaborationId(v.runId),handle:async input=>{const run=requireRun(input.runId);assertRunExecution(run);const invalid=await changedCollaborationTasks(context,run,true);const stopped=run.graph.cards.filter(card=>['exhausted','blocked'].includes(run.loops?.[card.id]?.status??''));if(stopped.some(card=>!collaborationLoopMembers(run.graph,card.id).some(id=>invalid.has(id))))assertLoopBudget(run);invalidateCollaboration(run,invalid);const affected=Object.values(run.tasks).filter(t=>t.stale);if(!affected.length)throw new Error('当前没有过期任务');const patches:PatchOperation[]=[];for(const task of affected){const revisions=await revisedTaskOutputs(context,task);patches.push(...execution.clearDelivery(run.id,task));task.attempt=createId('collaboration-task');task.status='waiting';task.inputs=[];retainLoopOutputs(run,task,revisions);task.outputs=revisions;task.destinations=[];delete task.outputTargets;delete task.groups;delete task.sequence;delete task.quality;delete task.loopVerdict;delete task.stale;delete task.error;delete task.lease;if(revisions.length)task.retryContext={version:1,reason:revisionRerunReason};else delete task.retryContext;}for(const controller of run.graph.cards.filter(card=>card.loop))if(collaborationLoopMembers(run.graph,controller.id).some(id=>affected.some(task=>task.cardId===id)))(run.loops??={})[controller.id]={version:2,round:1,status:'active',history:[]};await resolveCollaborationLoopLimits(context,run,new Set(run.graph.cards.filter(card=>card.loop&&collaborationLoopMembers(run.graph,card.id).some(id=>affected.some(task=>task.cardId===id))).map(card=>card.id)));run.engine=await compileAssistantEngine(context,run.graph);run.definition={version:1,policy:structuredClone(execution.policy()),skills:[...new Map(run.engine.cards.flatMap(card=>card.skills).map(skill=>[skill.id,skill])).values()]};await ownership.acquire(run.engine!.scopeId);run.paused=false;historyHeld=false;return outcome('重跑受影响任务并保留旧文字成果',[...patches,patch('run:'+run.id,run)]);}});
   context.commands.defer('ai.collaboration.recover@1');
   return {
@@ -750,15 +686,14 @@ export function registerAICollaboration(context: PluginContext, components: { la
       if(!input.task&&!previous&&input.concurrency===before.concurrency)return base;
       let card:CollaborationCard|undefined;
       if(input.task){
-        const camera=await context.capabilities.request<{x:number;y:number;zoom:number}>('canvas.camera@1').catch(()=>({x:0,y:0,zoom:1}));
-        if(input.task.qualityGate)throw new Error(LEGACY_CHECK_NOTICE);
-        const {inputNodeIds,upstreamIds,outputNodeIds,outputTitles,autoPublish,instruction,sequence,insertion,legacyCheck,objectBindings,loop,loopEnabled}=input.task;
-        const nodes=await context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:[...new Set([...inputNodeIds,...outputNodeIds??[]])]});
+        const camera=await context.capabilities.request('canvas.camera@1').catch(()=>({x:0,y:0,zoom:1}));
+        const {inputNodeIds,upstreamIds,outputNodeIds,outputTitles,autoPublish,instruction,sequence,insertion,objectBindings,loop,loopEnabled}=input.task;
+        const nodes=await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:[...new Set([...inputNodeIds,...outputNodeIds??[]])]});
         if([...inputNodeIds,...outputNodeIds??[]].some(id=>!nodes.some(node=>node.id===id)))throw new Error('输入或输出对象已不存在，请重新选择');
-        const groups=objectBindings?await context.capabilities.request<GroupRecord[]>('groups.list@1'):[];
+        const groups=objectBindings?await context.capabilities.request('groups.list@1'):[];
         if([...objectBindings?.inputGroupIds??[],...objectBindings?.outputGroupId?[objectBindings.outputGroupId]:[]].some(id=>!groups.some(group=>group.id===id)))throw new Error('所选群组已经不存在');
         card={...previous,id:previous?.id??createId('assistant-card'),sessionId:assistant.sessionId,name:input.name.trim(),x:previous?.x??(80-camera.x)/camera.zoom,y:previous?.y??(100-camera.y)/camera.zoom,
-          inputNodeIds,upstreamIds,outputNodeIds,hiddenOutputNodeIds:previous?.hiddenOutputNodeIds?.filter(id=>!outputNodeIds?.includes(id)),outputTitles:outputNodeIds?.length?outputNodeIds.map(id=>nodes.find(node=>node.id===id)!.title.slice(0,120)||'任务成果'):outputTitles,autoPublish,instruction,sequence,insertion,legacyCheck,objectBindings,loop,loopEnabled,
+          inputNodeIds,upstreamIds,outputNodeIds,hiddenOutputNodeIds:previous?.hiddenOutputNodeIds?.filter(id=>!outputNodeIds?.includes(id)),outputTitles:outputNodeIds?.length?outputNodeIds.map(id=>nodes.find(node=>node.id===id)!.title.slice(0,120)||'任务成果'):outputTitles,autoPublish,instruction,sequence,insertion,objectBindings,loop,loopEnabled,
           agentOptions:{version:1,mode:input.mode,skillIds:input.skillIds},memorySourceIds:assistant.memorySourceIds??[],providerId:assistant.providerProfileId};
         if(upstreamIds.includes(card.id)||input.downstreamIds.includes(card.id))throw new Error('助手不能连接自己');
         if([...upstreamIds,...input.downstreamIds].some(id=>!before.cards.some(parent=>parent.id===id)))throw new Error('所选助手已经不存在');

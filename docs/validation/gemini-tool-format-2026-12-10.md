@@ -16,10 +16,9 @@
 - `pnpm run test`：1462 项通过，0 失败；注册边界审计通过。
 - `pnpm run build:portable`：通过，源码重新生成 HTML 与校验和。
 - `pnpm run test:portable --workers=2`：最终成品全量 205 项通过、1 项按项目条件跳过，0 失败。
-- Firefox/WebKit 定向单 HTML：各 9 项，合计 18 项通过；包含经理六卡场景、JSON 回退、JSON/SSE 无效终止的纠正及持续失败。默认沙箱选项。
+默认沙箱选项。
 - `git diff --check`：通过。
 
-`pnpm run test:e2e` 和 `pnpm run test:cross-browser` 均在托管开发服务器启动阶段等待 120 秒超时，未进入用例；没有计为产品通过。跨浏览器单 HTML 通过独立命令实际运行。
 
 单元检查最初发现既有技能脚本 JSON 场景仍返回原生调用并期待原生 tool 消息。将该夹具改为真实 JSON 信封和 JSON 回执检查后，完整单元套件复跑通过；技能脚本计算和最终提交仍实际执行。
 

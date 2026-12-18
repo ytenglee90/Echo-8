@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, type PointerEvent } from 'react';
-import { createId, type ViewClient } from '../core/contracts.ts';
-import type { CameraState, CanvasViewportSize } from '../protocols/canvas.ts';
-import { connectionReturnsToUpstream,normalizeAssistantConnectionDirection,connectionJunctionDragRequest, connectionJunctionRequest, connectionTargetSide, connectionUsesTextBoxRegions, connectionGroupPortHit, connectionTitlePortHit, assistantConnectionLineV2, type ConnectionDraft, type ConnectionEndpoint, type ConnectionReconnectRequest, type ConnectionNodeGeometry, type ConnectionGraphSnapshot } from '../protocols/connections.ts';
+import { useEffect,useRef,type PointerEvent } from 'react';
+import { createId,type ViewClient } from '../core/contracts.ts';
+import type { CameraState } from '../protocols/canvas.ts';
+import { assistantConnectionLineV2,connectionGroupPortHit,connectionJunctionDragRequest,connectionJunctionRequest,connectionReturnsToUpstream,connectionTargetSide,connectionTitlePortHit,connectionUsesTextBoxRegions,normalizeAssistantConnectionDirection,type ConnectionDraft,type ConnectionEndpoint,type ConnectionNodeGeometry,type ConnectionReconnectRequest } from '../protocols/connections.ts';
 
 type ReconnectGesture = Pick<ConnectionReconnectRequest, 'id' | 'expectedRevision' | 'titleOrigin'> & { end?: 'from' | 'to'; startSide?: 'left' | 'right' };
 
@@ -62,7 +62,7 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
     let box: { left: number; top: number };
     const svg = 'ownerSVGElement' in event.currentTarget ? event.currentTarget.ownerSVGElement : undefined;
     if (svg) box = svg.getBoundingClientRect();
-    else { const viewport = client.requestSync<CanvasViewportSize>('canvas.viewport@1'); box = { left: viewport.left ?? 0, top: viewport.top ?? 0 }; }
+    else { const viewport = client.requestSync('canvas.viewport@1'); box = { left: viewport.left ?? 0, top: viewport.top ?? 0 }; }
     const pointer = { x: (event.clientX - box.left - camera.x) / camera.zoom, y: (event.clientY - box.top - camera.y) / camera.zoom };
     session.moved ||= Math.hypot(event.clientX - session.startX, event.clientY - session.startY) > 3;
     let target: ConnectionEndpoint | undefined;
@@ -106,7 +106,7 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
       side: session.point.kind==='assistant' ? session.sourceSide : title && !session.point.kind ? 'title' : pointer.x < session.point.x + session.point.width / 2 ? 'left' : 'right' }, to: target, pointer };
     if (target && targetNode && session.draft.from) {
       try {
-        const graph = client.requestSync<ConnectionGraphSnapshot>('connections.graph@1');
+        const graph = client.requestSync('connections.graph@1');
         session.draft = { ...session.draft, ...connectionJunctionRequest({ from: session.draft.from, to: target }, session.point, targetNode, graph.connections) };
       } catch { /* Optional owner may be stopping. */ }
     }
@@ -114,7 +114,7 @@ export function useConnectionGesture(client: ViewClient, camera: CameraState, no
       const from=session.draft.from,to=session.draft.to;
       // Preserve the drag origin and direction until commit; only the semantic line style changes live.
       const line=assistantConnectionLineV2(from,to);if(line)session.draft={...session.draft,titleRoute:line==='dashed'};
-      if(!session.reconnect){try{const oriented=normalizeAssistantConnectionDirection({from,to});const graph=client.requestSync<ConnectionGraphSnapshot>('connections.graph@1');session.draft={...session.draft,control:connectionReturnsToUpstream(oriented,graph.connections)?{version:1,kind:'loop',maxRounds:3}:undefined};}catch{/* An invalid drop remains a cancelled draft. */}}
+      if(!session.reconnect){try{const oriented=normalizeAssistantConnectionDirection({from,to});const graph=client.requestSync('connections.graph@1');session.draft={...session.draft,control:connectionReturnsToUpstream(oriented,graph.connections)?{version:1,kind:'loop',maxRounds:3}:undefined};}catch{/* An invalid drop remains a cancelled draft. */}}
     }
     client.emit('connection.draft.preview', session.draft);
   };

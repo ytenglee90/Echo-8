@@ -1,4 +1,5 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
+export const MAX_CONTENT_UTF16_UNITS = 32 * 1024 * 1024;
 
 export type ContentNodePresentation = 'card' | 'text-box';
 export interface AssistantContentOrigin { version: 1; sessionId: string }
@@ -10,7 +11,7 @@ export function isAssistantContentOrigin(value: unknown): value is AssistantCont
 
 export interface ContentNodeResizeLimits {
   minWidth: number;
-  /** Omission means no maximum width; older providers may still declare a finite limit. */
+  /** Omission means no maximum width; providers may declare a finite limit. */
   maxWidth?: number;
   minHeight: number;
   maxHeight: number;
@@ -27,7 +28,7 @@ export interface ContentSummary {
   height: number;
   titleColor: string;
   textColor: string;
-  /** Optional for older/third-party summary providers; absence means the ordinary card presentation. */
+  /** Absence means the ordinary card presentation. */
   presentation?: ContentNodePresentation;
   /** Active-presentation resize limits supplied by the content owner. */
   resizeLimits?: ContentNodeResizeLimits;
@@ -170,6 +171,8 @@ export interface ContentCreatePlanRequest {
   assistantOrigin?: AssistantContentOrigin;
   title: string;
   body?: string;
+  /** Bounded source windows; mutually exclusive with body. They are stored without joining. */
+  bodyChunks?: readonly string[];
   x?: number;
   y?: number;
   /** Keeps infrastructure nodes out of automatic AI retrieval while preserving explicit access. */
@@ -178,6 +181,27 @@ export interface ContentCreatePlanRequest {
   placement?: ContentPlacement;
   /** Titles already planned in the caller's not-yet-committed batch. */
   reservedTitles?: string[];
+}
+
+export interface CreateTextNodeRequest extends Omit<ContentCreatePlanRequest, 'title'> {
+  title?: string;
+  width?: number;
+  height?: number;
+  history?: boolean;
+}
+
+export function isCreateTextNodeRequest(value: unknown): value is CreateTextNodeRequest | undefined {
+  if (value === undefined) return true;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const input = value as Record<string, unknown>;
+  return (input.title === undefined || typeof input.title === 'string') &&
+    (input.body === undefined || typeof input.body === 'string') &&
+    (input.bodyChunks === undefined || input.body === undefined && Array.isArray(input.bodyChunks) &&
+      input.bodyChunks.every(chunk => typeof chunk === 'string' && chunk.length <= 256 * 1024)) &&
+    ['x', 'y', 'width', 'height'].every(key => input[key] === undefined || typeof input[key] === 'number' && Number.isFinite(input[key])) &&
+    ['automaticContext', 'history'].every(key => input[key] === undefined || typeof input[key] === 'boolean') &&
+    (input.placement === undefined || input.placement === 'canvas' || input.placement === 'system') &&
+    (input.assistantOrigin === undefined || isAssistantContentOrigin(input.assistantOrigin));
 }
 
 export interface ContentPlacementPlanRequest {
@@ -226,6 +250,9 @@ export interface ContentMutationPlan {
   patches: PatchOperation[];
   events?: EventDeclaration[];
 }
+
+/** Creation always returns the authoritative unique title. */
+export interface ContentCreationPlan extends ContentMutationPlan { resolvedTitle: string }
 
 export interface ContentStorageInfoRequest {
   nodeId: string;
@@ -282,6 +309,8 @@ export interface ToggleSelectedNodePresentationResult {
 
 declare module './commands.ts' {
   interface ApplicationCommandMap {
+    'node.create': CommandContract<CreateTextNodeRequest | undefined, { id: string }>;
+    'node.seed': CommandContract<CreateTextNodeRequest | undefined, { id: string }>;
     'node.presentation.set': CommandContract<SetNodePresentationRequest, SetNodePresentationResult>;
     'node.toggleSelectedPresentation': CommandContract<undefined, ToggleSelectedNodePresentationResult>;
   }

@@ -1,14 +1,14 @@
 'use client';
 
 import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
+useEffect,
+useRef,
+useState,
+type ReactNode,
+type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { FloatingPanelRect } from '../protocols/floating.ts';
-import { Icon, IconButton, type IconName } from './Icon.tsx';
+import { Icon,IconButton,type IconName } from './Icon.tsx';
 
 let floatingSequence = 80;
 

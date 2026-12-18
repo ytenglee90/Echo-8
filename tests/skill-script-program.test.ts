@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseScriptManifest,parseScriptProgram,executeScriptProgram} from '../src/services/skill-script-program.ts';
-import type {SkillScriptProgram,SkillRecordState} from '../src/protocols/skill-scripts.ts';
-import {skillToolAssets,STORY_RECORD_SCHEMA} from '../src/plugins/ai-assistant/skill-library/tool-assets.ts';
-import {PROFESSIONAL_SKILLS} from '../src/plugins/ai-assistant/skill-library/index.ts';
+import { PROFESSIONAL_SKILLS } from '../src/plugins/ai-assistant/skill-library/index.ts';
+import { skillToolAssets,STORY_RECORD_SCHEMA } from '../src/plugins/ai-assistant/skill-library/tool-assets.ts';
+import type { SkillRecordState,SkillScriptProgram } from '../src/protocols/skill-scripts.ts';
+import { executeScriptProgram,parseScriptManifest,parseScriptProgram } from '../src/services/skill-script-program.ts';
 const signal=()=>new AbortController().signal;
 const run=async(op:SkillScriptProgram['operation'],texts:string[],parameters:Record<string,unknown>={})=>await executeScriptProgram({version:1,operation:op,schema:STORY_RECORD_SCHEMA},texts,parameters,signal()) as Record<string,unknown>;
 const empty=JSON.stringify({version:1,schemaId:STORY_RECORD_SCHEMA.id,revision:0,records:[]});

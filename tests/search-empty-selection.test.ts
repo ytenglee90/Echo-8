@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createSearchReplacePlugin } from '../src/plugins/search-replace/model.ts';
-import type { SearchNavigationSignal, SearchResult } from '../src/protocols/search.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { SearchNavigationSignal,SearchResult } from '../src/protocols/search.ts';
 import type { SelectionSnapshot } from '../src/protocols/selection.ts';
 
 async function setup() {

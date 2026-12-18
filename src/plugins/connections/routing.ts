@@ -1,8 +1,8 @@
-import { connectionEndpointPoint, connectionHorizontalSides, isTitleConnection, resolveConnectionRecordEndpoints, type ConnectionNodeGeometry, type ConnectionRecord } from '../../protocols/connections.ts';
-import { connectionStrokeGeometry, type ConnectionRenderPoint } from './rendering.ts';
-import { planSmoothRoute,planLoopRoute,resolveLoopLaneY } from './route-geometry.ts';
-import {logicalConnectionPaths} from './junctions.ts';
-import { planJunctionTransition, type JunctionNeighbour } from './junction-routing.ts';
+import { connectionEndpointPoint,connectionHorizontalSides,isTitleConnection,resolveConnectionRecordEndpoints,type ConnectionNodeGeometry,type ConnectionRecord } from '../../protocols/connections.ts';
+import { planJunctionTransition,type JunctionNeighbour } from './junction-routing.ts';
+import { logicalConnectionPaths } from './junctions.ts';
+import { connectionStrokeGeometry,type ConnectionRenderPoint } from './rendering.ts';
+import { planLoopRoute,planSmoothRoute,resolveLoopLaneY } from './route-geometry.ts';
 
 export interface ConnectionPoints { from: ConnectionRenderPoint; to: ConnectionRenderPoint; assistantFlow?: boolean }
 

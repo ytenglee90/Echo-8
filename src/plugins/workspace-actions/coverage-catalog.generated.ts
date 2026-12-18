@@ -608,9 +608,9 @@ export const workspaceCoverageCatalog = {
       "name": "确定性统计",
       "scope": "按应用的统一口径统计正文、选区、单卡、群组、全书的字数，以及节点、群组和连线数量；保留快照范围和版本。",
       "sourceKeys": [
-        "capability:statistics.current@1",
+        "capability:statistics.current@2",
         "capability:statistics.selected@1",
-        "capability:content.statistics@1"
+        "capability:content.statistics@3"
       ],
       "acceptance": {
         "input": "「按应用的计数口径数这三张卡正文的字」。",

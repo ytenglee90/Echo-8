@@ -1,4 +1,4 @@
-import { isTitleConnection, type ConnectionGraphSnapshot, type ConnectionNodeGeometry } from '../../protocols/connections.ts';
+import { isTitleConnection,type ConnectionGraphSnapshot,type ConnectionNodeGeometry } from '../../protocols/connections.ts';
 import { logicalConnectionPaths } from './junctions.ts';
 
 export function connectionToolbarSelection(ids: readonly string[], graph: ConnectionGraphSnapshot, endpoints: readonly ConnectionNodeGeometry[]) {

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createConnectionScenePlanner,planConnectionScene } from '../src/plugins/connections/connection-scene.ts';
+import { connectionCurvePath,distanceToConnectionCurve } from '../src/plugins/connections/rendering.ts';
 import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
-import { createConnectionScenePlanner, planConnectionScene } from '../src/plugins/connections/connection-scene.ts';
-import { connectionCurvePath, distanceToConnectionCurve } from '../src/plugins/connections/rendering.ts';
-import type { ConnectionNodeGeometry, ConnectionRecord } from '../src/protocols/connections.ts';
-import { assertSmoothRoute, assertNoSelfIntersection } from './helpers/route-assertions.ts';
+import type { ConnectionNodeGeometry,ConnectionRecord } from '../src/protocols/connections.ts';
+import { assertNoSelfIntersection,assertSmoothRoute } from './helpers/route-assertions.ts';
 
 const edge = (id: string, a: string, b: string): ConnectionRecord => ({ id, from: { nodeId: a, side: 'right', ...(a.startsWith('j') ? { kind: 'junction' } : {}) },
   to: { nodeId: b, side: 'left', ...(b.startsWith('j') ? { kind: 'junction' } : {}) }, revision: 1, createdAt: 1, labelWidth: 0, labelHeight: 0 });

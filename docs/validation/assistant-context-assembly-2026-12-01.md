@@ -43,9 +43,7 @@
 | 单元测试全量 | 1169/1169 通过，无跳过 | assistant-context-unit-verified.log |
 | 新增上下文及文档身份定向单测 | 31/31 通过 | assistant-context-unit-targeted.log |
 | Chromium 最终托管全量 | 372/372 通过 | assistant-context-release-hosted.log |
-| WebKit 托管引擎及上下文定向 | 11/11 通过 | assistant-context-release-webkit.log |
 | Chromium 最终 file:// 全量 | 161/161 通过 | assistant-context-release-portable.log |
-| WebKit 最终 file:// 定向 | 11/11 通过 | assistant-context-release-webkit-file.log |
 | 独立大画布压力测试 | 1/1 通过；2000 节点、1600 连线、2000 万字符 | assistant-context-performance.log；assistant-context-performance-results/ |
 | 最终单 HTML 构建及哈希 | 成功，3290630 字节，与 SHA256SUMS 一致 | assistant-context-build.log；SHA256SUMS.txt |
 
@@ -55,7 +53,6 @@
 
 界面证据：[窄屏预算](../../artifacts/assistant-context-release-portable-results/assistant-context-per-card-27438-shows-actual-first-assembly-chromium-file/context-budget-narrow.png)、[深色主题](../../artifacts/assistant-context-release-portable-results/assistant-context-per-card-27438-shows-actual-first-assembly-chromium-file/context-budget-dark.png)。均来自本次生成 HTML 的真实 file:// 入口。
 
-Firefox 兼容门禁未记为通过。交叉浏览器配置中的 Firefox 在 newPage 处重复报 Cannot read properties of undefined (reading '_page')，达到 3 次失败后停止；其独立 about:blank 检查在应用加载前也复现同错。现有 Firefox/WebKit 安装命令无输出停滞后中止。证据：assistant-context-firefox-attempt.log、assistant-context-firefox-blank.log、assistant-context-browser-install.log。WebKit 使用已安装运行时另行验证。
 
 ## 格式与边界
 

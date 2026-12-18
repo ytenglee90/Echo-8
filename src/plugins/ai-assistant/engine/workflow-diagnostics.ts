@@ -1,6 +1,6 @@
-import {assertCollaborationGraph,type CollaborationGraph,type CollaborationRun} from '../../../protocols/ai-collaboration.ts';
-import {collaborationLoopGroups} from '../../../protocols/ai-collaboration-loop.ts';
-import type {WorkflowImpact,WorkflowRoute,WorkflowPreviewRevision} from '../../../protocols/assistant-diagnostics.ts';
+import { collaborationLoopGroups } from '../../../protocols/ai-collaboration-loop.ts';
+import { assertCollaborationGraph,type CollaborationGraph,type CollaborationRun } from '../../../protocols/ai-collaboration.ts';
+import type { WorkflowImpact,WorkflowPreviewRevision,WorkflowRoute } from '../../../protocols/assistant-diagnostics.ts';
 
 export function projectWorkflowRoute(graph:CollaborationGraph,run?:CollaborationRun):WorkflowRoute {
   assertCollaborationGraph(graph);

@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LOCAL_SEMANTIC_MODELS, isLocalSemanticModelId, type LocalSemanticModelId } from '../src/protocols/local-semantic.ts';
-
 import {
-  decodeLocalSemanticCache,
-  encodeLocalSemanticCache,
+decodeLocalSemanticCache,
+encodeLocalSemanticCache,
 } from '../src/plugins/local-semantic-provider/worker-jobs.ts';
+import { LOCAL_SEMANTIC_MODELS,isLocalSemanticModelId,type LocalSemanticModelId } from '../src/protocols/local-semantic.ts';
 
 test('local semantic cache round-trips vectors without storing source text', () => {
   const encoded = encodeLocalSemanticCache({

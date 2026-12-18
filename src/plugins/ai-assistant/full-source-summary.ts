@@ -1,9 +1,9 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
-import { readContextSource } from './context-source-reader.ts';
-import { estimateAITokens, fitRangeEndToTokenBudget } from './evidence-boundaries.ts';
+import type { AIContextSource,AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../../protocols/ai.ts';
 import { runTextWorkflowTool } from './agent-content-tools.ts';
 import { runLocalAgentTool } from './agent-workflow-tools.ts';
+import { readContextSource } from './context-source-reader.ts';
+import { estimateAITokens,fitRangeEndToTokenBudget } from './evidence-boundaries.ts';
 
 export function planFullSourceSummary(
   references: string[],

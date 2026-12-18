@@ -1,24 +1,12 @@
-import type { PluginContext, RegisteredAction } from '../../core/contracts.ts';
-import {
-  MAX_ANNOTATION_BODY_LENGTH,
-  type AnnotationRecord,
-  type AnnotationTarget,
-} from '../../protocols/annotations.ts';
-import type { AIContextCatalogContribution } from '../../protocols/ai.ts';
-import { type AppearanceReadContribution, PALETTE_PRESET_LABELS } from '../../protocols/appearance.ts';
+import type { PluginContext } from '../../core/contracts.ts';
+import { MAX_ANNOTATION_BODY_LENGTH,type AnnotationTarget } from '../../protocols/annotations.ts';
+import { PALETTE_PRESET_LABELS } from '../../protocols/appearance.ts';
 import type { CanvasControlNativeRequest } from '../../protocols/canvas-control.ts';
-import { isTitleConnection, type ConnectionGraphSnapshot } from '../../protocols/connections.ts';
-import type { GroupRecord } from '../../protocols/groups.ts';
-import type {
-  SelectionResolution,
-  SelectionSnapshot,
-  SelectionCatalogContribution,
-} from '../../protocols/selection.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import { isTitleConnection } from '../../protocols/connections.ts';
+import type { SelectionSnapshot } from '../../protocols/selection.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
 import type { NativeCanvasIntent } from '../../services/native-canvas-intent.ts';
 import { readTaskMarkers } from './task-state.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import type { ContentSearchResultV2 } from '../../protocols/search.ts';
 
 export interface NativeCanvasAction {
   label: string;
@@ -35,14 +23,14 @@ const sameIds = (a: readonly string[], b: readonly string[]) => {
 
 export async function prepareNativeCanvasAction(context: PluginContext, input: CanvasControlNativeRequest, intent: NativeCanvasIntent, defaultScope: 'selection' | 'canvas' = 'selection'): Promise<NativeCanvasAction> {
   const selection = async () => {
-    const current = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+    const current = await context.capabilities.request('selection.read@1');
     if (!input.selectedIds || !sameIds(input.selectedIds, current.ids)) throw new Error('选区已变化，请重新选定目标后发送。');
     if (!current.ids.length) throw new Error('请先在画布上选中要操作的对象。');
     return current;
   };
   const action = (label: string, apply: () => Promise<string>, ids: string[] = [], review = false) => ({ label, ids, review, apply });
   if (intent.kind === 'action') {
-    const find = async () => (await context.queries.ask<RegisteredAction[]>('system.actions')).filter(item =>
+    const find = async () => (await context.queries.ask('system.actions')).filter(item =>
       item.label === intent.label && /^(?:canvas|selection|group|connection|annotation|palette|minimap|layout|editor|search|clipboard|history)\./u.test(item.command));
     const candidates = await find();
     if (candidates.length !== 1) throw new Error('没有找到唯一可用的本地画布命令，请在命令面板中选择。');
@@ -55,7 +43,7 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
   }
   if (intent.kind === 'view') {
     if (intent.action === 'focus-all') return action('聚焦所有节点中央', async () => {
-      const catalogs = await context.capabilities.requestAll<SelectionCatalogContribution>('selection.entities@1');
+      const catalogs = await context.capabilities.requestAll('selection.entities@1');
       const nodes = catalogs.flatMap(catalog => catalog.entities).flatMap(entity => entity.kind === 'text-node' && entity.bounds ? [entity.bounds] : []);
       if (!nodes.length) return '当前画布没有可聚焦的节点。';
       let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
@@ -80,13 +68,13 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     return `已切换为${PALETTE_PRESET_LABELS[intent.id]}主题，完整配色已应用。`;
   });
   if (intent.kind === 'connection-color') {
-    const current = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+    const current = await context.capabilities.request('selection.read@1');
     const chosen = current.items.filter(item => item.kind === 'connection').map(item => item.id);
     const global = intent.scope === 'canvas' || !intent.scope && !chosen.length && defaultScope === 'canvas';
     if (!global && (!chosen.length || !input.selectedIds || !sameIds(input.selectedIds, current.ids))) {
       throw new Error('请先选中要改色的连接线，或说“全部连接线改为蓝色”。');
     }
-    const read = async () => (await context.capabilities.requestAll<AppearanceReadContribution>('appearance.read@1', {
+    const read = async () => (await context.capabilities.requestAll('appearance.read@1', {
       mode: global ? 'global' : 'selection', selectedIds: global ? [] : chosen,
       ...(global ? {} : { selectedItems: current.items.filter(item => chosen.includes(item.id)) }),
     })).flatMap(part => part.targets).filter(target => target.kind === 'connection-line').flatMap(target => target.entities);
@@ -109,13 +97,13 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     const ids = current.items.filter(item => item.kind === 'connection').map(item => item.id);
     if (!ids.length) throw new Error('请先选中要查看的连接线。');
     const [graph, groups] = await Promise.all([
-      context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1'),
-      context.capabilities.request<GroupRecord[]>('groups.list@1').catch(() => []),
+      context.capabilities.request('connections.graph@1'),
+      context.capabilities.request('groups.list@1').catch(() => []),
     ]);
     const selectedEdges = graph.connections.filter(edge => ids.includes(edge.id));
     if (selectedEdges.length !== ids.length) throw new Error('选中的连接线已变化，请重新选择。');
     const endpointIds = [...new Set(selectedEdges.flatMap(edge => [edge.from.nodeId, edge.to.nodeId]))];
-    const nodes = await context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.summariesById@1', { nodeIds: endpointIds });
+    const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: endpointIds });
     const titles = new Map([...nodes.map(node => [node.id, node.title] as const), ...groups.map(group => [group.id, group.title] as const),
       ...graph.junctions.map((point, index) => [point.id, `中转点 ${index + 1}`] as const)]);
     const message = `选中的 ${selectedEdges.length} 条连接线：\n` + selectedEdges.map((edge, index) =>
@@ -126,7 +114,7 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     const undo = intent.kind === 'undo';
     const label = undo ? '撤销' : '重做';
     return action(label, async () => {
-      const state = await context.queries.ask<{ nextUndo?: string; nextRedo?: string }>('history.state');
+      const state = await context.queries.ask('history.state');
       const next = undo ? state.nextUndo : state.nextRedo;
       if (next?.startsWith('记录 AI ')) return `下一项是「${next}」。如需处理这条对话记录，请使用历史控制。`;
       return await context.commands.invoke(undo ? 'history.undo' : 'history.redo')
@@ -134,7 +122,7 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     });
   }
   if (intent.kind === 'paste') {
-    const clipboardState = () => context.capabilities.request<{ copiedAt?: number; count: number; hasContent: boolean }>('clipboard.state@1');
+    const clipboardState = () => context.capabilities.request('clipboard.state@1');
     const initial = await clipboardState();
     if (!initial.hasContent) throw new Error('内部剪贴板为空，请先复制或剪切。');
     return action('粘贴内部剪贴板', async () => {
@@ -158,7 +146,7 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
       throw new Error(`选区包含其他类型的画布对象，请只选中要处理的${intent.expectedKind === 'group' ? '群组' : '节点'}。`);
     }
     const cut = intent.kind === 'cut';
-    const resolve = (value: SelectionSnapshot) => context.capabilities.request<SelectionResolution>('selection.resolve@1', { items: value.items, mode: 'replace' });
+    const resolve = (value: SelectionSnapshot) => context.capabilities.request('selection.resolve@1', { items: value.items, mode: 'replace' });
     const expanded = cut ? (await resolve(initial)).expandedIds : initial.ids;
     const before = cut ? (await readTaskMarkers(context, expanded)).markers : undefined;
     return action(`${cut ? '剪切' : '复制'} ${initial.ids.length} 个选中项`, async () => {
@@ -180,9 +168,9 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     if (intent.scope === 'canvas') {
       const readEdges = async () => {
         const [graph, catalogs, groups] = await Promise.all([
-          context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1'),
-          context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1'),
-          context.capabilities.request<GroupRecord[]>('groups.list@1').catch(() => []),
+          context.capabilities.request('connections.graph@1'),
+          context.capabilities.requestAll('context.catalog@1'),
+          context.capabilities.request('groups.list@1').catch(() => []),
         ]);
         const readable = new Set(catalogs.flatMap(catalog => catalog.sources)
           .filter(source => source.kind === 'text' && (source.automaticRetrieval !== false || input.sourceIds?.includes(source.sourceId)))
@@ -207,13 +195,13 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
       }, edges.map(edge => edge.id));
     }
     const current = await selection();
-    const graph = await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');
+    const graph = await context.capabilities.request('connections.graph@1');
     const chosen = new Set(current.ids);
     const edges = graph.connections.filter(edge => chosen.has(edge.id));
     if (!edges.length || edges.length !== chosen.size) throw new Error('请只选中要添加中转点的连接线。');
     return action(`给 ${edges.length} 条连接线添加中转点`, async () => {
       await selection();
-      const live = await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');
+      const live = await context.capabilities.request('connections.graph@1');
       const revisions = new Map(live.connections.map(edge => [edge.id, edge.revision]));
       if (edges.some(edge => revisions.get(edge.id) !== edge.revision)) throw new Error('连接线已变化，请重新准备。');
       const result = await context.commands.invoke('connection.toolbarToggle@1', { kind: 'junction' });
@@ -233,7 +221,7 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     let textRevision: number | undefined;
     if (quote) {
       if (target.kind !== 'text-node') throw new Error('正文文字注释需要指定一个文字节点。');
-      const result = await context.capabilities.request<ContentSearchResultV2>('content.search@2', {
+      const result = await context.capabilities.request('content.search@2', {
         query: quote, nodeIds: [target.targetId], matchCase: true, wholeWord: false, maxResults: 3,
       });
       const hits = result.hits.filter(hit => hit.field === 'body');
@@ -246,11 +234,11 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
     return action(`为${intent.name ? `「${intent.name}」` : '选中对象'}添加标注`, async () => {
       if (selectionBound) await selection();
       const exists = target.kind === 'group'
-        ? (await context.capabilities.request<GroupRecord[]>('groups.list@1')).some(group => group.id === target.targetId)
-        : (await context.capabilities.request<Array<{ id: string }>>('content.summariesById@1', { nodeIds: [target.targetId] })).some(node => node.id === target.targetId);
+        ? (await context.capabilities.request('groups.list@1')).some(group => group.id === target.targetId)
+        : (await context.capabilities.request('content.summariesById@1', { nodeIds: [target.targetId] })).some(node => node.id === target.targetId);
       if (!exists) throw new Error('标注对象已不存在，请重新指定。');
       if (textRevision !== undefined) {
-        const [live] = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: [target.targetId] });
+        const [live] = await context.capabilities.request('content.summariesById@1', { nodeIds: [target.targetId] });
         if (live?.revision !== textRevision) throw new Error('节点正文已变化，请重新定位注释文字。');
       }
       await context.commands.invoke('annotation.create', { target, body: intent.body });
@@ -261,7 +249,7 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
   const current = await selection();
   if (current.items.length !== 1 || current.items[0]?.kind !== 'annotation') throw new Error('请只选中要修改的一个标注。');
   const id = current.items[0].id;
-  const records = () => context.capabilities.request<AnnotationRecord[]>('annotations.list@1');
+  const records = () => context.capabilities.request('annotations.list@1');
   const annotation = (await records()).find(record => record.id === id);
   if (!annotation) throw new Error('标注已不存在。');
   const ensureRevision = async () => {
@@ -282,7 +270,7 @@ export async function prepareNativeCanvasAction(context: PluginContext, input: C
   }
   if (intent.kind !== 'annotation-color') throw new Error('这项标注指令尚不可用。');
   const { color } = intent;
-  const contributions = await context.capabilities.requestAll<AppearanceReadContribution>('appearance.read@1', {
+  const contributions = await context.capabilities.requestAll('appearance.read@1', {
     mode: 'selection', selectedIds: [id], selectedItems: current.items,
   });
   const target = contributions.flatMap(item => item.targets).find(item => item.kind === 'annotation-marker');
@@ -307,8 +295,8 @@ function annotationTarget(selection: SelectionSnapshot): AnnotationTarget {
 async function namedAnnotationTarget(context: PluginContext, name: string, sourceIds?: string[]): Promise<AnnotationTarget | undefined> {
   const key = normalizeCanvasTitle(name);
   const [catalogs, groups] = await Promise.all([
-    context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1'),
-    context.capabilities.request<GroupRecord[]>('groups.list@1').catch(() => []),
+    context.capabilities.requestAll('context.catalog@1'),
+    context.capabilities.request('groups.list@1').catch(() => []),
   ]);
   const nodes = catalogs.flatMap(catalog => catalog.sources).filter(source => source.kind === 'text' && canvasTitleAliases(source.title).includes(key));
   const explicit = nodes.filter(node => sourceIds?.includes(node.sourceId));

@@ -1,11 +1,11 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
-import type { WorkspaceActionDescriptor, WorkspacePlan, WorkspacePlanReceipt, WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
-import { semanticObservations } from '../../services/workspace-semantic-plan.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../../protocols/ai.ts';
+import type { WorkspaceActionDescriptor,WorkspacePlan,WorkspacePlanReceipt,WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
 import { withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
+import { semanticObservations } from '../../services/workspace-semantic-plan.ts';
+import { jsonWorkflowValue,runWorkflowTool,workflowTool } from './agent-workflow-tools.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import type { AIWorkflowBudget } from './workflow-budget.ts';
-import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
 import { resumeWorkspacePlan } from './workspace-plan-operations.ts';
 
 /** A failed command might already have taken effect. Only explicit, repeat-safe destinations may resume. */
@@ -65,7 +65,7 @@ export async function continueWorkspaceExecution(context: PluginContext,
     try {
       await revalidate();
       const decision = await runWorkflowTool(context, prepared, request, async active => {
-        const response = await context.capabilities.request<AIGenerateResult>('ai.generate@1', active, signal);
+        const response = await context.capabilities.request('ai.generate@1', active, signal);
         usages.push(withTokenUsageEstimates(response.usage, estimateAITokens(JSON.stringify(active.messages)), estimateAITokens(response.text + JSON.stringify(response.toolCalls ?? []))));
         return response;
       }, signal, { native, budget, legacy: jsonWorkflowValue,

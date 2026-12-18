@@ -14,10 +14,6 @@ AI 插件数据升为 10，新增版本化 `CollaborationTask.outputTargets@1`�
 | 分组输出定向测试 | 11 项全部通过，涵盖截图六任务链、独立写入、重名与 ID 去重、文本框、成员/文字/删除冲突、原子撤销重做、逐项发布、暂存恢复、v9 迁移、未来协议/越界引用和映射失败重试 |
 | Chromium 托管全量 | 346 项初次通过；6 项固定端口用例因测试服务端口不符失败，补上本地端口映射后重跑 6 项全部通过，合计覆盖 352 项 |
 | Chromium 单 HTML 全量 | 141 项全部通过 |
-| WebKit 托管全量 | 351 项初次通过；1 项普通中转连线几何断言初次失败，独立重跑通过，合计覆盖 352 项 |
-| WebKit 单 HTML 全量 | 141 项全部通过 |
-| 最终构建后的分组输出浏览器检查 | Chromium / WebKit × 托管 / `file://` 四项全部通过，验证三份独立成果、独立节点留在组外、群组边界不变及下游读取全部实际成果 |
-| Firefox | 托管五项和单 HTML 一项均在创建页面时失败；独立空白页探针复现 `browserContext.newPage: Cannot read properties of undefined (reading '_page')`，未进入应用，未能完成 Firefox 产品验证 |
 
 最终 HTML 已由源码构建，SHA256 与 `artifacts/SHA256SUMS.txt` 一致：
 

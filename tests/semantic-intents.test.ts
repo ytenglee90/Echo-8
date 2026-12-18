@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { KnownCapabilityType } from '../src/protocols/messages.ts';
-import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
-import { readSemanticIntents, validateIntentMapping } from '../src/plugins/ai-assistant/language/semantic-intents.ts';
-import { workspaceRequirements } from '../src/services/workspace-semantic-plan.ts';
-import { readTextComposition, readModelTextComposition, TEXT_COMPOSITION_ACTION, textCompositionSteps } from '../src/plugins/ai-assistant/text-composition.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
 import { buildBoundCanvasWritePlan } from '../src/plugins/ai-assistant/bound-canvas-write.ts';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { readSemanticIntents,validateIntentMapping } from '../src/plugins/ai-assistant/language/semantic-intents.ts';
 import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
+import { readModelTextComposition,readTextComposition,TEXT_COMPOSITION_ACTION,textCompositionSteps } from '../src/plugins/ai-assistant/text-composition.ts';
+import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
+import type { AIGenerateRequest,AIPreparedContext } from '../src/protocols/ai.ts';
+import type { KnownCapabilityType } from '../src/protocols/messages.ts';
+import { workspaceRequirements } from '../src/services/workspace-semantic-plan.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 test('local source, transformation and result slots survive independent verbs, destination forms and field orders', () => {
   for (const verb of ['改写', '重写', '润色', '扩写', '精简', '总结', '概括', '翻译']) {
@@ -85,7 +86,7 @@ test('one natural clause becomes two independent editor operations, with mapping
   const a = await dispatch<{id:string}>('node.create', { title: '甲', body: '第一份正文禁止进入解析请求' });
   const b = await dispatch<{id:string}>('node.create', { title: '乙', body: '第二份正文禁止进入解析请求' });
   const requests: AIGenerateRequest[] = [];
-  const context = { capabilities: {
+  const context = ({ capabilities: testCapabilities({
     request: async (key: string, input?: unknown, signal?: AbortSignal) => {
       if (key === 'ai.provider.catalog@1') return { activeId: 'chosen', options: [{ id: 'chosen', configured: true }] };
       if (key === 'ai.generate@1') {
@@ -103,7 +104,7 @@ test('one natural clause becomes two independent editor operations, with mapping
       }
       return kernel.capabilities.request(key as KnownCapabilityType, input, signal);
     }, requestAll: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.requestAll(key, input, signal),
-  }, queries: { ask: (key: string, input?: unknown) => kernel.router.ask(key, input, 'core.test') }, commands: { dispatch }, signals: { emit() {} } } as unknown as PluginContext;
+  }), queries: { ask: (key: string, input?: unknown) => kernel.router.ask(key, input, 'core.test') }, commands: { dispatch }, signals: { emit() {} } } as unknown as PluginContext);
   const prepared: AIPreparedContext = { id: 'decomposed', sessionId: 'test', operation: 'canvas-control', prompt: '把甲乙两张正文各打开一个窗口', sources: [], totalCharacters: 0, estimatedTokens: 0, createdAt: 0, expiresAt: Date.now()+60000 };
   const result = await planWorkspaceWithModel(context, prepared, new AbortController().signal);
   assert.equal(requests.length, 3); assert.equal(result.usage?.inputTokens, 30);

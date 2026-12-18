@@ -1,9 +1,9 @@
 import { isRecord } from '../../core/contracts.ts';
-import type { AIGenerateRequest, AIPreparedContext } from '../../protocols/ai.ts';
-import type { CanvasCompoundStep, CanvasCompoundTarget } from '../../protocols/canvas-control.ts';
-import { canvasContentTarget, canvasIntentText, naturalCanvasOperation, reusesCanvasDraft } from '../../services/ai-task-route.ts';
+import type { AIGenerateRequest,AIPreparedContext } from '../../protocols/ai.ts';
+import type { CanvasCompoundStep,CanvasCompoundTarget } from '../../protocols/canvas-control.ts';
+import { canvasContentTarget,canvasIntentText,naturalCanvasOperation,reusesCanvasDraft } from '../../services/ai-task-route.ts';
 import { NATURAL_QUOTED_NAME } from '../../services/natural-canvas-rules.ts';
-import { compileLocalClause, localInstructionContext } from './local-instruction-parser.ts';
+import { compileLocalClause,localInstructionContext } from './local-instruction-parser.ts';
 
 export interface CompoundTurn {
   steps: CanvasCompoundStep[];

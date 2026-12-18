@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import {StateStore} from '../src/core/store.ts';
-import {HistoryService} from '../src/core/history.ts';
-import {TransactionManager} from '../src/core/transaction-manager.ts';
-import {createId,type MessageEnvelope} from '../src/core/contracts.ts';
-import type {DocumentRevisionSnapshot,ProjectSource} from '../src/protocols/files.ts';
-import {parseProject,serializeProject} from '../src/plugins/import-export/codec.ts';
+import { createId,type MessageEnvelope } from '../src/core/contracts.ts';
+import { HistoryService } from '../src/core/history.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { StateStore } from '../src/core/store.ts';
+import { TransactionManager } from '../src/core/transaction-manager.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import type { DocumentRevisionSnapshot,ProjectSource } from '../src/protocols/files.ts';
 
 test('document runtime identities advance across replacements even when content revisions repeat',async()=>{
   const kernel=new ApplicationKernel([]);await kernel.start();const source=await kernel.router.ask<ProjectSource>('system.project.source',undefined,'core.test'),saved=await parseProject(await serializeProject(source));

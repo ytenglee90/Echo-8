@@ -7,11 +7,12 @@ export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results/chromium',
   fullyParallel: false,
+  workers: 4,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? 'github' : 'list',
+  reporter: [[process.env.CI ? 'github' : 'list'], ['./tools/architecture-playwright-reporter.ts', { profile: 'hosted' }]],
   use: {
     baseURL: `http://localhost:${port}`,
     trace: 'retain-on-failure',

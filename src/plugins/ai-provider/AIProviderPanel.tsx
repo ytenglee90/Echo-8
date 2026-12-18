@@ -1,21 +1,19 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import { IconButton, Icon } from '../../ui/Icon.tsx';
+import type { AIProviderPanelState,AIProviderProfileState } from '../../protocols/ai-provider-requests.ts';
+import {
+chooseNativePersonalAIBackup,
+chooseNativePersonalAIBackupOpen,
+} from '../../services/native-save.ts';
+import { Icon,IconButton } from '../../ui/Icon.tsx';
 import { ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
-import {
-  chooseNativePersonalAIBackup,
-  chooseNativePersonalAIBackupOpen,
-} from '../../services/native-save.ts';
 import { AI_PROVIDER_NAMESPACE } from './model.ts';
-import type {
-  AIProviderPanelState,
-  AIProviderProfileDraft,
-  AIProviderProfileState,
-} from './types.ts';
-import { AI_PROVIDER_PRESETS, applyAIProviderPreset, matchAIProviderPreset } from './presets.ts';
+import { createProviderFormOperation } from './form-operation.ts';
+import { AI_PROVIDER_PRESETS,applyAIProviderPreset,matchAIProviderPreset } from './presets.ts';
+import type { AIProviderProfileDraft } from './types.ts';
 
 const EMPTY_DRAFT: AIProviderProfileDraft = {
   label: '',
@@ -63,31 +61,19 @@ export function AIProviderPanel({ client }: { client: ViewClient }) {
     setPresetId(selected ? matchAIProviderPreset(selected) : '');
   };
   const refresh = async (preferredId?: string) => {
-    const next = await client.ask<AIProviderPanelState>('aiProvider.state');
+    const next = await client.ask('aiProvider.state');
     applyState(next, preferredId);
   };
 
   useEffect(() => {
     let current = true;
-    void client.ask<AIProviderPanelState>('aiProvider.state').then((next) => {
+    void client.ask('aiProvider.state').then((next) => {
       if (current) applyState(next);
     });
     return () => { current = false; };
   }, [client, version]);
 
-  const run = async (operation: () => Promise<unknown>, success: string, preferredId?: string) => {
-    setError('');
-    setBusy(true);
-    try {
-      await operation();
-      setMessage(success);
-      await refresh(preferredId);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = createProviderFormOperation({ setError, setBusy, setMessage }, refresh);
   const selectProfile = (profileId: string) => {
     setApiKey('');
     setPresetId('');
@@ -194,10 +180,10 @@ export function AIProviderPanel({ client }: { client: ViewClient }) {
           icon="trash"
           label="删除当前平台连接"
           disabled={!draft.id}
-          onClick={() => draft.id && void run(
-            () => client.dispatch('aiProvider.profile.remove', { profileId: draft.id }),
+          onClick={() => { const profileId = draft.id; if (!profileId) return; void run(
+            () => client.dispatch('aiProvider.profile.remove', { profileId }),
             '平台连接已删除',
-          )}
+          ); }}
         />
       </div>
 

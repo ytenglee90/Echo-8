@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "scope": "Chromium 托管网页、浏览器单 HTML、受管内置插件；两套完整 UI 与真实 IndexedDB/SQLite 替换。",
+  "goals": [
+    {
+      "id": "G01",
+      "name": "核心可演进",
+      "criterion": "核心不依赖业务实现或硬编码其数据命名空间；异构记录可通过所有者声明接入",
+      "evidence": [
+        [
+          "unit",
+          "tests/architecture-boundary.test.ts"
+        ],
+        [
+          "unit",
+          "tests/checkpoint-preparation.test.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G02",
+      "name": "接口相对稳定",
+      "criterion": "当前版本协议明确、按键推导全部请求的输入和结果、必填参数受约束；根 unknown/any 为零，错误或退役版本不修改状态",
+      "evidence": [
+        [
+          "unit",
+          "tests/capability-contract-types.test.ts"
+        ],
+        [
+          "unit",
+          "tests/kernel-contract.test.ts"
+        ],
+        [
+          "unit",
+          "tests/current-project-data.test.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G03",
+      "name": "业务可插拔",
+      "criterion": "停用关闭准入、终止实际任务和资源，保留文档与历史，重新启用只注册一份贡献",
+      "evidence": [
+        [
+          "unit",
+          "tests/worker-lifecycle.test.ts"
+        ],
+        [
+          "unit",
+          "tests/kernel-contract.test.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G04",
+      "name": "能力可组合",
+      "criterion": "多提供者协作及跨所有者计划原子提交，权限、缺失提供者和失败路径受检",
+      "evidence": [
+        [
+          "unit",
+          "tests/kernel-contract.test.ts"
+        ],
+        [
+          "unit",
+          "tests/architecture-boundary.test.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G05",
+      "name": "操作可复用",
+      "criterion": "界面、快捷键和受控操作使用统一指令与所有者计划；公共算法只有一份权威实现",
+      "evidence": [
+        [
+          "unit",
+          "tests/workspace-actions.test.ts"
+        ],
+        [
+          "unit",
+          "tests/kernel-contract.test.ts"
+        ],
+        [
+          "unit",
+          "tests/streaming-artifacts.test.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G06",
+      "name": "状态可协调",
+      "criterion": "事务、历史、恢复和来源修订一致；取消/失焦/迟到结果受控；原压力预算保持通过",
+      "evidence": [
+        [
+          "unit",
+          "tests/kernel-contract.test.ts"
+        ],
+        [
+          "unit",
+          "tests/editor-uncommitted-drafts.test.ts"
+        ],
+        [
+          "unit",
+          "tests/local-journal-order.test.ts"
+        ],
+        [
+          "performance",
+          "browser-performance/extreme-canvas.spec.ts"
+        ],
+        [
+          "unit",
+          "tests/local-input-buffers.test.ts"
+        ],
+        [
+          "hosted",
+          "e2e/helpers/editor-crash-scenario.ts"
+        ],
+        [
+          "portable",
+          "e2e/helpers/editor-crash-scenario.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G07",
+      "name": "UI 可替换",
+      "criterion": "同一活内核切换完整外壳，文档、历史、身份、焦点、输入及保存接续",
+      "evidence": [
+        [
+          "hosted",
+          "e2e/architecture-replacement.spec.ts"
+        ],
+        [
+          "portable",
+          "e2e/helpers/editor-draft-recovery-scenario.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G08",
+      "name": "数据可迁移",
+      "criterion": "当前格式跨运行时和存储适配器传递，未知所有者数据保留；损坏或退役格式拒绝且不改变当前文档，Unicode 原文完整",
+      "evidence": [
+        [
+          "unit",
+          "tests/checkpoint-preparation.test.ts"
+        ],
+        [
+          "unit",
+          "tests/ai-memory-file-io.test.ts"
+        ],
+        [
+          "unit",
+          "tests/streaming-artifacts.test.ts"
+        ],
+        [
+          "hosted",
+          "e2e/architecture-replacement.spec.ts"
+        ],
+        [
+          "portable",
+          "portable-e2e/portable-startup.spec.ts"
+        ],
+        [
+          "unit",
+          "tests/current-project-data.test.ts"
+        ],
+        [
+          "unit",
+          "tests/unicode-streaming-capacity.test.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G09",
+      "name": "基础设施可替换",
+      "criterion": "真实 IndexedDB 和磁盘 SQLite 运行同一存储契约及内核恢复，替换不改变业务算法",
+      "evidence": [
+        [
+          "unit",
+          "tests/sqlite-persistence-store.test.ts"
+        ],
+        [
+          "hosted",
+          "e2e/architecture-replacement.spec.ts"
+        ]
+      ]
+    },
+    {
+      "id": "G10",
+      "name": "架构可验证",
+      "criterion": "普通测试和 CI 自动执行约束与正反例；十项结果来自同一源码实测，缺失、跳过、失败或过期证据不能报达标",
+      "evidence": [
+        [
+          "unit",
+          "tests/architecture-goals.test.ts"
+        ],
+        [
+          "unit",
+          "tests/architecture-boundary.test.ts"
+        ],
+        [
+          "unit",
+          "tests/current-version-cleanup.test.ts"
+        ],
+        [
+          "performance",
+          "browser-performance/library-startup.spec.ts"
+        ],
+        [
+          "performance",
+          "browser-performance/editor-input.spec.ts"
+        ],
+        [
+          "unit",
+          "tests/cloud-startup.test.ts"
+        ],
+        [
+          "hosted",
+          "e2e/library-cloud-readiness.spec.ts"
+        ],
+        [
+          "unit",
+          "tests/daily-architecture-gates.test.ts"
+        ]
+      ]
+    }
+  ]
+}

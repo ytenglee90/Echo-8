@@ -1,9 +1,9 @@
-import type { DomainSnapshot, PatchOperation, StoreDomain, StoreSnapshot } from './contracts.ts';
-import { ownValue, setOwn } from '../services/records.ts';
 import {
-  assertNotAborted as throwIfAborted,
-  yieldToMainThread,
+assertNotAborted as throwIfAborted,
+yieldToMainThread,
 } from '../services/async-control.ts';
+import { ownValue,setOwn } from '../services/records.ts';
+import type { DomainSnapshot,PatchOperation,StoreDomain,StoreSnapshot } from './contracts.ts';
 
 const emptyDomain = (): DomainSnapshot => ({ revision: 0, namespaces: {} });
 

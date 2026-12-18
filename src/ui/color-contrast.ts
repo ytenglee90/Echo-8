@@ -1,4 +1,4 @@
-import { contrastRatioForChannels, parseColor } from './color-math.ts';
+import { contrastRatioForChannels,parseColor } from './color-math.ts';
 
 export type ContrastInk = '#18181a' | '#ffffff';
 

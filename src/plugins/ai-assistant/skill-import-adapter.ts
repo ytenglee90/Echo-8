@@ -1,7 +1,7 @@
-import type {AISkillCompatibility,AISkillFile} from '../../protocols/ai-skills.ts';
-import {createSkillBundle,type SkillBundle} from './skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill,validateSkillFiles} from './skill-package-format.ts';
-import {parseScriptManifest,parseScriptProgram} from '../../services/skill-script-program.ts';
+import type { AISkillCompatibility,AISkillFile } from '../../protocols/ai-skills.ts';
+import { parseScriptManifest,parseScriptProgram } from '../../services/skill-script-program.ts';
+import { createSkillBundle,type SkillBundle } from './skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill,validateSkillFiles } from './skill-package-format.ts';
 
 export function skillLocalLinks(file:{path:string;text:string}):string[]{
   const links:string[]=[];

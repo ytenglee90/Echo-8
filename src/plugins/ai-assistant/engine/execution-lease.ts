@@ -1,4 +1,4 @@
-import type {PluginContext} from '../../../core/contracts.ts';
+import type { PluginContext } from '../../../core/contracts.ts';
 
 export function engineExecutionLease(context:PluginContext){
   let stopped=false,current:{id:string;key:string;release:()=>Promise<void>}|undefined,releaseTail:Promise<unknown>=Promise.resolve();
@@ -8,6 +8,6 @@ export function engineExecutionLease(context:PluginContext){
   return {release,assert,acquire:async(key:string)=>{
     if(stopped)throw new Error('执行所有者已停用');
     await releaseTail;if(current?.key===key){await assert(key);return;}
-    await release();const lease=await context.capabilities.request<{id:string;release:()=>Promise<void>}>('execution.lease@1',{action:'acquire',key});if(stopped){await lease.release();throw new Error('执行所有者已停用');}current={id:lease.id,key,release:lease.release};
+    await release();const lease=await context.capabilities.request('execution.lease@1',{action:'acquire',key});if(typeof lease==='boolean')throw new Error('执行锁未返回有效租约');if(stopped){await lease.release();throw new Error('执行所有者已停用');}current={id:lease.id,key,release:lease.release};
   }};
 }

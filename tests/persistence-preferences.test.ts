@@ -1,14 +1,14 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import test from 'node:test';
 import dataWorker from '../cloud/data-worker/worker.js';
-import { SQLiteD1 } from './helpers/d1.ts';
-import { signDataToken } from '../src/server/cloud/crypto.ts';
-import { AUTOSAVE_INTERVAL_OPTIONS } from '../src/protocols/files.ts';
-import { RECOVERY_RETENTION_OPTIONS } from '../src/protocols/recovery-management.ts';
-import { isPersistencePreferences, type PersistencePreferences } from '../src/protocols/persistence-preferences.ts';
-import { planPersistencePreferenceSync, preferenceFingerprint } from '../src/plugins/cloud-sync/persistence-preferences-sync.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
+import { planPersistencePreferenceSync,preferenceFingerprint } from '../src/plugins/cloud-sync/persistence-preferences-sync.ts';
+import { AUTOSAVE_INTERVAL_OPTIONS } from '../src/protocols/files.ts';
+import { isPersistencePreferences,type PersistencePreferences } from '../src/protocols/persistence-preferences.ts';
+import { RECOVERY_RETENTION_OPTIONS } from '../src/protocols/recovery-management.ts';
+import { signDataToken } from '../src/server/cloud/crypto.ts';
+import { SQLiteD1 } from './helpers/d1.ts';
 
 const preferences: PersistencePreferences = { schemaVersion: 1, autosaveIntervalMs: 0, recoveryRetentionLimit: null };
 
@@ -58,15 +58,15 @@ test('account API accepts every supported cadence and retention option, enforces
   assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM account_shortcuts').get()!.count, 0);
 });
 
-test('D1 preference migration is additive and idempotent over existing books and account shortcuts', () => {
+test('current D1 schema initialization is repeatable and preserves current books and account settings', () => {
   const db = new SQLiteD1();
-  db.sqlite.exec("DROP TABLE account_preferences; DELETE FROM schema_migrations WHERE version=4; INSERT INTO account_shortcuts VALUES ('alice', 7, '[]', 1)");
+  db.sqlite.exec("INSERT INTO account_shortcuts VALUES ('alice', 7, '[]', 1)");
   db.sqlite.exec("INSERT INTO projects(id,name,created_at,updated_at,head_revision) VALUES ('existing-book','保留的书籍',1,2,17)");
   const schema = readFileSync(new URL('../cloud/data-worker/schema.sql', import.meta.url), 'utf8');
   db.sqlite.exec(schema); db.sqlite.exec(schema);
   assert.equal(db.sqlite.prepare("SELECT revision FROM account_shortcuts WHERE user_id='alice'").get()!.revision, 7);
   assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM account_preferences').get()!.count, 0);
-  assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM schema_migrations WHERE version=4').get()!.count, 1);
+  assert.equal(db.sqlite.prepare('SELECT count(*) AS count FROM schema_migrations WHERE version=11').get()!.count, 1);
   assert.deepEqual({ ...db.sqlite.prepare("SELECT name,head_revision FROM projects WHERE id='existing-book'").get() }, { name: '保留的书籍', head_revision: 17 });
 });
 

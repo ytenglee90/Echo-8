@@ -1,6 +1,6 @@
-import type { CanvasControlAction, CanvasControlPlan, ControlNodeAction } from '../../protocols/canvas-control.ts';
+import type { CanvasControlAction,CanvasControlPlan,ControlNodeAction } from '../../protocols/canvas-control.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import type { WorkspacePlanStep, WorkspaceTarget } from '../../protocols/workspace-actions.ts';
+import type { WorkspacePlanStep,WorkspaceTarget } from '../../protocols/workspace-actions.ts';
 import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
 import { isWorkspaceTarget } from './actions.ts';
 

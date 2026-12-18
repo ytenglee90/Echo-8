@@ -1,4 +1,4 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
 
 export type AIOperation =
   | 'canvas-control'
@@ -547,11 +547,11 @@ export interface AIMemoryCatalogSnapshot {
 export type AIMemoryIndexDraft = Omit<AIMemoryIndexRecord, 'sessionId' | 'sourceId' | 'title'>;
 
 export interface AISessionRecord {
-  /** Optional versioned extension; absence is the legacy session representation. */
+  /** Versioned continuity state, created when a conversation first needs an execution checkpoint. */
   continuity?: import('./ai-conversation.ts').AIConversationState;
   id: string;
   title: string;
-  /** Legacy canvases may still point at the old live text-node transcript. New conversations use plugin-owned chunks. */
+  /** Source node of a currently imported transcript archive; live conversations use plugin-owned chunks. */
   transcriptSourceId?: string;
   transcriptRevision?: number;
   transcriptLength?: number;

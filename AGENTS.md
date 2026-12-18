@@ -58,7 +58,15 @@
 
 任何实现如果绕过这条路径，都不能因为“改动很小”而获得例外。
 
+## 当前版本范围
+
+负责人已按 ADR-0283 明确取消旧书籍、旧检查点及旧协议兼容。当前任务使用现行格式和明确拒绝测试，不补迁移链、旧入口别名或降级读取。新草稿崩溃保护仍是当前功能。不得把这项源码退役授权解释为删除个人文件、数据库或执行云部署。
+
 ## 修改方法
+
+- 日常功能按[增量开发流程](.agents/workflows/develop-echo-8.md)进行：先运行 `pnpm run architecture:impact` 定位改动所属模块、消费者和命名证据，只人工审查本次行为与影响范围；自动全量门禁继续执行，不逐功能重做全库人工审查。
+- `pnpm run test:architecture` 必须拒绝无归属源码、职责越界、弱类型协议、退役内容及未解释的新相同函数体。N/A不是未完成或缺证据的容器；已有适用项不得在普通功能改动中降级。
+- 完整本机验收统一使用 `pnpm run verify:current`，CI通过含依赖审计的 `pnpm run verify` 调用同一检查清单；不要在脚本、工作流和CI另写不同版本的检查顺序。
 
 - 优先局部修改，保留现有公开协议和用户已有改动。
 - 新功能放入拥有它的插件；只有确实跨领域且具备独立职责的能力，才进入强制系统服务。
@@ -81,6 +89,6 @@ pnpm run build:portable
 pnpm run test:portable
 ```
 
-首次运行基础浏览器回归前执行 `pnpm exec playwright install chromium`。`test:e2e` 验证托管开发入口，`build:portable` 后的 `test:portable` 必须直接通过 `file://` 打开生成的单 HTML，并拒绝白屏、未捕获错误和意外外部资源请求。正式发布与兼容性修改还要安装 `firefox webkit` 并运行 `pnpm run test:cross-browser`；无法启动某个浏览器运行时时，必须明确区分环境故障与产品测试失败。还必须根据修改范围增加定向测试。涉及画布、超长正文、撤销、保存、搜索、AI或插件生命周期时，应运行对应压力、恢复或热拔插测试。任何失败都必须修复或明确报告，不能静默跳过。
+浏览器验证与发布只支持 Chromium，首次运行前执行 `pnpm exec playwright install chromium`。`test:e2e` 验证托管开发入口，`build:portable` 后的 `test:portable` 必须直接通过 `file://` 打开生成的单 HTML，并拒绝白屏、未捕获错误和意外外部资源请求。不得恢复已退役的其他浏览器配置、安装命令或兼容门禁。还必须根据修改范围增加定向测试。涉及画布、超长正文、撤销、保存、搜索、AI或插件生命周期时，应运行对应压力、恢复或热拔插测试。任何失败都必须修复或明确报告，不能静默跳过。十项目标按 `docs/project/architecture-acceptance.json` 在 Chromium 托管与单 HTML 范围验收，最终运行 `pnpm run test:architecture:report`。
 
 交付时说明：修改了什么、属于哪个模块、是否改变公共协议或文件格式、运行了哪些检查、是否重新生成了 `artifacts/Echo-8.html`。

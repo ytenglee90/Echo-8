@@ -1,26 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import type {PatchOperation,PluginContext} from '../src/core/contracts.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import {createSkillBundle} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../src/plugins/ai-assistant/skill-package-format.ts';
-import {adaptImportedSkill} from '../src/plugins/ai-assistant/skill-import-adapter.ts';
-import {mergeContextPolicies} from '../src/plugins/ai-assistant/engine/skill-rules.ts';
-import {migrateAssistantContext} from '../src/plugins/ai-assistant/engine/context-migration.ts';
-import {isAssistantContextPolicy,isAssistantContextReport,type AssistantContextPolicy,type AssistantContextView} from '../src/protocols/assistant-context.ts';
-import type {CollaborationPlan,CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {AIGenerateRequest,AIGenerateResult,AIContextReadRequest,AIMemoryIndexRecord} from '../src/protocols/ai.ts';
-import type {GroupRecord} from '../src/protocols/groups.ts';
-import type {ProjectSource} from '../src/protocols/files.ts';
-import {parseProject,serializeProject} from '../src/plugins/import-export/codec.ts';
-import {estimateAITokens} from '../src/services/ai-token-estimate.ts';
+import type { PatchOperation,PluginContext } from '../src/core/contracts.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { mergeContextPolicies } from '../src/plugins/ai-assistant/engine/skill-rules.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createSkillBundle } from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { adaptImportedSkill } from '../src/plugins/ai-assistant/skill-import-adapter.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CollaborationPlan,CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AIContextReadRequest,AIGenerateRequest,AIGenerateResult,AIMemoryIndexRecord } from '../src/protocols/ai.ts';
+import { isAssistantContextPolicy,isAssistantContextReport,type AssistantContextPolicy,type AssistantContextView } from '../src/protocols/assistant-context.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import type { GroupRecord } from '../src/protocols/groups.ts';
+import { estimateAITokens } from '../src/services/ai-token-estimate.ts';
 
 const delay=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 const role=(ref:string,parents:string[]=[]):CollaborationPlan['tasks'][number]=>({ref,name:ref,instruction:'完成当前任务 '+ref,upstreamRefs:parents,inputNodeIds:[],memorySourceIds:[],outputTitles:[ref+'成果'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:['builtin/task-execution']}});
@@ -244,9 +243,4 @@ test('an unknown requested measurement version is preserved but blocks before mo
   const skill=await h.dispatch<{id:string;revision:number}>('ai.skills.saveBundle@1',{version:1,...bundle}),[card]=await h.plan([{...role('未来版本'),agentOptions:{version:1,mode:'auto',skillIds:[skill.id]}}]);
   const preview=await h.preview(card!.id);assert.equal(preview.status,'blocked');assert.match(JSON.stringify(preview.issues),/未知来源测量版本/u);assert.equal(h.calls.length,0);
   const exported=await h.dispatch<{markdown:string}>('ai.skills.export@1',{version:1,id:skill.id,expectedRevision:skill.revision});assert.equal(parseStandardSkill(exported.markdown).metadata!['echo8-source-measurements'],'99');
-});
-
-test('21 to 22 pauses old work without changing candidates, unknown records or original inputs',()=>{
-  const before={aiCollaboration:{'run:old':{version:1,state:'running',paused:false,engine:{version:99},inputs:['keep']},'candidate:old':'原文','context:unknown':{version:99,opaque:true}},foreign:{keep:true}};
-  const migrated=migrateAssistantContext(before);assert.equal((migrated.aiCollaboration!['run:old'] as {paused:boolean}).paused,true);assert.equal(before.aiCollaboration['run:old'].paused,false);assert.deepEqual(migrated.aiCollaboration!['context:unknown'],before.aiCollaboration['context:unknown']);assert.equal(migrated.aiCollaboration!['candidate:old'],'原文');assert.deepEqual(migrated.foreign,before.foreign);assert.deepEqual(migrateAssistantContext(migrated),migrated);
 });

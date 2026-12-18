@@ -1,9 +1,9 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext, AIPromptTemplateCatalog, AIProviderCatalog } from '../../protocols/ai.ts';
-import type { AgentMemoryLookup, AgentReceipt } from './agent-utility-tools.ts';
-import { buildGenerateRequest } from './generation-request.ts';
-import { runCanvasAgentLoop } from './canvas-agent-tools.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext,AIPromptTemplateCatalog } from '../../protocols/ai.ts';
+import type { AgentMemoryLookup,AgentReceipt } from './agent-utility-tools.ts';
 import { workflowTool } from './agent-workflow-tools.ts';
+import { runCanvasAgentLoop } from './canvas-agent-tools.ts';
+import { buildGenerateRequest } from './generation-request.ts';
 import { turnAssembly } from './turn-route.ts';
 
 export const MAIN_WORKSPACE_TOOL = workflowTool('run_workspace',
@@ -14,7 +14,7 @@ export const MAIN_WORKSPACE_TOOL = workflowTool('run_workspace',
 export async function runMainCanvasAgent(context: PluginContext, prepared: AIPreparedContext, catalog: AIPromptTemplateCatalog,
   generate: (request: AIGenerateRequest) => Promise<AIGenerateResult>, memory: AgentMemoryLookup, signal: AbortSignal,
   workspace: () => Promise<AIGenerateResult>, receipt?: AgentReceipt): Promise<AIGenerateResult> {
-  const providers = await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1',undefined,signal);
+  const providers = await context.capabilities.request('ai.provider.catalog@1',undefined,signal);
   const selected = providers.options.find(p=>p.id===(prepared.providerProfileId ?? providers.activeId));
   if (!selected?.configured) {
     const text='这项操作需要模型进一步解析。请先配置或选择模型；画布尚未修改。';

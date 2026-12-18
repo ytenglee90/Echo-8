@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-
-import type { ContentSummary } from '../src/protocols/content.ts';
 import {
-  analyzeTextAssistance,
-  buildTextAssistCatalog as buildRuntimeTextAssistCatalog,
+moveTextAssistCompletionSelection,
+rebaseTextAssistAnalysis,
+stabilizeTextAssistAnalysis,
+} from '../src/plugins/editor/text-assist-state.ts';
+import {
+analyzeTextAssistance,
+buildTextAssistCatalog as buildRuntimeTextAssistCatalog,
 } from '../src/plugins/text-assist/analysis.ts';
 import {
-  compileTextAssistResources,
-  mergeMissingDefaultRules,
+compileTextAssistResources,
+mergeMissingDefaultRules,
 } from '../src/plugins/text-assist/resource-format.ts';
-import {
-  moveTextAssistCompletionSelection,
-  rebaseTextAssistAnalysis,
-  stabilizeTextAssistAnalysis,
-} from '../src/plugins/editor/text-assist-state.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
 
 const DEFAULT_RULES = await readFile(
   new URL('../public/Echo-8-text-assist-rules.txt', import.meta.url),

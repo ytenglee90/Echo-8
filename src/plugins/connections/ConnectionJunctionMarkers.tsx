@@ -1,16 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-
+import { useEffect,useMemo,useRef,useState,type CSSProperties,type PointerEvent } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { CameraState } from '../../protocols/canvas.ts';
-import type { ConnectionJunction, ConnectionNodeGeometry } from '../../protocols/connections.ts';
+import type { ConnectionJunction,ConnectionNodeGeometry } from '../../protocols/connections.ts';
 import { canvasDetailWorldScale } from '../../ui/canvas-screen-scale.ts';
-import { useJunctionDrag } from './use-junction-drag.ts';
-import { useJunctionConnect } from './use-junction-connect.ts';
+import { JUNCTION_MOVE_RADIUS,JUNCTION_PORT_OFFSET,JUNCTION_PORT_RADIUS } from './junction-controls.ts';
 import { OverlapCycle } from './overlap-cycle.ts';
-import { OverlapHint, type OverlapHintState } from './OverlapHint.tsx';
-import { JUNCTION_MOVE_RADIUS, JUNCTION_PORT_OFFSET, JUNCTION_PORT_RADIUS } from './junction-controls.ts';
+import { OverlapHint,type OverlapHintState } from './OverlapHint.tsx';
+import { useJunctionConnect } from './use-junction-connect.ts';
+import { useJunctionDrag } from './use-junction-drag.ts';
 
 export function ConnectionJunctionMarkers({ client, camera, junctions, allJunctions, selected, nodes, titleJunctionIds, targetId, color, hitJunctions }: {
   hitJunctions(x: number, y: number, radius: number): ConnectionJunction[];

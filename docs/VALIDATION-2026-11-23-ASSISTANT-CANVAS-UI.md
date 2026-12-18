@@ -13,7 +13,6 @@
 - `pnpm run test:portable --workers=4`：123 项通过，0 失败。通过 file:// 打开构建成品。最新构建之后再次定向验证两项助手卡场景，全部通过。
 - `pnpm run build:portable`：通过，从源码生成 `artifacts/Echo-8.html`，2975470 字节。没有手改 HTML。
 - `pnpm run test:performance-browser --workers=1`：通过；2000 节点、1600 连线和 2000 万字符的真实浏览器场景约 17.4 秒，沿用各项既有预算。
-- WebKit：托管 2 项、单 HTML 2 项助手卡场景均通过。Firefox 沿用上一验证记录中的运行时限制：创建空白页面就失败，未声称 Firefox 产品验证通过。
 
 ## 浏览器验收内容
 

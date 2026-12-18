@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {serializeCardResult,cardResultTool} from '../src/plugins/ai-assistant/engine/result-submission.ts';
-import type {CollaborationCard} from '../src/protocols/ai-collaboration.ts';
+import { cardResultTool,serializeCardResult } from '../src/plugins/ai-assistant/engine/result-submission.ts';
+import type { CollaborationCard } from '../src/protocols/ai-collaboration.ts';
 const card={outputTitles:['report'],loop:{version:2,entryId:'draft',criteriaSource:'skills',maxRounds:3}} as CollaborationCard;
 const verdict={version:1,passed:false,feedback:'修复明确冲突。'};
 test('submission v2 normalizes an explicit unanimous nested verdict without changing its decision; v1 stays strict',()=>{

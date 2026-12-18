@@ -97,6 +97,7 @@
 
 .plugin-row {
   display: grid;
+  align-items: center;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 9px;
   min-height: 47px;

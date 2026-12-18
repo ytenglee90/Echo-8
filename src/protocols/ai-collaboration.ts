@@ -1,23 +1,23 @@
-import {ASSISTANT_CONTEXT_COMMANDS} from './assistant-context.ts';
-import {WORKBENCH_COMMANDS} from './assistant-workbench.ts';
-import {ENGINE_OPERATION_COMMANDS,type AssistantEnginePlan} from './assistant-card-engine.ts';
-import {
-  type CollaborationDefinition,
-  type CollaborationLease,
-  type CollaborationStale,
-  type CollaborationDelivery,
-  COLLABORATION_EXECUTION_COMMANDS,
-} from './ai-collaboration-execution.ts';
-import type {AIExecutionProgress} from './ai-execution.ts';
 import { isRecord } from '../core/contracts.ts';
-import { isAIAgentOptions, type AIAgentOptions } from './ai-agent.ts';
+import { isAIAgentOptions,type AIAgentOptions } from './ai-agent.ts';
 import {
-  assertCollaborationLoops,
-  isCollaborationLoop,
-  type CollaborationLoop,
-  type CollaborationLoopState,
-  type CollaborationLoopVerdict,
+COLLABORATION_EXECUTION_COMMANDS,
+type CollaborationDefinition,
+type CollaborationDelivery,
+type CollaborationLease,
+type CollaborationStale,
+} from './ai-collaboration-execution.ts';
+import {
+assertCollaborationLoops,
+isCollaborationLoop,
+type CollaborationLoop,
+type CollaborationLoopState,
+type CollaborationLoopVerdict,
 } from './ai-collaboration-loop.ts';
+import type { AIExecutionProgress } from './ai-execution.ts';
+import { ENGINE_OPERATION_COMMANDS,type AssistantEnginePlan } from './assistant-card-engine.ts';
+import { ASSISTANT_CONTEXT_COMMANDS } from './assistant-context.ts';
+import { WORKBENCH_COMMANDS } from './assistant-workbench.ts';
 
 export const AI_COLLABORATION_NAMESPACE = 'aiCollaboration';
 export interface CollaborationCard {
@@ -32,16 +32,11 @@ export interface CollaborationCard {
   objectBindings?: {version:1;inputGroupIds:string[];insertionGroupIds:string[];outputGroupId?:string};
   /** Optional additive v1 extension. Explicit output bindings replace these existing nodes. */
   outputNodeIds?: string[]; hiddenOutputNodeIds?: string[];
-  /** Optional, independently versioned acceptance contract; absent in older graphs. */
-  qualityGate?: CollaborationQualityGate;
-  /** Inert, lossless archive. Convert to a selected skill before using these rules. */
-  legacyCheck?: CollaborationQualityGate;
   /** One reusable role, one independent generation per output, in the listed order. */
   sequence?: { version: 1; inputs?: Array<{ upstreamId: string; outputIndexes: number[][] }> };
-  /** Legacy v1 metadata retained for old packages. Link rules v2 derive type from the connected objects. */
+  /** Owner-maintained reference bindings; link types derive from the connected objects. */
   insertion?: { version: 1; nodeIds: string[]; upstreamIds: string[]; outputs: Array<{ upstreamId: string; indexes: number[] }> };
 }
-export interface CollaborationQualityGate { version: 1; criteria: string; maxRepairs: number; minimumHanCharacters?: number }
 export interface CollaborationQualityFinding { output: number; reason: string; sourceId?: string; sourceQuote?: string; draftQuote?: string; otherOutput?: number; otherQuote?: string }
 export interface CollaborationQualityCheck { version: 1; passed: boolean; round: number; findings: CollaborationQualityFinding[]; reviewer: 'model' | 'length'; focus?: 'facts' | 'requirements'; batches?:number }
 export interface CollaborationQualityReceipt { version: 1; passed: true; checks: CollaborationQualityCheck[] }
@@ -123,7 +118,8 @@ export const emptyCollaborationGraph = (): CollaborationGraph => ({ version: 1, 
 export const collaborationId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const ids = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 32 && new Set(v).size === v.length && v.every(collaborationId);
 export function isCollaborationCard(v: unknown): v is CollaborationCard {
-  return isRecord(v) && collaborationId(v.id) && collaborationId(v.sessionId) && typeof v.name === 'string' && v.name.trim().length > 0 && v.name.length <= 80 &&
+  return isRecord(v) && !Object.hasOwn(v, 'qualityGate') && !Object.hasOwn(v, 'legacyCheck') &&
+    collaborationId(v.id) && collaborationId(v.sessionId) && typeof v.name === 'string' && v.name.trim().length > 0 && v.name.length <= 80 &&
     (v.color===undefined||typeof v.color==='string'&&/^#[0-9a-f]{6}$/iu.test(v.color)) &&
     (v.objectBindings===undefined||isRecord(v.objectBindings)&&v.objectBindings.version===1&&ids(v.objectBindings.inputGroupIds)&&ids(v.objectBindings.insertionGroupIds)&&v.objectBindings.insertionGroupIds.every(id=>(v.objectBindings as {inputGroupIds:string[]}).inputGroupIds.includes(id))&&(v.objectBindings.outputGroupId===undefined||collaborationId(v.objectBindings.outputGroupId))) &&
     typeof v.x === 'number' && Number.isFinite(v.x) && Math.abs(v.x) <= 1e7 && typeof v.y === 'number' && Number.isFinite(v.y) && Math.abs(v.y) <= 1e7 &&
@@ -136,8 +132,6 @@ export function isCollaborationCard(v: unknown): v is CollaborationCard {
       v.insertion.nodeIds.every(id=>(v.inputNodeIds as string[]).includes(id)) && v.insertion.upstreamIds.every(id=>(v.upstreamIds as string[]).includes(id)) &&
       Array.isArray(v.insertion.outputs) && v.insertion.outputs.length<=32 && new Set(v.insertion.outputs.map(item=>item?.upstreamId)).size===v.insertion.outputs.length &&
       v.insertion.outputs.every(item=>isRecord(item)&&(v.upstreamIds as string[]).includes(String(item.upstreamId))&&Array.isArray(item.indexes)&&item.indexes.length<=20&&new Set(item.indexes).size===item.indexes.length&&item.indexes.every(index=>Number.isInteger(index)&&index>=0&&index<20))) &&
-    (v.qualityGate === undefined || isCollaborationQualityGate(v.qualityGate)) &&
-    (v.legacyCheck === undefined || isCollaborationQualityGate(v.legacyCheck)) &&
     (v.loopEnabled===undefined||typeof v.loopEnabled==='boolean') &&
     !(v.loopEnabled===false&&v.loop!==undefined) &&
     (v.loop === undefined || isCollaborationLoop(v.loop)) &&
@@ -145,11 +139,6 @@ export function isCollaborationCard(v: unknown): v is CollaborationCard {
       Array.isArray(v.sequence.inputs) && v.sequence.inputs.length <= 32 && new Set(v.sequence.inputs.map(item => item?.upstreamId)).size === v.sequence.inputs.length &&
       v.sequence.inputs.every(item => isRecord(item) && (v.upstreamIds as string[]).includes(String(item.upstreamId)) && Array.isArray(item.outputIndexes) && item.outputIndexes.length === (v.outputTitles as string[]).length &&
         item.outputIndexes.every(indexes => Array.isArray(indexes) && indexes.length <= 20 && new Set(indexes).size === indexes.length && indexes.every(index => Number.isInteger(index) && index >= 0 && index < 20)))));
-}
-export function isCollaborationQualityGate(value: unknown): value is CollaborationQualityGate {
-  return isRecord(value)&&value.version===1&&typeof value.criteria==='string'&&value.criteria.trim().length>0&&value.criteria.length<=6000&&
-    Number.isInteger(value.maxRepairs)&&Number(value.maxRepairs)>=0&&Number(value.maxRepairs)<=2&&
-    (value.minimumHanCharacters===undefined||Number.isInteger(value.minimumHanCharacters)&&Number(value.minimumHanCharacters)>=1&&Number(value.minimumHanCharacters)<=30000);
 }
 /** Only explicit assistant task links create execution dependencies. Material and display links do not. */
 export function collaborationDependencies(graph: CollaborationGraph, card: CollaborationCard): string[] {

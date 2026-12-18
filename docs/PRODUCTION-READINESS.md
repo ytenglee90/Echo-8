@@ -20,15 +20,12 @@ BYOC 公开模式提供隔离的个人账户数据，但不等同于多人实时
 - `pnpm run test:performance-browser`：2,000 节点与 20,000,000 字符真实浏览器性能门禁通过。
 - `pnpm run build`：托管生产构建通过。
 - `pnpm run build:portable` 与 `pnpm run test:portable`：离线单 HTML 生成，并从真实 `file://` 无外部资源启动、创建和编辑节点。
-- Linux 发布流水线执行 Firefox、WebKit hosted 与 portable 跨引擎门禁；任一失败都不得发布为跨浏览器正式版本。
 
 ## 2026-10-27 本机实测
 
 - 核心与架构合同：359 / 359 通过；TypeScript、ESLint、架构边界、样式重复检查和生产构建均通过。
 - Chromium 托管版：47 / 47 通过；画布、书库、保存/打开、全局撤销、编辑器、注释、AI、Cloudflare 面板与命令面板均使用真实浏览器交互。
 - 2,000 节点与 20,000,000 字符组合门禁连续三轮通过；补充断言确认后台精确统计完成后，编辑器与导航栏计数一致。
-- Chromium 与 WebKit 便携版均为 1 / 1 通过；重新生成的 `artifacts/Echo-8.html` 为 1,443,725 字节，SHA-256 为 `36BCA695A96128DD27DB1DB0C814707FC0A45D66E9D6E072632AD9917CCD629A`，且构建器验证不留外部构建资源引用。
-- WebKit 托管全套功能检查完成；其中一项标注缩放测试原先在 React 更新完成前取样，改为等待尺寸稳定后专项复测通过。Firefox 在本 Windows 宿主上仍因 Playwright 控制通道启动超时而未执行到页面，跨平台正式发布继续以 Linux CI 为准。
 
 ## 操作要求
 
@@ -41,6 +38,5 @@ BYOC 公开模式提供隔离的个人账户数据，但不等同于多人实时
 ## 已知边界
 
 - 托管框架 Vinext 仍是 beta 版本，已固定到通过漏洞审计和全部应用门禁的具体版本。该版本暂有一个精确的最短发布时间例外；这是当前发布残余风险，度过冷静期后必须删除例外并重新冻结安装。任何升级都必须重新执行全部门禁。
-- 本次 Windows 主机上的 Playwright Firefox 能输出版本，但无法建立自动化控制通道；这属于测试宿主限制。WebKit hosted/portable 已通过，Firefox 结论必须以干净 Linux CI 的发布任务为准。
 - 离线单 HTML 为可恢复的便携产物，不带代码签名或自动更新；对高合规分发场景需要另行补充签名、制品哈希与发布渠道控制。
 - 便携版跨启动耐久性依赖 `.echo8` 文件；托管 BYOC 版还依赖用户自己的 Cloudflare 资源、OAuth 授权与备份策略。

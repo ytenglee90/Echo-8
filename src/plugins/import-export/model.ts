@@ -1,75 +1,18 @@
-import { isRecord, type MessageEnvelope, type PluginDefinition, type TaskHandle } from '../../core/contracts.ts';
-import type {
-  ContentCreatePlanRequest,
-  ContentMutationPlan,
-  ContentSummary,
-} from '../../protocols/content.ts';
 import type { CloudSyncState } from '../../cloud/contracts.ts';
-import {
-  type DocumentRevisionSnapshot,
-  type FileDirectoryTarget,
-  type FileOperationStatus,
-  type FileRuntimeState,
-  type FileOpenOperation,
-  type FileSaveTarget,
-  type LibraryProjectOpenPayload,
-  type ProjectSource,
-  isEcho8ProjectFile,
-  PROJECT_FILE_EXTENSION,
-  PROJECT_RELATED_DIRECTORY_CAPABILITY,
-} from '../../protocols/files.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
+import { isRecord,type MessageEnvelope,type PluginDefinition,type TaskHandle } from '../../core/contracts.ts';
 import { PRODUCT_NAME } from '../../product.ts';
-import {
-  assertNotAborted,
-  yieldToMainThread as nextTaskTurn,
-} from '../../services/async-control.ts';
-import { defineManifest } from '../manifest.ts';
-import { CallerOperations, isOperationReference } from '../../services/caller-operations.ts';
-import { parseProject, serializeProject } from './codec.ts';
-import {
-  chooseNativeDirectoryNearProject,
-  chooseNativeProjectOpen,
-  chooseNativeProjectSave,
-} from '../../services/native-save.ts';
+import type { ContentCreatePlanRequest,ContentMutationPlan } from '../../protocols/content.ts';
+import { FILE_DOCUMENT_WRITTEN,isEcho8ProjectFile,PROJECT_FILE_EXTENSION,PROJECT_RELATED_DIRECTORY_CAPABILITY,type FileDirectoryTarget,type FileOpenOperation,type FileOperationStatus,type FileRuntimeState,type FileSaveTarget,type LibraryProjectOpenPayload } from '../../protocols/files.ts';
+import type { CommitImportedDocumentsPayload,ExportTextPayload,ExportWordPayload,ImportDocumentsPayload,ImportedDocumentInput,OpenProjectPayload,SaveAndOpenPendingPayload,SaveProjectPayload } from '../../protocols/import-export-requests.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
+import { assertNotAborted,yieldToMainThread as nextTaskTurn } from '../../services/async-control.ts';
+import { CallerOperations,isOperationReference } from '../../services/caller-operations.ts';
+import { chooseNativeDirectoryNearProject,chooseNativeProjectOpen,chooseNativeProjectSave } from '../../services/native-save.ts';
+import { parseProject,serializeProject } from './codec.ts';
+import { cancelFileTask,dateStamp,deliverArtifact,emitProgress,exportCanvasTextFiles,exportCurrentText,exportFilename,exportWord,formatBytes,isAbortError,isBlobLike,isCommitImportedDocumentsPayload,isExportTextPayload,isExportWordPayload,isFileSaveTarget,isImportDocumentsPayload,parseImportedDocument,readFileTaskResult,removeDirectoryEntry,renameDestination,reserveTextFile,scheduleOperation,textFilenameCandidate,writeProjectDestination,type TextExportBinding } from './file-operations.ts';
 import { FileWriteCoordinator } from './file-write-coordinator.ts';
-import {
-  dateStamp,
-  deliverArtifact,
-  emitProgress,
-  exportCanvasTextFiles,
-  exportCurrentText,
-  exportFilename,
-  exportWord,
-  formatBytes,
-  isAbortError,
-  isBlobLike,
-  isCommitImportedDocumentsPayload,
-  isExportTextPayload,
-  isExportWordPayload,
-  isFileSaveTarget,
-  isImportDocumentsPayload,
-  parseImportedDocument,
-  removeDirectoryEntry,
-  renameDestination,
-  reserveTextFile,
-  scheduleOperation,
-  cancelFileTask,
-  readFileTaskResult,
-  textFilenameCandidate,
-  writeProjectDestination,
-  type CommitImportedDocumentsPayload,
-  type ExportTextPayload,
-  type ExportWordPayload,
-  type ImportDocumentsPayload,
-  type ImportedDocumentInput,
-  type OpenProjectPayload,
-  type SaveAndOpenPendingPayload,
-  type SaveProjectPayload,
-  type TextExportBinding,
-} from './file-operations.ts';
+import { createImportExportManifest,FILE_NAMESPACE } from './manifest.ts';
 
-const FILE_NAMESPACE = 'fileUI';
 type DocumentOrigin = 'file' | 'cloud' | 'new' | 'recovery' | 'external';
 export function createImportExportPlugin(
   panel?: unknown,
@@ -93,112 +36,15 @@ export function createImportExportPlugin(
   let pendingOpenedDocumentRevision: number | undefined;
   const textExportBindings = new Map<string, TextExportBinding>();
   return {
-    manifest: defineManifest('import-export', '书籍与恢复', {
-      optionalDependencies: ['cloud-sync'],
-      namespaces: [FILE_NAMESPACE],
-      namespaceDomains: { [FILE_NAMESPACE]: 'workspace' },
-      sessionOnlyWorkspace: { [FILE_NAMESPACE]: true },
-      optionalCapabilities: [
-        'content.summaries@1',
-        'content.read@1',
-        'content.formatting@2',
-        'content.createPlan@1',
-        'selection.read@1',
-        'editor.activeNode@1',
-      ],
-      providesCapabilities: [
-        'file.operationResult@1',
-        'file.state@1',
-        'file.textExportState@1',
-        PROJECT_RELATED_DIRECTORY_CAPABILITY,
-      ],
-      commands: [
-        'file.saveLocal@1',
-        'file.saveLocalCopy@1',
-        'file.cancelOperation@1',
-        'file.openPanel',
-        'file.closePanel',
-        'file.saveProject',
-        'file.saveProjectAs',
-        'file.chooseOpenProject',
-        'file.beginOpen@1', 'file.cancelOpen@1',
-        'file.openProjectFromLibrary',
-        'file.requestOpenProject',
-        'file.openProject',
-        'file.saveAndOpenPending',
-        'file.proceedPendingOpen',
-        'file.cancelPendingOpen',
-        'file.importDocuments',
-        'file.commitImportedDocuments',
-        'file.exportCurrentText',
-        'file.exportCurrentWord',
-        'file.exportCanvasText',
-        'file.exportText',
-        'file.exportWord',
-        'file.createRecoveryPoint',
-        'file.restoreRecovery',
-      ],
-      dispatches: [
-        'system.document.replace', 'system.document.replaceChecked@1',
-        'system.persistence.checkpoint',
-        'system.persistence.setAutosaveInterval',
-        'system.storage.cleanup',
-        'system.persistence.confirmBackup',
-        'system.recovery.restore',
-        'system.recovery.delete@1',
-        'system.recovery.setRetention@1',
-        'file.commitImportedDocuments',
-        'cloudSync.syncNow',
-        'cloudSync.open',
-        'cloudSync.requestSaveAs@1',
-        'cloudSync.disconnectProject',
-        'cloudSync.saveCurrentAsProject',
-      ],
-      events: ['document.replaced', 'node.renamed'],
-      queries: ['file.openResult@1'],
-      asks: [
-        'system.project.source', 'system.document.revision', 'system.persistence',
-        'system.recovery.list', 'system.recovery.preview', 'cloudSync.state',
-        'system.recovery.catalog@1',
-        'system.storage.usage',
-      ],
-      signals: [
-        'file.status', 'file.artifact.ready', 'file.recovery.changed',
-        'file.save-state.changed', 'file.save-location.required', 'file.text-export-state.changed',
-        'file.open-confirmation.changed',
-        'system.persistence.preferences.changed',
-        'system.persistence.automaticSave.requested', 'cloudSync.updated',
-      ],
-      ui: ['file.panel', 'file.artifact-host'],
-      actions: [
-        'file.save-action',
-        'file.save-as-action',
-        'file.choose-open-action',
-        'file.open-action',
-      ],
-      shortcuts: [
-        'file.choose-open-shortcut',
-        'file.open-panel-shortcut',
-        'file.save-shortcut',
-        'file.save-as-shortcut',
-        'file.export-current-text-shortcut',
-        'file.export-current-word-shortcut',
-        'file.export-canvas-text-shortcut',
-        'file.create-recovery-shortcut',
-      ],
-      permissions: [
-        'store.own.read',
-        'store.own.write',
-        'ui.right.contribute',
-        'ui.overlay.contribute',
-        'ui.action.register',
-        'ui.shortcut.register',
-        'tasks.schedule',
-        'persistence.manage',
-      ],
-    }),
+    manifest: createImportExportManifest(),
 
     start(context) {
+      const writeBook = async (...args: Parameters<typeof writeProjectDestination>) => {
+        const bytes = await writeProjectDestination(...args);
+        const source=args[0];
+        if (source.identity) context.signals.emit(FILE_DOCUMENT_WRITTEN,{revision:source.document.revision,identity:source.identity});
+        return bytes;
+      };
       const openOperations = new CallerOperations<FileOpenOperation>();
       let openOperationId: string | undefined;
       context.resources.track('other', () => openOperations.clear());
@@ -261,7 +107,7 @@ export function createImportExportPlugin(
         }
         if (wasActive !== cloudProjectActive) context.signals.emit('file.save-state.changed', fileState());
         if (cloudProjectActive && next.phase === 'ready' && next.pendingCommits === 0) {
-          void context.queries.ask<DocumentRevisionSnapshot>('system.document.revision').then((snapshot) => {
+          void context.queries.ask('system.document.revision').then((snapshot) => {
             if (!cloudProjectActive) return;
             lastProjectSavedRevision = snapshot.revision;
             context.signals.emit('file.save-state.changed', fileState());
@@ -270,7 +116,7 @@ export function createImportExportPlugin(
       };
       const readCloudState = async (): Promise<CloudSyncState | undefined> => {
         try {
-          const next = await context.queries.ask<CloudSyncState>('cloudSync.state');
+          const next = await context.queries.ask('cloudSync.state');
           applyCloudState(next);
           return next;
         } catch {
@@ -290,7 +136,7 @@ export function createImportExportPlugin(
         if (next.phase !== 'ready' || next.pendingCommits > 0) {
           throw new Error(next.error || '云端暂未完成同步，本机恢复副本仍然保留');
         }
-        const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        const snapshot = await context.queries.ask('system.document.revision');
         lastProjectSavedRevision = snapshot.revision;
         saveLocationRequired = false;
         context.signals.emit('file.save-state.changed', fileState());
@@ -308,7 +154,7 @@ export function createImportExportPlugin(
         if (!next?.activeProjectId || next.phase !== 'ready' || next.pendingCommits > 0) {
           throw new Error(next?.error || '云端书籍尚未完成首次保存，本机恢复副本仍然保留');
         }
-        const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        const snapshot = await context.queries.ask('system.document.revision');
         lastProjectSavedRevision = snapshot.revision;
         saveLocationRequired = false;
         context.signals.emit('file.save-state.changed', fileState());
@@ -324,12 +170,12 @@ export function createImportExportPlugin(
         cloudProjectActive = false;
       };
       const currentCanvasIsDirty = async () => {
-        const current = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        const current = await context.queries.ask('system.document.revision');
         return lastProjectSavedRevision === undefined || lastProjectSavedRevision !== current.revision;
       };
       const createOpenAuthorization = async (requestedId?: string) => {
         const id = requestedId ?? crypto.randomUUID();
-        const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        const snapshot = await context.queries.ask('system.document.revision');
         openAuthorization = { id, expiresAt: Date.now() + 2 * 60_000, operationId: openOperationId,
           revision: snapshot.revision, identity: JSON.stringify(snapshot.identity) };
         return id;
@@ -340,7 +186,7 @@ export function createImportExportPlugin(
         }
         const authorization = openAuthorization;
         openAuthorization = undefined;
-        const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        const snapshot = await context.queries.ask('system.document.revision');
         return snapshot.revision === authorization.revision && JSON.stringify(snapshot.identity) === authorization.identity ? authorization : undefined;
       };
       const scheduleProjectOpen = async (
@@ -352,19 +198,19 @@ export function createImportExportPlugin(
           operationId?: string;
         },
       ) => {
-        const sourceIdentity = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+        const sourceIdentity = await context.queries.ask('system.document.revision');
         return scheduleOperation(
         context,
         'project-open',
         options.saveCurrent ? '正在保存当前书籍并打开新书籍' : `正在校验 ${file.name ?? '书籍文件'}`,
         async (signal) => {
           await nextTaskTurn();
-          const admitted = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+          const admitted = await context.queries.ask('system.document.revision');
           if (sourceIdentity.revision !== admitted.revision || JSON.stringify(sourceIdentity.identity) !== JSON.stringify(admitted.identity)) {
             throw new Error('打开书籍前当前画布已变化，请重新确认后打开');
           }
           if (options.saveCurrent) {
-            const source = await context.queries.ask<ProjectSource>('system.project.source');
+            const source = await context.queries.ask('system.project.source');
             const saveProgress = (progress: number) => emitProgress(
               context,
               'project-open',
@@ -372,7 +218,7 @@ export function createImportExportPlugin(
               progress * 0.45,
             );
             if (options.saveCurrentTo) {
-              await writeProjectDestination(source, options.saveCurrentTo, signal, saveProgress, fileWrites);
+              await writeBook(source, options.saveCurrentTo, signal, saveProgress, fileWrites);
             } else {
               const blob = await serializeProject(source, signal, saveProgress);
               await deliverArtifact(context, {
@@ -391,7 +237,7 @@ export function createImportExportPlugin(
             '正在读取并校验新书籍文件',
             (options.saveCurrent ? 0.45 : 0) + progress * (options.saveCurrent ? 0.55 : 1),
           ));
-          const currentIdentity = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+          const currentIdentity = await context.queries.ask('system.document.revision');
           if (sourceIdentity.revision !== currentIdentity.revision ||
             JSON.stringify(sourceIdentity.identity) !== JSON.stringify(currentIdentity.identity)) {
             throw new Error('打开书籍期间当前画布已变化，请重新确认后打开');
@@ -467,12 +313,12 @@ export function createImportExportPlugin(
             // hold a file task while awaiting a second scheduler-owned checkpoint:
             // on a large canvas that creates a cost-budget dependency cycle and
             // can also starve unrelated AI generations.
-            const source = await context.queries.ask<ProjectSource>('system.project.source');
+            const source = await context.queries.ask('system.project.source');
             const report = (progress: number) => emitProgress(
               context, 'project-save', '正在按块整理书籍文件', progress,
             );
             const bytes = destination
-              ? await writeProjectDestination(source, destination, signal, report, fileWrites)
+              ? await writeBook(source, destination, signal, report, fileWrites)
               : await serializeProject(source, signal, report).then(async (blob) => {
                   await deliverArtifact(context, {
                     filename: `${PRODUCT_NAME}-${dateStamp()}${PROJECT_FILE_EXTENSION}`,
@@ -715,12 +561,12 @@ export function createImportExportPlugin(
           return {
             result: scheduleOperation(context, 'project-save', '正在保存当前书籍', async (signal) => {
               await nextTaskTurn();
-              const source = await context.queries.ask<ProjectSource>('system.project.source');
+              const source = await context.queries.ask('system.project.source');
               const report = (progress: number) => emitProgress(
                 context, 'project-save', '正在保存当前书籍', progress,
               );
               if (destination) {
-                await writeProjectDestination(source, destination, signal, report, fileWrites);
+                await writeBook(source, destination, signal, report, fileWrites);
                 projectDestination = destination;
               } else {
                 const blob = await serializeProject(source, signal, report);
@@ -834,7 +680,7 @@ export function createImportExportPlugin(
           const plans: ContentMutationPlan[] = [];
           const reservedTitles: string[] = [];
           for (const document of payload.documents) {
-            const plan = await context.capabilities.request<ContentMutationPlan>(
+            const plan = await context.capabilities.request(
               'content.createPlan@1',
               { ...document, reservedTitles } satisfies ContentCreatePlanRequest,
             );
@@ -1054,7 +900,7 @@ export function createImportExportPlugin(
             if (!next?.activeProjectId || next.phase !== 'ready' || next.pendingCommits > 0) {
               throw new Error(next?.error || '云端书籍尚未完成自动保存，本机恢复副本仍然保留');
             }
-            const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+            const snapshot = await context.queries.ask('system.document.revision');
             if (epoch !== documentEpoch) return;
             lastProjectSavedRevision = snapshot.revision;
             saveLocationRequired = false;
@@ -1104,8 +950,8 @@ export function createImportExportPlugin(
             report(0.08);
             let projectBytes = 0;
             if (destination && writeProject) {
-              const source = await context.queries.ask<ProjectSource>('system.project.source');
-              projectBytes = await writeProjectDestination(
+              const source = await context.queries.ask('system.project.source');
+              projectBytes = await writeBook(
                 source,
                 destination,
                 signal,
@@ -1120,7 +966,7 @@ export function createImportExportPlugin(
             let renamedCount = 0;
             let renamePendingCount = 0;
             if (boundExports.length > 0) {
-              const summaries = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+              const summaries = await context.capabilities.request('content.summaries@1', undefined);
               const byId = new Map(summaries.map((node) => [node.id, node]));
               for (let index = 0; index < boundExports.length; index += 1) {
                 const [nodeId, binding] = boundExports[index];

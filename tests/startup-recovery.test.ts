@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import { isSafeStartRequested } from '../src/app/startup-recovery.ts';
 
 test('safe startup is an explicit launch input', () => {

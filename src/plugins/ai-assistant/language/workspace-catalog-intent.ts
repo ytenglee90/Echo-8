@@ -1,14 +1,14 @@
-import { canvasIntentText, canvasRequestDisposition } from '../../../services/ai-task-route.ts';
-import {
-  readWorkspaceSelectionReference,
-  selectedWorkspaceName,
-  workspaceCount,
-} from '../../../services/workspace-selection-reference.ts';
-import { workspaceStructuralIntent } from './workspace-structural-intent.ts';
-import { workspaceDuplicateIntent } from './workspace-duplicate-intent.ts';
+import { canvasIntentText,canvasRequestDisposition } from '../../../services/ai-task-route.ts';
 import { palettePresetIntent } from '../../../services/palette-preset-intent.ts';
-import { type WorkspaceLanguageStep, workspaceSurfaceAction } from './workspace-language.ts';
-import { assistantSimpleControl, workspaceSimpleControl } from './workspace-controls.ts';
+import {
+readWorkspaceSelectionReference,
+selectedWorkspaceName,
+workspaceCount,
+} from '../../../services/workspace-selection-reference.ts';
+import { assistantSimpleControl,workspaceSimpleControl } from './workspace-controls.ts';
+import { workspaceDuplicateIntent } from './workspace-duplicate-intent.ts';
+import { type WorkspaceLanguageStep,workspaceSurfaceAction } from './workspace-language.ts';
+import { workspaceStructuralIntent } from './workspace-structural-intent.ts';
 
 type Binding = 'node' | 'paragraph' | 'paragraph-replacement' | 'node-ids' | 'two-nodes' | 'duplicate' | 'format' | 'format-clear' |
   'range-format' | 'range-reveal' | 'session' | 'assistant' | 'checkpoint' | 'clipboard-selection' |
@@ -100,7 +100,7 @@ const reads: readonly Facet[] = [
 const panels: readonly Facet[] = [
   [/同步.{0,8}(?:账户|设置)|(?:账户|账号).{0,8}同步/u, 'settings.cloud.open'],
   [/画布控制|画布操作.{0,6}(?:预览|审查)面板/u, 'canvasControl.open'],
-  [/(?:模型|AI).{0,10}(?:密钥|连接).{0,6}(?:配置|设置|页面|面板)|(?:模型连接|密钥)(?:配置|设置)(?:页|面板)/iu, 'registered:ai-assistant:ai.open-provider-settings-action'],
+  [/(?:模型|AI).{0,10}(?:密钥|连接).{0,6}(?:配置|设置|页面|面板)|(?:模型连接|密钥)(?:配置|设置)(?:页|面板)/iu, 'registered:ai-provider:ai-provider.open-action'],
   [subject.minimap, 'minimap.open'],
   [subject.shortcuts, 'settings.keys.open'],
   [subject.operations, 'diagnostics.log'],

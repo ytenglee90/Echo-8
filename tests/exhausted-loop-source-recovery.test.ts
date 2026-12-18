@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {workflowHarness,workflowTask,generated} from './helpers/workflow-harness.ts';
-import type {CollaborationPolicyView} from '../src/protocols/ai-collaboration-execution.ts';
+import type { CollaborationPolicyView } from '../src/protocols/ai-collaboration-execution.ts';
+import { generated,workflowHarness,workflowTask } from './helpers/workflow-harness.ts';
 
 test('an exhausted loop restarts only after a real affected-source revision, preserving unrelated work and cumulative usage',async t=>{
  const h=await workflowHarness(request=>{const own=request.messages.find(m=>m.content.startsWith('任务要求：\n'))!.content;if(own.includes('CASE=review')){const passed=request.messages.some(m=>m.content.startsWith('输入文字及可选记忆参考')&&m.content.includes('已修复稿'));return generated(JSON.stringify({outputs:[{body:passed?'本轮通过':'需要修订来源'}],loopVerdict:{version:1,passed,feedback:passed?'':'按来源修复稿件'}}));}return generated(own.includes('CASE=write')&&request.messages.some(m=>m.content.startsWith('输入文字及可选记忆参考')&&m.content.includes('新事实'))?'已修复稿':'旧稿');});t.after(h.stop);

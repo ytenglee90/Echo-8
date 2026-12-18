@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
-import { isTitleConnection, type ConnectionGraphSnapshot, type ConnectionEndpoint } from '../src/protocols/connections.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { isTitleConnection,type ConnectionEndpoint,type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 const source = 'core.test';
 async function setup(title = false) {
   const kernel = new ApplicationKernel([textNodePlugin, createSelectionPlugin(), createConnectionsPlugin(), createGroupsPlugin(), createClipboardPlugin()]);

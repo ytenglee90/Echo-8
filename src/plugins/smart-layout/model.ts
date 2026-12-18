@@ -1,24 +1,11 @@
-import { isRecord, type PluginDefinition } from '../../core/contracts.ts';
-import { SpatialHashIndex } from '../../services/spatial-index.ts';
-import type {
-  ArrangeMode,
-  GridArrangePlan,
-  GridArrangePlanRequest,
-  SmartSnapRequest,
-  SmartSnapResult,
-  SmartResizeSnapRequest,
-  SmartResizeSnapResult,
-  SmartLayoutSettings,
-} from '../../protocols/layout.ts';
-import type {
-  SelectableEntity,
-  SelectionCatalogContribution,
-  SelectionSnapshot,
-} from '../../protocols/selection.ts';
+import { isRecord,type PluginDefinition } from '../../core/contracts.ts';
+import type { ArrangeMode,GridArrangePlanRequest,SmartLayoutSettings,SmartResizeSnapRequest,SmartResizeSnapResult,SmartSnapRequest,SmartSnapResult } from '../../protocols/layout.ts';
+import type { SelectableEntity } from '../../protocols/selection.ts';
 import type { WorldBounds } from '../../protocols/viewport.ts';
-import { defineManifest } from '../manifest.ts';
+import { SpatialHashIndex } from '../../services/spatial-index.ts';
 import { defineOperations } from '../../ui/operation-contributions.ts';
-import { snapDraggedBounds, snapResizedBounds } from './alignment.ts';
+import { defineManifest } from '../manifest.ts';
+import { snapDraggedBounds,snapResizedBounds } from './alignment.ts';
 
 interface SnapEntity extends WorldBounds {
   id: string;
@@ -94,7 +81,7 @@ export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDef
 
       const refreshReferences = async () => {
         const version = ++refreshVersion;
-        const catalogs = await context.capabilities.requestAll<SelectionCatalogContribution>(
+        const catalogs = await context.capabilities.requestAll(
           'selection.entities@1',
         );
         if (version !== refreshVersion) return;
@@ -176,8 +163,8 @@ export function createSmartLayoutPlugin(arrangeGridActions?: unknown): PluginDef
       });
 
       const buildArrangement = async (mode: ArrangeMode, explicitIds?: string[]) => {
-        const nodeIds = explicitIds ?? (await context.capabilities.request<SelectionSnapshot>('selection.read@1')).ids;
-        const plan = await context.capabilities.request<GridArrangePlan>(
+        const nodeIds = explicitIds ?? (await context.capabilities.request('selection.read@1')).ids;
+        const plan = await context.capabilities.request(
           'layout.gridPlan@1',
           { nodeIds, mode } satisfies GridArrangePlanRequest,
         );

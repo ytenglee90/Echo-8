@@ -1,13 +1,13 @@
-import type {PluginContext} from '../../../core/contracts.ts';
-import type {CollaborationCard} from '../../../protocols/ai-collaboration.ts';
-import type {AISkillDescriptor,AISkillResourceReadContribution} from '../../../protocols/ai-skills.ts';
-import {isSkillOutputContract,type SkillOutputContract} from '../../../protocols/skill-output-contract.ts';
-import {assertSkillContractsCompatible} from '../../../protocols/skill-contract-intersection.ts';
-import {isAssistantContextPolicy,type AssistantContextPolicy,type AssistantSourceCategory} from '../../../protocols/assistant-context.ts';
-import {readAISkillCatalog,readAISkillDetails,type ResolvedAISkillDetails} from '../skills-runtime.ts';
-import {skillResourcePath} from '../skill-package-format.ts';
-import {isSkillAcceptanceContract} from '../../../protocols/skill-acceptance.ts';
-import type {SelectedAcceptance} from './acceptance.ts';
+import type { PluginContext } from '../../../core/contracts.ts';
+import type { CollaborationCard } from '../../../protocols/ai-collaboration.ts';
+import type { AISkillDescriptor } from '../../../protocols/ai-skills.ts';
+import { isAssistantContextPolicy,type AssistantContextPolicy,type AssistantSourceCategory } from '../../../protocols/assistant-context.ts';
+import { isSkillAcceptanceContract } from '../../../protocols/skill-acceptance.ts';
+import { assertSkillContractsCompatible } from '../../../protocols/skill-contract-intersection.ts';
+import { isSkillOutputContract,type SkillOutputContract } from '../../../protocols/skill-output-contract.ts';
+import { skillResourcePath } from '../skill-package-format.ts';
+import { readAISkillCatalog,readAISkillDetails,type ResolvedAISkillDetails } from '../skills-runtime.ts';
+import type { SelectedAcceptance } from './acceptance.ts';
 
 export interface AssistantRules {catalog:AISkillDescriptor[];details:Map<string,ResolvedAISkillDetails>;contracts:SkillOutputContract[];policy:AssistantContextPolicy;acceptance:SelectedAcceptance[]}
 export async function readSkillJSONAsset(context:PluginContext,skill:AISkillDescriptor,details:ResolvedAISkillDetails,path:string,signal:AbortSignal):Promise<unknown>{
@@ -16,7 +16,7 @@ export async function readSkillJSONAsset(context:PluginContext,skill:AISkillDesc
   const loaded=details.ruleParts.find(part=>part.path===path);if(loaded)return JSON.parse(loaded.text);
   const pieces:string[]=[];
   for(let start=0;start<resource.length;start+=8192){
-    const length=Math.min(8192,resource.length-start),reads=await context.capabilities.requestAll<AISkillResourceReadContribution>('ai.skills.resourceRead@1',{version:1,id:skill.id,expectedRevision:skill.revision,path,start,length},signal);
+    const length=Math.min(8192,resource.length-start),reads=await context.capabilities.requestAll('ai.skills.resourceRead@1',{version:1,id:skill.id,expectedRevision:skill.revision,path,start,length},signal);
     signal.throwIfAborted();const matches=reads.filter(r=>r.handled&&r.provider===skill.provider&&r.id===skill.id&&r.revision===skill.revision&&r.path===path&&r.start===start&&r.totalCharacters===resource.length&&r.text?.length===length);
     if(matches.length!==1)throw new Error('技能契约已变化或读取不完整：'+path);pieces.push(matches[0]!.text!);
   }

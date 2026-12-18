@@ -1,26 +1,26 @@
-import {assertOutputContract,type SkillOutputContract} from '../../protocols/skill-output-contract.ts';
-import type {PluginContext} from '../../core/contracts.ts';
-import {parseCollaborationJSON} from './collaboration-format.ts';
-import type {AIGenerateResult} from '../../protocols/ai.ts';
-import type {CollaborationCard,CollaborationSource,CollaborationQualityReceipt} from '../../protocols/ai-collaboration.ts';
-import type {AssistantContextReport,AssistantContextPolicy} from '../../protocols/assistant-context.ts';
-import type {AIExecutionKind} from '../../protocols/ai-execution.ts';
-import {runReadOnlyAgent,type AgentOperationGuard} from './agent-utility-tools.ts';
-import {assertAssistantAccessCurrent} from './assistant-access.ts';
-import {assertCollaborationSources} from './collaboration-sources.ts';
-import {assembleAssistantContext,projectContextRequest,finishContextReport} from './engine/context-assembly.ts';
-import {estimateAITokens} from './evidence-boundaries.ts';
-import {isLoopVerdict,type CollaborationLoopVerdict} from '../../protocols/ai-collaboration-loop.ts';
-import {cardResultTool,serializeCardResult,serializeLegacyCardResult} from './engine/result-submission.ts';
-import type {AssistantAttemptLimits} from '../../protocols/assistant-execution-limits.ts';
-import {AIWorkflowBudget} from './workflow-budget.ts';
-import {turnAssembly} from './turn-route.ts';
-import {validSkillBatchRecovery} from './skill-scripts.ts';
-import {combinedAcceptance} from './engine/acceptance.ts';
-import {assertAcceptanceReport} from '../../protocols/skill-acceptance.ts';
-import {AssistantFault} from '../../protocols/assistant-fault.ts';
-import {inheritAgentInputBudget} from './agent-input-budget.ts';
-export {collaborationTextSnapshot,collaborationTextSources,collaborationMemorySources,assertCollaborationSources,readCollaborationSource} from './collaboration-sources.ts';
+import type { PluginContext } from '../../core/contracts.ts';
+import { isLoopVerdict,type CollaborationLoopVerdict } from '../../protocols/ai-collaboration-loop.ts';
+import type { CollaborationCard,CollaborationQualityReceipt,CollaborationSource } from '../../protocols/ai-collaboration.ts';
+import type { AIExecutionKind } from '../../protocols/ai-execution.ts';
+import type { AIGenerateResult } from '../../protocols/ai.ts';
+import type { AssistantContextPolicy,AssistantContextReport } from '../../protocols/assistant-context.ts';
+import type { AssistantAttemptLimits } from '../../protocols/assistant-execution-limits.ts';
+import { AssistantFault } from '../../protocols/assistant-fault.ts';
+import { assertAcceptanceReport } from '../../protocols/skill-acceptance.ts';
+import { assertOutputContract,type SkillOutputContract } from '../../protocols/skill-output-contract.ts';
+import { inheritAgentInputBudget } from './agent-input-budget.ts';
+import { runReadOnlyAgent,type AgentOperationGuard } from './agent-utility-tools.ts';
+import { assertAssistantAccessCurrent } from './assistant-access.ts';
+import { parseCollaborationJSON } from './collaboration-format.ts';
+import { assertCollaborationSources } from './collaboration-sources.ts';
+import { combinedAcceptance } from './engine/acceptance.ts';
+import { assembleAssistantContext,finishContextReport,projectContextRequest } from './engine/context-assembly.ts';
+import { cardResultTool,serializeCardResult,serializeLegacyCardResult } from './engine/result-submission.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { validSkillBatchRecovery } from './skill-scripts.ts';
+import { turnAssembly } from './turn-route.ts';
+import { AIWorkflowBudget } from './workflow-budget.ts';
+export { assertCollaborationSources,collaborationMemorySources,collaborationTextSnapshot,collaborationTextSources,readCollaborationSource } from './collaboration-sources.ts';
 export interface CollaborationGeneration {bodies:string[];result:AIGenerateResult;quality?:CollaborationQualityReceipt;loopVerdict?:CollaborationLoopVerdict}
 export type CollaborationProgress=(kind:AIExecutionKind,status:'running'|'completed',message?:string,resources?:string[])=>Promise<void>;
 function candidateBodies(text:string,card:CollaborationCard):{bodies:string[];loopVerdict?:CollaborationLoopVerdict}{
@@ -55,7 +55,7 @@ export async function generateCollaboration(context:PluginContext,card:Collabora
     if(remaining<0){report.issues.push({code:'recovery-budget',severity:'error',message:'纯计算恢复目录超过当前上下文预算，请增大窗口或拆分任务；未发送模型请求'});finishContextReport(report);await assemblyOptions?.record?.(report,assembled.evidence);throw new Error(report.issues.at(-1)!.message);}
   }
   await assemblyOptions?.record?.(assembled.report,assembled.evidence);
-  const send=generate??(request=>context.capabilities.request<AIGenerateResult>('ai.generate@1',request,signal));
+  const send=generate??(request=>context.capabilities.request('ai.generate@1',request,signal));
   const call:NonNullable<typeof generate>=async request=>{turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);const guarded={...request,dispatchGuard:{version:1 as const,beforeSend:async()=>{turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);await assertCollaborationSources(context,sources,signal);}}};inheritAgentInputBudget(request,guarded);const result=await send(guarded);turnAssembly(prepared).agentBudget?.assertActive(signal);assertAssistantAccessCurrent(context);return result;};
   await progress?.('generate','running');await assertCollaborationSources(context,sources,signal);
   const validateCandidate=(text:string)=>{const candidate=candidateBodies(text,card);for(const raw of candidate.bodies){const body=contractBody(raw,outputContracts);for(const contract of outputContracts)assertOutputContract(body,contract);assertAcceptanceReport(body,combinedAcceptance(assembled.acceptance),[{id:'task',revision:0,text:card.instruction},...turnAssembly(prepared).skillScriptSources??[]],candidate.loopVerdict);}};

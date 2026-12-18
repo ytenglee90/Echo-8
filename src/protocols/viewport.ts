@@ -1,4 +1,4 @@
-import type { CameraState, CanvasViewportCenter } from './canvas.ts';
+import type { CameraState,CanvasViewportCenter } from './canvas.ts';
 
 export interface WorldBounds {
   x: number;

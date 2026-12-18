@@ -1,12 +1,12 @@
-import type {SkillBatchCheckpoint} from './skill-batch-recovery.ts';
-import {isAssistantFailure} from './assistant-fault.ts';
-import {isAssistantEnginePlan} from './assistant-card-engine.ts';
-import {isRecord} from '../core/contracts.ts';
-import {assertCollaborationLoopRun,isLoopVerdict,type CollaborationLoopVerdict} from './ai-collaboration-loop.ts';
-import {type AIExecutionProgress,AI_EXECUTION_KINDS} from './ai-execution.ts';
-import type {CollaborationSource,CollaborationTaskKey,CollaborationQualityReceipt,CollaborationRun} from './ai-collaboration.ts';
-import {isAssistantAttemptLimits,type AssistantAttemptLimits} from './assistant-execution-limits.ts';
-import {isWorkflowProgressPolicy,type WorkflowProgressPolicy} from './workflow-progress.ts';
+import { isRecord } from '../core/contracts.ts';
+import { assertCollaborationLoopRun,isLoopVerdict,type CollaborationLoopVerdict } from './ai-collaboration-loop.ts';
+import type { CollaborationQualityReceipt,CollaborationRun,CollaborationSource,CollaborationTaskKey } from './ai-collaboration.ts';
+import { AI_EXECUTION_KINDS,type AIExecutionProgress } from './ai-execution.ts';
+import { isAssistantEnginePlan } from './assistant-card-engine.ts';
+import { isAssistantAttemptLimits,type AssistantAttemptLimits } from './assistant-execution-limits.ts';
+import { isAssistantFailure } from './assistant-fault.ts';
+import type { SkillBatchCheckpoint } from './skill-batch-recovery.ts';
+import { isWorkflowProgressPolicy,type WorkflowProgressPolicy } from './workflow-progress.ts';
 export interface CollaborationExecutionPolicy {version:1;maxRequests:number;maxTokens:number;maxRetries:number;attemptLimits?:AssistantAttemptLimits;progressPolicy?:WorkflowProgressPolicy}
 export const DEFAULT_COLLABORATION_POLICY:CollaborationExecutionPolicy={version:1,maxRequests:120,maxTokens:300000,maxRetries:2};
 export function isCollaborationPolicy(v:unknown):v is CollaborationExecutionPolicy{return isRecord(v)&&v.version===1&&Number.isInteger(v.maxRequests)&&Number(v.maxRequests)>=1&&Number(v.maxRequests)<=2000&&Number.isInteger(v.maxTokens)&&Number(v.maxTokens)>=1000&&Number(v.maxTokens)<=20000000&&Number.isInteger(v.maxRetries)&&Number(v.maxRetries)>=0&&Number(v.maxRetries)<=10&&(v.attemptLimits===undefined||isAssistantAttemptLimits(v.attemptLimits))&&(v.progressPolicy===undefined||isWorkflowProgressPolicy(v.progressPolicy))&&Object.keys(v).every(k=>['version','maxRequests','maxTokens','maxRetries','attemptLimits','progressPolicy'].includes(k));}
@@ -14,7 +14,7 @@ export interface CollaborationDefinition {version:1;policy:CollaborationExecutio
 export interface CollaborationLease {version:1;id:string;started:boolean;retries:number}
 export interface CollaborationStale {version:1;reason:string;sourceIds:string[];at:number}
 export interface CollaborationDelivery {version:1;held?:boolean;attempt:string;chunks:string[][];provider:string;model:string;quality?:CollaborationQualityReceipt;loopVerdict?:CollaborationLoopVerdict}
-export interface CollaborationLedger {version:1;runId:string;policy:CollaborationExecutionPolicy;requests:number;usedTokens:number;reservedTokens:number;pending:string[];traceCount:number;hold?:'budget'|'history'|'recovery'|'stale';legacy?:boolean}
+export interface CollaborationLedger {version:1;runId:string;policy:CollaborationExecutionPolicy;requests:number;usedTokens:number;reservedTokens:number;pending:string[];traceCount:number;hold?:'budget'|'history'|'recovery'|'stale'}
 export interface CollaborationRequestReceipt extends CollaborationTaskKey {version:1;id:string;leaseId:string;purpose:string;reserved:number;status:'reserved'|'completed'|'unknown';tokens?:number;estimated?:boolean;provider?:string;model?:string;startedAt:number}
 export interface CollaborationRequestSettlement {runId:string;requestId:string;tokens?:number;estimated?:boolean;provider?:string;model?:string}
 /** Runtime-only document identity fences receipts from a replaced book, even with identical run IDs. */

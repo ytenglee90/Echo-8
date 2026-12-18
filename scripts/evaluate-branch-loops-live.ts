@@ -32,7 +32,7 @@ const dispatch=<T=unknown>(type:string,payload?:unknown)=>kernel.router.dispatch
 const save=async(name:string,value:string|Uint8Array)=>{assert(typeof value!=='string'||!secret||!value.includes(secret));await writeFile(join(directory,name),value);};
 const stop=async()=>{for(const p of kernel.plugins.list().reverse())if(p.status==='active')await kernel.plugins.stop(p.id);};
 const body=async(source:CollaborationSource)=>{assert(source.length<=100000);const parts=[];for(let start=0;start<source.length;start+=8192)parts.push((await kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:source.id,start,length:Math.min(8192,source.length-start)})).text);return parts.join('');};
-const book=async(name:string)=>{const source=await ask<ProjectSource>('system.project.source');assert(!secret||!JSON.stringify(source.document).includes(secret));const blob=await serializeProject({...source,history:{undo:[],redo:[]}});await save(name,new Uint8Array(await blob.arrayBuffer()));return blob;};
+const book=async(name:string)=>{const source=await ask<ProjectSource>('system.project.source');assert(!secret||!JSON.stringify(source.document).includes(secret));const blob=await serializeProject({...source});await save(name,new Uint8Array(await blob.arrayBuffer()));return blob;};
 async function configure(){assert(profile);await dispatch('aiProvider.profile.save',profile);await dispatch('aiProvider.setSessionKey',{profileId:profile.id,apiKey:secret});}
 const policy=()=>ask<CollaborationPolicyView>('ai.collaboration.policy@1');
 try{

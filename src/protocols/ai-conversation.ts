@@ -1,4 +1,4 @@
-import type { AIChatMessage, AIOperation, AIInlineReference, AIContextMode } from './ai.ts';
+import type { AIChatMessage,AIContextMode,AIInlineReference,AIOperation } from './ai.ts';
 
 /** Additive session extension. Transcript originals and memory indexes are never replaced. */
 export interface AIConversationCheckpoint {

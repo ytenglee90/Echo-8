@@ -13,7 +13,6 @@
 | 全量单元测试 | 1,097/1,097 通过 | `unit.log` |
 | 新增小地图契约与兼容检查 | 6/6 通过 | `targeted.log` |
 | Chromium 新增端到端用例 | 通过 | `targeted-hosted-final.log` |
-| WebKit 助手胶囊及原有小地图定向回归 | 托管 6/6、最终 file:// 1/1 通过 | `webkit-hosted.log`、`webkit-portable.log` |
 | 2,000 节点、1,600 连线、两千万字符浏览器压力检查 | 通过 | `performance.log` |
 | 单 HTML 构建 | 通过 | `build-portable.log` |
 | Chromium 托管全量 | 359/359 通过 | `hosted.log` |
@@ -23,7 +22,6 @@
 
 初次新增外观检查将像素对齐后的卡片高度误作严格 96 世界单位，已依据既有像素对齐协议改为最多 2.5 世界单位的渲染误差（40% 下的一个物理像素），半高圆角关系仍严格核对。初轮失败证据保留。
 
-Firefox 最小探针仍在新建空白页面、未加载应用时报告 `Cannot read properties of undefined (reading '_page')`，见 `firefox-probe.log`；本次未宣称 Firefox 通过，也未重跑上轮全部兼容套件。
 
 本轮未部署；`artifacts/Echo-8.html` 只由正式源码构建。
 
