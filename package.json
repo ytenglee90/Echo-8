@@ -21,7 +21,7 @@
     "typecheck": "tsc --noEmit && node tools/architecture-goals.mjs stage-typecheck",
     "test": "pnpm run test:engineering && node --experimental-strip-types --test --test-reporter=./tools/architecture-unit-reporter.mjs tests/*.test.ts && node --experimental-strip-types scripts/check-registrations.mjs && node tools/architecture-goals.mjs stage-test",
     "test:engineering": "pnpm run test:governance && node --experimental-strip-types tools/echo8-catalog.mjs && node tools/check-project-knowledge.mjs && node --test tools/project-knowledge.test.mjs && pnpm run test:architecture",
-    "test:architecture": "node tools/architecture-goals.mjs check",
+    "test:architecture": "node --experimental-strip-types tools/architecture-goals.mjs check",
     "test:architecture:report": "node tools/architecture-goals.mjs report",
     "architecture:impact": "node tools/architecture-impact.mjs",
     "verify:current": "node tools/verify-current.mjs",
