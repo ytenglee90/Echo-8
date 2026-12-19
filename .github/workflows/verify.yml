@@ -27,8 +27,10 @@ jobs:
       - name: Start display for native Chromium windows
         run: |
           Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > "$RUNNER_TEMP/echo8-xvfb.log" 2>&1 &
+          display_pid=$!
           for display_attempt in $(seq 1 50); do
-            if DISPLAY=:99 xdpyinfo > /dev/null 2>&1; then
+            if kill -0 "$display_pid" 2>/dev/null && test -S /tmp/.X11-unix/X99; then
+              echo "Chromium display :99 is ready"
               exit 0
             fi
             sleep 0.1
