@@ -1,14 +1,13 @@
-import type {PluginContext} from '../../../core/contracts.ts';
-import type {CollaborationTask,CollaborationRun,CollaborationSource} from '../../../protocols/ai-collaboration.ts';
-import {collaborationLoopsContaining} from '../../../protocols/ai-collaboration-loop.ts';
-import type {ContentSummary} from '../../../protocols/content.ts';
-import {collaborationTextSnapshot} from '../collaboration-sources.ts';
-import {sourceMatches} from '../collaboration-integrity.ts';
+import type { PluginContext } from '../../../core/contracts.ts';
+import { collaborationLoopsContaining } from '../../../protocols/ai-collaboration-loop.ts';
+import type { CollaborationRun,CollaborationSource,CollaborationTask } from '../../../protocols/ai-collaboration.ts';
+import { sourceMatches } from '../collaboration-integrity.ts';
+import { collaborationTextSnapshot } from '../collaboration-sources.ts';
 
 /** Retain changed or already assembled own-output references; never duplicate their bodies. */
 export async function revisedTaskOutputs(context:PluginContext,task:CollaborationTask){
  const ids=[...new Set([...task.outputs,...task.previousOutputs?.sources??[]].map(o=>o.id))];if(!ids.length)return [];
- const current=(await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:ids})).map(collaborationTextSnapshot);
+ const current=(await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:ids})).map(collaborationTextSnapshot);
  // Only explicit retry/rerun commands call this helper. A fresh edit of retained own work is intentional.
  // Keep missing references so ordinary source validation reports the missing draft instead of dropping it.
  if(task.previousOutputs)task.previousOutputs.sources=task.previousOutputs.sources.map(source=>current.find(s=>s.id===source.id)??source);

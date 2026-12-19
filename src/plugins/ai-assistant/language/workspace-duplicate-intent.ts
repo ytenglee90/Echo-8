@@ -1,5 +1,5 @@
-import type { CatalogIntent } from './workspace-catalog-intent.ts';
 import { readWorkspaceSelectionReference } from '../../../services/workspace-selection-reference.ts';
+import type { CatalogIntent } from './workspace-catalog-intent.ts';
 
 const side = '(右(?:边|侧|方)|左(?:边|侧|方)|上(?:边|侧|方)|下(?:边|侧|方))';
 const keep = '(?:[,，]\\s*(?:原(?:件|对象)保留|保留原(?:来的)?(?:对象|件|卡片?)|不(?:要)?(?:移动|改动)原(?:来的)?(?:对象|件|卡片?)))?';

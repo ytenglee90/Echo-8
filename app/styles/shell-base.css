@@ -1,12 +1,6 @@
-/* Original shell and toolbar foundations. */
+/* Shared shell sizing, toolbar controls and branding. */
 .application-shell {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) minmax(338px, max-content);
-  grid-template-rows: 64px minmax(0, 1fr) 30px;
-  grid-template-areas:
-    "top top top"
-    "left canvas right"
-    "status status status";
   width: 100vw;
   height: 100vh;
   background: var(--surface);
@@ -16,21 +10,14 @@
   grid-area: top;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
   align-items: center;
-  gap: 18px;
-  padding: 0 18px;
   border-bottom: 1px solid var(--border);
-  background: var(--toolbar);
-  backdrop-filter: blur(18px);
 }
 
-.primary-actions,
-.editor-title-row,
-.format-strip,
-.plugin-row {
+.primary-actions {
   display: flex;
   align-items: center;
+  overscroll-behavior-x: contain;
 }
 
 .boot-mark {
@@ -48,18 +35,6 @@
   height: auto;
   aspect-ratio: 594 / 263;
 }
-
-.primary-actions {
-  justify-content: flex-start;
-  gap: 6px;
-  min-width: 0;
-  max-width: calc(100vw - 450px);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.primary-actions::-webkit-scrollbar { display: none; }
 
 .selection-actions {
   flex: 0 0 auto;
@@ -79,19 +54,10 @@
 }
 
 .selection-actions button {
-  flex: 0 0 auto;
-  min-height: 30px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-soft);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  cursor: pointer;
 }
-
-.selection-actions button:hover { background: var(--accent-soft); }
 
 .clipboard-actions {
   flex: 0 0 auto;
@@ -102,19 +68,10 @@
 }
 
 .clipboard-actions button {
-  flex: 0 0 auto;
-  min-height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-soft);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  cursor: pointer;
 }
-
-.clipboard-actions button:hover { background: var(--accent-soft); }
 
 .toolbar-button,
 .primary-button,

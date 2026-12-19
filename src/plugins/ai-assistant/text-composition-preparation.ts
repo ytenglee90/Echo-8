@@ -1,14 +1,14 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIInlineReference, AIPreparedSource, AISessionRecord } from '../../protocols/ai.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import type { AIContextSource,AIInlineReference,AIPreparedSource,AISessionRecord } from '../../protocols/ai.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
 import { naturalName } from '../../services/natural-canvas-rules.ts';
-import { readCanvasDraftEvidence, readContextSource } from './context-source-reader.ts';
-import { nativeConversation } from './request-evidence.ts';
+import { prepareCardRestructure,type RestructureBinding } from './card-restructure.ts';
+import { readCanvasDraftEvidence,readContextSource } from './context-source-reader.ts';
 import { operationLabel } from './operations.ts';
-import { prepareCardRestructure, type RestructureBinding } from './card-restructure.ts';
-import { sessionTranscriptSourceId } from './transcript-storage.ts';
-import { isUsableGeneratedBody, type TextCompositionTask } from './text-composition.ts';
+import { nativeConversation } from './request-evidence.ts';
 import type { FieldTarget } from './structured-fields.ts';
+import { isUsableGeneratedBody,type TextCompositionTask } from './text-composition.ts';
+import { sessionTranscriptSourceId } from './transcript-storage.ts';
 
 export async function prepareTextComposition(context: PluginContext, task: TextCompositionTask, catalog: AIContextSource[],
   refs: AIInlineReference[], session: AISessionRecord, selectionAtSend: string[] | undefined,
@@ -18,7 +18,7 @@ export async function prepareTextComposition(context: PluginContext, task: TextC
   if (!task.sourceIds && task.sourceNames.length) {
     const names = task.sourceNames;
     if (names.length === 1 && /^(?:选中(?:的)?(?:节点|卡片|卡)|当前选中(?:的)?(?:节点|卡片|卡)|这张(?:节点|卡片|卡))$/u.test(names[0]!)) {
-      const current = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+      const current = await context.capabilities.request('selection.read@1', undefined, signal);
       ids = selectionAtSend ?? current.ids;
       if (ids.length !== 1 || current.ids.length !== ids.length || current.ids.some((id, i) => id !== ids[i])) return { clarify: '请先选中唯一的来源节点；发送后的选区变化时需要重新发送。' };
     } else for (const name of names) {

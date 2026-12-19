@@ -1,21 +1,20 @@
 'use client';
-import {inspectSkillCompatibility} from './skill-import-adapter.ts';
-import {legacyCheckSkill} from './engine/legacy-check.ts';
-import {useCallback,useEffect,useRef,useState} from 'react';
-import type {ViewClient} from '../../core/contracts.ts';
-import type {AIAgentMode,AIAgentOptionsView,AIAssistantTaskSettings,AIToolsAccess} from '../../protocols/ai-agent.ts';
-import type {AISkillDescriptor,AISkillExport,AISkillDraft,AISkillCompatibility} from '../../protocols/ai-skills.ts';
-import {IconButton} from '../../ui/Icon.tsx';
-import {BUILTIN_SKILL_IDS} from './builtin-skills.ts';
-import {parseStandardSkill} from './skill-package-format.ts';
-import {createStandardSkillBundle,ensureSkillLayout,type SkillBundleDraft} from './skill-bundle-layout.ts';
-import {readSkillImport,skillExportArtifact} from './skill-file-import.ts';
-import {AISkillBundleEditor} from './AISkillBundleEditor.tsx';
-import {AIAssistantConnectionsView} from './AIAssistantConnectionsView.tsx';
-import {AIAssistantTaskFields} from './AIAssistantTaskFields.tsx';
-import {AICollaborationPolicyFields} from './AICollaborationExecutionView.tsx';
-import {AIAssistantMemorySettings} from './AIAssistantMemorySettings.tsx';
-import {AIExecutionProcess} from './AIExecutionProcess.tsx';
+import { useCallback,useEffect,useRef,useState } from 'react';
+import type { ViewClient } from '../../core/contracts.ts';
+import type { AIAgentMode,AIAgentOptionsView,AIAssistantTaskSettings,AIToolsAccess } from '../../protocols/ai-agent.ts';
+import type { AISkillCompatibility,AISkillDescriptor,AISkillExport } from '../../protocols/ai-skills.ts';
+import { IconButton } from '../../ui/Icon.tsx';
+import { AIAssistantConnectionsView } from './AIAssistantConnectionsView.tsx';
+import { AIAssistantMemorySettings } from './AIAssistantMemorySettings.tsx';
+import { AIAssistantTaskFields } from './AIAssistantTaskFields.tsx';
+import { AICollaborationPolicyFields } from './AICollaborationExecutionView.tsx';
+import { AIExecutionProcess } from './AIExecutionProcess.tsx';
+import { AISkillBundleEditor } from './AISkillBundleEditor.tsx';
+import { BUILTIN_SKILL_IDS } from './builtin-skills.ts';
+import { createStandardSkillBundle,ensureSkillLayout,type SkillBundleDraft } from './skill-bundle-layout.ts';
+import { readSkillImport,skillExportArtifact } from './skill-file-import.ts';
+import { inspectSkillCompatibility } from './skill-import-adapter.ts';
+import { parseStandardSkill } from './skill-package-format.ts';
 
 interface Editor {key:string;draft:SkillBundleDraft;dirty:boolean}
 const order=new Map(BUILTIN_SKILL_IDS.map((id,index)=>[id,index]));
@@ -31,8 +30,8 @@ export function AIAgentOptionsDialog({client}:{client:ViewClient}) {
   const remember=useCallback((value:Editor|undefined)=>{editorMemory.current=value;setEditor(value);},[]);
   useEffect(()=>()=>{const latest=editorMemory.current;if(latest?.dirty)void client.dispatch('ai.skills.draft.save@1',{key:latest.key,draft:latest.draft}).catch(()=>undefined);},[client]);
   const fileInput=useRef<HTMLInputElement>(null),downloadLink=useRef<HTMLAnchorElement>(null);
-  useEffect(()=>{let alive=true,sequence=0;const refresh=()=>{const id=++sequence;void client.ask<AIAgentOptionsView|undefined>('ai.agent.options@1').then(next=>{if(!alive||id!==sequence)return;const latest=editorMemory.current;if(!next&&latest?.dirty)void client.dispatch('ai.skills.draft.save@1',{key:latest.key,draft:latest.draft}).catch(e=>setError(message(e)));setState(next);if(next?.assistantId!==opened.current){opened.current=next?.assistantId;setCompatibility(undefined);remember(undefined);setError('');setNotice('');setTab(next?.section??'skills');setMode(next?.mode??'auto');setSkills(next?.skillIds??[]);const graph=next?.collaboration?.graph,card=graph?.cards.find(c=>c.sessionId===next?.sessionId);setTask(card);setConcurrency(graph?.concurrency??2);setDownstream(card?graph!.cards.filter(c=>c.upstreamIds.includes(card.id)).map(c=>c.id):[]);baseline.current={session:next?.sessionRevision??0,graph:graph?.revision??0};}else if(next)setSkills(previous=>previous.filter(id=>next.skills.some(s=>s.id===id)));}).catch(e=>{if(alive)setError(message(e));});};refresh();const stop=client.subscribeSignal('ai.agent.options.changed@1',refresh);return()=>{alive=false;stop();};},[client,remember]);
-  useEffect(()=>{if(!state?.sessionId)return;let alive=true,sequence=0;const sessionId=state.sessionId;const refresh=()=>{const id=++sequence;void client.ask<AIToolsAccess>('ai.agent.toolsAccess@1',{sessionId}).then(value=>{if(alive&&sequence===id)setAccess({...value,sessionId});}).catch(e=>{if(alive)setError(message(e));});};refresh();const stop=client.subscribeSignal('ai.toolsAccess.changed@1',refresh);return()=>{alive=false;stop();};},[client,state?.sessionId]);
+  useEffect(()=>{let alive=true,sequence=0;const refresh=()=>{const id=++sequence;void client.ask('ai.agent.options@1').then(next=>{if(!alive||id!==sequence)return;const latest=editorMemory.current;if(!next&&latest?.dirty)void client.dispatch('ai.skills.draft.save@1',{key:latest.key,draft:latest.draft}).catch(e=>setError(message(e)));setState(next);if(next?.assistantId!==opened.current){opened.current=next?.assistantId;setCompatibility(undefined);remember(undefined);setError('');setNotice('');setTab(next?.section??'skills');setMode(next?.mode??'auto');setSkills(next?.skillIds??[]);const graph=next?.collaboration?.graph,card=graph?.cards.find(c=>c.sessionId===next?.sessionId);setTask(card);setConcurrency(graph?.concurrency??2);setDownstream(card?graph!.cards.filter(c=>c.upstreamIds.includes(card.id)).map(c=>c.id):[]);baseline.current={session:next?.sessionRevision??0,graph:graph?.revision??0};}else if(next)setSkills(previous=>previous.filter(id=>next.skills.some(s=>s.id===id)));}).catch(e=>{if(alive)setError(message(e));});};refresh();const stop=client.subscribeSignal('ai.agent.options.changed@1',refresh);return()=>{alive=false;stop();};},[client,remember]);
+  useEffect(()=>{if(!state?.sessionId)return;let alive=true,sequence=0;const sessionId=state.sessionId;const refresh=()=>{const id=++sequence;void client.ask('ai.agent.toolsAccess@1',{sessionId}).then(value=>{if(alive&&sequence===id)setAccess({...value,sessionId});}).catch(e=>{if(alive)setError(message(e));});};refresh();const stop=client.subscribeSignal('ai.toolsAccess.changed@1',refresh);return()=>{alive=false;stop();};},[client,state?.sessionId]);
   useEffect(()=>{if(!download)return;downloadLink.current?.click();return()=>URL.revokeObjectURL(download.url);},[download]);
   if(!state)return null;
   const access=storedAccess?.sessionId===state.sessionId?storedAccess:undefined;
@@ -43,12 +42,12 @@ export function AIAgentOptionsDialog({client}:{client:ViewClient}) {
   const leaveEditor=()=>run(async()=>{await saveDraft();remember(undefined);setCompatibility(undefined);setNotice('');});
   const close=()=>run(async()=>{await saveDraft();await client.dispatch('ai.agent.options.close@1');});
   const persist=async()=>{if(!(await client.dispatch('ai.skills.persistPersonal@1')).saved)throw new Error('本机技能库不可写，草稿已保留，请重试保存');};
-  const restore=async(key:string,draft:SkillBundleDraft)=>{setNotice('');const saved=await client.ask<AISkillDraft|undefined>('ai.skills.draft@1',{key});pending.current=undefined;remember({key,draft:saved??draft,dirty:!!saved});if(saved)setNotice('已恢复未保存草稿；保存时会核对技能修订。');};
+  const restore=async(key:string,draft:SkillBundleDraft)=>{setNotice('');const saved=await client.ask('ai.skills.draft@1',{key});pending.current=undefined;remember({key,draft:saved??draft,dirty:!!saved});if(saved)setNotice('已恢复未保存草稿；保存时会核对技能修订。');};
   const openSkill=(skill:AISkillDescriptor)=>run(async()=>{const bundle=await client.dispatch('ai.skills.export@1',{version:1,id:skill.id,expectedRevision:skill.revision});setCompatibility(inspectSkillCompatibility({markdown:bundle.markdown,files:bundle.files??[]}));await restore(skill.id,{id:skill.id,expectedRevision:skill.revision,markdown:bundle.markdown,files:bundle.files??[]});});
   const newSkill=()=>run(async()=>{setCompatibility(undefined);await restore('new-skill',createStandardSkillBundle('skill-'+crypto.randomUUID().slice(0,8),'新技能','说明这个技能负责什么，以及什么时候使用。'));});
   const exportSkills=(items:AISkillDescriptor[])=>run(async()=>{if(!items.length)throw new Error('先选择要导出的技能');const packages:AISkillExport[]=[];for(const skill of items)packages.push(await client.dispatch('ai.skills.export@1',{version:1,id:skill.id,expectedRevision:skill.revision}));const artifact=skillExportArtifact(packages);setDownload({url:URL.createObjectURL(artifact.blob),filename:artifact.filename});});
   const importFiles=(files:File[])=>run(async()=>{const input=await readSkillImport(files,false),parsed=parseStandardSkill(input.markdown);if(BUILTIN_SKILL_IDS.includes(parsed.id)||BUILTIN_SKILL_IDS.includes('builtin/'+parsed.id))throw new Error('导入技能不能覆盖内置标识，请在源文件中更改 name');const previous=state.skills.find(s=>s.id===parsed.id);await client.dispatch('ai.skills.saveBundle@1',{version:1,...ensureSkillLayout({...input,files:input.files??[]}),...previous?{id:previous.id,expectedRevision:previous.revision}:{}});await persist();setCompatibility(inspectSkillCompatibility(input));setNotice('技能已导入。');});
-  const saveSkill=()=>run(async()=>{if(!editor)return;await saveDraft();const updated=pending.current??await client.dispatch('ai.skills.saveBundle@1',{version:1,...editor.draft});pending.current=updated;remember({...editor,draft:{...editor.draft,id:updated.id,expectedRevision:updated.revision}});await persist();await client.dispatch('ai.skills.draft.save@1',{key:editor.key,draft:null});if(!editor.draft.id&&skills.length<3)setSkills(previous=>[...previous,updated.id]);pending.current=undefined;setCompatibility(inspectSkillCompatibility(editor.draft));remember(undefined);if(editor.key.startsWith('legacy-check/'))setTask(previous=>previous?{...previous,legacyCheck:undefined}:previous);setNotice('技能已保存。');});
+  const saveSkill=()=>run(async()=>{if(!editor)return;await saveDraft();const updated=pending.current??await client.dispatch('ai.skills.saveBundle@1',{version:1,...editor.draft});pending.current=updated;remember({...editor,draft:{...editor.draft,id:updated.id,expectedRevision:updated.revision}});await persist();await client.dispatch('ai.skills.draft.save@1',{key:editor.key,draft:null});if(!editor.draft.id&&skills.length<3)setSkills(previous=>[...previous,updated.id]);pending.current=undefined;setCompatibility(inspectSkillCompatibility(editor.draft));remember(undefined);setNotice('技能已保存。');});
   const saveSettings=()=>run(async()=>{if(!access)throw new Error('正在读取自动操作与交接设置，请稍后重试');await client.dispatch('ai.agent.options.update@2',{version:2,assistantId:state.assistantId,name:state.name??'AI 当前对话',mode,skillIds:skills,expectedSessionRevision:baseline.current.session,expectedGraphRevision:baseline.current.graph,concurrency,task:task?{...task,autoPublish:access.enabled}:task,downstreamIds:downstream});});
   return <div className="confirmation-dialog-backdrop" onPointerDown={()=>{if(!busy){if(editor)leaveEditor();else close();}}}><section className="confirmation-dialog ai-agent-options" role="dialog" aria-modal="true" aria-labelledby="ai-agent-options-title" onPointerDown={e=>e.stopPropagation()}>
     <header><div className="confirmation-dialog-copy"><strong id="ai-agent-options-title">{editor?'编辑技能':'助手设置'}</strong><p>{editor?'按标准 Skill 目录编辑规则、参考资料、脚本和资源。':tab==='process'?'查看当前进度与下一步操作。':'在对话中安排任务，用画布连线接入资料。'}</p></div><IconButton icon="close" label={editor?'关闭技能编辑':'关闭助手设置'} disabled={busy} onClick={editor?leaveEditor:close}/></header>
@@ -67,9 +66,6 @@ export function AIAgentOptionsDialog({client}:{client:ViewClient}) {
           <div className="ai-tools-toggle"><div><strong>自动操作与交接</strong><small>开启后允许 AI 按对话搭建和操作流程。聊天或卡片启动的流程会自动交接；关闭此开关仅撤销自主工具权限。</small></div><button type="button" role="switch" aria-label="自动操作与交接" aria-checked={access?.enabled??false} disabled={busy||!access||!state.sessionId||!!active&&!access.enabled} onClick={()=>run(async()=>{const enabled=!access!.enabled,result=await client.dispatch('ai.agent.toolsAccess.update@2',{sessionId:state.sessionId!,enabled,expectedAccessRevision:access!.revision,expectedGraphRevision:baseline.current.graph});setAccess({...result.access,sessionId:state.sessionId!});setTask(previous=>previous?{...previous,autoPublish:enabled}:previous);baseline.current.graph=result.graphRevision;})}>{access?.enabled?'已开启':'已关闭'}</button></div>
             {task&&graph&&<fieldset className="ai-settings-fields" disabled={active}><AIAssistantTaskFields client={client} task={task} onChange={setTask} graph={graph} cardId={graph.cards.find(card=>card.sessionId===state.sessionId)?.id}/></fieldset>}
           </section>
-          {task?.legacyCheck&&<details className="ai-collaboration-advanced ai-assistant-more"><summary>更多设置</summary><fieldset className="ai-settings-fields" disabled={active}>
-            {task?.legacyCheck&&<div className="ai-field-help"><p>旧交接检查已归档，不再自动审校。原规则可转换为普通技能，保存并选择后生效。</p><button type="button" onClick={()=>run(async()=>{await restore('legacy-check/'+state.sessionId?.replace(/[^a-zA-Z0-9._-]/gu,'-'),legacyCheckSkill(task.legacyCheck!,(state.name??'内容')+'检查','content-check-'+crypto.randomUUID().slice(0,8)));})}>转换旧检查为技能草稿</button><button type="button" onClick={()=>setTask(previous=>previous?{...previous,legacyCheck:undefined}:previous)}>不再使用旧检查</button></div>}
-          </fieldset></details>}
         </fieldset>{active&&<p role="status">执行期间可关闭自动操作与交接；其他设置在结束后修改。</p>}
       </>:tab==='memory'?<AIAssistantMemorySettings client={client} assistantId={state.assistantId}/>:<>{state.sessionId&&<AIExecutionProcess client={client} sessionId={state.sessionId}/>}<details className="ai-collaboration-advanced"><summary>执行设置</summary><label className="ai-field"><span>协作并发上限</span><select disabled={busy||active} aria-label="协作并发上限" value={concurrency} onChange={e=>setConcurrency(Number(e.target.value))}>{Array.from({length:8},(_,i)=><option key={i} value={i+1}>{i+1} 位助手</option>)}</select></label><button type="button" disabled={busy||active} onClick={saveSettings}>保存并发设置</button><AICollaborationPolicyFields client={client}/></details></>}
       </form>

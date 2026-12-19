@@ -1,14 +1,14 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type { AISessionRecord } from '../../protocols/ai.ts';
+import type { CanvasControlReceipt } from '../../protocols/canvas-control.ts';
 import { readContextSource } from './context-source-reader.ts';
+import { isCapabilityUnavailable } from './runtime-errors.ts';
+import { structuredFieldTask } from './structured-fields.ts';
 import { sessionTranscriptSourceId } from './transcript-storage.ts';
 import { classifyAITurn } from './turn-route.ts';
-import { structuredFieldTask } from './structured-fields.ts';
-import { isCapabilityUnavailable } from './runtime-errors.ts';
-import type { CanvasControlReceipt, CanvasControlTaskState } from '../../protocols/canvas-control.ts';
 
 export function readCanvasReceipt(context: PluginContext, sessionId: string, signal: AbortSignal, match?: { preparationId?: string; goal?: string }) {
-  return context.capabilities.request<CanvasControlReceipt | undefined>('canvasControl.receipt@1', { sessionId, ...match }, signal)
+  return context.capabilities.request('canvasControl.receipt@1', { sessionId, ...match }, signal)
     .catch(error => { if (!isCapabilityUnavailable(error, 'canvasControl.receipt@1')) throw error; return undefined; });
 }
 
@@ -30,7 +30,7 @@ export function isCanvasFailureFollowup(prompt: string): boolean {
 }
 
 export async function checkCanvasRecovery(context: PluginContext, sessionId: string, prompt: string, signal: AbortSignal): Promise<string | undefined> {
-  const state = await context.capabilities.request<CanvasControlTaskState>('canvasControl.taskState@1', { sessionId }, signal)
+  const state = await context.capabilities.request('canvasControl.taskState@1', { sessionId }, signal)
     .catch(error => { if (!isCapabilityUnavailable(error, 'canvasControl.taskState@1')) throw error; });
   const plan = state?.plans.findLast(item => item.goal === prompt);
   if (plan?.status === 'applied') return `上次的 ${plan.actionCount} 项操作已经在画布上应用。可以在画布控制里核对对象。`;

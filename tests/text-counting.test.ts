@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  countGraphemes,
-  countNonWhitespaceGraphemes,
-  countWritingUnits,
-  StreamingGraphemeCounter,
-  updateWritingUnitCount,
+countGraphemes,
+countNonWhitespaceGraphemes,
+countWritingUnits,
+StreamingGraphemeCounter,
+updateWritingUnitCount,
 } from '../src/services/text-metrics.ts';
 
 test('one Unicode character definition is shared by whole text and chunked text', () => {

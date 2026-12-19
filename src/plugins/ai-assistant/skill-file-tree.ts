@@ -1,6 +1,6 @@
-import type {AISkillFile} from '../../protocols/ai-skills.ts';
-import {parseStandardSkill} from './skill-package-format.ts';
-import {SKILL_SECTIONS,type SkillBundle} from './skill-bundle-layout.ts';
+import type { AISkillFile } from '../../protocols/ai-skills.ts';
+import { SKILL_SECTIONS,type SkillBundle } from './skill-bundle-layout.ts';
+import { parseStandardSkill } from './skill-package-format.ts';
 
 export interface SkillFileTreeNode {path:string;name:string;children:SkillFileTreeNode[];file?:AISkillFile}
 export const STANDARD_SKILL_DIRECTORIES=['references','scripts','assets'] as const;

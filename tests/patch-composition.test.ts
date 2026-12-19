@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import type { PatchOperation } from '../src/core/contracts.ts';
 import { HistoryService } from '../src/core/history.ts';
 import { composePatchPairs } from '../src/core/patch-composition.ts';

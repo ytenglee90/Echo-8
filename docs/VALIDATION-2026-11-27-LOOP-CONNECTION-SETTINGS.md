@@ -16,11 +16,8 @@
 | 全量单元 | 1083/1083 | artifacts/loop-list-unit.log |
 | Chromium 托管全量 | 358/358 | artifacts/loop-list-full-hosted.log |
 | 最终单 HTML Chromium file:// 全量 | 147/147 | artifacts/loop-list-full-portable.log |
-| WebKit 托管循环定向 | 6/6 | artifacts/loop-list-webkit-hosted.log |
-| WebKit file:// 循环定向 | 6/6 | artifacts/loop-list-webkit-file.log |
 | 列表截图与定位复核 | 1/1 | artifacts/loop-list-visual-final.log |
 
-Firefox 在创建页面前发生 `browserContext.newPage: Cannot read properties of undefined (reading '_page')`。这是浏览器运行时故障，未取得产品兼容性结论；日志 `artifacts/loop-list-firefox.log`。
 
 定向内核检查验证每个被拒绝的添加动作后，连接图、AI 图及历史数量均不变；包含普通线的批量也整体回滚。旧循环路由通过旧文件夹具导入，验证移动、删除两侧线段、解除中转点、控制属性、重连、保存恢复及插件热停用后的撤销。浏览器验证列表两向内容、计数、轮数、共用列表边框、定位选择、禁用工具栏、右键无副作用，以及原有居中、反向高度、分支汇合与共同验收执行。
 

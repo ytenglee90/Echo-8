@@ -1,9 +1,9 @@
 'use client';
-import {useState} from 'react';
-import type {ViewClient} from '../../core/contracts.ts';
-import type {AIAssistantTaskSettings} from '../../protocols/ai-agent.ts';
-import type {CollaborationGraph} from '../../protocols/ai-collaboration.ts';
-import {AIAssistantConnectionList} from './AIAssistantConnectionList.tsx';
+import { useState } from 'react';
+import type { ViewClient } from '../../core/contracts.ts';
+import type { AIAssistantTaskSettings } from '../../protocols/ai-agent.ts';
+import type { CollaborationGraph } from '../../protocols/ai-collaboration.ts';
+import { AIAssistantConnectionList } from './AIAssistantConnectionList.tsx';
 
 export function AICollaborationLoopFields({client,task,graph,cardId,onChange}:{client:ViewClient;task:AIAssistantTaskSettings;graph:CollaborationGraph;cardId:string;onChange:(task:AIAssistantTaskSettings)=>void}){
   const [error,setError]=useState(''),loop=task.loop,enabled=task.loopEnabled??!!loop;

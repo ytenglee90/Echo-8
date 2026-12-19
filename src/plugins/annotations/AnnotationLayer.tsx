@@ -1,16 +1,15 @@
 'use client';
 
-import { type CSSProperties, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect,useId,useMemo,useRef,useState,useSyncExternalStore,type CSSProperties } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { AnnotationMarkerAnchorsPreview, AnnotationRecord } from '../../protocols/annotations.ts';
-import { appearancePreviewTarget, type AppearancePreview } from '../../protocols/appearance.ts';
-import type { CameraState, DragPreview } from '../../protocols/canvas.ts';
+import type { AnnotationMarkerAnchorsPreview,AnnotationRecord } from '../../protocols/annotations.ts';
+import { appearancePreviewTarget,type AppearancePreview } from '../../protocols/appearance.ts';
+import type { CameraState,DragPreview } from '../../protocols/canvas.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
-import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import { Icon } from '../../ui/Icon.tsx';
 import { collectAnnotationMarkerAnchors } from '../../ui/annotation-marker-anchors.ts';
-import { canvasDetailScreenScale, worldPointToCanvasScreen } from '../../ui/canvas-screen-scale.ts';
+import { canvasDetailScreenScale,worldPointToCanvasScreen } from '../../ui/canvas-screen-scale.ts';
 import { contrastingInk } from '../../ui/color-contrast.ts';
 import { useContentCatalog } from '../../ui/runtime-hooks.ts';
 import { ANNOTATION_NAMESPACE } from './model.ts';
@@ -41,12 +40,12 @@ export function AnnotationLayer({ client }: { client: ViewClient }) {
   const [appearancePreview, setAppearancePreview] = useState<AppearancePreview>();
 
   const refreshAnnotations = () => {
-    void client.request<AnnotationRecord[]>('annotations.list@1')
+    void client.request('annotations.list@1')
       .then(setAnnotations)
       .catch(() => setAnnotations([]));
   };
   const refreshGroups = () => {
-    void client.request<GroupRecord[]>('groups.list@1')
+    void client.request('groups.list@1')
       .then(setGroups)
       .catch(() => setGroups([]));
   };
@@ -54,8 +53,8 @@ export function AnnotationLayer({ client }: { client: ViewClient }) {
   useEffect(() => {
     refreshAnnotations();
     refreshGroups();
-    void client.request<CameraState>('canvas.camera@1').then(setCamera).catch(() => undefined);
-    void client.request<SelectionSnapshot>('selection.read@1')
+    void client.request('canvas.camera@1').then(setCamera).catch(() => undefined);
+    void client.request('selection.read@1')
       .then((selection) => setSelectedIds(selection.ids))
       .catch(() => setSelectedIds([]));
     // Refresh helpers intentionally use the stable plugin client.

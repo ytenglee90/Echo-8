@@ -1,7 +1,7 @@
-import { createId, type PluginContext } from '../../core/contracts.ts';
-import type { GroupRecord } from '../../protocols/groups.ts';
-import type { CanvasControlGroupRequest, CanvasControlGroupPlan } from '../../protocols/canvas-control.ts';
+import { createId,type PluginContext } from '../../core/contracts.ts';
+import type { CanvasControlGroupPlan,CanvasControlGroupRequest } from '../../protocols/canvas-control.ts';
 import type { ConnectionNodeGeometry } from '../../protocols/connections.ts';
+import type { GroupRecord } from '../../protocols/groups.ts';
 import type { EventDeclaration } from '../../protocols/state.ts';
 import { validateCanvasControlActions } from '../../services/canvas-control-validation.ts';
 import { computeGroupBounds } from './layout.ts';

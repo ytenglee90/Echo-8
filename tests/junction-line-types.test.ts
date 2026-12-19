@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { assertJunctionLineTypes,splitConnectionsAtJunction } from '../src/plugins/connections/junctions.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { assertJunctionLineTypes, splitConnectionsAtJunction } from '../src/plugins/connections/junctions.ts';
-import type { ConnectionGraphSnapshot, ConnectionRecord } from '../src/protocols/connections.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { ConnectionGraphSnapshot,ConnectionRecord } from '../src/protocols/connections.ts';
 const source = 'core.test';
 const edge = (id: string, from: ConnectionRecord['from'], to: ConnectionRecord['to'], titleRoute?: boolean): ConnectionRecord => ({ id, from, to, labelWidth: 180, labelHeight: 48, revision: 1, createdAt: 1, ...(titleRoute ? { titleRoute } : {}) });
 

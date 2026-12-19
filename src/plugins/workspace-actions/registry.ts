@@ -11,8 +11,7 @@ export function mergeRegisteredActions(local: readonly LocalAction[], registered
       ? merged.find(candidate => candidate.descriptor.owner === action.descriptor.owner &&
         candidate.descriptor.effect === action.descriptor.effect && candidate.directCommand?.type === command &&
         candidate.directCommand?.input === 'none') : undefined;
-    if (canonical) canonical.descriptor.aliases = [...(canonical.descriptor.aliases ?? []), action.descriptor.id];
-    else merged.push(action);
+    if (!canonical) merged.push(action);
   }
   indexWorkspaceActions(merged.map(action => action.descriptor));
   return merged;

@@ -1,4 +1,4 @@
-import type { ShortcutOverride } from '../../core/contracts.ts';
+import { isRecord,type ShortcutOverride } from '../../core/contracts.ts';
 
 export interface ShortcutAccountState {
   userId: string;
@@ -7,6 +7,12 @@ export interface ShortcutAccountState {
   dirty: boolean;
 }
 export interface RemoteShortcuts { revision: number; overrides: ShortcutOverride[] }
+
+export function readShortcutAccountState(value: unknown): ShortcutAccountState | undefined {
+  if (!isRecord(value) || typeof value.userId !== 'string' || !Number.isSafeInteger(value.revision) ||
+    typeof value.baseline !== 'string' || typeof value.dirty !== 'boolean') return undefined;
+  return { userId: value.userId, revision: Number(value.revision), baseline: value.baseline, dirty: value.dirty };
+}
 
 export function shortcutFingerprint(overrides: ShortcutOverride[]): string {
   return JSON.stringify(overrides.map(item => ({ targetOwner: item.targetOwner, targetId: item.targetId,

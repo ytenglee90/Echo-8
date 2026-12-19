@@ -1,5 +1,5 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIPreparedSource } from '../../protocols/ai.ts';
+import type { AIContextSource,AIPreparedSource } from '../../protocols/ai.ts';
 import { readContextSource } from './context-source-reader.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import { isAbortError } from './runtime-errors.ts';

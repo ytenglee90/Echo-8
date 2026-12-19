@@ -1,7 +1,7 @@
-import type { AIGenerateRequest, AIPreparedContext } from '../../protocols/ai.ts';
-import { isAIAgentOptions, type AIAgentMode } from '../../protocols/ai-agent.ts';
-import { AIWorkflowBudget } from './workflow-budget.ts';
+import { isAIAgentOptions,type AIAgentMode } from '../../protocols/ai-agent.ts';
+import type { AIGenerateRequest,AIPreparedContext } from '../../protocols/ai.ts';
 import { turnAssembly } from './turn-route.ts';
+import { AIWorkflowBudget } from './workflow-budget.ts';
 
 export function agentMode(prepared: AIPreparedContext): AIAgentMode {
   return isAIAgentOptions(prepared.agentOptions) ? prepared.agentOptions.mode : 'auto';

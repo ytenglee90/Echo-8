@@ -1,11 +1,10 @@
 /** Shared text-domain metrics. This service is intentionally outside the headless microkernel. */
+import { compactGraphemeCarry } from './grapheme-carry.ts';
 const EAST_ASIAN_WRITING_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const NON_EAST_ASIAN_WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u;
 const WORD_CONNECTOR = /['’._\-\u2010-\u2015\p{Pc}]/u;
 const WHITESPACE_GRAPHEME = /^\s+$/u;
-const GRAPHEME_SEGMENTER = typeof Intl.Segmenter === 'function'
-  ? new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
-  : undefined;
+const GRAPHEME_SEGMENTER = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
 
 export interface GraphemeCounts {
   graphemes: number;
@@ -20,14 +19,13 @@ function isWhitespaceGrapheme(segment: string): boolean {
 /** Visits user-visible Unicode characters using the same fallback everywhere. */
 function forEachGrapheme(text: string, visit: (segment: string) => void): void {
   if (!text) return;
-  if (GRAPHEME_SEGMENTER) {
-    for (const segment of GRAPHEME_SEGMENTER.segment(text)) {
-      if (segment.segment.length > 0) visit(segment.segment);
-    }
-    return;
+  for (const segment of GRAPHEME_SEGMENTER.segment(text)) {
+    if (segment.segment.length > 0) visit(segment.segment);
   }
-  for (const character of text) if (character.length > 0) visit(character);
 }
+
+export interface GraphemeFeatures { nonWhitespace:boolean; eastAsian:boolean; word:boolean; connector:boolean }
+const features=(segment:string):GraphemeFeatures=>({nonWhitespace:!isWhitespaceGrapheme(segment),eastAsian:EAST_ASIAN_WRITING_CHARACTER.test(segment),word:NON_EAST_ASIAN_WORD_CHARACTER.test(segment),connector:WORD_CONNECTOR.test(segment)});
 
 export function countGraphemes(text: string): number {
   let count = 0;
@@ -50,34 +48,43 @@ export function countNonWhitespaceGraphemes(text: string): number {
  */
 export class StreamingGraphemeCounter {
   private carry = '';
+  private highSurrogate='';
+  private carryFeatures?:GraphemeFeatures;
   private graphemes = 0;
   private nonWhitespaceGraphemes = 0;
-  private readonly visit: ((segment: string) => void) | undefined;
+  private readonly visit: ((features: GraphemeFeatures) => void) | undefined;
 
-  constructor(visit?: (segment: string) => void) {
+  constructor(visit?: (features: GraphemeFeatures) => void) {
     this.visit = visit;
   }
 
   push(chunk: string): void {
     if (!chunk) return;
-    if (!GRAPHEME_SEGMENTER) {
-      const input = this.carry + chunk;
-      const trailingHighSurrogate = input.length > 0 && isHighSurrogate(input.charCodeAt(input.length - 1));
-      const ready = trailingHighSurrogate ? input.slice(0, -1) : input;
-      this.carry = trailingHighSurrogate ? input.at(-1) ?? '' : '';
-      forEachGrapheme(ready, (segment) => this.accept(segment));
-      return;
-    }
-    const segments = [...GRAPHEME_SEGMENTER.segment(this.carry + chunk)];
-    this.carry = segments.pop()?.segment ?? '';
-    for (const segment of segments) this.accept(segment.segment);
+    this.consume(this.carry+this.highSurrogate+chunk,false);
   }
 
-  finish(): GraphemeCounts {
-    if (this.carry) {
-      forEachGrapheme(this.carry, (segment) => this.accept(segment));
-      this.carry = '';
+  private consume(value:string,final:boolean) {
+    let input=value;
+    this.highSurrogate=!final&&isHighSurrogate(input.charCodeAt(input.length-1))?input.at(-1)!:'';
+    if(this.highSurrogate)input=input.slice(0,-1);
+    let tail:{text:string;features:GraphemeFeatures}|undefined;
+    let first=true;
+    for(const segment of GRAPHEME_SEGMENTER.segment(input)){
+      if(tail)this.accept(tail.features);
+      const current=features(segment.segment);
+      if(first&&this.carryFeatures)for(const key of ['nonWhitespace','eastAsian','word','connector'] as const)current[key] ||= this.carryFeatures[key];
+      tail={text:segment.segment,features:current};first=false;
     }
+    this.carry=tail?compactGraphemeCarry(tail.text):'';
+    this.carryFeatures=tail?.features;
+  }
+
+  get pendingUnits():number{return this.carry.length+this.highSurrogate.length;}
+
+  finish(): GraphemeCounts {
+    if(this.highSurrogate)this.consume(this.carry+this.highSurrogate,true);
+    if(this.carryFeatures)this.accept(this.carryFeatures);
+    this.carry='';this.carryFeatures=undefined;
     return this.snapshot();
   }
 
@@ -88,11 +95,10 @@ export class StreamingGraphemeCounter {
     };
   }
 
-  private accept(segment: string): void {
-    if (!segment) return;
+  private accept(value:GraphemeFeatures): void {
     this.graphemes += 1;
-    if (!isWhitespaceGrapheme(segment)) this.nonWhitespaceGraphemes += 1;
-    this.visit?.(segment);
+    if (value.nonWhitespace) this.nonWhitespaceGraphemes += 1;
+    this.visit?.(value);
   }
 }
 
@@ -112,17 +118,21 @@ export class WritingUnitCounter {
 
   pushGrapheme(segment: string): void {
     if (!segment) return;
-    if (EAST_ASIAN_WRITING_CHARACTER.test(segment)) {
+    this.pushFeatures(features(segment));
+  }
+
+  pushFeatures(value:GraphemeFeatures):void {
+    if (value.eastAsian) {
       this.count += 1;
       this.insideNonEastAsianWord = false;
       return;
     }
-    if (NON_EAST_ASIAN_WORD_CHARACTER.test(segment)) {
+    if (value.word) {
       if (!this.insideNonEastAsianWord) this.count += 1;
       this.insideNonEastAsianWord = true;
       return;
     }
-    if (this.insideNonEastAsianWord && WORD_CONNECTOR.test(segment)) return;
+    if (this.insideNonEastAsianWord && value.connector) return;
     this.insideNonEastAsianWord = false;
   }
 

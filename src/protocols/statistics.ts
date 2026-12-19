@@ -3,7 +3,6 @@ export interface ContentStatistics {
   utf16Units: number;
   graphemes: number;
   nonWhitespaceGraphemes: number;
-  words: number;
   lines: number;
   revisions: Record<string, number>;
 }
@@ -30,8 +29,8 @@ export interface StatisticsSnapshot extends ContentStatistics {
 
 declare module './messages.ts' {
   interface ApplicationCapabilityMap {
-    'statistics.current@1': MessageContract<undefined, StatisticsSnapshot>;
+    'statistics.current@2': MessageContract<undefined, StatisticsSnapshot>;
     'statistics.selected@2': MessageContract<undefined, SelectedTextStatistics>;
-    'content.statistics@2': MessageContract<{ nodeIds: string[] }, ContentStatistics>;
+    'content.statistics@3': MessageContract<{ nodeIds?: string[] } | undefined, ContentStatistics>;
   }
 }

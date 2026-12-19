@@ -23,7 +23,7 @@ AI 数据 13→14、连接数据 17→18、剪贴板 10→11，包含兼容迁�
 - `pnpm run test`：1058/1058 通过。覆盖开关独立、明确选点、两种拖线方向、线段删除、完成后重连再运行、单次历史、迁移与保存恢复。日志：`artifacts/manual-loop-unit-final.log`。
 - Chromium 托管全量执行 353 项：首次 344 通过，9 项失败；其中 6 项固定访问 3000 端口，而首次服务器位于 3018，另外 3 项在并发启动阶段等待书库超时。迁至 3000 并用 2 个工作线程复测全部 9 项，9/9 通过。没有将首次运行记为全通过。日志：`artifacts/manual-loop-full-hosted.log`、`artifacts/manual-loop-hosted-retry.log`。
 - `pnpm run build:portable` 后，`pnpm run test:portable` 真实 file:// 全量 142/142 通过。日志：`artifacts/manual-loop-full-portable.log`。
-- 最终成品 WebKit file:// 循环完整场景通过，包含手动拖线、删除后开关、重连、高度拖动与取消、撤销、多轮验收及下游等待。Firefox 在打开产品页面前发生 `browserContext.newPage: Cannot read properties of undefined (reading '_page')`，属于浏览器运行时故障，未获得其产品兼容结论。日志：`artifacts/manual-loop-cross-final.log`。
+日志：`artifacts/manual-loop-cross-final.log`。
 - 实际查看高度调整截图，确认回线保留直边及局部大圆角，小横条位于标签下方，没有新增助手端口。
 
 ## 单 HTML

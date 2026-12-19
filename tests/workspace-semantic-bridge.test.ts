@@ -1,26 +1,27 @@
-import { semanticModelFixture } from './helpers/semantic-model-fixture.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isRecord,type CommandRegistration,type PluginContext } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { isRecord, type CommandRegistration, type PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
+import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { classifyAITurn,turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
+import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import { classifyAITurn, turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
-import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
-import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
-import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { KnownCapabilityType } from '../src/protocols/messages.ts';
+import type { AIGenerateRequest,AIPreparedContext } from '../src/protocols/ai.ts';
 import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
+import type { KnownCapabilityType } from '../src/protocols/messages.ts';
 import type { WorkspacePlan } from '../src/protocols/workspace-actions.ts';
-import { workspaceRequirements, readSemanticWorkspacePlan, semanticObservations } from '../src/services/workspace-semantic-plan.ts';
-import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
-import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
+import { readSemanticWorkspacePlan,semanticObservations,workspaceRequirements } from '../src/services/workspace-semantic-plan.ts';
+import { semanticModelFixture } from './helpers/semantic-model-fixture.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 const preparation = (prompt: string): AIPreparedContext => ({ id: 'bridge', sessionId: 'bridge-session', prompt, providerProfileId: 'selected',
   operation: 'canvas-control', sources: [], totalCharacters: prompt.length, estimatedTokens: 0, createdAt: Date.now(), expiresAt: Date.now() + 60000 });
@@ -127,8 +128,8 @@ async function harness(t: { after(callback: () => Promise<void>): void }) {
   const dispatch = <T = unknown>(type: string, payload?: unknown) => kernel.router.dispatch<T>(type, payload, 'core.test');
   let calls = 0; let recorded: AIGenerateRequest | undefined; let native = false;
   let output: unknown; let duringResponse: (() => Promise<void>) | undefined;
-  const context = {
-    capabilities: { request: async (key: string, input?: unknown, signal?: AbortSignal) => {
+  const context = ({
+    capabilities: testCapabilities({ request: async (key: string, input?: unknown, signal?: AbortSignal) => {
       if (key === 'ai.provider.catalog@1') return { activeId: 'selected', options: [{ id: 'selected', configured: true, toolCallingSupported: native }] };
       if (key === 'ai.generate@1') {
         const graph = semanticModelFixture(input as AIGenerateRequest);
@@ -140,10 +141,10 @@ async function harness(t: { after(callback: () => Promise<void>): void }) {
         return { provider: 'fixture', model: 'selected', text: JSON.stringify(result), usage: { inputTokens: 20, outputTokens: 10 } };
       }
       return kernel.capabilities.request(key as KnownCapabilityType, input, signal);
-    }, requestAll: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.requestAll(key, input, signal) },
+    }, requestAll: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.requestAll(key, input, signal) }),
     queries: { ask: (key: string, input?: unknown) => kernel.router.ask(key, input, 'core.test') },
     commands: { dispatch, invoke: dispatch }, signals: { emit() {} }, diagnostics: { warn() {} },
-  } as unknown as PluginContext;
+  } as unknown as PluginContext);
   return { kernel, dispatch, context, setOutput: (value: unknown) => { output = value; },
     failEditor: (id: string, count = 1) => { failingEditor = id; failures = count; }, editorCalls,
     setDuringResponse: (callback: () => Promise<void>) => { duringResponse = callback; }, setNative: () => { native = true; }, calls: () => calls, request: () => recorded };

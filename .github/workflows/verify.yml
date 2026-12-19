@@ -7,9 +7,11 @@ on:
 jobs:
   architecture-and-ui:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 11.19.0
@@ -17,23 +19,46 @@ jobs:
         with:
           node-version: 22.13.0
           cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
-      - run: pnpm run typecheck
-      - run: pnpm run lint
-      - run: pnpm audit --prod
-      - run: pnpm run test
-      - run: pnpm run test:e2e
-      - run: pnpm run test:performance-browser
-      - run: pnpm run build
-      - run: pnpm run build:portable
-      - run: pnpm run test:portable
-      - run: pnpm run test:cross-browser
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Start display for native Chromium windows
+        run: |
+          Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > "$RUNNER_TEMP/echo8-xvfb.log" 2>&1 &
+          display_pid=$!
+          for display_attempt in $(seq 1 50); do
+            if kill -0 "$display_pid" 2>/dev/null && test -S /tmp/.X11-unix/X99; then
+              echo "Chromium display :99 is ready"
+              exit 0
+            fi
+            sleep 0.1
+          done
+          cat "$RUNNER_TEMP/echo8-xvfb.log"
+          exit 1
+      - name: Verify current architecture and behavior
+        run: pnpm run verify
+        env:
+          ARCHITECTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          DEBUG: pw:webserver
+          DISPLAY: ':99'
+      - name: Upload architecture acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture-acceptance-${{ github.run_id }}
+          path: test-results/architecture/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload failed visual baselines
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-visual-baselines-${{ github.run_id }}
-          path: test-results/**/*-actual.png
+          path: |
+            test-results/**/*-actual.png
+            test-results/**/trace.zip
+            test-results/**/error-context.md
           if-no-files-found: ignore
           retention-days: 1

@@ -1,4 +1,4 @@
-import type { TextAnchor, TextFormatMark } from '../protocols/formatting.ts';
+import type { TextAnchor,TextFormatMark } from '../protocols/formatting.ts';
 
 export interface TextFormattingEdit {
   start: number;

@@ -1,53 +1,45 @@
 import {
-  createId,
-  isRecord,
-  type PluginContext,
-  type PluginDefinition,
-  type TaskHandle,
+createId,
+isRecord,
+type PluginContext,
+type PluginDefinition,
+type TaskHandle,
 } from '../../core/contracts.ts';
-import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
 import {
-  type AIContextSearchContribution,
-  type AIContextSearchRequest,
-  type AIContextSource,
-  validateAIContextSearchRequest,
+type AIContextSearchContribution,
+type AIContextSearchRequest,
+type AIContextSource,
+validateAIContextSearchRequest,
 } from '../../protocols/ai.ts';
-import { isAbortError } from '../../services/abort.ts';
 import {
-  isOptionalProfileIdPayload,
-  isPersonalConnections,
-  resolveProfile,
-  type PersonalConnectionsPayload,
-  isRequiredProfileIdPayload,
-  isSessionKeyPayload,
-  type ProfileIdPayload,
-  type SessionKeyPayload,
-} from '../../services/provider-profile-payloads.ts';
-import {
-  SEMANTIC_PROVIDER_CHANGED_SIGNAL,
-  SEMANTIC_PROVIDER_COMMANDS,
-  SEMANTIC_PROVIDER_PERSONAL_QUERY,
-  SEMANTIC_PROVIDER_STATE_QUERY,
-  type SemanticProviderConfiguration,
-  type SemanticProviderPanelState,
-  type SemanticProviderPersonalConnections,
-  type SemanticProviderPreferences,
-  type SemanticProviderProfile,
-  type SemanticProviderProfileDraft,
-  type SemanticProviderProfileState,
+SEMANTIC_PROVIDER_CHANGED_SIGNAL,
+SEMANTIC_PROVIDER_COMMANDS,
+SEMANTIC_PROVIDER_PERSONAL_QUERY,
+SEMANTIC_PROVIDER_STATE_QUERY,
+type SemanticProviderConfiguration,
+type SemanticProviderPanelState,
+type SemanticProviderPersonalConnections,
+type SemanticProviderPreferences,
+type SemanticProviderProfile,
+type SemanticProviderProfileDraft,
+type SemanticProviderProfileState,
 } from '../../protocols/semantic.ts';
-import { SEMANTIC_PROVIDER_NAMESPACE, semanticProviderManifest } from './manifest.ts';
-import { FULL_SEMANTIC_COVERAGE_LENGTH, SEMANTIC_BLOCK_LENGTH } from '../../services/semantic-blocks.ts';
+import type { PersonalConnectionsPayload,ProfileIdPayload,SessionKeyPayload } from '../../protocols/shared-requests.ts';
+import { isAbortError } from '../../services/abort.ts';
+import { assertNotAborted,yieldToMainThread } from '../../services/async-control.ts';
+import { isOptionalProfileIdPayload,isPersonalConnections,isRequiredProfileIdPayload,isSessionKeyPayload,resolveProfile } from '../../services/provider-profile-payloads.ts';
+import { FULL_SEMANTIC_COVERAGE_LENGTH,SEMANTIC_BLOCK_LENGTH } from '../../services/semantic-blocks.ts';
 import {
-  readSemanticCatalog as readCatalog,
-  sampleSemanticSource as sampleSource,
-  semanticPreview,
+readSemanticCatalog as readCatalog,
+sampleSemanticSource as sampleSource,
+semanticPreview,
 } from '../../services/semantic-source-sampling.ts';
 import {
-  searchSemanticVectorCache,
-  semanticVectorCacheStats,
-  type SemanticVectorChunk,
+searchSemanticVectorCache,
+semanticVectorCacheStats,
+type SemanticVectorChunk,
 } from '../../services/semantic-vector-search.ts';
+import { SEMANTIC_PROVIDER_NAMESPACE,semanticProviderManifest } from './manifest.ts';
 
 export { semanticBlockFingerprint } from '../../services/semantic-source-sampling.ts';
 

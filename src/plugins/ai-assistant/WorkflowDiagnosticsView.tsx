@@ -1,10 +1,10 @@
 'use client';
-import {useEffect,useState} from 'react';
-import type {ViewClient} from '../../core/contracts.ts';
-import type {WorkflowHighlight,WorkflowImpact,WorkflowRoute,WorkflowVersionComparison} from '../../protocols/assistant-diagnostics.ts';
-import type {CollaborationState} from '../../protocols/ai-collaboration.ts';
-import {isAcceptanceReport} from '../../protocols/skill-acceptance.ts';
-import {isDailyProviderQuota,DAILY_PROVIDER_QUOTA_HELP} from '../../protocols/assistant-fault.ts';
+import { useEffect,useState } from 'react';
+import type { ViewClient } from '../../core/contracts.ts';
+import type { CollaborationState } from '../../protocols/ai-collaboration.ts';
+import type { WorkflowHighlight,WorkflowImpact,WorkflowRoute,WorkflowVersionComparison } from '../../protocols/assistant-diagnostics.ts';
+import { DAILY_PROVIDER_QUOTA_HELP,isDailyProviderQuota } from '../../protocols/assistant-fault.ts';
+import { isAcceptanceReport } from '../../protocols/skill-acceptance.ts';
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 const actionNames={keep:'保持',adopt:'采用人工稿',rerun:'重跑'};
 function highlight(client:ViewClient,ownerId:string,cards:WorkflowHighlight['cards']){client.emit('ai.workflow.highlight@1',{version:1,ownerId,cards} satisfies WorkflowHighlight);}
@@ -28,7 +28,7 @@ export function WorkflowImpactView({client,cardId,impact}:{client:ViewClient;car
 }
 export function WorkflowRouteView({client,state,cardId}:{client:ViewClient;state:CollaborationState;cardId:string}){
   const [open,setOpen]=useState(false),[route,setRoute]=useState<WorkflowRoute>(),[error,setError]=useState(''),owner=cardId+':route';
-  useEffect(()=>{let active=true;if(open)void client.ask<WorkflowRoute>('ai.workflow.route@1').then(v=>{if(active){setRoute(v);setError('');}}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,open,state.graph.revision,state.run]);
+  useEffect(()=>{let active=true;if(open)void client.ask('ai.workflow.route@1').then(v=>{if(active){setRoute(v);setError('');}}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,open,state.graph.revision,state.run]);
   useEffect(()=>()=>highlight(client,owner,[]),[client,owner]);
   useEffect(()=>client.subscribeSignal('ai.agent.options.changed@1',()=>highlight(client,owner,[])),[client,owner]);
   const name=(id:string)=>state.graph.cards.find(c=>c.id===id)?.name??id;
@@ -36,7 +36,7 @@ export function WorkflowRouteView({client,state,cardId}:{client:ViewClient;state
 }
 export function WorkflowVersionsView({client,runId,cardId,epoch}:{client:ViewClient;runId:string;cardId:string;epoch:number}){
   const [open,setOpen]=useState(false),[view,setView]=useState<WorkflowVersionComparison>(),[inputId,setInput]=useState(''),[outputId,setOutput]=useState(''),[start,setStart]=useState(0),[error,setError]=useState('');
-  useEffect(()=>{let active=true;if(open)void client.ask<WorkflowVersionComparison>('ai.workflow.compare@1',{runId,cardId,inputId:inputId||undefined,outputId:outputId||undefined,start,length:4096}).then(v=>{if(active){setView(v);setError('');}}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,inputId,outputId,start,open,epoch]);
+  useEffect(()=>{let active=true;if(open)void client.ask('ai.workflow.compare@1',{runId,cardId,inputId:inputId||undefined,outputId:outputId||undefined,start,length:4096}).then(v=>{if(active){setView(v);setError('');}}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,inputId,outputId,start,open,epoch]);
   let report:unknown;try{report=JSON.parse(view?.current?.text??'');}catch{/* A paged body may not be a complete report. */}
   return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>并排比较稿件与采用资料</summary>{view&&<><label className="ai-field"><span>比较哪份成果</span><select aria-label="比较哪份成果" value={outputId||view.outputs[0]?.id||''} onChange={e=>{setOutput(e.target.value);setStart(0);}}>{view.outputs.map(o=><option key={o.id} value={o.id}>{o.title}</option>)}</select></label><label className="ai-field"><span>本次采用的资料版本</span><select aria-label="比较采用的资料" value={inputId||view.inputs[0]?.source.id||''} onChange={e=>{setInput(e.target.value);setStart(0);}}>{view.inputs.map(i=><option value={i.source.id} key={i.source.id}>{i.source.title} · 采用修订 {i.source.revision} · {i.status==='current'?'仍为当前版本':i.status==='changed'?'当前已为修订 '+i.currentRevision:'已删除'}</option>)}</select></label><div className="ai-workflow-comparison"><section><h4>当前稿 · 修订 {view.current?.source.revision??'缺失'}</h4><pre aria-label="当前稿片段">{view.current?.text??'成果不存在'}</pre></section><section><h4>上次成果 · 记录 {view.previous?.sequence??'未保留'}</h4><pre aria-label="上次成果片段">{view.previous?.text??'旧记录无独立正文范围，可在成果修订目录查看当时原文。'}</pre></section><section><h4>采用资料 · 修订 {view.input?.source.revision??'无'}</h4>{view.input?.range&&<small>采用字符 {view.input.range.start}–{view.input.range.start+view.input.range.length} / {view.input.source.length}</small>}{view.input?.retained&&<small>已随书籍保留采用范围，重开后仍可对照。</small>}<pre aria-label="采用资料片段">{view.input?.text??view.input?.reason??'本卡未采用资料'}</pre></section></div><p>当前片段起点 {start}。版本来源由执行记录确定；当时未保留的旧版正文会明确标记。</p><div className="ai-execution-actions"><button type="button" disabled={start===0} onClick={()=>setStart(Math.max(0,start-4096))}>上一段对照</button><button type="button" disabled={start+4096>=Math.max(view.current?.source.length??0,view.previous?.total??0,view.input?.total??0)} onClick={()=>setStart(start+4096)}>下一段对照</button></div>{isAcceptanceReport(report)&&<section aria-label="逐项验收依据"><h4>逐项验收依据</h4><ul>{report.checks.map(c=><li key={c.id}><strong>{c.id} · {c.status==='pass'?'通过':c.status==='fail'?'需修改':'无法判断'}</strong><p>{c.finding}</p>{c.change&&<p>修改要求：{c.change}</p>}{c.evidence.map((e,i)=><small key={i}>{e.sourceId} · 修订 {e.revision}：“{e.quote}”</small>)}</li>)}</ul></section>}</>}{error&&<p role="alert">{error}</p>}</details>;
 }

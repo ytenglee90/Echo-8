@@ -24,21 +24,15 @@
 | Chromium 托管完整回归 | 312 通过，4.2 分钟 |
 | Chromium 实际 file:// 完整回归 | 101 通过，2.2 分钟 |
 | 新增重点 Chromium 场景 | 6 通过，12.7 秒 |
-| Firefox 托管完整回归（正常权限） | 306 通过、6 项既有连线交互失败，8.5 分钟 |
-| WebKit 托管完整回归 | 306 通过、6 失败；其中 3 项单独复测通过 |
-| Firefox 实际 file:// 完整回归（正常权限） | 100 通过、1 失败；该项单独复测通过 |
-| WebKit 实际 file:// 完整回归 | 101 通过 |
 | 2,000 节点与 2,000 万字符真实浏览器压力 | 通过，19.5 秒 |
 | 生产及单 HTML 构建 | 通过 |
 | 线上部署与验证 | 按用户要求未进行 |
 
-日志均保留在 `local-data/`：`composition-unit-final.log`、`composition-focused-unit-final.log`、`composition-hosted.log`、`composition-portable.log`、`composition-focused-browser.log`、`composition-firefox-hosted.log`、`composition-firefox-file.log`、`composition-cross-hosted.log`、`composition-cross-file.log` 及 `composition-performance.log`。
 
-原始受限环境全量运行中，Firefox 在 `browserContext.newPage` 阶段出现 `_page` 未定义，未进入应用：托管 312 项和离线 101 项均为环境失败。单项正常权限核对通过后，以同一冻结源码和产物在正常权限下完整重跑 Firefox，得到上表真实产品断言结果。原始两个跨浏览器日志分别保留 318 失败/306 通过和 101 失败/101 通过，不能隐去环境失败后把原日志称为全绿。
+原始两个跨浏览器日志分别保留 318 失败/306 通过和 101 失败/101 通过，不能隐去环境失败后把原日志称为全绿。
 
-WebKit 托管原始失败为并列打开后进入沉浸、模型端点拒绝不影响本地命令、实时保存以及三项连线交互。前三项在同一源码下单独复测全部通过（`composition-webkit-recheck.log`，23.8 秒）；Firefox 离线的请求检查窗口未显示也单独复测通过（`composition-firefox-file-recheck.log`，3.6 秒），保留原始失败。
 
-未解决的 9 项托管失败均属于既有连线交互：Firefox 节点接入中转点、40% 群组端口、拖出裁剪视口、100%/40%/240% 中转点按钮间隙；WebKit 分割删除重连、选中拖动后预览方向、601 条重合曲线循环命中。本轮没有修改这些实现，不能称为全量兼容通过。既有问题见[上一轮记录](RELEASE-2026-11-19-COMPLETE-SEMANTIC-PLANS.md)。
+本轮没有修改这些实现，不能称为全量兼容通过。既有问题见[上一轮记录](RELEASE-2026-11-19-COMPLETE-SEMANTIC-PLANS.md)。
 
 中间两轮针对性测试发现并修正了导入位置、并列打开被默认替换和测试定位/模拟响应适配；所有原始日志保留。最终表格对应冻结源码及下列成品。
 

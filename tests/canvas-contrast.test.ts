@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  canvasContrastColors,
-  colorContrastRatio,
-  ensureCanvasColorContrast,
-  MIN_CANVAS_LINE_CONTRAST,
-  MIN_CANVAS_SELECTION_CONTRAST,
-} from '../src/ui/canvas-contrast.ts';
 import { PALETTE_PRESETS } from '../src/plugins/palette/presets.ts';
+import {
+canvasContrastColors,
+colorContrastRatio,
+ensureCanvasColorContrast,
+MIN_CANVAS_LINE_CONTRAST,
+MIN_CANVAS_SELECTION_CONTRAST,
+} from '../src/ui/canvas-contrast.ts';
 
 test('canvas strokes remain visible across light, dark, saturated and middle-tone backgrounds', () => {
   const backgrounds = [

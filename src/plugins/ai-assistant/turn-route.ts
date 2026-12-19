@@ -1,33 +1,33 @@
-import type { AIOperation, AIPreparedContext } from '../../protocols/ai.ts';
-import type { CanvasControlPlan, CanvasCompoundTarget } from '../../protocols/canvas-control.ts';
+import type { AIOperation,AIPreparedContext } from '../../protocols/ai.ts';
 import type { CanvasAgentQueryResult } from '../../protocols/canvas-agent.ts';
+import type { CanvasCompoundTarget,CanvasControlPlan } from '../../protocols/canvas-control.ts';
 import {
-  asksForCanvasContinuation, canvasCommandText, canvasControlPurpose, canvasIntentText, canvasRequestDisposition,
-  isCanvasRepeatCreation, isCanvasStatusFollowup, isGeometryOnlyCanvasTask,
-  naturalCanvasOperation, needsCanvasActionPlanning, needsCanvasCreationPlanning,
-  needsCanvasSearchInterpretation, requestsCanvasHistory, reusesCanvasDraft,
+asksForCanvasContinuation,canvasCommandText,canvasControlPurpose,canvasIntentText,canvasRequestDisposition,
+isCanvasRepeatCreation,isCanvasStatusFollowup,isGeometryOnlyCanvasTask,
+naturalCanvasOperation,needsCanvasActionPlanning,needsCanvasCreationPlanning,
+needsCanvasSearchInterpretation,requestsCanvasHistory,reusesCanvasDraft,
 } from '../../services/ai-task-route.ts';
-import { naturalAIOperation } from './operations.ts';
-import { exactHistoryRequest } from './conversation-recall.ts';
-import { conversationOpeningRequest } from './conversation-opening.ts';
-import { conversationMentionRequest } from './conversation-mention-query.ts';
-import { structuredFieldTask, type FieldTarget } from './structured-fields.ts';
-import { cardRestructureTask, type RestructureBinding } from './card-restructure.ts';
-import type { BoundCanvasWrite } from './bound-canvas-write.ts';
 import { nativeCanvasIntent } from '../../services/native-canvas-intent.ts';
-import { canvasCreationWithText } from './local-instruction-parser.ts';
-import { readCompoundTurn, readDeferredCanvasTurn } from './compound-turn.ts';
-import type { PersonalTurn } from './personal-preferences.ts';
-import { isStandaloneConversation } from './context-intent.ts';
-import { compileWorkspaceLanguage } from './language/workspace-language.ts';
-import { workspaceControlClarification } from './language/workspace-controls.ts';
-import { workspaceCatalogIntent } from './language/workspace-catalog-intent.ts';
-import { readWorkspaceSequence } from './language/workspace-sequence-intent.ts';
-import { isCurrentConversationArchiveRequest } from './language/conversation-archive-intent.ts';
-import { isWorkspacePreviewRequest } from './language/workspace-structural-intent.ts';
-import { isWorkspaceCommandRequest, needsSemanticCanvasParsing, localCanvasCoversModifiers } from '../../services/workspace-request-intent.ts';
+import { isWorkspaceCommandRequest,localCanvasCoversModifiers,needsSemanticCanvasParsing } from '../../services/workspace-request-intent.ts';
 import { workspaceRequirements } from '../../services/workspace-semantic-plan.ts';
-import { isTextCompositionRequest, readTextComposition } from './text-composition.ts';
+import type { BoundCanvasWrite } from './bound-canvas-write.ts';
+import { cardRestructureTask,type RestructureBinding } from './card-restructure.ts';
+import { readCompoundTurn,readDeferredCanvasTurn } from './compound-turn.ts';
+import { isStandaloneConversation } from './context-intent.ts';
+import { conversationMentionRequest } from './conversation-mention-query.ts';
+import { conversationOpeningRequest } from './conversation-opening.ts';
+import { exactHistoryRequest } from './conversation-recall.ts';
+import { isCurrentConversationArchiveRequest } from './language/conversation-archive-intent.ts';
+import { workspaceCatalogIntent } from './language/workspace-catalog-intent.ts';
+import { workspaceControlClarification } from './language/workspace-controls.ts';
+import { compileWorkspaceLanguage } from './language/workspace-language.ts';
+import { readWorkspaceSequence } from './language/workspace-sequence-intent.ts';
+import { isWorkspacePreviewRequest } from './language/workspace-structural-intent.ts';
+import { canvasCreationWithText } from './local-instruction-parser.ts';
+import { naturalAIOperation } from './operations.ts';
+import type { PersonalTurn } from './personal-preferences.ts';
+import { structuredFieldTask,type FieldTarget } from './structured-fields.ts';
+import { isTextCompositionRequest,readTextComposition } from './text-composition.ts';
 
 const OBJECT = /画布|卡(?:片)?|节点|文本框|群组|选区|连线|这条线|主题|背景|注释|批注|标注|导航栏|工具栏|编辑器|小地图|视图|缩放/u;
 const ANALYSIS = /总结|概括|归纳|对比|比较|分析|检查|核对|找出|根据|结合|参考/u;

@@ -1,22 +1,23 @@
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+import test,{ type TestContext } from 'node:test';
+import type { PluginContext } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createPalettePlugin } from '../src/plugins/palette/model.ts';
-import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
-import { createWorkspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { operationSearchText } from '../src/plugins/shortcut-center/operation-rows.ts';
-import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
-import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
-import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
-import type { PluginContext } from '../src/core/contracts.ts';
-import type { AssistantCreated, AssistantCanvasAttachment } from '../src/protocols/assistant-operations.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { createWorkspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
 import type { CollaborationState } from '../src/protocols/ai-collaboration.ts';
-import type { AppearanceReadContribution, AppearanceTarget, PalettePanelState } from '../src/protocols/appearance.ts';
+import type { AppearanceReadContribution,AppearanceTarget,PalettePanelState } from '../src/protocols/appearance.ts';
+import type { AssistantCanvasAttachment,AssistantCreated } from '../src/protocols/assistant-operations.ts';
 import type { CanvasOverviewEntityV2 } from '../src/protocols/canvas.ts';
-import type { WorkspacePlanReceipt, WorkspacePlanStep, WorkspaceActionIndex } from '../src/protocols/workspace-actions.ts';
+import type { WorkspaceActionIndex,WorkspacePlanReceipt,WorkspacePlanStep } from '../src/protocols/workspace-actions.ts';
+import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
 
 async function setup(t: TestContext) {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createSelectionPlugin(), createConnectionsPlugin(),
@@ -117,7 +118,7 @@ test('chat attachment binds the sending assistant even when another window curre
   const sender = await h.dispatch<AssistantCreated>('ai.assistant.openNew');
   const focused = await h.dispatch<AssistantCreated>('ai.assistant.openNew');
   const context = { queries: { ask: (type: string, input: unknown) => h.kernel.router.ask(type, input, 'core.test') },
-    capabilities: h.kernel.capabilities } as unknown as PluginContext;
+    capabilities: testCapabilities(h.kernel.capabilities) } as unknown as PluginContext;
   const bound = await prepareCatalogIntent(context, workspaceCatalogIntent('加入协作画布')!, sender.sessionId,
     sender.assistantId, [], new AbortController().signal);
   assert.equal(bound.steps?.[0]?.arguments?.assistantId, sender.assistantId);

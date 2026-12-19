@@ -1,42 +1,10 @@
-import {
-  createId,
-  isRecord,
-  type PluginDefinition,
-  type RetiredDataScrubRule,
-} from '../../core/contracts.ts';
-import { isRecord as isPlainRecord, removeOwnKeysInPlace } from '../../services/retired-data.ts';
-import {
-  isClipboardCopySelectionRequest,
-  isClipboardCapturedPasteRequest,
-  isClipboardDuplicateRequest,
-  type ClipboardBundle,
-  type ClipboardCopySelectionRequest,
-  type ClipboardFragment,
-  type ClipboardInstantiatePlan,
-} from '../../protocols/clipboard.ts';
-import type { EntityDeletePlan, SelectionCatalogContribution, SelectionResolution, SelectionSnapshot } from '../../protocols/selection.ts';
+import { createId,isRecord,type PluginDefinition } from '../../core/contracts.ts';
+import { isClipboardCapturedPasteRequest,isClipboardCopySelectionRequest,isClipboardDuplicateRequest,type ClipboardBundle,type ClipboardCopySelectionRequest } from '../../protocols/clipboard.ts';
+import type { SelectionCatalogContribution } from '../../protocols/selection.ts';
 import { defineManifest } from '../manifest.ts';
 
 const CLIPBOARD_NAMESPACE = 'clipboard';
 const BUNDLE_KEY = 'bundle';
-
-export const CLIPBOARD_RETIRED_DATA: RetiredDataScrubRule = {
-  id: 'clipboard.remove-retired-text-node-private-v1',
-  namespace: CLIPBOARD_NAMESPACE,
-  scrubInPlace(value) {
-    if (!isPlainRecord(value) || !Array.isArray(value.fragments)) return false;
-    let changed = false;
-    for (const fragment of value.fragments) {
-      if (!isPlainRecord(fragment) || fragment.owner !== 'text-node' ||
-        !isPlainRecord(fragment.payload) || !Array.isArray(fragment.payload.nodes)) continue;
-      for (const entry of fragment.payload.nodes) {
-        if (!isPlainRecord(entry) || !isPlainRecord(entry.node)) continue;
-        changed = removeOwnKeysInPlace(entry.node, ['private']) || changed;
-      }
-    }
-    return changed;
-  },
-};
 
 interface ClipboardCopiedEvent {
   cut: boolean;
@@ -50,7 +18,6 @@ interface ClipboardPastedEvent {
 export function createClipboardPlugin(actionsView?: unknown): PluginDefinition {
   let pasteSerial = 0;
   return {
-    retiredDataScrubbers: [CLIPBOARD_RETIRED_DATA],
     manifest: defineManifest('clipboard', '内部剪贴板', {
       namespaces: [CLIPBOARD_NAMESPACE],
       namespaceDomains: { [CLIPBOARD_NAMESPACE]: 'workspace' },
@@ -79,10 +46,10 @@ export function createClipboardPlugin(actionsView?: unknown): PluginDefinition {
         context.store.readValue<ClipboardBundle>(CLIPBOARD_NAMESPACE, BUNDLE_KEY);
 
       const readSelectionBundle = async (captured?: ClipboardCopySelectionRequest): Promise<ClipboardBundle> => {
-        const selection = captured ? undefined : await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+        const selection = captured ? undefined : await context.capabilities.request('selection.read@1');
         const sourceIds = captured?.sourceIds ?? selection!.ids;
         if (sourceIds.length === 0) throw new Error('没有可复制的选中项');
-        const resolution = await context.capabilities.request<SelectionResolution>(
+        const resolution = await context.capabilities.request(
           'selection.resolve@1',
           captured ? { ids: sourceIds, mode: 'replace' } : { items: selection!.items, mode: 'replace' },
         );
@@ -90,7 +57,7 @@ export function createClipboardPlugin(actionsView?: unknown): PluginDefinition {
         if (captured?.expectedKind && resolution.items.some(item => item.kind !== captured.expectedKind)) {
           throw new Error('发送时的选区包含其他类型，请选中指令指定的对象类型。');
         }
-        const fragments = (await context.capabilities.requestAll<ClipboardFragment>(
+        const fragments = (await context.capabilities.requestAll(
           'clipboard.serialize@1',
           { ids: resolution.expandedIds },
         )).filter((fragment) => fragment.entityIds.length > 0);
@@ -124,7 +91,7 @@ export function createClipboardPlugin(actionsView?: unknown): PluginDefinition {
         const idMap = Object.fromEntries(
           sourceEntityIds.map((id) => [id, createId(id.split(':')[0] || 'entity')]),
         );
-        const plans = await context.capabilities.requestAll<ClipboardInstantiatePlan>(
+        const plans = await context.capabilities.requestAll(
           'clipboard.instantiate@1',
           { fragments: bundle.fragments, idMap, offset },
         );
@@ -188,7 +155,7 @@ export function createClipboardPlugin(actionsView?: unknown): PluginDefinition {
           let offset: { x: number; y: number };
           if ('offset' in input) offset = input.offset;
           else {
-            const contributions = await context.capabilities.requestAll<SelectionCatalogContribution>('selection.entities@1');
+            const contributions = await context.capabilities.requestAll('selection.entities@1');
             const entities = new Map<string, SelectionCatalogContribution['entities']>();
             const requested = new Set(input.sourceIds);
             for (const entity of contributions.flatMap(contribution => contribution.entities)) {
@@ -215,9 +182,9 @@ export function createClipboardPlugin(actionsView?: unknown): PluginDefinition {
         type: 'clipboard.cutSelection@1',
         validate: isClipboardCopySelectionRequest,
         handle: async input => {
-          const resolution = await context.capabilities.request<SelectionResolution>('selection.resolve@1', { ids: input.sourceIds, mode: 'replace' });
+          const resolution = await context.capabilities.request('selection.resolve@1', { ids: input.sourceIds, mode: 'replace' });
           if (resolution.ids.length !== input.sourceIds.length) throw new Error('发送时的剪切对象已失效。');
-          const plans = await context.capabilities.requestAll<EntityDeletePlan>('entity.deletePlan@1', {
+          const plans = await context.capabilities.requestAll('entity.deletePlan@1', {
             ids: resolution.expandedIds, items: resolution.items,
           });
           const patches = plans.flatMap(plan => plan.patches);

@@ -1,18 +1,17 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextCatalogContribution, AIContextReadContribution, AIContextSearchContribution } from '../../protocols/ai.ts';
-import type { CanvasControlAction, CanvasControlAdmission, CanvasControlPlan, CanvasControlState } from '../../protocols/canvas-control.ts';
+import { PALETTE_PRESET_LABELS,type PalettePresetId } from '../../protocols/appearance.ts';
+import type { CanvasControlAction,CanvasControlAdmission,CanvasControlPlan,CanvasControlState } from '../../protocols/canvas-control.ts';
 import { isTitleConnection } from '../../protocols/connections.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import { PALETTE_PRESET_LABELS, type PalettePresetId } from '../../protocols/appearance.ts';
-import type { ContentReplaceRequest, SearchHit } from '../../protocols/search.ts';
+import type { ContentReplaceRequest,SearchHit } from '../../protocols/search.ts';
 import type { NaturalCanvasOperation } from '../../services/ai-task-route.ts';
-import { naturalTargetFilter, naturalColor, NATURAL_COLORS } from '../../services/natural-canvas-rules.ts';
+import { canvasTitleAliases,normalizeCanvasTitle as normalize } from '../../services/canvas-titles.ts';
+import { NATURAL_COLORS,naturalColor,naturalTargetFilter } from '../../services/natural-canvas-rules.ts';
 import { readControlOwners } from './context.ts';
-import { resolveNaturalBatch } from './natural-batch.ts';
-import { canvasTitleAliases, normalizeCanvasTitle as normalize } from '../../services/canvas-titles.ts';
-import { planRelativeTranslation, type ControlRelativePlacement } from './relative-placement.ts';
-import { auditCanvasNames, findCanvasText, planGroupColumns, shortestCanvasPath } from './structured-operations.ts';
 import { referencedGroup } from './group-references.ts';
+import { resolveNaturalBatch } from './natural-batch.ts';
+import { planRelativeTranslation,type ControlRelativePlacement } from './relative-placement.ts';
+import { auditCanvasNames,findCanvasText,planGroupColumns,shortestCanvasPath } from './structured-operations.ts';
 
 export interface NaturalControlState {
   ids: string[]; lineId?: string; groupId?: string; pendingLine?: string; draftTitles?: ReadonlyMap<string, string>;
@@ -91,12 +90,12 @@ export async function resolveNaturalOperation(
     const last = previous.lastArrangement;
     if (!last) return answer('没有可继续的排列，或原对象已变化。请重新选定目标。');
     const arrangement = updateArrangement(last, operation);
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: arrangement.ids }, signal);
+    const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: arrangement.ids }, signal);
     return { plan: { version: 1, actions: arrangeControlNodes(nodes, arrangement) },
       targets: arrangement.groupId ? [...arrangement.ids, arrangement.groupId] : arrangement.ids, arrangement };
   }
   const [catalogs, owners] = await Promise.all([
-    context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1', undefined, signal),
+    context.capabilities.requestAll('context.catalog@1', undefined, signal),
     readControlOwners(context, signal),
   ]);
   const sources = new Map(catalogs.flatMap(catalog => catalog.sources).filter(source => source.kind === 'text').map(source => [source.sourceId, source]));
@@ -158,7 +157,7 @@ export async function resolveNaturalOperation(
     if (!ids.length || ids.length > 80 || !validMembers(ids)) {
       return answer('这个群组没有可排列的节点、超过 80 项，或含有需要明确引用的节点。');
     }
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: ids }, signal);
+    const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: ids }, signal);
     if (nodes.length !== ids.length) return answer('群组成员已变化，请重新指定范围。');
     nodes.sort((left, right) => last.layout === 'horizontal' ? left.x - right.x || left.y - right.y : left.y - right.y || left.x - right.x);
     const arrangement = { ...last, ids: nodes.map(node => node.id), groupId: group.id,
@@ -185,7 +184,7 @@ export async function resolveNaturalOperation(
         (!filter.ungrouped || !grouped.has(id)) && (!filter.titleContains || normalize(source.title).includes(normalize(filter.titleContains)));
     });
     if (filter.presentation) {
-      const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: ids }, signal);
+      const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: ids }, signal);
       ids = nodes.filter(node => (node.presentation ?? 'card') === filter.presentation).map(node => node.id);
     }
     return ids;
@@ -211,7 +210,7 @@ export async function resolveNaturalOperation(
     }
     if (pronoun.test(name) || recentCreation.test(name)) {
       const selected = previous.frozenSelection ? { ids: previous.frozenSelection } :
-        await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+        await context.capabilities.request('selection.read@1', undefined, signal);
       const useSelection = /^(?:(?:当前)?选中|选区|这两个$|这几个$|这张(?:卡片|卡)?$)/u.test(name);
       const selectedIds = useSelection ? selected.ids : recentCreation.test(name) ? previous.createdIds ?? previous.ids :
         previous.ids.length ? previous.ids : selected.ids;
@@ -262,7 +261,7 @@ export async function resolveNaturalOperation(
     resolveNaturalOperation(context, request, step, state, chosen, signal));
   const relativePlan = async (placement: ControlRelativePlacement): Promise<NaturalControlResult> => {
     const targets = [...placement.movingIds, placement.anchorId];
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: targets }, signal);
+    const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: targets }, signal);
     if (nodes.length !== targets.length) return answer('涉及的卡片已无法定位，请重新指定移动对象和参照卡。');
     return { ...makePlan(planRelativeTranslation(nodes, placement), targets, { ids: placement.movingIds }), placement };
   };
@@ -318,8 +317,8 @@ export async function resolveNaturalOperation(
   }
   if (operation.kind === 'search') {
     const query = { terms: operation.terms, maxResults: 50 };
-    const indexed = await context.capabilities.requestAll<AIContextSearchContribution>('context.search@3', query, signal);
-    const contributions = indexed.length ? indexed : await context.capabilities.requestAll<AIContextSearchContribution>('context.search@1', query, signal);
+    const indexed = await context.capabilities.requestAll('context.search@3', query, signal);
+    const contributions = indexed.length ? indexed : await context.capabilities.requestAll('context.search@1', query, signal);
     const grouped = new Set(groups.flatMap(group => group.memberIds));
     const ids = [...new Set(contributions.flatMap(result => result.hits.map(hit => hit.source.sourceId)))].filter(id => sources.get(id)?.automaticRetrieval !== false && sources.has(id) && (!operation.ungrouped || !grouped.has(id)));
     return { ...answer(`本地检索找到 ${ids.length} 个候选节点。`), next: { ids }, focus: ids,
@@ -340,7 +339,7 @@ export async function resolveNaturalOperation(
     const name = operation.names[0];
     let group = operation.kind === 'ungroup' && operation.byMembers ? undefined : lookupGroup(name);
     if (operation.kind === 'ungroup' && (!name || /^(?:这组|这一组|选中(?:的)?群组)$/u.test(name))) {
-      const selected = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+      const selected = await context.capabilities.request('selection.read@1', undefined, signal);
       const selectedIds = previous.frozenSelection ?? selected.ids;
       const selectedGroups = groups.filter(item => selectedIds.includes(item.id));
       if (!selectedGroups.length && selectedIds.length) selectedGroups.push(...groups.filter(item => selectedIds.every(id => item.memberIds.includes(id))));
@@ -364,7 +363,7 @@ export async function resolveNaturalOperation(
     let edge = edges.find(item => item.id === previous.lineId);
     if (usePrevious && !edge) return answer(previous.lineId ? '上一条连线已撤销或删除。请先重做或重新连接。' : '本次对话还没有处理过连线，请说出两个端点。');
     if (!usePrevious) {
-      const selected = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+      const selected = await context.capabilities.request('selection.read@1', undefined, signal);
       const selectedLines = edges.filter(item => selected.ids.includes(item.id));
       if (selectedLines.length > 1) return answer('选中了多条连线，请只选一条或说出两个端点。');
       edge = selectedLines[0];
@@ -415,11 +414,11 @@ export async function resolveNaturalOperation(
   if (operation.kind === 'rename') return makePlan(unique.map(id => ({ type: 'update-node', id, title: operation.title })), unique, { ids: unique });
   if (operation.kind === 'remove') return makePlan([{ type: 'delete', ids: unique }], unique, { ids: unique });
   if (operation.kind === 'create') {
-    const anchor = unique.length === 1 ? (await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: unique }, signal))[0] : undefined;
+    const anchor = unique.length === 1 ? (await context.capabilities.request('content.summariesById@1', { nodeIds: unique }, signal))[0] : undefined;
     if (operation.names.length && !anchor) return answer('请指定唯一的参照节点。');
     const width = operation.presentation === 'text-box' ? 240 : 340;
     const height = 220;
-    const titlePlan = await context.capabilities.request<{ resolvedTitle: string }>('content.createPlan@1',
+    const titlePlan = await context.capabilities.request('content.createPlan@1',
       { title: operation.title, reservedTitles: previous.reservedCreationTitles }, signal);
     return makePlan([{ type: 'create-node', ref: 'natural-node', title: titlePlan.resolvedTitle, presentation: operation.presentation, width, height,
       ...(operation.template === 'character' ? { text: CHARACTER_CARD_BODY } : {}),
@@ -446,7 +445,7 @@ export async function resolveNaturalOperation(
       const editable = operation.reverse || operation.remove ? edges : usableEdges;
       if (operation.reference === 'previous') candidates = editable.filter(edge => edge.id === previous.lineId);
       else {
-        const selected = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+        const selected = await context.capabilities.request('selection.read@1', undefined, signal);
         candidates = editable.filter(edge => selected.ids.includes(edge.id));
       }
     }
@@ -459,7 +458,7 @@ export async function resolveNaturalOperation(
   }
   if (operation.kind === 'align') {
     if (unique.length > 80) return answer('对齐目标超过 80 个，请缩小范围。');
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: unique }, signal);
+    const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: unique }, signal);
     if (nodes.length < 2) return answer('对齐至少需要两个节点。');
     const left = Math.min(...nodes.map(node => node.x)), right = Math.max(...nodes.map(node => node.x + node.width));
     const top = Math.min(...nodes.map(node => node.y)), bottom = Math.max(...nodes.map(node => node.y + node.height));
@@ -532,7 +531,7 @@ export async function resolveNaturalOperation(
   if (operation.kind === 'color') return makePlan(unique.map(id => ({ type: 'update-node', id, color: operation.color })), unique, { ids: unique });
   if (operation.kind === 'relative-color') {
     if (unique.length > 80) return answer('目标超过 80 个，请缩小改色范围。');
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: unique }, signal);
+    const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: unique }, signal);
     if (nodes.length !== unique.length) return answer('目标尚未创建或已变化，请重新指定。');
     return makePlan(nodes.map(node => ({
       type: 'update-node', id: node.id, color: shadeColor(node.titleColor, operation.direction),
@@ -559,7 +558,7 @@ export async function resolveNaturalOperation(
         let count = 0;
         let lastEnd = 0;
         for (let start = 0; start < source.length; start += 8_192) {
-          const parts = await context.capabilities.requestAll<AIContextReadContribution>('context.read@1', { sourceId: id, start, length: 8_192 + old.length - 1 }, signal);
+          const parts = await context.capabilities.requestAll('context.read@1', { sourceId: id, start, length: 8_192 + old.length - 1 }, signal);
           const part = parts.find(item => item.handled);
           if (part?.source?.revision !== source.revision) return answer('查找期间正文已变化，请重试。');
           const body = part.text ?? '';
@@ -589,7 +588,7 @@ export async function resolveNaturalOperation(
     for (let start = 0; start < source.length && (fieldPattern ? fieldHits.length < 2 : hits.length < 2); start += chunkSize) {
       const readStart = Math.max(0, start - 32);
       const offset = start - readStart;
-      const chunks = await context.capabilities.requestAll<AIContextReadContribution>('context.read@1', { sourceId: source.sourceId, start: readStart, length: offset + chunkSize + operation.old.length - 1 }, signal);
+      const chunks = await context.capabilities.requestAll('context.read@1', { sourceId: source.sourceId, start: readStart, length: offset + chunkSize + operation.old.length - 1 }, signal);
       const read = chunks.find(chunk => chunk.handled);
       if (read?.source?.revision !== source.revision) return answer('查找期间正文已变化，请重新发送要求。');
       const text = read.text ?? '';
@@ -611,7 +610,7 @@ export async function resolveNaturalOperation(
   }
   if (operation.kind === 'move' || operation.kind === 'arrange') {
     if (unique.length > 80) return answer('目标超过 80 项，请分批移动或排列。');
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: unique }, signal);
+    const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: unique }, signal);
     if (operation.kind === 'move') return makePlan(nodes.map(node => ({ type: 'update-node', id: node.id,
       x: node.x + (operation.x ?? 0), y: node.y + (operation.y ?? 0) })), unique, { ids: unique });
     if (!nodes.length) return answer('没有找到可以排列的节点。');

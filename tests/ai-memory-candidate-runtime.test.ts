@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIMemoryCandidateRecord, AISessionRecord } from '../src/protocols/ai.ts';
 import {
-  AI_MEMORY_CANDIDATE_NAMESPACE,
-  isCandidateAlreadyIndexed,
-  registerAIMemoryCandidateRuntime,
+AI_MEMORY_CANDIDATE_NAMESPACE,
+isCandidateAlreadyIndexed,
+parseMemoryCandidateResponse,
+registerAIMemoryCandidateRuntime,
 } from '../src/plugins/ai-assistant/memory-candidate-runtime.ts';
-import { parseMemoryCandidateResponse } from '../src/plugins/ai-assistant/memory-candidate-runtime.ts';
 import {
-  AI_SESSION_NAMESPACE,
-  AI_TRANSCRIPT_NAMESPACE,
-  internalTranscriptSourceId,
-  type AITranscriptChunkRecord,
+AI_SESSION_NAMESPACE,
+AI_TRANSCRIPT_NAMESPACE,
+internalTranscriptSourceId,
+type AITranscriptChunkRecord,
 } from '../src/plugins/ai-assistant/transcript-storage.ts';
+import type { AIMemoryCandidateRecord,AISessionRecord } from '../src/protocols/ai.ts';
 
 const transcript = `
 [用户 · 2026/9/14 10:00 · 通用]

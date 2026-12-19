@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
+import { createLocalSemanticProviderPlugin } from '../src/plugins/local-semantic-provider/model.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
 import { createRetrievalSettingsPlugin } from '../src/plugins/retrieval-settings/model.ts';
-import type { AIContextSearchContribution, AIContextSearchRequest } from '../src/protocols/ai.ts';
-import type { SemanticRetrievalResult } from '../src/protocols/retrieval.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { createSemanticProviderPlugin } from '../src/plugins/semantic-provider/model.ts';
-import { createLocalSemanticProviderPlugin } from '../src/plugins/local-semantic-provider/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { AIContextSearchContribution,AIContextSearchRequest } from '../src/protocols/ai.ts';
+import type { SemanticRetrievalResult } from '../src/protocols/retrieval.ts';
 
 test('interactive semantic retrieval never waits for model download or a full index and retains lexical fallback', async () => {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createLocalSemanticProviderPlugin(), createSemanticProviderPlugin(), createRetrievalSettingsPlugin()]);

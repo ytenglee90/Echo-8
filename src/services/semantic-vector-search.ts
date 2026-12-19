@@ -1,7 +1,7 @@
 import type {
-  AIContextSearchContribution,
-  AIContextSearchRequest,
-  AIContextSource,
+AIContextSearchContribution,
+AIContextSearchRequest,
+AIContextSource,
 } from '../protocols/ai.ts';
 
 export interface SemanticVectorChunk {

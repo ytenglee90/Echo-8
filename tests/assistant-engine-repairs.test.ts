@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {stressKernel,stop,dispatch,state,bookBytes,openBook,waitState,StressOracle,type StressSpec} from '../scripts/lib/assistant-workflow-stress.ts';
-import {parseCanvasControlPlan,parseOwnedCanvasOperationPlan} from '../src/services/canvas-control-validation.ts';
-import type {CollaborationPlan} from '../src/protocols/ai-collaboration.ts';
-import type {ConnectionGraphSnapshot} from '../src/protocols/connections.ts';
-import type {CollaborationPolicyView} from '../src/protocols/ai-collaboration-execution.ts';
+import { bookBytes,dispatch,openBook,state,stop,stressKernel,StressOracle,waitState,type StressSpec } from '../scripts/lib/assistant-workflow-stress.ts';
+import type { CollaborationPolicyView } from '../src/protocols/ai-collaboration-execution.ts';
+import type { CollaborationPlan } from '../src/protocols/ai-collaboration.ts';
+import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import { parseCanvasControlPlan,parseOwnedCanvasOperationPlan } from '../src/services/canvas-control-validation.ts';
 
 const task=(i:number):CollaborationPlan['tasks'][number]=>({ref:'task'+i,name:'通用任务'+i,instruction:'按已连接资料处理当前任务。',upstreamRefs:Array.from({length:Math.min(i,8)},(_,j)=>'task'+(i-j-1)),inputNodeIds:[],memorySourceIds:[],outputTitles:['成果'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:['builtin/task-execution']}});
 const sorted=(graph:ConnectionGraphSnapshot)=>({...graph,connections:[...graph.connections].sort((a,b)=>a.id.localeCompare(b.id))});

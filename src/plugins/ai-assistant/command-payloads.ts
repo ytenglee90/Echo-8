@@ -1,120 +1,60 @@
 import { isRecord } from '../../core/contracts.ts';
-import type {
-  AIGenerateResult,
-  AIInlineReference,
-  AIMemoryClaimRecord,
-  AIMemoryCandidateDraft,
-  AIMemoryIndexDraft,
-  AIContextMode,
-  AIOperation,
-  AIProposalTarget,
-} from '../../protocols/ai.ts';
-import type { FileDirectoryTarget, FileReadWriteTarget, FileSaveTarget } from '../../protocols/files.ts';
-import { isFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
-import { isAIOperation } from './operations.ts';
-import { tokenCount } from '../../services/ai-token-usage.ts';
 import { isAIAgentOptions } from '../../protocols/ai-agent.ts';
-import {
-  AI_COMPOSER_HEIGHT_MAX,
-  AI_COMPOSER_HEIGHT_MIN,
-  type AIAssistantInstanceState,
-  type AIAssistantState,
-  type AIAssistantView,
-} from './types.ts';
+import type { AcceptProposalPayload,AIAssistantState,AssistantContextModePayload,AssistantIdPayload,AssistantMemoriesPayload,AssistantRectPayload,AssistantResourcePayload,AssistantTogglePayload,AssistantViewPayload,CommitMemoryFileImportPayload,CommitMemoryRebuildPayload,ComposerHeightPayload,ContinueMemoryPayload,GenerationCancelPayload,ImportMemoryFilesPayload,LinkMemoryDirectoryPayload,MemoryCandidateExtractPayload,MemoryCandidateIdPayload,MemoryIdPayload,PreparationIdPayload,PreparePayload,PromptTemplateExportPayload,PromptTemplateIdPayload,ProposalIdPayload,RenameMemoryPayload,SaveSessionPayload,SessionIdPayload,SetMemoryEnabledPayload } from '../../protocols/ai-assistant-requests.ts';
+import type {
+AIGenerateResult,
+AIMemoryCandidateDraft,
+AIMemoryClaimRecord,
+AIMemoryIndexDraft,
+AIProposalTarget
+} from '../../protocols/ai.ts';
+import type { FileDirectoryTarget,FileReadWriteTarget,FileSaveTarget } from '../../protocols/files.ts';
+import { isFloatingRect,type FloatingPanelRect } from '../../protocols/floating.ts';
+import { tokenCount } from '../../services/ai-token-usage.ts';
+import { isAIOperation } from './operations.ts';
+import { AI_COMPOSER_HEIGHT_MAX,AI_COMPOSER_HEIGHT_MIN,type AIAssistantInstanceState } from './types.ts';
 
-export interface PreparePayload {
-  agentOptions?: import('../../protocols/ai-agent.ts').AIAgentOptions;
-  assistantId?: string;
-  sessionId: string;
-  prompt: string;
-  operation: AIOperation;
-  providerProfileId?: string;
-  webSearchEnabled?: boolean;
-  promptTemplateId?: string;
-  memorySourceIds?: string[];
-  contextMode?: AIContextMode;
-  references?: AIInlineReference[];
-  autoStart?: boolean;
-}
 
-export interface SaveSessionPayload {
-  sessionId?: string;
-  automatic?: boolean;
-}
 
-export interface MemoryIdPayload {
-  sourceId: string;
-}
 
-export interface SetMemoryEnabledPayload extends MemoryIdPayload {
-  enabled: boolean;
-}
+
+
+
+
 
 export interface SetMemoryScopePayload extends MemoryIdPayload {
   scope: string;
 }
 
-export interface CommitMemoryRebuildPayload extends MemoryIdPayload {
-  expectedSourceRevision: number;
-  index: AIMemoryIndexDraft;
-}
+
 
 export interface CommitMemoryRequest {
   preparationId: string;
 }
 
-export interface PreparationIdPayload {
-  preparationId: string;
-}
 
-export interface PromptTemplateIdPayload {
-  templateId?: string;
-}
 
-export interface PromptTemplateExportPayload {
-  templateId: string;
-  destination: FileSaveTarget;
-}
+
+
+
 
 export interface PromptTemplateImportPayload {
   source: FileReadWriteTarget;
 }
 
-export interface ComposerHeightPayload {
-  assistantId?: string;
-  height: number;
-}
 
-export interface AssistantIdPayload {
-  assistantId?: string;
-}
 
-export interface AssistantResourcePayload {
-  assistantId: string;
-  resourceId?: string;
-}
 
-export interface AssistantMemoriesPayload {
-  assistantId: string;
-  sourceIds: string[];
-}
 
-export interface AssistantTogglePayload {
-  assistantId: string;
-  enabled: boolean;
-}
 
-export interface AssistantContextModePayload {
-  assistantId: string;
-  mode: AIContextMode;
-}
 
-export interface MemoryCandidateExtractPayload {
-  usageTaskId?: string;
-  assistantId: string;
-  sourceStart?: number;
-  sourceLength?: number;
-}
+
+
+
+
+
+
+
 
 export interface MemoryCandidateCommitPayload {
   sessionId: string;
@@ -126,50 +66,30 @@ export interface MemoryCandidateCommitPayload {
   candidates: AIMemoryCandidateDraft[];
 }
 
-export interface MemoryCandidateIdPayload {
-  candidateId: string;
-}
 
-export interface ContinueMemoryPayload extends MemoryIdPayload {
-  assistantId: string;
-}
 
-export interface RenameMemoryPayload extends MemoryIdPayload {
-  title: string;
-}
 
-export interface LinkMemoryDirectoryPayload {
-  directory: FileDirectoryTarget;
-}
 
-export interface ImportMemoryFilesPayload {
-  sources: FileReadWriteTarget[];
-}
 
-export interface CommitMemoryFileImportPayload {
-  preparationId: string;
-}
+
+
+
+
+
+
 
 export interface AssistantDraftPreview {
   assistantId: string;
   draft: string;
 }
 
-export interface SessionIdPayload {
-  sessionId: string;
-}
 
-export interface AssistantViewPayload extends AssistantIdPayload {
-  view: AIAssistantView;
-}
 
-export interface AssistantRectPayload extends AssistantIdPayload {
-  rect: FloatingPanelRect;
-}
 
-export interface GenerationCancelPayload {
-  sessionId?: string;
-}
+
+
+
+
 
 export interface GenerationRetryPayload {
   sessionId: string;
@@ -177,13 +97,9 @@ export interface GenerationRetryPayload {
 
 export interface GenerationRecordPayload extends PreparationIdPayload, AIGenerateResult {}
 
-export interface ProposalIdPayload {
-  proposalId: string;
-}
 
-export interface AcceptProposalPayload extends ProposalIdPayload {
-  target?: AIProposalTarget;
-}
+
+
 
 declare module '../../protocols/commands.ts' {
   interface ApplicationCommandMap {
@@ -373,10 +289,10 @@ export function isAssistantIdPayload(value: unknown): value is AssistantIdPayloa
     (value.assistantId === undefined || typeof value.assistantId === 'string'));
 }
 
-export function isAssistantViewCommandPayload(value: unknown): value is AIAssistantView | AssistantViewPayload {
-  return isAssistantView(value) || (isRecord(value) &&
+export function isAssistantViewCommandPayload(value: unknown): value is AssistantViewPayload {
+  return isRecord(value) && Object.keys(value).every(key => key === 'assistantId' || key === 'view') &&
     (value.assistantId === undefined || typeof value.assistantId === 'string') &&
-    isAssistantView(value.view));
+    isAssistantView(value.view);
 }
 
 export function isAssistantRectCommandPayload(value: unknown): value is FloatingPanelRect | AssistantRectPayload {
@@ -424,7 +340,7 @@ export function isAssistantInstanceState(value: unknown): value is AIAssistantIn
 }
 
 export function readAssistantView(value: unknown): AIAssistantState['view'] {
-  return isAssistantView(value) && value !== 'provider' ? value : 'chat';
+  return isAssistantView(value) ? value : 'chat';
 }
 
 export function isPromptTemplateIdPayload(value: unknown): value is PromptTemplateIdPayload {
@@ -475,7 +391,7 @@ function isProposalTarget(value: unknown): value is AIProposalTarget {
 }
 
 function isAssistantView(value: unknown): value is AIAssistantState['view'] {
-  return value === 'chat' || value === 'memory' || value === 'prompt' || value === 'provider';
+  return value === 'chat' || value === 'memory' || value === 'prompt';
 }
 
 function isFileSaveTarget(value: unknown): value is FileSaveTarget {

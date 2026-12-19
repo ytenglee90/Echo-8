@@ -1,6 +1,6 @@
 'use client';
-import { useMemo, useState, type ReactNode } from 'react';
-import { presentAIRequest, requestParameterLabels, type RequestDisplayEntry } from './request-presentation.ts';
+import { useMemo,useState,type ReactNode } from 'react';
+import { presentAIRequest,requestParameterLabels,type RequestDisplayEntry } from './request-presentation.ts';
 
 /** Mount long text only on demand, with a bounded DOM window. */
 function RequestText({ text, label }: { text: string; label: string }) {

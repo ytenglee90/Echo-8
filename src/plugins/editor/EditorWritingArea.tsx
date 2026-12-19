@@ -1,91 +1,92 @@
 'use client';
 
 import {
-  createContext,
-  useContext,
-  type ClipboardEvent as ReactClipboardEvent,
-  type CSSProperties,
-  type DragEvent as ReactDragEvent,
-  type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useCallback,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
+createContext,
+useCallback,
+useContext,
+useEffect,
+useEffectEvent,
+useLayoutEffect,
+useMemo,
+useRef,
+useState,
+useSyncExternalStore,
+type CSSProperties,
+type FormEvent,
+type ClipboardEvent as ReactClipboardEvent,
+type DragEvent as ReactDragEvent,
+type KeyboardEvent as ReactKeyboardEvent,
+type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { useViewWindow } from '../../ui/window-host.ts';
 import type { ViewClient } from '../../core/contracts.ts';
-import { transformTextFormatMarks } from '../../services/text-format-anchors.ts';
-import { isAbortError } from '../../services/abort.ts';
-import { countWritingUnits } from '../../services/text-metrics.ts';
-import { countMarkdownCharacters, markdownPlainText } from '../../services/markdown-text.ts';
 import {
-  ANNOTATION_TEXT_CLIPBOARD_MIME,
-  type AnnotationClipboardItem,
-  type AnnotationRecord,
+ANNOTATION_TEXT_CLIPBOARD_MIME,
+type AnnotationClipboardItem,
+type AnnotationRecord,
 } from '../../protocols/annotations.ts';
-import type { EditorMarkdownIntent, EditorRevealRequest, WritingActivityKind } from '../../protocols/editor.ts';
+import type { EditorMarkdownIntent,EditorRevealRequest,WritingActivityKind } from '../../protocols/editor.ts';
+import { DEFAULT_TEXT_DOCUMENT_FORMAT,type TextDocumentFormat,type TextFormatMark } from '../../protocols/formatting.ts';
 import type {
-  TextAssistAnalysis,
-  TextAssistAnalyzeRequest,
-  TextAssistDecoration,
-  TextCompletionCandidate,
-  TextNodeReferenceTarget,
-  TextAssistSettings,
+TextAssistAnalysis,
+TextAssistAnalyzeRequest,
+TextAssistDecoration,
+TextAssistSettings,
+TextCompletionCandidate,
+TextNodeReferenceTarget,
 } from '../../protocols/text-assist.ts';
-import { DEFAULT_TEXT_DOCUMENT_FORMAT, type TextDocumentFormat, type TextFormatMark } from '../../protocols/formatting.ts';
-import { planMarkdownEdit } from './markdown-edit.ts';
-import type { MountMarkdownView } from './markdown-operations.ts';
-import { MarkdownPreview } from './MarkdownPreview.tsx';
-import { syncLiveMarkdownSelection, writeLiveMarkdown } from './markdown-live.ts';
-import { resolveFormatAtOffset } from './format-target.ts';
+import { isAbortError } from '../../services/abort.ts';
+import { measureMarkdownText } from '../../services/markdown-text.ts';
+import { transformTextFormatMarks } from '../../services/text-format-anchors.ts';
+import { useViewWindow } from '../../ui/window-host.ts';
 import {
-  EditorAnnotationMarkers,
-  TextAssistMenuView,
-  type TextAssistMenu,
+EditorAnnotationMarkers,
+TextAssistMenuView,
+type TextAssistMenu,
 } from './EditorAssistOverlays.tsx';
 import type { TextAssistRuntime } from './EditorFormatBar.tsx';
+import { MarkdownPreview } from './MarkdownPreview.tsx';
 import {
-  caretAssistPosition,
-  type DOMTextSelection,
-  pointerAssistPosition,
-  readPlainText,
-  readSelectionRange,
-  restoreSelectionRange,
-  selectionScreenAnchor,
-  textOffsetFromClientPoint,
-} from './dom-text-selection.ts';
-import { editorDocumentTextColor, textProjectionKey, writeFormattedText } from './formatted-text-dom.ts';
-import {
-  collectAnnotationClipboardItems,
-  decodeAnnotationClipboard,
-  encodeAnnotationClipboard,
-  moveEditorAnnotationRecords,
-  readRememberedAnnotationClipboard,
-  rebaseEditorAnnotationRecords,
-  rememberAnnotationClipboard,
+collectAnnotationClipboardItems,
+decodeAnnotationClipboard,
+encodeAnnotationClipboard,
+moveEditorAnnotationRecords,
+readRememberedAnnotationClipboard,
+rebaseEditorAnnotationRecords,
+rememberAnnotationClipboard,
 } from './annotation-clipboard.ts';
 import {
-  createEditorViewId,
-  type EditorBodyEdit as BodyEdit,
-  type EditorSelectionPreview as SelectionPreview,
+caretAssistPosition,
+pointerAssistPosition,
+readPlainText,
+readSelectionRange,
+replacePlainDOMText,
+restoreSelectionRange,
+selectionScreenAnchor,
+textOffsetFromClientPoint,
+type DOMTextSelection,
+} from './dom-text-selection.ts';
+import {
+createEditorViewId,
+type EditorBodyEdit as BodyEdit,
+type EditorSelectionPreview as SelectionPreview,
 } from './editor-runtime.ts';
+import { resolveFormatAtOffset } from './format-target.ts';
+import { editorDocumentTextColor,textProjectionKey,writeFormattedText } from './formatted-text-dom.ts';
+import { planMarkdownEdit } from './markdown-edit.ts';
+import { releaseTextDOMIndex } from './dom-text-index.ts';
+import { releaseLiveMarkdown,syncLiveMarkdownSelection,writeLiveMarkdown } from './markdown-live.ts';
+import type { MountMarkdownView } from './markdown-operations.ts';
 import {
-  calculateTextDelta,
-  classifyWritingInput,
-  planTextRangeMove,
-  type TextDelta,
-} from './text-edit.ts';
-import {
-  moveTextAssistCompletionSelection,
-  rebaseTextAssistAnalysis,
-  stabilizeTextAssistAnalysis,
+moveTextAssistCompletionSelection,
+rebaseTextAssistAnalysis,
+stabilizeTextAssistAnalysis,
 } from './text-assist-state.ts';
+import {
+calculateTextDelta,
+classifyWritingInput,
+planTextRangeMove,
+type TextDelta,
+} from './text-edit.ts';
 
 const TEXT_ASSIST_WINDOW = 16 * 1024;
 export const MarkdownViewContext = createContext<MountMarkdownView | undefined>(undefined);
@@ -196,6 +197,11 @@ export function PlainTextWritingArea({
   const lastNativeInputAt = useRef(0);
   const projectionTimer = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);
 
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    return () => { if (root) { releaseLiveMarkdown(root); releaseTextDOMIndex(root); } };
+  }, [nodeId, markdownLive, windowStart]);
+
   const writeProjection = useCallback<typeof writeFormattedText>((root, text, defaultFormat, rangeMarks, start, decorations = []) => {
     if (markdownLive) writeLiveMarkdown(root, text, start, decorations,
       root.ownerDocument.activeElement === root ? readSelectionRange(root) ?? stableSelection.current : undefined);
@@ -248,7 +254,7 @@ export function PlainTextWritingArea({
   useEffect(() => {
     const controller = new AbortController();
     const request = textAssistRequest(nodeId, revision, assistInput.text, windowStart, assistInput.cursor);
-    void client.request<TextAssistAnalysis>('text.assist.analyze@2', request, controller.signal).then(
+    void client.request('text.assist.analyze@2', request, controller.signal).then(
       (result) => {
         if (controller.signal.aborted) return;
         setAssistAvailable(true);
@@ -317,8 +323,11 @@ export function PlainTextWritingArea({
     }
     const previousWindowStart = lastWindowStart.current;
     const requestedCaret = pendingProgrammaticCaret.current;
+    // Native navigation can move the DOM caret before selectionchange/keyup
+    // publishes it. Replaying the older toolbar selection here would make
+    // subsequent typing replace already formatted text.
     const selection = requestedCaret === undefined
-      ? (focusedRef.current ? stableSelection.current ?? readSelectionRange(root) : readSelectionRange(root))
+      ? (focusedRef.current ? readSelectionRange(root) ?? stableSelection.current : readSelectionRange(root))
       : { start: requestedCaret, end: requestedCaret, text: '' };
     const textChanged = localText.current !== body || lastWindowStart.current !== windowStart;
     const scroll = pendingScrollRestore.current ?? captureEditorScroll(root);
@@ -390,11 +399,12 @@ export function PlainTextWritingArea({
       syncLiveMarkdownSelection(rootRef.current, focusOverride ? selection : undefined)) {
       setAnnotationLayoutRevision(value => value + 1);
     }
+    const metrics = measureMarkdownText(localText.current, selection);
     onSelection({
       start: windowStart + selection.start,
       end: windowStart + selection.end,
-      characters: countMarkdownCharacters(localText.current, selection),
-      writingUnits: countWritingUnits(markdownPlainText(localText.current, selection)),
+      characters: metrics.characters,
+      writingUnits: metrics.writingUnits,
       focused: focusOverride,
       screenAnchor: selectionScreenAnchor(rootRef.current),
     }, completed);
@@ -505,7 +515,7 @@ export function PlainTextWritingArea({
     );
     setAssistance(rebasedAssistance);
     setMenu(undefined);
-    // Firefox, WebKit and several IME paths may perform a native edit even
+    // Native IME paths may perform an edit even
     // though ordinary typing is controlled above. At the end of a decorated
     // span, that edit can be inserted inside the span and inherit its node-link
     // underline/click target. Rebuild the derived projection immediately from
@@ -520,10 +530,13 @@ export function PlainTextWritingArea({
     );
     if (selection) {
       const collapsed = selection.start === selection.end;
-      root.focus({ preventScroll: true });
       pendingProgrammaticCaret.current = collapsed ? selection.end : undefined;
       stableSelection.current = selection;
-      restoreSelectionRange(root, selection.start, selection.end, collapsed ? 'after' : 'before');
+      const retainedSelection = readSelectionRange(root);
+      if (!retainedSelection || retainedSelection.start !== selection.start || retainedSelection.end !== selection.end) {
+        root.focus({ preventScroll: true });
+        restoreSelectionRange(root, selection.start, selection.end, collapsed ? 'after' : 'before');
+      }
     }
     restoreEditorScroll(root, scroll);
     localText.current = next;
@@ -627,6 +640,7 @@ export function PlainTextWritingArea({
     setAssistance(rebasedAssistance);
     setMenu(undefined);
     setCompletionAllowed(/^insert(?:Text|ReplacementText)$/u.test(nextInputType));
+    replacePlainDOMText(root, previous, start, end, insert);
     writeProjection(
       root,
       next,
@@ -878,7 +892,7 @@ export function PlainTextWritingArea({
       windowStart,
       visibleTextAssistDecorations(rebasedAssistance, textAssist),
     );
-    // Focus first: Safari/Firefox may otherwise replace a programmatically
+    // Focus before restoring a programmatically
     // restored selection while focusing the contenteditable. Bias the collapsed
     // caret after a generated decoration so subsequent input cannot inherit its
     // jump target or underline.
@@ -950,7 +964,7 @@ export function PlainTextWritingArea({
         : key === 'z' ? 'history.undo' : undefined
       : undefined;
     if (historyCommand) {
-      // Some WebKit builds apply native contenteditable history before the
+      // Native contenteditable history must not precede the
       // delegated window shortcut has synchronized Echo-8's durable history.
       // Own the keyboard intent here, but still route the operation through
       // the one global history command—there is no editor-local history stack.
@@ -1014,6 +1028,7 @@ export function PlainTextWritingArea({
       <div
         ref={rootRef}
         className={`editor-writing-area ${markdownLive ? 'editor-markdown-live' : 'editor-markdown-source'}`}
+        data-ui-focus-key={`editor:${nodeId}:${immersive ? 'immersive' : 'dock'}`}
         data-markdown-view={markdownLive ? 'live' : 'source'}
         data-writing-mode="markdown"
         contentEditable="plaintext-only"
@@ -1244,11 +1259,12 @@ function publishSelection(
 ): void {
   const selection = readSelectionRange(root);
   if (!selection) return;
+  const metrics = measureMarkdownText(selection.start === selection.end ? '' : readPlainText(root), selection);
   callback({
     start: windowStart + selection.start,
     end: windowStart + selection.end,
-    characters: countMarkdownCharacters(readPlainText(root), selection),
-    writingUnits: countWritingUnits(markdownPlainText(readPlainText(root), selection)),
+    characters: metrics.characters,
+    writingUnits: metrics.writingUnits,
     screenAnchor: selectionScreenAnchor(root),
   });
 }

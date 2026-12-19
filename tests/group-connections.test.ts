@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
-import { connectionEndpointPoint, isTitleConnection, type ConnectionGraphSnapshot, type ConnectionRecord, type ConnectionTarget } from '../src/protocols/connections.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { connectionEndpointPoint,isTitleConnection,type ConnectionGraphSnapshot,type ConnectionRecord,type ConnectionTarget } from '../src/protocols/connections.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
-import { serializeProject, parseProject } from '../src/plugins/import-export/codec.ts';
 
 const source = 'core.test';
 const definitions = () => [textNodePlugin, createSelectionPlugin(), createConnectionsPlugin(), createGroupsPlugin(), createClipboardPlugin()];
@@ -82,8 +82,6 @@ test('routed group links survive file reload and version-seven compatibility but
   await kernel.router.dispatch('selection.delete', undefined, source);
   const restored = (await graph()).connections[0];
   assert.equal(restored.from.kind, 'group'); assert.equal(restored.to.kind, 'group');
-  const migration = createConnectionsPlugin().migrations!.find(step => step.from === 7)!;
-  assert.deepEqual(await migration.migrate({ connections: { old: { future: true } } }), { connections: { old: { future: true } } });
 });
 
 test('ungrouping, member dissolution and deletion remove attached group links atomically with undo', async () => {

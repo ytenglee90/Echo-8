@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { RuntimeSnapshot } from '../../protocols/runtime.ts';
-import { DIAGNOSTIC_CENTER_NAMESPACE } from './model.ts';
-import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 import { ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
+import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
+import { DIAGNOSTIC_CENTER_NAMESPACE } from './model.ts';
 import { OperationLogPanel } from './OperationLogPanel.tsx';
 
 interface SearchIndexStatus {
@@ -32,7 +32,7 @@ export function DiagnosticCenterPanel({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.ask<typeof view>('diagnostics.state').then((state) => {
+    void client.ask('diagnostics.state').then((state) => {
       if (current) setView(state);
     });
     return () => { current = false; };
@@ -42,8 +42,8 @@ export function DiagnosticCenterPanel({ client }: { client: ViewClient }) {
     if (!open || operationLog) return;
     let current = true;
     void Promise.all([
-      client.ask<RuntimeSnapshot>('system.runtime'),
-      client.request<SearchIndexStatus>('search.index.status@1').catch(() => undefined),
+      client.ask('system.runtime'),
+      client.request('search.index.status@1').catch(() => undefined),
     ]).then(
       ([next, indexStatus]) => {
         if (!current) return;

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { overviewNetwork } from '../src/plugins/connections/overview-network.ts';
+import { JUNCTION_MOVE_RADIUS,JUNCTION_PORT_OFFSET,JUNCTION_PORT_RADIUS } from '../src/plugins/connections/junction-controls.ts';
 import { OverlapCycle } from '../src/plugins/connections/overlap-cycle.ts';
-import { JUNCTION_MOVE_RADIUS, JUNCTION_PORT_OFFSET, JUNCTION_PORT_RADIUS } from '../src/plugins/connections/junction-controls.ts';
+import { overviewNetwork } from '../src/plugins/connections/overview-network.ts';
 import type { ConnectionRecord } from '../src/protocols/connections.ts';
 
 test('overview follows related junction networks but stops at unrelated ordinary endpoints', () => {

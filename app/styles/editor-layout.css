@@ -436,3 +436,12 @@
 .immersive-exit-button:focus-visible,
 .immersive-annotation-button:hover,
 .immersive-annotation-button:focus-visible { opacity: 1; }
+.editor-draft-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--editor-chrome-ink);
+  font-size: 12px;
+}

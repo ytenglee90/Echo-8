@@ -1,14 +1,12 @@
 'use client';
-import {LOCAL_COMMAND_PROVIDER,LOCAL_COMMAND_LABEL} from './local-provider.ts';
-
-
-import type {
-  AIMemoryCatalogSnapshot,
-  AIProviderCatalog,
-  AIProviderOption,
-} from '../../protocols/ai.ts';
 import type { ViewClient } from '../../core/contracts.ts';
+import type {
+AIMemoryCatalogSnapshot,
+AIProviderCatalog,
+AIProviderOption,
+} from '../../protocols/ai.ts';
 import { IconButton } from '../../ui/Icon.tsx';
+import { LOCAL_COMMAND_LABEL,LOCAL_COMMAND_PROVIDER } from './local-provider.ts';
 
 
 export function AIChatHeader({

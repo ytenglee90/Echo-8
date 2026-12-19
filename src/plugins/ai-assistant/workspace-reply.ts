@@ -1,10 +1,9 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import type { WorkspacePlanReceipt, WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { WorkspacePlanReceipt,WorkspacePlanStep } from '../../protocols/workspace-actions.ts';
 import { isCapabilityUnavailable } from './runtime-errors.ts';
 
 function readNames(context: PluginContext, ids: string[], signal: AbortSignal) {
-  return ids.length ? context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1',
+  return ids.length ? context.capabilities.request('content.canvasSummariesById@1',
     { nodeIds: [...new Set(ids)] }, signal).catch(error => {
     if (isCapabilityUnavailable(error, 'content.canvasSummariesById@1')) return [];
     throw error;
@@ -152,7 +151,7 @@ export async function workspaceReply(
           const nodes = await readNames(context, [from, to], signal);
           const names = new Map(nodes.map(node => [node.id, node.title]));
           if (!names.has(from) || !names.has(to)) {
-            const groups = await context.capabilities.request<Array<{ id: string; title: string }>>('groups.list@1', undefined, signal)
+            const groups = await context.capabilities.request('groups.list@1', undefined, signal)
               .catch(error => { if (isCapabilityUnavailable(error, 'groups.list@1')) return []; throw error; });
             for (const group of groups) names.set(group.id, group.title);
           }

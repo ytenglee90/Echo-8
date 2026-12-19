@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect,useRef,useState,type ReactNode } from 'react';
 import type { UIContribution } from '../core/contracts.ts';
 import { Icon } from '../ui/Icon.tsx';
 

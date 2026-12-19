@@ -2,6 +2,7 @@ import { cloudflare } from '@cloudflare/vite-plugin';
 import { sites } from '@openai/sites-vite-plugin';
 import tailwindcss from '@tailwindcss/postcss';
 import vinext from 'vinext';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 const workerSafeDynamicImport: Plugin = {
@@ -28,6 +29,51 @@ const workerSafeDynamicImport: Plugin = {
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === 'seatbelt';
 const isPlaywrightServer = process.env.PLAYWRIGHT_TEST === 'true';
+const developmentComposition: Plugin = {
+  name: 'echo8:development-composition',
+  apply: 'serve',
+  enforce: 'pre',
+  configureServer(server) {
+    const sourceRoot = fileURLToPath(new URL('./src/', import.meta.url)).replaceAll('\\', '/');
+    let restart: ReturnType<typeof setTimeout> | undefined;
+    const invalidate = (file: string) => {
+      if (!file.replaceAll('\\', '/').startsWith(sourceRoot)) return;
+      if (restart) clearTimeout(restart);
+      restart = setTimeout(() => { void server.restart(true); }, 100);
+    };
+    server.watcher.add(sourceRoot);
+    server.watcher.on('change', invalidate);
+    server.watcher.on('add', invalidate);
+    server.watcher.on('unlink', invalidate);
+    server.httpServer?.once('close', () => {
+      if (restart) clearTimeout(restart);
+      server.watcher.off('change', invalidate);
+      server.watcher.off('add', invalidate);
+      server.watcher.off('unlink', invalidate);
+    });
+  },
+  transform(source, id) {
+    if (this.environment.name !== 'client') return;
+    const file = id.replaceAll('\\', '/');
+    if (file.endsWith('/src/plugins/hosted-lazy.ts')) return source.replace("from './composition.ts'", "from 'echo8-composition'");
+    if (file.endsWith('/src/app/create-hosted-application.ts')) return source.replace("from '../core/kernel.ts'", "from 'echo8-kernel'");
+    if (file.endsWith('/src/app/InfiniteCanvasRuntime.tsx')) return source
+      .replace("from '../shell/ApplicationShellHost.tsx'", "from 'echo8-shell-host'")
+      .replace("from '../shell/InfiniteCanvasShell.tsx'", "from 'echo8-shell'");
+  },
+};
+const architectureFixtureServer: Plugin = {
+  name: 'echo8:architecture-fixture',
+  apply: 'serve',
+  configureServer(server) {
+    if (!isPlaywrightServer) return;
+    server.middlewares.use((request, response, next) => {
+      if (request.url?.split('?')[0] !== '/__echo8_contracts__/') { next(); return; }
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end('<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script type="module" src="/tests/browser/architecture-fixture.tsx"></script></body></html>');
+    });
+  },
+};
 const ignoredWatchPaths = ['**/.pnpm-store/**', '**/local-data/**', '**/artifacts/**', '**/test-results/**'];
 
 // The hosted editor starts every built-in plugin, but large feature families do
@@ -79,6 +125,28 @@ export default defineConfig(async () => {
 
   return {
     css: { postcss: { plugins: [tailwindcss()] } },
+    resolve: { alias: {
+      'echo8-composition': fileURLToPath(new URL('./src/plugins/composition.ts', import.meta.url)),
+      'echo8-kernel': fileURLToPath(new URL('./src/core/kernel.ts', import.meta.url)),
+      'echo8-shell': fileURLToPath(new URL('./src/shell/InfiniteCanvasShell.tsx', import.meta.url)),
+      'echo8-shell-host': fileURLToPath(new URL('./src/shell/ApplicationShellHost.tsx', import.meta.url)),
+    } },
+    environments: { client: { optimizeDeps: {
+      include: ['echo8-composition', 'echo8-kernel', 'echo8-shell', 'echo8-shell-host', '@huggingface/tokenizers'],
+      extensions: ['.tsx'],
+      force: true,
+      rolldownOptions: {
+        output: { codeSplitting: { groups: [{
+          name: 'echo8-foundation', test: /[\\/]src[\\/](core|protocols|services)[\\/]/, tags: ['$initial' as const],
+        }] } },
+        plugins: [{
+          name: 'echo8:shared-window-host',
+          resolveId(source: string) {
+            if (/(?:^|\/)window-host\.ts$/u.test(source)) return { id: '/src/ui/window-host.ts', external: 'absolute' as const };
+          },
+        }],
+      },
+    } } },
     // Tests need a stable page, not hot-reload behavior. In particular, a
     // Vite HMR update is not meaningful inside the managed Web Worker.
     server: {
@@ -89,6 +157,8 @@ export default defineConfig(async () => {
       },
     },
     plugins: [
+      architectureFixtureServer,
+      developmentComposition,
       workerSafeDynamicImport,
       vinext(),
       sites(),

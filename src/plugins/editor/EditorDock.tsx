@@ -1,53 +1,54 @@
 'use client';
 
 import {
-  Fragment,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
+Fragment,
+useEffect,
+useRef,
+useState,
+useSyncExternalStore,
+type ReactNode,
 } from 'react';
-import type { UISlot, ViewClient } from '../../core/contracts.ts';
-import { IconButton } from '../../ui/Icon.tsx';
-import { chooseNativeTextExport } from '../../services/native-save.ts';
-import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
+import type { UISlot,ViewClient } from '../../core/contracts.ts';
 import type { AppearancePreview } from '../../protocols/appearance.ts';
 import type {
-  EditorFormatStepRequest,
-  EditorPaneState,
-  EditorRevealRequest,
-  EditorMarkdownIntent,
-  WritingMetricsSnapshot,
+EditorFormatStepRequest,
+EditorMarkdownIntent,
+EditorPaneState,
+EditorRevealRequest,
+WritingMetricsSnapshot,
 } from '../../protocols/editor.ts';
 import type { TextFormatMark } from '../../protocols/formatting.ts';
+import { chooseNativeTextExport } from '../../services/native-save.ts';
+import { DetachedSurface,type DetachedSurfaceControls } from '../../ui/DetachedSurface.tsx';
+import { IconButton } from '../../ui/Icon.tsx';
+import { useCommandAvailability } from '../../ui/runtime-hooks.ts';
+import { useWindowEvent } from '../../ui/use-window-event.ts';
 import { applyTextColorPreview } from './appearance-preview.ts';
 import {
-  EDITOR_PANE_DIVIDER_WIDTH,
-  EDITOR_READ_WINDOW,
-  MAX_EDITOR_DOCK_WIDTH,
-  MIN_EDITOR_DOCK_WIDTH,
-  MIN_EDITOR_PANE_WIDTH,
-  minimumEditorDockWidth,
+EDITOR_PANE_DIVIDER_WIDTH,
+EDITOR_READ_WINDOW,
+MAX_EDITOR_DOCK_WIDTH,
+MIN_EDITOR_DOCK_WIDTH,
+MIN_EDITOR_PANE_WIDTH,
+minimumEditorDockWidth,
 } from './constants.ts';
 import {
-  FormatBar,
-  useTextAssistRuntime,
-  type TextAssistRuntime,
+EMPTY_EDITOR_STATE,
+useEditorRuntime,
+type EditorBodyEdit as BodyEdit,
+type LoadedEditorDocument as LoadedDocument,
+type EditorSelectionPreview as SelectionPreview,
+type EditorDocumentSummary as Summary,
+} from './editor-runtime.ts';
+import {
+FormatBar,
+useTextAssistRuntime,
+type TextAssistRuntime,
 } from './EditorFormatBar.tsx';
 import { EditorMetrics } from './EditorMetrics.tsx';
+import { DockResizeHandle,PaneResizeHandle } from './EditorResizeHandles.tsx';
 import { PlainTextWritingArea } from './EditorWritingArea.tsx';
-import { DockResizeHandle, PaneResizeHandle } from './EditorResizeHandles.tsx';
-import {
-  EMPTY_EDITOR_STATE,
-  useEditorRuntime,
-  type EditorBodyEdit as BodyEdit,
-  type EditorDocumentSummary as Summary,
-  type EditorSelectionPreview as SelectionPreview,
-  type LoadedEditorDocument as LoadedDocument,
-} from './editor-runtime.ts';
 import type { TextDelta } from './text-edit.ts';
-import { DetachedSurface, type DetachedSurfaceControls } from '../../ui/DetachedSurface.tsx';
 
 // Keep the synchronous deterministic pass close to the caret. A wider
 // document/editor window remains mounted independently; text assistance is
@@ -105,6 +106,9 @@ export function EditorDock({ client }: { client: ViewClient }) {
                 selection={runtime.selections[document.id]}
                 now={runtime.now}
                 error={runtime.errors[document.id]}
+                failedDraft={runtime.hasFailedDraft(document.id)}
+                onRetry={() => void runtime.retryBody(document.id)}
+                onDiscard={() => runtime.discardDraft(document.id)}
                 titleError={runtime.titleErrors[document.id]}
                 revealRequest={runtime.state.revealRequest?.id === document.id
                   ? runtime.state.revealRequest
@@ -154,8 +158,8 @@ export function EditorReplacementPrompt({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.ask<EditorPaneState>('editor.state').then(async (nextState) => {
-      const nextSummaries = await client.request<Summary[]>('content.summariesById@1', {
+    void client.ask('editor.state').then(async (nextState) => {
+      const nextSummaries = await client.request('content.summariesById@1', {
         nodeIds: [...nextState.openPanes, ...(nextState.pendingPane ? [nextState.pendingPane] : [])],
       });
       if (!current) return;
@@ -213,7 +217,7 @@ export function ImmersiveEditor({
 
   useEffect(() => {
     let current = true;
-    void client.ask<EditorPaneState>('editor.state').then((state) => {
+    void client.ask('editor.state').then((state) => {
       if (current) setImmersiveId(state.immersivePane);
     });
     return () => {
@@ -293,6 +297,9 @@ function ActiveImmersiveEditor({
           selection={runtime.selections[document.id]}
           now={runtime.now}
           error={runtime.errors[document.id]}
+          failedDraft={runtime.hasFailedDraft(document.id)}
+          onRetry={() => void runtime.retryBody(document.id)}
+          onDiscard={() => runtime.discardDraft(document.id)}
           titleError={runtime.titleErrors[document.id]}
           revealRequest={runtime.state.revealRequest?.id === document.id
             ? runtime.state.revealRequest
@@ -322,6 +329,9 @@ function EditorPane({
   selection,
   now,
   error,
+  failedDraft,
+  onRetry,
+  onDiscard,
   titleError,
   revealRequest,
   onBodyPreview,
@@ -342,6 +352,9 @@ function EditorPane({
   selection?: SelectionPreview;
   now: number;
   error?: string;
+  failedDraft: boolean;
+  onRetry: () => void;
+  onDiscard: () => void;
   titleError?: string;
   revealRequest?: EditorRevealRequest;
   onBodyPreview: (id: string, windowStart: number, previous: string, body: string, delta?: TextDelta, marks?: TextFormatMark[]) => void;
@@ -356,6 +369,7 @@ function EditorPane({
   const renderedDocument = applyTextColorPreview(document, appearancePreview);
   const detached = Boolean(windowControls && windowControls.mode !== 'docked');
   const [markdownPreview, setMarkdownPreview] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   useEffect(() => client.subscribeSignal<EditorMarkdownIntent>('editor.markdown.requested@1', ({ payload }) => {
     if (payload.id === document.id && payload.immersive === immersive && payload.action === 'preview') {
       setMarkdownPreview(value => !value);
@@ -460,7 +474,11 @@ function EditorPane({
             <IconButton
               icon="close"
               label="关闭编辑器"
-              onClick={onClose ?? (() => void client.dispatch('editor.close', { id: document.id }))}
+              onClick={() => {
+                if (failedDraft) { setConfirmDiscard(true); return; }
+                if (onClose) onClose();
+                else void client.dispatch('editor.close', { id: document.id });
+              }}
             />
           </div>
           {titleError && (
@@ -513,6 +531,14 @@ function EditorPane({
         />
       )}
       {error && <p className="editor-error" role="alert">{error}</p>}
+      {failedDraft && <div className="editor-draft-recovery" role="group" aria-label="恢复未保存输入">
+        <button type="button" onClick={onRetry}>重试保存输入</button>
+        {confirmDiscard ? <>
+          <span>确认放弃当前未保存的输入并载入最新正文？</span>
+          <button type="button" onClick={() => { onDiscard(); setConfirmDiscard(false); }}>确认放弃输入</button>
+          <button type="button" onClick={() => setConfirmDiscard(false)}>保留输入</button>
+        </> : <button type="button" onClick={() => setConfirmDiscard(true)}>放弃未保存输入</button>}
+      </div>}
       {!immersive && !detached && <EditorMetrics
           totalCharacters={document.characters}
           totalCharactersPending={document.metricsPending}
@@ -587,7 +613,7 @@ function useTextExportState(
   const [state, setState] = useState<{ revision?: number; renameRequired?: boolean }>({});
   useEffect(() => {
     let current = true;
-    const refresh = () => void client.request<{ exported: boolean; revision?: number; renameRequired?: boolean }>(
+    const refresh = () => void client.request(
       'file.textExportState@1',
       { nodeId },
     ).then((state) => {
@@ -638,11 +664,6 @@ function useViewportWidth(): number {
     globalThis.document?.documentElement.clientWidth ?? MAX_EDITOR_DOCK_WIDTH,
   );
   const [width, setWidth] = useState(read);
-  useEffect(() => {
-    const update = () => setWidth(read());
-    globalThis.addEventListener?.('resize', update);
-    update();
-    return () => globalThis.removeEventListener?.('resize', update);
-  }, []);
+  useWindowEvent('resize', () => setWidth(read()));
   return width;
 }

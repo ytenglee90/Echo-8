@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
+import { buildBoundCanvasWritePlan,resolveBoundCanvasWrite } from '../src/plugins/ai-assistant/bound-canvas-write.ts';
 import { registerAIGenerationRuntime } from '../src/plugins/ai-assistant/generation-runtime.ts';
-import { buildBoundCanvasWritePlan, resolveBoundCanvasWrite } from '../src/plugins/ai-assistant/bound-canvas-write.ts';
-import { compileLocalInstructions, interpretLocalTurn, mayUseLocalLanguage } from '../src/plugins/ai-assistant/local-turn-routing.ts';
+import { compileLocalInstructions,interpretLocalTurn,mayUseLocalLanguage } from '../src/plugins/ai-assistant/local-turn-routing.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
 import { naturalCanvasOperation } from '../src/services/ai-task-route.ts';
+import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 function prepared(prompt: string): AIPreparedContext {
   return { id: 'turn:local', sessionId: 'session:local', prompt, operation: 'canvas-control', sources: [],
@@ -38,7 +39,7 @@ async function generate(prompt: string, local: { handled: boolean; text?: string
       record(payload);
       return {};
     } },
-    capabilities: {
+    capabilities: testCapabilities({
       async request(key: string, request: AIGenerateRequest) {
         requests.push(key);
         if (key === 'canvasControl.localPlan@1') return local;
@@ -56,7 +57,7 @@ async function generate(prompt: string, local: { handled: boolean; text?: string
         throw new Error(`unexpected capability: ${key}`);
       },
       async requestAll() { return []; },
-    },
+    }),
   } as unknown as PluginContext;
   registerAIGenerationRuntime(context, {
     preparations: new Map([[turn.id, turn]]), tasks: new Map(), stateBySession: new Map(), actionBySession: new Map(),
@@ -108,13 +109,13 @@ test('themes, backgrounds, annotations and view controls have local grammars wit
   const prompt = '把甲卡弄成蓝色，然后把乙卡往右挪40像素';
   const route = classifyAITurn(prompt);
   assert.equal(mayUseLocalLanguage(prompt, route), false);
-  const context = { capabilities: { request() { throw new Error('must not classify'); } } } as unknown as PluginContext;
+  const context = { capabilities: testCapabilities({ request() { throw new Error('must not classify'); } }) } as unknown as PluginContext;
   const result = await interpretLocalTurn(context, prompt, route, new AbortController().signal);
   assert.equal(result.instructions?.length, 2);
 });
 
 test('counted group creation asks for members before any mixed creation is admitted',async()=>{
-  const context={capabilities:{request(){throw new Error('must remain completely local');}}} as unknown as PluginContext;
+  const context={capabilities:testCapabilities({request(){throw new Error('must remain completely local');}})} as unknown as PluginContext;
   for(const prompt of ['新建6个节点。一个文本框，两个群组','新建6个节点、1个文本框、2个群组','新建两个群组']){
     const route=classifyAITurn(prompt),result=compileLocalInstructions(prompt,route);
     assert.equal(result?.instructions,undefined);assert.match(result?.clarification??'',/群组成员/);assert.match(result!.clarification!,/尚未修改/);

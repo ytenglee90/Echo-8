@@ -1,23 +1,22 @@
 'use client';
-import { useRef, useState } from 'react';
+
+import { useRef,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
+import type { AIAssistantState } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  CommandArguments,
-  KnownCommandType,
-} from '../../protocols/commands.ts';
-import type {
-  AIContextMode,
-  AIMemoryCandidateRecord,
-  AIMemoryCatalogSnapshot,
-  AIStatusSignal,
+AIContextMode,
+AIMemoryCandidateRecord,
+AIMemoryCatalogSnapshot,
+AIStatusSignal,
 } from '../../protocols/ai.ts';
-import { Icon } from '../../ui/Icon.tsx';
-import { ProcessingIndicator, ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
 import {
-  chooseNativeAIMemoryFiles,
+chooseNativeAIMemoryFiles,
 } from '../../services/native-save.ts';
+import { Icon } from '../../ui/Icon.tsx';
+import { ProcessingIndicator,ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
+import { createViewCommandDispatcher } from '../../ui/runtime-hooks.ts';
 import { chooseAIMemoryDirectory } from './memory-directory-picker.ts';
-import type { AIAssistantState } from './types.ts';
+
 
 export function AIMemoryCenter({
   client,
@@ -63,17 +62,7 @@ export function AIMemoryCenter({
   const savingCurrentSession = status.state === 'indexing' && status.sessionId === currentSessionId;
   const pendingCandidates = memoryCandidates.filter((candidate) =>
     candidate.sessionId === currentSessionId && candidate.status === 'pending');
-  const dispatch = async <TType extends KnownCommandType,>(
-    type: TType,
-    ...args: CommandArguments<TType>
-  ) => {
-    onError('');
-    try {
-      await client.dispatch(type, ...args);
-    } catch (reason) {
-      onError(errorMessage(reason));
-    }
-  };
+  const dispatch = createViewCommandDispatcher(client, onError);
   const saveMemoryTitle = async (sourceId: string, currentTitle: string) => {
     const title = (titleDrafts[sourceId] ?? currentTitle).trim();
     if (!title) {

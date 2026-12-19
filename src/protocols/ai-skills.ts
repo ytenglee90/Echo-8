@@ -14,9 +14,7 @@ export interface AISkillDescriptor {
   installed?: boolean;
   automation?: AISkillAutomation;
 }
-export interface AISkillImport { version: 1; markdown: string; expectedRevision?: number }
 export interface AISkillFile { path: string; text: string; encoding?:'base64' }
-export interface AISkillImportV2 { version: 2; markdown: string; files: AISkillFile[]; expectedRevision?: number }
 export interface AISkillImportV3 { version:3;markdown:string;files:AISkillFile[];expectedRevision?:number }
 export interface AISkillResourceDescriptor { path: string; length: number; encoding?:'base64' }
 export interface AISkillResourceReadRequest { version: 1; id: string; expectedRevision: number; path: string; start?: number; length?: number }
@@ -24,33 +22,25 @@ export interface AISkillResourceReadContribution {
   version: 1; handled: boolean; provider?: string; id?: string; revision?: number; path?: string; start?: number; totalCharacters?: number; text?: string;
 }
 export interface AISkillRemove { version: 1; id: string; expectedRevision: number }
-export interface AISkillUpdate { version: 1; id: string; expectedRevision: number; name: string; description: string; instructions: string }
-export interface AISkillCreateV2 { version: 2; name: string; role: AIRoleDefinition; automation: AISkillAutomation }
 export interface AISkillCreateV3 {version:3;name:string;description:string;instructions:string;automation:AISkillAutomation;copyFrom?:{id:string;expectedRevision:number}}
 export interface AISkillExport {filename:string;markdown:string;files:AISkillFile[]}
 export interface AISkillSaveBundle { version: 1; id?: string; expectedRevision?: number; markdown: string; files: AISkillFile[] }
 export interface AISkillDraft {id?:string;expectedRevision?:number;markdown:string;files:AISkillFile[]}
-export interface AISkillUpdateV2 { version: 2; id: string; expectedRevision: number; name: string; description: string; instructions: string; role?: AIRoleDefinition; automation: AISkillAutomation }
 declare module './commands.ts' {
   interface ApplicationCommandMap {
+    'ai.skills.create@2': CommandContract<AISkillCreateV2,AISkillDescriptor>;
+    'ai.skills.update@2': CommandContract<AISkillUpdateV2,AISkillDescriptor>;
     'ai.skills.saveBundle@1': CommandContract<AISkillSaveBundle, AISkillDescriptor>;
     'ai.skills.draft.save@1': CommandContract<{key:string;draft:AISkillDraft|null}>;
     'ai.skills.persistPersonal@1':CommandContract<undefined,{saved:boolean}>;
     'ai.skills.restorePersonal@1':CommandContract<{id:string},{restored:boolean}>;
-    'ai.skills.import@1': CommandContract<AISkillImport, AISkillDescriptor>;
-    'ai.skills.import@2': CommandContract<AISkillImportV2, AISkillDescriptor>;
     'ai.skills.import@3': CommandContract<AISkillImportV3, AISkillDescriptor>;
-    'ai.skills.remove@1': CommandContract<AISkillRemove>;
-    'ai.skills.update@1': CommandContract<AISkillUpdate,AISkillDescriptor>;
-    'ai.skills.create@2': CommandContract<AISkillCreateV2,AISkillDescriptor>;
-    'ai.skills.update@2': CommandContract<AISkillUpdateV2,AISkillDescriptor>;
     'ai.skills.create@3': CommandContract<AISkillCreateV3,AISkillDescriptor>;
     'ai.skills.remove@2': CommandContract<AISkillRemove>;
     'ai.skills.restoreDefaults@1': CommandContract;
     'ai.skills.export@1': CommandContract<AISkillRemove,AISkillExport>;
   }
 }
-export interface AISkillCatalogContribution { version: 1; provider: string; skills: AISkillDescriptor[] }
 /** v2 raises the bounded metadata catalog without changing selected-skill or resource budgets. */
 export const MAX_AI_SKILL_CATALOG=128;
 export interface AISkillCatalogContributionV2 {version:2;provider:string;skills:AISkillDescriptor[]}
@@ -75,11 +65,12 @@ export interface AISkillReadContribution {
 declare module './messages.ts' {
   interface ApplicationQueryMap {'ai.skills.draft@1':MessageContract<{key:string},AISkillDraft|undefined>}
   interface ApplicationCapabilityMap {
-    'ai.skills.catalog@1': MessageContract<undefined, AISkillCatalogContribution>;
     'ai.skills.catalog@2': MessageContract<undefined, AISkillCatalogContributionV2>;
     'ai.skills.read@1': MessageContract<AISkillReadRequest, AISkillReadContribution>;
     'ai.skills.resourceRead@1': MessageContract<AISkillResourceReadRequest, AISkillResourceReadContribution>;
-    'ai.skills.automation@1': MessageContract<{version:1;skillIds:string[]},{version:1|2;capabilities:AIAutomationCapability[]}>;
     'ai.skills.automation@2': MessageContract<{version:2;skillIds:string[]},AISkillAutomation>;
   }
 }
+
+export interface AISkillCreateV2 { version:2;name:string;role:AIRoleDefinition;automation:AISkillAutomation }
+export interface AISkillUpdateV2 { version:2;id:string;expectedRevision:number;name:string;description:string;instructions:string;role?:AIRoleDefinition;automation:AISkillAutomation }

@@ -1,16 +1,16 @@
 import type {
-  AIContextSource,
-  AIPreparedContext,
-  AIProposalRecord,
+AIContextSource,
+AIPreparedContext,
+AIProposalRecord,
 } from '../../protocols/ai.ts';
 import { IconButton } from '../../ui/Icon.tsx';
 import { operationLabel } from './operations.ts';
 import type { AIWritebackMode } from './proposal-writeback.ts';
 import {
-  contextSourceReasonText,
-  evidenceBoundaryText,
-  formatAITimestamp,
-  memoryIssueText,
+contextSourceReasonText,
+evidenceBoundaryText,
+formatAITimestamp,
+memoryIssueText,
 } from './transcript-presentation.ts';
 
 export function AIContextReview({

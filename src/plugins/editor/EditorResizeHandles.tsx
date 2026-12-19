@@ -1,10 +1,10 @@
 'use client';
 
 import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useRef,
+type KeyboardEvent as ReactKeyboardEvent,
+type PointerEvent as ReactPointerEvent,
+type RefObject,
+useRef,
 } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import { MIN_EDITOR_PANE_WIDTH } from './constants.ts';

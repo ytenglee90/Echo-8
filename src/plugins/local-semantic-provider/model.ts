@@ -1,52 +1,52 @@
 import {
-  isRecord,
-  type PluginContext,
-  type PluginDefinition,
-  type TaskHandle,
+isRecord,
+type PluginContext,
+type PluginDefinition,
+type TaskHandle,
 } from '../../core/contracts.ts';
+import {
+validateAIContextSearchRequest,
+type AIContextSearchContribution,
+type AIContextSearchRequest,
+type AIContextSource,
+} from '../../protocols/ai.ts';
+import type { LocalLanguageRequest,LocalLanguageResult } from '../../protocols/local-language.ts';
+import {
+LOCAL_SEMANTIC_MODELS,
+LOCAL_SEMANTIC_PROVIDER_CHANGED_SIGNAL,
+LOCAL_SEMANTIC_PROVIDER_COMMANDS,
+LOCAL_SEMANTIC_PROVIDER_STATE_QUERY,
+isLocalSemanticModelId,
+type LocalSemanticModelId,
+type LocalSemanticProviderConfiguration,
+type LocalSemanticProviderPanelState,
+} from '../../protocols/local-semantic.ts';
 import type { LocalModelAsset } from '../../protocols/network.ts';
 import type { PersonalTextAssetRecord } from '../../protocols/personal-assets.ts';
 import { isAbortError } from '../../services/abort.ts';
-import type { LocalLanguageRequest, LocalLanguageResult } from '../../protocols/local-language.ts';
-import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
-import {
-  type AIContextSearchContribution,
-  type AIContextSearchRequest,
-  type AIContextSource,
-  validateAIContextSearchRequest,
-} from '../../protocols/ai.ts';
-import {
-  LOCAL_SEMANTIC_PROVIDER_CHANGED_SIGNAL,
-  LOCAL_SEMANTIC_PROVIDER_COMMANDS,
-  LOCAL_SEMANTIC_PROVIDER_STATE_QUERY,
-  LOCAL_SEMANTIC_MODELS,
-  isLocalSemanticModelId,
-  type LocalSemanticModelId,
-  type LocalSemanticProviderConfiguration,
-  type LocalSemanticProviderPanelState,
-} from '../../protocols/local-semantic.ts';
+import { assertNotAborted,yieldToMainThread } from '../../services/async-control.ts';
 import { SEMANTIC_BLOCK_LENGTH } from '../../services/semantic-blocks.ts';
 import {
-  readSemanticCatalog,
-  sampleSemanticSource,
-  semanticPreview,
+readSemanticCatalog,
+sampleSemanticSource,
+semanticPreview,
 } from '../../services/semantic-source-sampling.ts';
 import {
-  searchSemanticVectorCache,
-  semanticVectorCacheStats,
-  type SemanticVectorChunk,
+searchSemanticVectorCache,
+semanticVectorCacheStats,
+type SemanticVectorChunk,
 } from '../../services/semantic-vector-search.ts';
-import { localSemanticProviderManifest, LOCAL_SEMANTIC_PROVIDER_NAMESPACE } from './manifest.ts';
+import { LOCAL_SEMANTIC_PROVIDER_NAMESPACE,localSemanticProviderManifest } from './manifest.ts';
 import {
-  LOCAL_SEMANTIC_DECODE_CACHE_JOB,
-  LOCAL_SEMANTIC_DISPOSE_MODEL_JOB,
-  LOCAL_SEMANTIC_EMBED_JOB,
-  LOCAL_SEMANTIC_ENCODE_CACHE_JOB,
-  LOCAL_SEMANTIC_LOAD_MODEL_JOB,
-  type LocalSemanticCacheSource,
-  type LocalSemanticDecodeCacheResult,
-  type LocalSemanticEmbedResult,
-  type LocalSemanticEncodeCacheResult,
+LOCAL_SEMANTIC_DECODE_CACHE_JOB,
+LOCAL_SEMANTIC_DISPOSE_MODEL_JOB,
+LOCAL_SEMANTIC_EMBED_JOB,
+LOCAL_SEMANTIC_ENCODE_CACHE_JOB,
+LOCAL_SEMANTIC_LOAD_MODEL_JOB,
+type LocalSemanticCacheSource,
+type LocalSemanticDecodeCacheResult,
+type LocalSemanticEmbedResult,
+type LocalSemanticEncodeCacheResult,
 } from './worker-protocol.ts';
 
 export { LOCAL_SEMANTIC_PROVIDER_NAMESPACE } from './manifest.ts';
@@ -551,7 +551,7 @@ async function readPersistentCache(
 ): Promise<PersistentCacheSnapshot> {
   let asset: PersonalTextAssetRecord | undefined;
   try {
-    asset = await context.queries.ask<PersonalTextAssetRecord | undefined>('system.personalAssets.get', {
+    asset = await context.queries.ask('system.personalAssets.get', {
       key: LOCAL_SEMANTIC_MODELS[modelId].cacheKey,
     });
   } catch {

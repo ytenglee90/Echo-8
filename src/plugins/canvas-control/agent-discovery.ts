@@ -1,13 +1,13 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIContextCatalogContribution, AIContextReadContribution, AIContextSearchContribution } from '../../protocols/ai.ts';
+import { type PluginContext } from '../../core/contracts.ts';
+import type { AIContextSearchContribution } from '../../protocols/ai.ts';
+import type { CanvasAgentNode,CanvasAgentQuery,CanvasAgentQueryResultV2,CanvasAgentReadResult } from '../../protocols/canvas-agent.ts';
 import type { CanvasControlAdmission } from '../../protocols/canvas-control.ts';
-import type { CanvasAgentNode, CanvasAgentQuery, CanvasAgentQueryResultV2, CanvasAgentReadResult } from '../../protocols/canvas-agent.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import type { SemanticRetrievalResult } from '../../protocols/retrieval.ts';
 import { isTitleConnection } from '../../protocols/connections.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import type { ContentSummary } from '../../protocols/content.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
-import { optionalControlOwner, readControlOwners, type ControlSnapshot } from './context.ts';
+import { parseCanvasAgentQuery } from '../../services/canvas-agent-validation.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import { optionalControlOwner,readControlOwners,type ControlSnapshot } from './context.ts';
 import type { NaturalControlState } from './natural-operations.ts';
 
 export interface AgentDiscoverySession {
@@ -23,16 +23,6 @@ export interface AgentDiscoverySession {
 export function newAgentDiscovery(input: CanvasControlAdmission): AgentDiscoverySession {
   return { sessionId: input.sessionId, prompt: input.prompt, expiresAt: Date.now() + 10 * 60_000,
     nodes: new Map(), groupRevisions: new Map(), connectionRevisions: new Map(), bodyCharacters: 0 };
-}
-
-function validateAgentQuery(query: unknown): asserts query is CanvasAgentQuery {
-  if (!isRecord(query) || !['state', 'selection', 'recent', 'search', 'all', 'relations'].includes(String(query.mode)) ||
-    Object.keys(query).some(key => !['mode', 'query', 'ids', 'cursor'].includes(key)) ||
-    (query.query !== undefined && (typeof query.query !== 'string' || !query.query.trim() || query.query.length > 300)) ||
-    (query.ids !== undefined && (!Array.isArray(query.ids) || query.ids.length > 12 || query.ids.some(id => typeof id !== 'string' || id.length > 200))) ||
-    (query.cursor !== undefined && (!Number.isSafeInteger(query.cursor) || Number(query.cursor) < 0 || Number(query.cursor) > 1_000_000))) {
-    throw new Error('画布查询参数无效');
-  }
 }
 
 function rememberNodes(session: AgentDiscoverySession, nodes: ContentSummary[]): CanvasAgentNode[] {
@@ -65,11 +55,11 @@ export async function queryAgentCanvas(
   context: PluginContext, input: CanvasControlAdmission & { query: CanvasAgentQuery },
   session: AgentDiscoverySession, previous: NaturalControlState, signal?: AbortSignal, includeMatches = false,
 ): Promise<CanvasAgentQueryResultV2> {
-  validateAgentQuery(input.query);
+  parseCanvasAgentQuery(input.query);
   const [catalogs, owners, selection] = await Promise.all([
-    context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1', undefined, signal),
+    context.capabilities.requestAll('context.catalog@1', undefined, signal),
     readControlOwners(context, signal),
-    context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal),
+    context.capabilities.request('selection.read@1', undefined, signal),
   ]);
   const selectedMembers = (owners.groups ?? []).filter(group => selection.ids.includes(group.id)).flatMap(group => group.memberIds);
   const selectedEndpoints = (owners.graph?.connections ?? []).filter(edge => selection.ids.includes(edge.id) && edge.from.kind !== 'junction' && edge.to.kind !== 'junction')
@@ -111,7 +101,7 @@ export async function queryAgentCanvas(
     const search = { query: input.query.query, terms: terms.length ? terms : [query.slice(0, 48)], maxResults: 12, sourceIds: [...allowed] };
     const scopedSearch = async (key: 'context.search@3' | 'context.search@1') => {
       const replies: AIContextSearchContribution[] = [];
-      for (let offset = 0; offset < search.sourceIds.length; offset += 100) replies.push(...await context.capabilities.requestAll<AIContextSearchContribution>(key,
+      for (let offset = 0; offset < search.sourceIds.length; offset += 100) replies.push(...await context.capabilities.requestAll(key,
         { ...search, sourceIds: search.sourceIds.slice(offset, offset + 100) }, signal));
       return replies;
     };
@@ -122,7 +112,7 @@ export async function queryAgentCanvas(
     hits = lexical.flatMap(part => part.hits).filter(hit => allowed.has(hit.source.sourceId)).sort((a,b) => b.score-a.score);
     let semanticIds: string[] = [];
     if (allowed.size > 0 && allowed.size <= 100 && new Set([...exact, ...partial, ...lexicalIds]).size < 3) {
-      const semantic = await context.capabilities.request<SemanticRetrievalResult>('context.semanticSearch@3', { ...search, lexicalHits: new Set(lexicalIds).size }, signal)
+      const semantic = await context.capabilities.request('context.semanticSearch@3', { ...search, lexicalHits: new Set(lexicalIds).size }, signal)
         .catch(optionalControlOwner);
       semanticIds = semantic?.contributions.flatMap(part => part.hits).filter(hit => allowed.has(hit.source.sourceId)).map(hit => hit.source.sourceId) ?? [];
     }
@@ -143,7 +133,7 @@ export async function queryAgentCanvas(
     matchingGroups = groups.filter(group => endpoints.includes(group.id));
     ids = [...new Set([...endpoints.filter(id => allowed.has(id)), ...matchingGroups.flatMap(group => group.memberIds)])];
   }
-  const summaries = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: ids }, signal);
+  const summaries = await context.capabilities.request('content.summariesById@1', { nodeIds: ids }, signal);
   assertNotAborted(signal);
   const nodes = rememberNodes(session, summaries);
   const known = new Set(session.nodes.keys());
@@ -181,7 +171,7 @@ export async function readAgentCanvas(
 ): Promise<CanvasAgentReadResult> {
   const known = session.nodes.get(input.id);
   if (!known) throw new Error('请先通过画布查询定位这个节点，禁止猜测 ID');
-  const current = (await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: [input.id] }, signal))[0];
+  const current = (await context.capabilities.request('content.summariesById@1', { nodeIds: [input.id] }, signal))[0];
   if (current?.assistantOrigin && (current.assistantOrigin.version !== 1 || current.assistantOrigin.sessionId !== input.sessionId && !input.sourceIds?.includes(input.id))) throw new Error('这个成果不属于当前助手，请明确引用或连接为任务输入');
   if (!current || (current.nodeRevision ?? current.revision) !== known.nodeRevision || current.revision !== known.revision) throw new Error('已定位的节点已变化，请重新发送操作');
   const start = input.start ?? 0;
@@ -189,7 +179,7 @@ export async function readAgentCanvas(
   if (!Number.isSafeInteger(start) || start < 0 || start > known.length || !Number.isSafeInteger(length) || length < 1 || length > 8192) throw new Error('正文范围无效，每次最多读取 8192 字符');
   if (![16_000,32_000,64_000].includes(characterLimit)) throw new Error('正文读取总预算无效');
   if (session.bodyCharacters + Math.min(length, known.length - start) > characterLimit) throw new Error(`本轮正文读取超过 ${characterLimit} 字符，请缩小正文范围`);
-  const parts = await context.capabilities.requestAll<AIContextReadContribution>('context.read@1', { sourceId: input.id, start, length }, signal);
+  const parts = await context.capabilities.requestAll('context.read@1', { sourceId: input.id, start, length }, signal);
   const read = parts.find(part => part.handled);
   if (!read?.source || read.source.revision !== known.revision) throw new Error('正文已变化，请重新发送操作');
   const text = read.text ?? '';

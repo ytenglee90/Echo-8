@@ -1,11 +1,11 @@
-import {SOURCE_PRIORITY_GUIDE} from './source-priority.ts';
-import type {AISkillFile} from '../../../protocols/ai-skills.ts';
-import {createSkillBundle} from '../skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../skill-package-format.ts';
-import {skillToolAssets,SCRIPT_GUIDE,RECORD_GUIDE} from './tool-assets.ts';
-import {specialistResources,readingRoute} from './specialist-resources.ts';
-import {QUALITY_METHOD} from './quality-method.ts';
-import {libraryAcceptance,libraryExam} from './acceptance-contracts.ts';
+import type { AISkillFile } from '../../../protocols/ai-skills.ts';
+import { createSkillBundle } from '../skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../skill-package-format.ts';
+import { libraryAcceptance,libraryExam } from './acceptance-contracts.ts';
+import { QUALITY_METHOD } from './quality-method.ts';
+import { SOURCE_PRIORITY_GUIDE } from './source-priority.ts';
+import { readingRoute,specialistResources } from './specialist-resources.ts';
+import { RECORD_GUIDE,SCRIPT_GUIDE,skillToolAssets } from './tool-assets.ts';
 
 /** Authored content only. This catalog does not register tools, permissions or workflow edges. */
 export interface LibraryDefinition {

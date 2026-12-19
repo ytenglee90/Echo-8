@@ -1,5 +1,5 @@
-import {collaborationDependencies,type CollaborationGraph} from './ai-collaboration.ts';
-import {collaborationLoopGroups} from './ai-collaboration-loop.ts';
+import { collaborationLoopGroups } from './ai-collaboration-loop.ts';
+import { collaborationDependencies,type CollaborationGraph } from './ai-collaboration.ts';
 
 /** An explicit user submission starts here, rather than executing earlier coordinator cards. */
 export interface CollaborationTaskEntry {version:1;cardId:string;upstreamIds:string[]}

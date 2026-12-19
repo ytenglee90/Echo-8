@@ -1,14 +1,14 @@
 import { createId } from '../../core/contracts.ts';
 import type {
-  AIContextReadContribution,
-  AIContextReadRequest,
-  AIMemoryClaimRecord,
-  AIMemoryIndexDraft,
+AIContextReadContribution,
+AIContextReadRequest,
+AIMemoryClaimRecord,
+AIMemoryIndexDraft,
 } from '../../protocols/ai.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
-import { normalizeMemoryField } from './memory-artifacts.ts';
-import { MEMORY_STOP_TERMS, memoryTermOccurrences } from './memory-terms.ts';
 import { conversationCorrection } from './conversation-corrections.ts';
+import { normalizeMemoryField } from './memory-artifacts.ts';
+import { MEMORY_STOP_TERMS,memoryTermOccurrences } from './memory-terms.ts';
 
 const MEMORY_SCAN_CHUNK = 32 * 1024;
 export const MEMORY_SOURCE_WINDOW = 1_600;

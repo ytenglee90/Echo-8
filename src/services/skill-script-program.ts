@@ -1,8 +1,8 @@
-import {invalidAssistantArgument} from '../protocols/assistant-fault.ts';
-import {isRecord} from '../core/contracts.ts';
-import {measureText} from './text-measurements.ts';
-import {editSkillText} from './skill-text-edit.ts';
-import type {SkillScriptManifest,SkillScriptProgram,SkillRecordSchema,SkillRecordState,SkillRecord} from '../protocols/skill-scripts.ts';
+import { isRecord } from '../core/contracts.ts';
+import { invalidAssistantArgument } from '../protocols/assistant-fault.ts';
+import type { SkillRecord,SkillRecordSchema,SkillRecordState,SkillScriptManifest,SkillScriptProgram } from '../protocols/skill-scripts.ts';
+import { editSkillText } from './skill-text-edit.ts';
+import { measureText } from './text-measurements.ts';
 
 const safe=(key:string)=>/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u.test(key)&&!['__proto__','constructor','prototype'].includes(key);
 const keys=(v:Record<string,unknown>,allowed:string[])=>Object.keys(v).every(k=>allowed.includes(k));

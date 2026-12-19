@@ -1,3 +1,4 @@
+import { CONNECTION_DATA_VERSION } from "../src/protocols/connections.ts";
 import { connectionTerminals } from './helpers/connection-path.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
@@ -24,7 +25,7 @@ async function openFan(page: Page, pair = false) {
   if (pair) namespaces.connections.pair = edge('pair', { nodeId: 's', side: 'title' }, { nodeId: 'n1', side: 'title' });
   const blob = await serializeProject({ document: { revision: 1, namespaces }, plugins: [
     { id: 'text-node', version: '0.1.0', dataVersion: 2, namespaces: ['textNode', 'textContent', 'textContentChunk'], available: true },
-    { id: 'connections', version: '0.1.0', dataVersion: 8, namespaces: ['connections', 'connectionJunction'], available: true },
+    { id: 'connections', version: '0.1.0', dataVersion: CONNECTION_DATA_VERSION, namespaces: ['connections', 'connectionJunction'], available: true },
   ] });
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: '命令面板' });

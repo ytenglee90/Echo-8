@@ -1,3 +1,33 @@
+# 当前契约优先级
+
+ADR-0286 清退选择解析的 moveContainedItemsDirectly、排列计划的 direction，以及助手卡片的 qualityGate/legacyCheck。选择只读当前 items 结构；排列计划使用 nodeIds/mode；旧字段在准入阶段拒绝，不转换、不归档到新卡片。当前技能验收及成果回执保持。命令只保留 dev/start/deploy:cloudflare 等现行入口，三份重复 Vinext 脚本与八份依赖旧协议的历史评估脚本退役。清理门禁覆盖 src/app/cloud/scripts；基础外壳样式不再拥有编辑器和插件列表规则。
+
+模型设置的动作和快捷键由ai-provider拥有，直接执行aiProvider.open@1。助手的ai.openProviderSettings、provider视图和ai.setView裸字符串请求退役；当前视图请求使用对象载荷，助手自身只处理chat/memory/prompt。动作目录和自然语言设置入口同步实际所有者，不保留转发别名。
+
+执行步骤与账本不再暴露legacy展示字段，连接详情不再输出legacyMixedRouting。步骤来自当前实际记录，连接状态由现有connection contract统一判定；预算、取消、交付确认和缺失数据保护保持。
+
+ADR-0285退役调色盘标题专用入口与工作区动作执行别名：仅保留统一外观/取色器和目录公开的规范动作名；旧指令、查询、能力不可调用。插件视图延迟加载由统一UI边界处理，不延迟命令和能力的就绪。书库开关由application.welcome受管表面表达，外壳不直接读取其私有状态。正文格式不变。
+
+命令面板承担离线动作发现，随当前组合预先加载；其余24份插件视图入口按需加载。离线首次打开命令面板和调用原生动作受三个真实浏览器场景保护，不能以启动优化要求额外联网。
+
+同一收尾还退役技能catalog/automation@1、import@1/@2和简化create/update/remove@1；使用当前目录@2、自动化@2、标准导入@3、角色编辑及saveBundle。个人技能载荷仅接纳版本9、记录format=2；纠错资源绑定仅版本4。没有新增转换、旧入口别名或旧词库自动删除路径。
+
+ADR-0284 补齐生命周期准入：插件暂停、停用、清理或卸载期间，旧 SDK 上下文的新注册、定时器、任务、网络及能力调用在产生副作用前拒绝；旧 ViewClient 不再增加订阅或发起能力/查询。既有释放函数仍可清理资源。SDK 工厂由 core/plugin-context.ts 拥有，生命周期与依赖由 plugin-manager.ts 拥有，公共协议及持久格式未因此另起版本。
+
+每次重新激活使用新上下文和激活代次，旧上下文/视图客户端不能因同所有者重新启动而恢复准入；迟到注销按原资源桶身份执行，不能删掉当前代次的新资源桶。此为生命周期约束修复，不提供旧代次回退入口。
+
+ViewClient 的订阅属于 React 生命周期适配：关闭准入后返回不登记资源的空注销函数，临时信号直接丢弃；正式业务请求继续拒绝。避免正常卸载过渡抛出界面异常，不能借此恢复旧客户端权限。
+
+内核与插件的并发 start 等待同一次完整初始化；暂停、停用、卸载清理尚未完成时不得重新启动。就绪回执必须在存储及所需插件初始化完成之后返回，不能仅因“启动已被请求”而提前成功。
+
+cloud-sync的本机队列、偏好和路由属于该初始化边界；远端健康通过既有connecting/offline/ready状态独立更新，不阻塞本地书库和编辑。每次激活拥有可取消的请求及更新守卫，停用后迟到响应不能影响新激活；书库在账户迟到就绪时自动列书。
+
+本文件的历史增量保留设计沿革。现行版本由 [ADR-0283](../ADR-0283-CURRENT-ARCHITECTURE-CLEANUP.md) 优先定义：普通命令、查询、能力均按键推导具体输入/结果；统计当前为 content.statistics@3 与 statistics.current@2，未消费词数及旧入口退役；不保留 requestContract 等第二套 SDK 或根弱类型豁免。书籍 v2、通用检查点 v3 及各插件当前 dataVersion 是唯一可读取版本，旧版本直接拒绝。IndexedDB schema 6 增加独立 buffers；PersistenceStoreV1 的 replace/removeWhere 均在同一原生事务内比较和写入/删除。
+
+LocalBufferPortV1 按插件隔离，输入结构与大小有界，令牌控制原子替换和删除；合并掉的写入标记 superseded，只有真正持久提交的令牌返回 durable。恢复经普通所有者计划与全局历史，失败或冲突保留输入。persistence.barrier@1 返回 restoresSession，区分可恢复会话与每次空白启动；file.document.written@1 只在原生文件关闭后发布身份/修订，下载候选文件不构成确认。
+
+---
+
 # 已实现接口与兼容矩阵
 
 **BF-20261214 · 2026-12-15 [基线已批准](decisions.md#bf-20261214-v14)**。按[项目源码版本](architecture-baseline.md)审查。此页解释高风险协作点。精确类型分别查 [commands.ts](../../src/protocols/commands.ts)、[messages.ts](../../src/protocols/messages.ts)、各领域声明合并、运行时 validator 与 manifest。旧消息未带后缀时保留实际名称，不推定为 v1。目录中的 `provider:名称:v数字` 是治理 ID，调用使用 `contract` 中带 @ 的原名。
@@ -60,3 +90,35 @@ ADR-0274 的 WindowHostV1 由壳层向共享 UI 提供主题与统一键盘绑�
 ADR-0274 的实现修订将原生画中画创建方改为主画布，同源浮窗点击仍直接触发同一临时意图 v1。取消置顶恢复普通浮窗，关闭浮窗收回画布。无需持久迁移。
 
 编辑器临时窗口意图按 ADR-0274 退役修订升级为 DetachedWindowIntentV2，只接纳 float、dock，拒绝旧版本及未知动作。v1 未被持久化或供外部 SDK 使用，所有实际 UI 调用方已迁移。WindowHostV1、正文和书籍契约不变。
+
+## 十项目标增量契约 · 2026-12-16
+
+依据 ADR-0276。C2 的 read@1、metrics@2/@3/@4 全部直接 SDK 请求改用 requestContract，以同一消息表推导输入和结果；普通 request 类型入口排除这四项，动态操作目录通过显式 requestDynamic 保留运行时校验。旧运行时 request、能力名称和提供者行为兼容，其余旧能力尚未全部收紧。原 T3 的 13 处读取及 4 处指标请求受类型负例和 AST 门禁共同保护。
+
+新增 document.replaceGuard@1（DocumentReplaceGuardV1）：无输入，返回 version 1、blocked 和可选 message；仅报告临时未提交输入，不包含正文。editor 提供，核心在唯一文档替换边界聚合；任一拒绝或无效结果均不替换文档和历史。所有者消失时无提供者，不删除其既有文档数据。
+
+FileSaveTarget 兼容增加可选 isSameEntry：文件写入协调器在串行准入内解析同一文件的不同句柄，再预约写入队列；相同文件名不证明身份。取消身份查询或排队不会越过正在执行的写入。
+
+精确统计的 text-node.measure-chunk@1 是受管内部 Worker 作业：有界分块、顺序索引、最终结果和释放，不把整个正文作为作业输入。协作回退由 WorkerService 管理取消及资源，不占用父任务的调度槽。按源修订缓存，换书取消，单个读者取消不影响仍在等待的其他读者。控制库 v3 和数据 Worker 10 的兼容、升级及退出边界见 ADR-0276。
+
+## 替换契约 v1 · 2026-12-16
+
+ADR-0277 新增 PersistenceStoreV1（src/core/persistence-store.ts）：键为有限数字或字符串，值按 structured clone 隔离；原子 write 在持久提交后确认，失败或提交前取消整批回退；scan 支持有界、UTF-16 键序和独占上界；close 完成已接纳工作后拒绝新工作。IndexedDB 保持原库名、版本 5、keyPath 和记录，SQLite 端口 schema 1 存储序列化值。数据库原生授权对象不承诺跨适配器序列化。核心算法通过可注入 factory 接入，memory-only 仍不声称持久确认。
+
+ApplicationShellV1（src/shell/contracts.ts）由可信应用装配传入，提供 View、主题和公共插槽；共享 Host 拥有键盘、焦点仲裁、外部窗口主题与插件边界。切换布局不新建内核；editor 用公开焦点键恢复 DOM 选区。书库视图重建从所属插件查询当前 open 状态，不再以视图默认值重置。
+
+正文契约范围扩至 24 个关键键，155 处新增调用和原 17 处直接调用共用 requestContract/requestAllContract；createPlan 明确返回必需 resolvedTitle。普通 SDK 排除这些键，AST 门禁复用同一清单；运行时名称、权限、计划与文件格式不变。动态操作目录仍在运行时参数校验后调用。其他非正文旧协议继续逐域迁移。
+
+本机恢复元数据兼容增加 journalPosition v1 与 persistenceSequence：重放以接纳序号为准，检查点水位排除已捕获的记录；无序号旧数据仍按历史兼容路径读取。同毫秒和时钟回拨不得丢失或颠倒新编辑。降级前须先生成当前版本检查点，.e8 和云协议不包含该元数据。
+
+## 编辑视图投影 · 2026-12-16
+
+ADR-0279 不改变公开消息、持久字段、正文 UTF-16 坐标或语法口径。editor 的 Markdown DOM 缓存限当前挂载窗口，未改变节点可复用；完整窗口语义规划仍处理代码围栏，装饰/原生 DOM 变化须核对后重建。主画布与浏览器浮窗共用同一实现。折叠选区返回空字符串，非折叠 Unicode 选区、正文、撤销和保存仍按原协议。
+
+## 交付入口退役 · 2026-12-16
+
+[ADR-0280](../ADR-0280-RETIRE-DESKTOP-HOST.md) 整体取消 ADR-0278 的可选原生桥及运行时实现，不保留无调用者的兼容接口。浏览器 DetachedWindowIntentV2、WindowHostV1、正文能力、书籍格式和历史不变；无持久迁移。
+
+## 架构持续验收与通用记录 · 2026-12-16
+
+[ADR-0281](../ADR-0281-EXECUTABLE-ARCHITECTURE-ACCEPTANCE.md) 的 PluginDefinition.checkpointRecords v1 由拥有文档命名空间的插件声明不可变记录。本地检查点 v3 按 namespace/key 存储并恢复，旧 v2 由所有者声明读取，旧内联格式保留，过新版本拒绝；.e8/云端不变。新程序的 .e8 导出读回是降级恢复路径，旧程序不能直接读 v3 本机数据库。content.createPlan@1 兼容增加与 body 互斥的 bodyChunks，单块最多 262144、合计最多 33554432 个 UTF-16 单元。节点创建指令共享参数声明和 validator；七项关键查询按键推导结果。旧协议兼容面见 历史清单（已由 [ADR-0283](../ADR-0283-CURRENT-ARCHITECTURE-CLEANUP.md) 退役），新增根 unknown/any 被自动拒绝。Worker 按所有者隔离，停用终止实际工作；单个同步有界作业取消仍以丢弃结果及作业边界检查为准。

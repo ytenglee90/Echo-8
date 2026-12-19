@@ -1,7 +1,7 @@
 import { isRecord } from '../../core/contracts.ts';
 import type { AIOperation } from '../../protocols/ai.ts';
 import type { WorkspaceActionDescriptor } from '../../protocols/workspace-actions.ts';
-import { naturalName, NATURAL_QUOTED_NAME } from '../../services/natural-canvas-rules.ts';
+import { NATURAL_QUOTED_NAME,naturalName } from '../../services/natural-canvas-rules.ts';
 import { workspaceRequestText } from '../../services/workspace-request-intent.ts';
 import { workspaceRequirements } from '../../services/workspace-semantic-plan.ts';
 

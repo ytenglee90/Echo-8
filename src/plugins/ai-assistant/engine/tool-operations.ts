@@ -1,13 +1,12 @@
-import {createId,isRecord,type PluginContext,type PatchOperation,type CommandOutcome} from '../../../core/contracts.ts';
-import type {DocumentRevisionSnapshot} from '../../../protocols/files.ts';
-import {AI_COLLABORATION_NAMESPACE as NS,collaborationId,type CollaborationRun,type CollaborationTaskKey} from '../../../protocols/ai-collaboration.ts';
-import type {AIChatToolCall} from '../../../protocols/ai.ts';
-import type {AgentOperationGuard} from '../agent-utility-tools.ts';
-import {assistantAttemptLimits,MAX_ATTEMPT_TOOL_CALLS,type AssistantAttemptLimits} from '../../../protocols/assistant-execution-limits.ts';
-import {AssistantFault} from '../../../protocols/assistant-fault.ts';
-import {changedCollaborationTasks,assertCollaborationBindings} from '../collaboration-integrity.ts';
-
-import type {AssistantToolBegin as ToolBegin,AssistantToolSettlement,AssistantBoundToolSettlement} from '../../../protocols/assistant-card-engine.ts';
+import { createId,isRecord,type CommandOutcome,type PatchOperation,type PluginContext } from '../../../core/contracts.ts';
+import { collaborationId,AI_COLLABORATION_NAMESPACE as NS,type CollaborationRun,type CollaborationTaskKey } from '../../../protocols/ai-collaboration.ts';
+import type { AIChatToolCall } from '../../../protocols/ai.ts';
+import type { AssistantBoundToolSettlement,AssistantToolSettlement,AssistantToolBegin as ToolBegin } from '../../../protocols/assistant-card-engine.ts';
+import { assistantAttemptLimits,MAX_ATTEMPT_TOOL_CALLS,type AssistantAttemptLimits } from '../../../protocols/assistant-execution-limits.ts';
+import { AssistantFault } from '../../../protocols/assistant-fault.ts';
+import type { DocumentRevisionSnapshot } from '../../../protocols/files.ts';
+import type { AgentOperationGuard } from '../agent-utility-tools.ts';
+import { assertCollaborationBindings,changedCollaborationTasks } from '../collaboration-integrity.ts';
 interface ToolReceipt extends ToolBegin {version:1;status:'started'|'completed'|'unknown'}
 const key=(v:unknown):v is ToolBegin=>isRecord(v)&&['runId','cardId','attempt','leaseId','operationId','name'].every(k=>collaborationId(v[k]))&&Number.isSafeInteger(v.argumentCharacters)&&Number(v.argumentCharacters)>=0&&Number(v.argumentCharacters)<=65536;
 const settlementKey=(v:unknown):v is Record<string,unknown>=>isRecord(v)&&['runId','cardId','attempt','leaseId','operationId'].every(k=>collaborationId(v[k]));
@@ -57,7 +56,7 @@ export function registerEngineToolOperations(context:PluginContext,held:()=>bool
   };
   context.commands.register({type:'ai.collaboration.tool.settle@2',validate:(v):v is AssistantToolSettlement=>settlementKey(v)&&v.version===2&&executorReceipt(v.receipt),handle:settle});
   context.commands.register({type:'ai.collaboration.tool.settle@3',validate:(v):v is AssistantBoundToolSettlement=>settlementKey(v)&&v.version===3&&isRecord(v.identity)&&v.identity.version===1&&Number.isSafeInteger(v.identity.epoch)&&Number(v.identity.epoch)>=0&&typeof v.completed==='boolean'&&(v.completed?executorReceipt(v.receipt):v.receipt===undefined),handle:async input=>{
-    const current=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');if(current.identity?.version!==1||current.identity.epoch!==input.identity.epoch)return {};
+    const current=await context.queries.ask('system.document.revision');if(current.identity?.version!==1||current.identity.epoch!==input.identity.epoch)return {};
     const receipt=context.store.readValue<ToolReceipt>(NS,'operation:'+input.operationId);
     if(!receipt||receipt.version!==1||['runId','cardId','attempt','leaseId','operationId'].some(k=>receipt[k as keyof ToolReceipt]!==input[k as keyof AssistantBoundToolSettlement]))throw new Error('工具完成回执的运行、卡片、尝试或租约不匹配');
     if(input.completed)return settle({version:2,runId:input.runId,cardId:input.cardId,attempt:input.attempt,leaseId:input.leaseId,operationId:input.operationId,receipt:input.receipt!});
@@ -71,12 +70,12 @@ export function engineToolGuard(context:PluginContext,task:CollaborationTaskKey,
   const settle=async(operationId:string,completed:boolean,receipt?:AssistantToolSettlement['receipt'])=>{const identity=admissions.get(operationId);if(!identity)throw new Error('工具操作没有当前执行器的准入身份');const input:AssistantBoundToolSettlement={version:3,...task,leaseId,operationId,identity,completed,...receipt?{receipt}:{}};if(signal.aborted){context.commands.defer('ai.collaboration.tool.settle@3',input);return;}await dispatch('ai.collaboration.tool.settle@3',input);};
   return {
     before:async(call:AIChatToolCall)=>{
-      signal.throwIfAborted();await verify?.();const operationId=createId('assistant-operation'),identity=(await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity;if(identity?.version!==1)throw new Error('缺少书籍执行身份，未执行工具');
+      signal.throwIfAborted();await verify?.();const operationId=createId('assistant-operation'),identity=(await context.queries.ask('system.document.revision')).identity;if(identity?.version!==1)throw new Error('缺少书籍执行身份，未执行工具');
       await dispatch('ai.collaboration.tool.begin@1',{...task,leaseId,operationId,name:call.name,argumentCharacters:call.arguments.length});
       admissions.set(operationId,identity);
       try{await context.capabilities.request('persistence.barrier@1',undefined,signal);await verify?.();signal.throwIfAborted();
-        const currentIdentity=(await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity;if(currentIdentity?.epoch!==identity.epoch)throw new Error('书籍已替换，工具准入已失效');
-        const current=await context.queries.ask<import('../../../protocols/ai-collaboration.ts').CollaborationState>('ai.collaboration.state@1'),run=current.run,work=run?.tasks[task.cardId];
+        const currentIdentity=(await context.queries.ask('system.document.revision')).identity;if(currentIdentity?.epoch!==identity.epoch)throw new Error('书籍已替换，工具准入已失效');
+        const current=await context.queries.ask('ai.collaboration.state@1'),run=current.run,work=run?.tasks[task.cardId];
         if(!run||run.id!==task.runId||run.state!=='running'||run.paused||!work||work.attempt!==task.attempt||work.lease?.id!==leaseId||work.status!=='running'||work.stale)throw new Error('工具等待期间流程已暂停或尝试已失效');
         if((await changedCollaborationTasks(context,run)).size)throw new Error('工具操作的输入或技能已过期');await assertCollaborationBindings(context,current.graph,run);signal.throwIfAborted();return operationId;
       }catch(error){await settle(operationId,false).catch(()=>undefined);throw error;}

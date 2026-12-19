@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { CollaborationCard } from '../../protocols/ai-collaboration.ts';
 import type { AISkillDescriptor } from '../../protocols/ai-skills.ts';

@@ -1,30 +1,16 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { CanvasAgentSubmissionV2 } from '../../protocols/canvas-agent.ts';
 import type { CanvasControlAdmission } from '../../protocols/canvas-control.ts';
-import type { CanvasAgentSubmissionV2, CanvasRelativePlacement } from '../../protocols/canvas-agent.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
-import { assertNotAborted } from '../../services/async-control.ts';
-import { deniesCanvasCapability } from '../../services/canvas-capabilities.ts';
 import { needsCanvasCreationPlanning } from '../../services/ai-task-route.ts';
-import { captureControlSnapshot, readControlOwners } from './context.ts';
-import { validateControlScope } from './planning.ts';
+import { assertNotAborted } from '../../services/async-control.ts';
+import { parseCanvasRelativePlacements } from '../../services/canvas-agent-validation.ts';
+import { deniesCanvasCapability } from '../../services/canvas-capabilities.ts';
+import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
 import type { AgentDiscoverySession } from './agent-discovery.ts';
+import { captureControlSnapshot,readControlOwners } from './context.ts';
 import type { NaturalControlResult } from './natural-operations.ts';
+import { validateControlScope } from './planning.ts';
 import { planRelativePlacement } from './relative-placement.ts';
-
-function validatePlacements(value: unknown): CanvasRelativePlacement[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 20 || value.some(item => !isRecord(item) ||
-    Object.keys(item).some(key => !['nodeId', 'anchorId', 'side', 'gap'].includes(key)) ||
-    typeof item.nodeId !== 'string' || typeof item.anchorId !== 'string' || item.nodeId === item.anchorId ||
-    !['above', 'below', 'left', 'right'].includes(String(item.side)) ||
-    typeof item.gap !== 'number' || !Number.isFinite(item.gap) || item.gap < 0 || item.gap > 10_000)) {
-    throw new Error('相对摆放参数无效，请提供两张已有卡片、方向与间距');
-  }
-  const moved = new Set(value.map(item => item.nodeId));
-  if (moved.size !== value.length || value.some(item => moved.has(item.anchorId))) throw new Error('同一份计划的相对摆放需要固定且互不移动的参照卡片');
-  return value;
-}
 
 export async function prepareAgentPlan(
   context: PluginContext, input: CanvasControlAdmission & CanvasAgentSubmissionV2,
@@ -33,7 +19,7 @@ export async function prepareAgentPlan(
   if (!isRecord(input.plan) || (input.focusIds !== undefined && (!Array.isArray(input.focusIds) || input.focusIds.length > 80 || input.focusIds.some(id => typeof id !== 'string'))) ||
     (input.clarification !== undefined && typeof input.clarification !== 'boolean')) throw new Error('画布计划参数无效');
   let plan = parseCanvasControlPlan(JSON.stringify(input.plan));
-  const placements = validatePlacements(input.placements);
+  const placements = parseCanvasRelativePlacements(input.placements);
   if (placements.length && (input.setting || input.clarification)) throw new Error('相对摆放不能与主题设置或澄清合并');
   const placementIds = new Set(placements.flatMap(item => [item.nodeId, item.anchorId]));
   if (plan.actions.some(action => (action.type === 'delete' && action.ids.some(id => placementIds.has(id))) ||
@@ -61,7 +47,7 @@ export async function prepareAgentPlan(
   }
   if (input.clarification && (plan.actions.length || !plan.answer?.trim())) throw new Error('需要补充信息时只返回明确的问题');
   const [nodes, owners] = await Promise.all([
-    context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: [...ids].filter(id => session.nodes.has(id)) }, signal),
+    context.capabilities.request('content.summariesById@1', { nodeIds: [...ids].filter(id => session.nodes.has(id)) }, signal),
     readControlOwners(context, signal),
   ]);
   for (const id of ids) {

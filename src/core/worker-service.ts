@@ -48,9 +48,10 @@ export class WorkerUnavailableError extends Error {
  */
 export class WorkerService {
   private readonly factory?: ManagedWorkerFactory;
-  private worker?: ManagedWorkerPort;
+  private readonly workers = new Map<string, { port: ManagedWorkerPort; failure: () => void }>();
   private sequence = 0;
   private readonly pending = new Map<string, PendingWorkerRequest>();
+  private readonly cooperative = new Map<string, Set<AbortController>>();
 
   constructor(factory?: ManagedWorkerFactory) {
     this.factory = factory;
@@ -58,6 +59,25 @@ export class WorkerService {
 
   isAvailable(): boolean {
     return Boolean(this.factory);
+  }
+
+  /** Owned cooperative fallback for runtimes without a native Worker. */
+  async runCooperative<TResult>(owner: string, type: string,
+    run: (signal: AbortSignal) => Promise<TResult>, signal?: AbortSignal): Promise<TResult> {
+    if (!type.startsWith(`${owner}.`)) throw new Error(`Worker job ${type} is outside owner ${owner}`);
+    const controller = new AbortController();
+    const active = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
+    active.throwIfAborted();
+    const owners = this.cooperative.get(owner) ?? new Set<AbortController>();
+    owners.add(controller); this.cooperative.set(owner, owners);
+    try {
+      const result = await run(active);
+      active.throwIfAborted();
+      return result;
+    } finally {
+      owners.delete(controller);
+      if (!owners.size) this.cooperative.delete(owner);
+    }
   }
 
   run<TResult>(
@@ -72,7 +92,9 @@ export class WorkerService {
       return Promise.reject(new Error(`Worker job ${type} is outside owner ${owner}`));
     }
     if (signal?.aborted) return Promise.reject(abortReason(signal));
-    const worker = this.ensureWorker();
+    let worker: ManagedWorkerPort;
+    try { worker = this.ensureWorker(owner); }
+    catch (error) { return Promise.reject(error); }
     const id = `${owner}:worker:${Date.now().toString(36)}:${(this.sequence += 1).toString(36)}`;
     const result = new Promise<TResult>((resolve, reject) => {
       const pending: PendingWorkerRequest = {
@@ -84,7 +106,8 @@ export class WorkerService {
       if (signal) {
         pending.abort = () => {
           if (!this.pending.delete(id)) return;
-          worker.postMessage({ id, type: 'core.worker.cancel' });
+          try { worker.postMessage({ id, type: 'core.worker.cancel' }); }
+          catch { /* The owner may already be shutting down. */ }
           reject(abortReason(signal));
         };
         signal.addEventListener('abort', pending.abort, { once: true });
@@ -100,18 +123,26 @@ export class WorkerService {
   }
 
   cancelOwner(owner: string): void {
+    for (const controller of this.cooperative.get(owner) ?? []) controller.abort(new DOMException('Plugin stopped', 'AbortError'));
+    this.failOwner(owner, new DOMException('Plugin stopped', 'AbortError'));
+    // A separate port per owner lets lifecycle cancellation stop actual CPU/WASM
+    // work without destroying another plugin's queues, sessions or model.
+    this.detachWorker(owner);
+  }
+
+  private failOwner(owner: string, reason: unknown): void {
     for (const [id, pending] of [...this.pending]) {
       if (pending.owner !== owner) continue;
       this.pending.delete(id);
-      this.worker?.postMessage({ id, type: 'core.worker.cancel' });
-      pending.reject(new DOMException('Plugin stopped', 'AbortError'));
+      pending.reject(reason);
       this.cleanupPending(pending);
     }
   }
 
   dispose(): void {
+    for (const owner of this.cooperative.keys()) this.cancelOwner(owner);
     this.failAll(new DOMException('Background worker disposed', 'AbortError'));
-    this.detachWorker();
+    for (const owner of this.workers.keys()) this.detachWorker(owner);
   }
 
   private readonly handleMessage = (event: MessageEvent<WorkerResponseMessage>) => {
@@ -124,18 +155,18 @@ export class WorkerService {
     );
   };
 
-  private readonly handleFailure = () => {
-    this.failAll(new Error('Background worker stopped unexpectedly'));
-    this.detachWorker();
-  };
-
-  private ensureWorker(): ManagedWorkerPort {
-    if (this.worker) return this.worker;
+  private ensureWorker(owner: string): ManagedWorkerPort {
+    const current = this.workers.get(owner);
+    if (current) return current.port;
     const worker = this.factory!();
+    const failure = () => {
+      this.failOwner(owner, new Error('Background worker stopped unexpectedly'));
+      this.detachWorker(owner);
+    };
     worker.addEventListener('message', this.handleMessage);
-    worker.addEventListener('error', this.handleFailure);
-    worker.addEventListener('messageerror', this.handleFailure);
-    this.worker = worker;
+    worker.addEventListener('error', failure);
+    worker.addEventListener('messageerror', failure);
+    this.workers.set(owner, { port: worker, failure });
     return worker;
   }
 
@@ -160,14 +191,14 @@ export class WorkerService {
     if (pending.signal && pending.abort) pending.signal.removeEventListener('abort', pending.abort);
   }
 
-  private detachWorker(): void {
-    const worker = this.worker;
+  private detachWorker(owner: string): void {
+    const worker = this.workers.get(owner);
     if (!worker) return;
-    worker.removeEventListener('message', this.handleMessage);
-    worker.removeEventListener('error', this.handleFailure);
-    worker.removeEventListener('messageerror', this.handleFailure);
-    worker.terminate();
-    this.worker = undefined;
+    this.workers.delete(owner);
+    worker.port.removeEventListener('message', this.handleMessage);
+    worker.port.removeEventListener('error', worker.failure);
+    worker.port.removeEventListener('messageerror', worker.failure);
+    worker.port.terminate();
   }
 }
 

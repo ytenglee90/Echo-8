@@ -1,7 +1,7 @@
 import {
-  type TextAssistCompileResult,
-  type TextAssistResourceTexts,
-  compileTextAssistResources,
+type TextAssistCompileResult,
+type TextAssistResourceTexts,
+compileTextAssistResources,
 } from './resource-format.ts';
 
 export const TEXT_ASSIST_COMPILE_JOB = 'text-assist.compile-rules@2';

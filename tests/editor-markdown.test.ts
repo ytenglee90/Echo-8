@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
 import { planMarkdownEdit } from '../src/plugins/editor/markdown-edit.ts';
 import type { MountMarkdownView } from '../src/plugins/editor/markdown-operations.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
 import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import type { EditorMarkdownAction, EditorMarkdownIntent } from '../src/protocols/editor.ts';
-import type { TextFormattingSnapshot } from '../src/protocols/formatting.ts';
+import type { EditorMarkdownAction,EditorMarkdownIntent } from '../src/protocols/editor.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+import type { TextFormattingSnapshot } from '../src/protocols/formatting.ts';
 
 function apply(text: string, start: number, end: number, action: EditorMarkdownAction) {
   const plan = planMarkdownEdit(text, { start, end }, action)!;

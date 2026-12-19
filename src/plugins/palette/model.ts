@@ -1,38 +1,11 @@
-import { createId, isRecord, type PluginContext, type PluginDefinition } from '../../core/contracts.ts';
-import {
-  DEFAULT_ASSISTANT_COLOR, PALETTE_PREFERENCES_CHANGED,
-  type AppearanceColorContribution,
-  type AppearanceColorReadRequest,
-  type AppearanceReadContribution,
-  type AppearanceReadRequest,
-  type AppearancePreview,
-  type AppearanceTarget,
-  type AppearanceUpdatePlan,
-  type AppearanceUpdateRequest,
-  type ColorPickerCloseRequest,
-  type ColorPickerCommitRequest,
-  type ColorPickerOpenRequest,
-  type ColorPickerResult,
-  type ColorPickerState,
-  type NodeTitleColorPickerOpenRequest,
-  type NodeTitleColorPickerState,
-  type PalettePanelState,
-  type PalettePreferences,
-  type PalettePreferencesPatch,
-  type PalettePreferencesPreview,
-  type PaletteTitleColorRecord,
-} from '../../protocols/appearance.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import type { CameraState, CanvasViewportSize } from '../../protocols/canvas.ts';
-import type {
-  SelectionCatalogContribution,
-  SelectionItem,
-  SelectionSnapshot,
-} from '../../protocols/selection.ts';
+import { createId,isRecord,type PluginContext,type PluginDefinition } from '../../core/contracts.ts';
+import { DEFAULT_ASSISTANT_COLOR,PALETTE_PREFERENCES_CHANGED,type AppearanceColorReadRequest,type AppearancePreview,type AppearanceReadRequest,type AppearanceTarget,type AppearanceUpdateRequest,type ColorPickerCloseRequest,type ColorPickerCommitRequest,type ColorPickerOpenRequest,type ColorPickerResult,type ColorPickerState,type PalettePanelState,type PalettePreferences,type PalettePreferencesPatch,type PalettePreferencesPreview,type AppearanceColorRecord } from '../../protocols/appearance.ts';
+import type { CameraState,CanvasViewportSize } from '../../protocols/canvas.ts';
+import type { SelectionItem } from '../../protocols/selection.ts';
 import type { ThemeDefinition } from '../../protocols/theme.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
-import { defineManifest } from '../manifest.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { defineOperations } from '../../ui/operation-contributions.ts';
+import { defineManifest } from '../manifest.ts';
 import { PALETTE_PRESETS } from './presets.ts';
 
 const PALETTE_NAMESPACE = 'palette';
@@ -110,7 +83,6 @@ export const DARK_THEME: ThemeDefinition = {
 type ColorPickerRuntimeState = ColorPickerOpenRequest & {
   appearanceRequests?: Array<Omit<AppearanceUpdateRequest, 'color'>>;
   appearancePreview?: AppearancePreview;
-  legacyTargets?: NodeTitleColorPickerOpenRequest['targets'];
 };
 
 export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): PluginDefinition {
@@ -132,7 +104,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         'canvas.camera@1',
         'canvas.viewport@1',
       ],
-      providesCapabilities: ['palette.state@1', 'palette.targets@1', 'palette.titleColors@1'],
+      providesCapabilities: ['palette.state@1', 'palette.targets@1'],
       commands: [
         'palette.open',
         'palette.close',
@@ -144,8 +116,6 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         'palette.colorPicker.open',
         'palette.colorPicker.commit',
         'palette.colorPicker.close',
-        'palette.nodeTitlePicker.open',
-        'palette.nodeTitlePicker.close',
         'palette.selectionColor.open',
         'palette.selectionColor.openFor@1',
       ],
@@ -168,11 +138,10 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         'palette.targets.invalidated',
         'palette.colorPicker.preview',
         'palette.colorPicker.result',
-        'palette.nodeTitlePicker.changed',
         'palette.preferences.preview',
       ],
-      queries: ['palette.colorPicker.state', 'palette.nodeTitlePicker.state'],
-      ui: ['palette.panel', 'palette.node-title-picker', 'palette.selection-color-button'],
+      queries: ['palette.colorPicker.state'],
+      ui: ['palette.panel', 'palette.color-picker', 'palette.selection-color-button'],
       actions: ['palette.open-action', 'palette.selection-color-action', ...resetOperation.actions],
       shortcuts: [
         ...resetOperation.shortcuts,
@@ -220,23 +189,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         open: context.store.readValue<boolean>(PALETTE_NAMESPACE, 'open') ?? false,
         preferences: readPreferences(),
       });
-      const readTitleColors = async (): Promise<PaletteTitleColorRecord[]> => {
-        let summaries: ContentSummary[];
-        try {
-          summaries = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
-        } catch {
-          return [];
-        }
-        const counts = new Map<string, number>();
-        for (const node of summaries) {
-          const color = node.titleColor.toLowerCase();
-          counts.set(color, (counts.get(color) ?? 0) + 1);
-        }
-        return [...counts.entries()]
-          .map(([color, count]) => ({ color, count }))
-          .sort((left, right) => right.count - left.count || left.color.localeCompare(right.color));
-      };
-      const readCanvasColors = async (): Promise<PaletteTitleColorRecord[]> => {
+      const readCanvasColors = async (): Promise<AppearanceColorRecord[]> => {
         const counts = new Map<string, number>();
         const add = (color: string | undefined, count = 1) => {
           if (!color || !isHexColor(color)) return;
@@ -246,7 +199,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         const preferences = readPreferences();
         let catalogAvailable = false;
         try {
-          const contributions = await context.capabilities.requestAll<AppearanceColorContribution>(
+          const contributions = await context.capabilities.requestAll(
             'appearance.colors@1',
             {
               defaults: {
@@ -265,7 +218,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         }
         if (!catalogAvailable) {
           try {
-            const summaries = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+            const summaries = await context.capabilities.request('content.summaries@1', undefined);
             for (const node of summaries) {
               add(node.titleColor);
               add(node.textColor);
@@ -280,7 +233,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
       };
       const appearanceUpdates = async (payloads: AppearanceUpdateRequest[]) => {
         const planGroups = await Promise.all(payloads.map((payload) =>
-          context.capabilities.requestAll<AppearanceUpdatePlan>(
+          context.capabilities.requestAll(
             'appearance.updatePlan@1',
             { ...payload, color: payload.color.toLowerCase() },
           )));
@@ -316,8 +269,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         if (!payload?.silent) emitPickerResult(false);
         colorPickerState = undefined;
         context.signals.emit('appearance.color.preview', { clear: true });
-        context.signals.emit('palette.nodeTitlePicker.changed', { open: false });
-        context.ui.deactivateSurface('overlay.modal', 'palette.node-title-picker');
+        context.ui.deactivateSurface('overlay.modal', 'palette.color-picker');
         return { result: { closed: true } };
       };
       const openPicker = (next: typeof colorPickerState) => {
@@ -326,17 +278,16 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         colorPickerState = structuredClone(next);
         context.ui.activateSurface(
           'overlay.modal',
-          'palette.node-title-picker',
+          'palette.color-picker',
           'palette.colorPicker.close',
         );
-        context.signals.emit('palette.nodeTitlePicker.changed', { open: true });
         return { result: { opened: true as const } };
       };
       const openSelectionPicker = async (entityIds?: string[]) => {
         const preferences = readPreferences();
         const request = await resolveAppearanceScope(context, 'selection', preferences, entityIds);
         if (request.selectedIds.length === 0) throw new Error('请先选择要修改颜色的对象');
-        const contributions = await context.capabilities.requestAll<AppearanceReadContribution>(
+        const contributions = await context.capabilities.requestAll(
           'appearance.read@1',
           request,
         );
@@ -443,7 +394,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         handle: async ({ id }) => {
           const preset = PALETTE_PRESETS.find(preset => preset.id === id)!;
           const request = await resolveAppearanceScope(context, 'global', readPreferences());
-          const targets = (await context.capabilities.requestAll<AppearanceReadContribution>('appearance.read@1', request)).flatMap(item => item.targets);
+          const targets = (await context.capabilities.requestAll('appearance.read@1', request)).flatMap(item => item.targets);
           const colors: Partial<Record<import('../../protocols/appearance.ts').AppearanceKind, string>> = {
             'canvas-background': preset.canvasBackground, 'connection-line': preset.connectionColor, 'connection-junction': preset.junctionColor,
           };
@@ -464,7 +415,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
       context.commands.register<undefined, { changed: number }>({
         type: 'palette.resetAppearance',
         handle: async () => {
-          const plans = await context.capabilities.requestAll<AppearanceUpdatePlan>('appearance.resetPlan@1');
+          const plans = await context.capabilities.requestAll('appearance.resetPlan@1');
           const changed = plans.reduce((total, plan) => total + plan.changed, 0);
           const patches = plans.flatMap((plan) => plan.patches);
           if (patches.length === 0) return { result: { changed } };
@@ -503,28 +454,6 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         validate: isColorPickerCloseRequest,
         handle: closePicker,
       });
-      context.commands.register<NodeTitleColorPickerOpenRequest, { opened: true }>({
-        type: 'palette.nodeTitlePicker.open',
-        validate: isNodeTitleColorPickerOpenRequest,
-        handle: (payload) => openPicker({
-          sessionId: `node-title:${payload.targets.map((target) => `${target.id}:${target.revision}`).join(',')}`,
-          color: payload.targets[0].expectedColor,
-          anchor: payload.anchor,
-          appearanceRequests: [{
-            kind: 'node-title',
-            entities: payload.targets,
-          }],
-          appearancePreview: {
-            kind: 'node-title',
-            entityIds: payload.targets.map((target) => target.id),
-          },
-          legacyTargets: payload.targets,
-        }),
-      });
-      context.commands.register({
-        type: 'palette.nodeTitlePicker.close',
-        handle: () => closePicker(),
-      });
       context.commands.register({
         type: 'palette.selectionColor.open',
         handle: () => openSelectionPicker(),
@@ -551,15 +480,6 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
             : undefined,
         } : undefined,
       });
-      context.queries.register<undefined, NodeTitleColorPickerState | undefined>({
-        type: 'palette.nodeTitlePicker.state',
-        handle: async () => colorPickerState?.legacyTargets ? {
-          targets: structuredClone(colorPickerState.legacyTargets),
-          anchor: structuredClone(colorPickerState.anchor),
-          open: true,
-          titleColors: await readTitleColors(),
-        } : undefined,
-      });
 
       context.events.subscribe('palette.preferences.changed', () => {
         applyTheme();
@@ -583,7 +503,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         key: 'palette.targets@1',
         invoke: async () => {
           const request = await resolveAppearanceScope(context, 'global', readPreferences());
-          const contributions = await context.capabilities.requestAll<AppearanceReadContribution>(
+          const contributions = await context.capabilities.requestAll(
             'appearance.read@1',
             request,
           );
@@ -595,10 +515,6 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
           return targets;
         },
       });
-      context.capabilities.provide<undefined, PaletteTitleColorRecord[]>({
-        key: 'palette.titleColors@1',
-        invoke: readTitleColors,
-      });
 
       context.ui.contribute({
         id: 'palette.panel',
@@ -609,7 +525,7 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
         settings: { version: 1, label: '外观', icon: 'palette', order: 40, openCommand: 'palette.open' },
       });
       context.ui.contribute({
-        id: 'palette.node-title-picker',
+        id: 'palette.color-picker',
         slot: 'overlay.modal',
         kind: 'view',
         label: '全局取色器',
@@ -674,12 +590,11 @@ export function createPalettePlugin(panel?: unknown, colorPicker?: unknown): Plu
           color: colorPickerState.color.toLowerCase(),
           committed: false,
         } satisfies ColorPickerResult);
-        context.signals.emit('palette.nodeTitlePicker.changed', { open: false });
         colorPickerState = undefined;
       }
       context.signals.emit('appearance.color.preview', { clear: true });
       context.signals.emit('palette.preferences.preview', { clear: true });
-      context.ui.deactivateSurface('overlay.modal', 'palette.node-title-picker');
+      context.ui.deactivateSurface('overlay.modal', 'palette.color-picker');
       context.ui.deactivateSurface('right.primary', 'palette.panel');
     },
   };
@@ -695,7 +610,7 @@ async function resolveAppearanceScope(
   let selectedItems: SelectionItem[] = [];
   let activeNodeId: string | undefined;
   if (entityIds) {
-    const selection = await context.capabilities.request<SelectionSnapshot>('selection.resolve@1', { ids: entityIds, mode: 'replace' });
+    const selection = await context.capabilities.request('selection.resolve@1', { ids: entityIds, mode: 'replace' });
     if (selection.ids.length !== entityIds.length) {
       throw new Error('指定调色的对象已经失效。');
     }
@@ -703,7 +618,7 @@ async function resolveAppearanceScope(
     selectedItems = selection.items;
   } else {
     try {
-      const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+      const selection = await context.capabilities.request('selection.read@1');
       selectedIds = selection.ids;
       selectedItems = selection.items;
     } catch {
@@ -711,7 +626,7 @@ async function resolveAppearanceScope(
     }
   }
   try {
-    activeNodeId = await context.capabilities.request<string | undefined>('editor.activeNode@1');
+    activeNodeId = await context.capabilities.request('editor.activeNode@1');
   } catch {
     // Editor is optional; selected text nodes become the body-color scope.
   }
@@ -736,7 +651,7 @@ async function resolveSelectionAnchor(
   const selected = new Set(selectedItems.map((item) => item.id));
   let bounds: Array<{ x: number; y: number; width: number; height: number }> = [];
   try {
-    const contributions = await context.capabilities.requestAll<SelectionCatalogContribution>(
+    const contributions = await context.capabilities.requestAll(
       'selection.entities@1',
     );
     bounds = contributions.flatMap((contribution) => contribution.entities)
@@ -747,7 +662,7 @@ async function resolveSelectionAnchor(
   }
   let viewport: CanvasViewportSize = { width: globalThis.innerWidth || 1200, height: globalThis.innerHeight || 800 };
   try {
-    viewport = await context.capabilities.request<CanvasViewportSize>('canvas.viewport@1');
+    viewport = await context.capabilities.request('canvas.viewport@1');
   } catch {
     // The viewport fallback still gives the picker a deterministic on-screen position.
   }
@@ -761,7 +676,7 @@ async function resolveSelectionAnchor(
   }
   let camera: CameraState = { x: 0, y: 0, zoom: 1 };
   try {
-    camera = await context.capabilities.request<CameraState>('canvas.camera@1');
+    camera = await context.capabilities.request('canvas.camera@1');
   } catch {
     // Headless tests and a stopped canvas use identity world-to-screen conversion.
   }
@@ -863,21 +778,6 @@ function isAppearanceUpdateRequest(value: unknown): value is AppearanceUpdateReq
       Number.isInteger(entity.revision) &&
       typeof entity.expectedColor === 'string' &&
       isHexColor(entity.expectedColor));
-}
-
-function isNodeTitleColorPickerOpenRequest(value: unknown): value is NodeTitleColorPickerOpenRequest {
-  return isRecord(value) &&
-    Array.isArray(value.targets) && value.targets.length > 0 &&
-    value.targets.every((target) => isRecord(target) &&
-      typeof target.id === 'string' &&
-      Number.isInteger(target.revision) &&
-      typeof target.expectedColor === 'string' &&
-      isHexColor(target.expectedColor)) &&
-    isRecord(value.anchor) &&
-    Number.isFinite(value.anchor.x) &&
-    Number.isFinite(value.anchor.y) &&
-    Number.isFinite(value.anchor.width) && (value.anchor.width as number) >= 0 &&
-    Number.isFinite(value.anchor.height) && (value.anchor.height as number) >= 0;
 }
 
 function isColorPickerOpenRequest(value: unknown): value is ColorPickerOpenRequest {

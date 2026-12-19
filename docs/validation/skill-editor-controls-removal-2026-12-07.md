@@ -20,7 +20,6 @@
 - `pnpm run test`：**1367/1367 通过**。
 - Chromium 托管最终定向：**4/4 通过**，覆盖连接摘要、控件移除、现有文件编辑、源码、草稿、重命名引用、字节不变的附件导出、单文件保存及键盘折叠。
 - 补充连接与设置协议测试：**26/26 通过**，日志 `connection-contracts.log`。
-- WebKit 托管与 file:// 最终定向：分别 **4/4 通过**，日志 `webkit-hosted-final.log`、`webkit-file-final.log`。
 - Chromium file:// 完整回归：**186/186 通过**，日志 `portable-final.log`。
 - Chromium 托管完整回归：**398/398 通过**，日志 `hosted-final.log`。
 
@@ -36,4 +35,4 @@
 
 最终界面截图为同一验收目录下的 `four-connection-counts.png` 与 `editor-controls-removed.png`。没有刷新或修改用户正在操作的浏览器页面。
 
-本轮使用本机已有 Chromium 与 WebKit 运行时验证，未将此前 Firefox 页面创建环境故障记为通过。独立浏览器安装命令未完成并已停止，不影响实际运行时回归。测试均使用隔离浏览器上下文及合成资料，不修改用户正在打开的页面。
+独立浏览器安装命令未完成并已停止，不影响实际运行时回归。测试均使用隔离浏览器上下文及合成资料，不修改用户正在打开的页面。

@@ -1,18 +1,18 @@
-import { createId, isRecord, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateResult, AISessionRecord } from '../../protocols/ai.ts';
-import type { AIConversationState, AIToolReceipt } from '../../protocols/ai-conversation.ts';
-import type { PreparedGeneration } from './request-runtime.ts';
-import { AI_SESSION_NAMESPACE, formatAITranscriptEntry, planTranscriptAppend, sessionTranscriptSourceId } from './transcript-storage.ts';
+import { createId,isRecord,type PluginContext,type TaskHandle } from '../../core/contracts.ts';
+import type { AIConversationState,AIToolReceipt } from '../../protocols/ai-conversation.ts';
+import type { AIGenerateRequest,AIGenerateResult,AISessionRecord } from '../../protocols/ai.ts';
+import type { CanvasControlResult } from '../../protocols/canvas-control.ts';
+import { captureAgentCheckpoint,readAgentCheckpoint } from './agent-checkpoint.ts';
+import { verifyCanvasGoal } from './canvas-goal-verification.ts';
 import { readContextSource } from './context-source-reader.ts';
+import { advanceConversationState,appendToolReceipt,checkpointUsable,fitConversationSummary,readConversationState,readGoalAudit } from './conversation-state.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import { nativeConversation } from './request-evidence.ts';
-import { readConversationState, readGoalAudit, appendToolReceipt, fitConversationSummary, checkpointUsable, advanceConversationState } from './conversation-state.ts';
-import { canvasTurnId, turnAssembly } from './turn-route.ts';
-import type { CanvasControlResult, CanvasControlTaskState } from '../../protocols/canvas-control.ts';
-import { verifyWorkflowResult, verificationPlan } from './workflow-verification.ts';
+import type { PreparedGeneration } from './request-runtime.ts';
 import { isAbortError } from './runtime-errors.ts';
-import { captureAgentCheckpoint, readAgentCheckpoint } from './agent-checkpoint.ts';
-import { verifyCanvasGoal } from './canvas-goal-verification.ts';
+import { AI_SESSION_NAMESPACE,formatAITranscriptEntry,planTranscriptAppend,sessionTranscriptSourceId } from './transcript-storage.ts';
+import { canvasTurnId,turnAssembly } from './turn-route.ts';
+import { verificationPlan,verifyWorkflowResult } from './workflow-verification.ts';
 
 export interface AIConversationRuntime {
   cancel(sessionId: string): boolean;
@@ -57,7 +57,7 @@ export function registerAIConversationRuntime(context: PluginContext): AIConvers
     const task = state?.task;
     if (!task || task.status === 'completed') return { result: { resumed: false } };
     if (task.selectionAtSend) {
-      const current = await context.capabilities.request<{ ids: string[] }>('selection.read@1');
+      const current = await context.capabilities.request('selection.read@1');
       if (current.ids.length !== task.selectionAtSend.length || task.selectionAtSend.some(id => !current.ids.includes(id)))
         throw new Error('原任务的选区已变化，请重新选中原对象后恢复，或重新发送任务');
     }
@@ -106,7 +106,7 @@ export function registerAIConversationRuntime(context: PluginContext): AIConvers
             '执行回读尚未通过，已保留现有画布，请检查实际结果。'); return;
         }
         const source = await readContextSource(context, { sourceId: sessionTranscriptSourceId(session!), start: 0, length: 0 }, signal);
-        const state = await context.capabilities.request<CanvasControlTaskState>('canvasControl.taskState@1', { sessionId: payload.sessionId }, signal);
+        const state = await context.capabilities.request('canvasControl.taskState@1', { sessionId: payload.sessionId }, signal);
         const plan = verificationPlan(state, task);
         const stale = async () => commit(payload.sessionId,current=>current.task?.id===task.id?{...current,task:{...current.task,status:'interrupted',goalAudit:{version:1,round:readGoalAudit(task.goalAudit)?.round??0,status:'unknown'},updatedAt:Date.now()}}:current);
         if (!plan) { await stale(); return; }
@@ -114,7 +114,7 @@ export function registerAIConversationRuntime(context: PluginContext): AIConvers
         const canvasResult = await verifyCanvasGoal(context, task, plan.id, signal, round < 2);
         const legacy = canvasResult ? undefined : await verifyWorkflowResult(context, task, plan, signal);
         const result = canvasResult ?? { status: legacy!.verification.status, text: legacy!.text };
-        const checkedState = await context.capabilities.request<CanvasControlTaskState>('canvasControl.taskState@1', { sessionId: payload.sessionId }, signal);
+        const checkedState = await context.capabilities.request('canvasControl.taskState@1', { sessionId: payload.sessionId }, signal);
         if (JSON.stringify(verificationPlan(checkedState, task)) !== JSON.stringify(plan)) { await stale(); return; }
         const current = await readContextSource(context, { sourceId: sessionTranscriptSourceId(session!), start: 0, length: 0 }, signal);
         if (current.source?.revision !== source.source?.revision) { await stale(); return; }
@@ -205,7 +205,7 @@ export function registerAIConversationRuntime(context: PluginContext): AIConvers
       },undefined,turnAssembly(prepared).taskDispatch);
       // Direct generation suppresses the owner's review signal until its enclosing command returns.
       if (status === 'applied' && name === 'canvasControl.generate@1' && reviewId) {
-        const state = await context.capabilities.request<CanvasControlTaskState>('canvasControl.taskState@1',{sessionId:prepared.sessionId});
+        const state = await context.capabilities.request('canvasControl.taskState@1',{sessionId:prepared.sessionId});
         const plan = state.plans.findLast(p=>p.id===reviewId&&p.status==='applied');
         if (plan) reconcileCanvasResult({sourcePlugin:'canvas-control',payload:{sessionId:prepared.sessionId,preparationId:canvasTurnId(prepared),prompt:prepared.prompt,status:'applied',count:plan.actionCount,verification:plan.verification?.status}});
       }

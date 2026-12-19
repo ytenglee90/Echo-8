@@ -1,10 +1,10 @@
 import { isRecord } from '../../core/contracts.ts';
 import {
-  AI_AUTOMATION_CAPABILITIES,
-  LEGACY_AI_AUTOMATION_CAPABILITIES,
-  type AIAutomationCapability,
-  type AIRoleDefinition,
-  type AISkillAutomation,
+AI_AUTOMATION_CAPABILITIES,
+LEGACY_AI_AUTOMATION_CAPABILITIES,
+type AIAutomationCapability,
+type AIRoleDefinition,
+type AISkillAutomation,
 } from '../../protocols/ai-skills.ts';
 
 export const MANAGER_AUTOMATION: AISkillAutomation = {version:1,capabilities:['read','inputs','plan','run']};

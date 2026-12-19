@@ -1,4 +1,4 @@
-import { boundsIntersect, type WorldBounds } from '../protocols/viewport.ts';
+import { boundsIntersect,type WorldBounds } from '../protocols/viewport.ts';
 
 export type SpatialBounds = WorldBounds;
 

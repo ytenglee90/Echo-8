@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIContextReadRequest, AIContextSource, AIGenerateRequest, AIMemoryIndexRecord, AISessionRecord } from '../src/protocols/ai.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
 import { scopeAssistantContext } from '../src/plugins/ai-assistant/assistant-access.ts';
-import { readContextCatalog, readContextSource } from '../src/plugins/ai-assistant/context-source-reader.ts';
+import { generateCollaboration } from '../src/plugins/ai-assistant/collaboration-generation.ts';
 import { prepareAIContext } from '../src/plugins/ai-assistant/context-preparation.ts';
+import { readContextCatalog,readContextSource } from '../src/plugins/ai-assistant/context-source-reader.ts';
 import { buildGenerateRequest } from '../src/plugins/ai-assistant/generation-request.ts';
 import { executeMemorySearchToolCalls } from '../src/plugins/ai-assistant/memory-search-tool.ts';
-import { generateCollaboration } from '../src/plugins/ai-assistant/collaboration-generation.ts';
-import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
-import type { AIAssistantState } from '../src/plugins/ai-assistant/types.ts';
-import type { AIPreparedContext } from '../src/protocols/ai.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { AIAssistantState } from '../src/protocols/ai-assistant-requests.ts';
+import type { AIContextReadRequest,AIContextSource,AIGenerateRequest,AIMemoryIndexRecord,AIPreparedContext,AISessionRecord } from '../src/protocols/ai.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 const signal = () => new AbortController().signal;
 function fixture() {
@@ -38,7 +38,7 @@ function fixture() {
   const namespaces: Record<string, Record<string, unknown>> = { aiSessions: sessions, aiMemoryIndex: memories, aiAssistantUI: { assistants: windows }, aiProposals: {}, aiCollaboration: {} };
   const context = {
     store: { readNamespace: (name: string) => namespaces[name] ?? {}, readValue: (name: string, key: string) => namespaces[name]?.[key] },
-    capabilities: {
+    capabilities: testCapabilities({
       request: async (key: string, input: unknown) => {
         if (key === 'ai.generate@1') { outgoing.push(input as AIGenerateRequest); return { text: '已回答', provider: 'fixture', model: 'fixture' }; }
         if (key === 'canvasControl.taskState@1') return { version: 1, plans: [] };
@@ -56,7 +56,7 @@ function fixture() {
           ({ source: sources[id], start: 0, length: texts[id].length, preview: texts[id], score: 100 })) }]; }
         return [];
       },
-    }, diagnostics: { warn() {} }, signals: { emit() {}, subscribe() {} },
+    }), diagnostics: { warn() {} }, signals: { emit() {}, subscribe() {} },
   } as unknown as PluginContext;
   return { context, namespaces, sources, texts, memories, sessions, windows, readIds, searches, outgoing };
 }
@@ -92,6 +92,26 @@ test('source IDs, explicit references and index aliases cannot bypass an uncheck
   assert.ok(catalog.every(item => !['memory:a', 'memory:c', 'index:a', 'ai-transcript:A'].includes(item.sourceId)));
 });
 
+test('typed and dynamic capability calls retain the assistant source guard', async () => {
+  const f = fixture();
+  const forwarded: string[] = [];
+  const request = f.context.capabilities.request.bind(f.context.capabilities);
+  f.context.capabilities.request = new Proxy(request, { apply(target, receiver, args) {
+    if (args[0] === 'content.read@1') { forwarded.push(args[1].nodeId); return Promise.resolve(undefined); }
+    return Reflect.apply(target, receiver, args);
+  } });
+  const scoped = scopeAssistantContext(f.context, { sessionId: 'B' });
+  for (const nodeId of ['memory:a', 'memory:c', 'index:a', 'ai-transcript:A']) {
+    await assert.rejects(scoped.capabilities.request('content.read@1', { nodeId, start: 0, length: 10 }), /不属于当前助手/u);
+    await assert.rejects(scoped.capabilities.requestAll('content.read@1', { nodeId, start: 0, length: 10 }), /不属于当前助手/u);
+    await assert.rejects(scoped.capabilities.requestDynamic('content.read@1', { nodeId, start: 0, length: 10 }), /不属于当前助手/u);
+  }
+  assert.deepEqual(forwarded, []);
+  await scoped.capabilities.request('content.read@1', { nodeId: 'memory:b', start: 0, length: 10 });
+  await scoped.capabilities.requestDynamic('content.read@1', { nodeId: 'memory:b', start: 0, length: 10 });
+  assert.deepEqual(forwarded, ['memory:b', 'memory:b']);
+});
+
 test('memory tool lookup uses its own session and exact card grants, including concurrent assistants', async () => {
   const f = fixture(), call = [{ id: 'lookup', name: 'search_memory', arguments: '{"query":"世界观"}' }];
   const [a, b] = await Promise.all(['A', 'B'].map(sessionId => executeMemorySearchToolCalls(f.context,
@@ -106,7 +126,7 @@ test('empty scope does not execute a global search and providers cannot return o
   assert.equal(f.searches.length, 0);
   f.windows[1].memorySourceIds = ['memory:a'];
   const selected = scopeAssistantContext(f.context, { sessionId: 'B' });
-  const parts = await selected.capabilities.requestAll<{ hits: Array<{ source: AIContextSource }> }>('context.search@3', { terms: ['世界观'], maxResults: 5 });
+  const parts = await selected.capabilities.requestAll('context.search@3', { terms: ['世界观'], maxResults: 5 });
   assert.deepEqual(parts.flatMap(part => part.hits.map(hit => hit.source.sourceId)), ['memory:a']);
 });
 
@@ -124,7 +144,7 @@ test('revoking a grant rejects a prepared request and a late original read witho
 test('a grant is read-only and collaboration inputs cannot smuggle an unselected private memory', async () => {
   const f = fixture(); f.windows[1].memorySourceIds = ['memory:a'];
   const scoped = scopeAssistantContext(f.context, { sessionId: 'B' });
-  await assert.rejects(scoped.capabilities.request('canvasControl.agentPlan@1', { sessionId: 'B', plan: { version: 1, actions: [{ type: 'update-node', id: 'memory:a', text: 'overwrite' }] } }), /仅授权读取/u);
+  await assert.rejects(scoped.capabilities.requestDynamic('canvasControl.agentPlan@1', { sessionId: 'B', plan: { version: 1, actions: [{ type: 'update-node', id: 'memory:a', text: 'overwrite' }] } }), /仅授权读取/u);
   await assert.rejects(generateCollaboration(f.context, { id: 'card:B', sessionId: 'B', name: '脑洞', x: 0, y: 0, instruction: '构思', inputNodeIds: [],
     memorySourceIds: ['memory:c'], upstreamIds: [], outputTitles: ['脑洞'], autoPublish: true, agentOptions: { version: 1, mode: 'auto', skillIds: [] } },
   [{ id: 'memory:c', title: 'memory:c', revision: 1, length: f.texts['memory:c'].length, kind: 'memory' }], 'task', signal()), /不属于当前助手/u);

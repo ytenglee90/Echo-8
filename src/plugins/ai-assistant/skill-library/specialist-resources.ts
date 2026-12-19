@@ -1,5 +1,5 @@
-import type {AISkillFile} from '../../../protocols/ai-skills.ts';
-import {fictionResources,NARRATIVE_CRAFT,FICTION_CASES} from './fiction-resources.ts';
+import type { AISkillFile } from '../../../protocols/ai-skills.ts';
+import { FICTION_CASES,fictionResources,NARRATIVE_CRAFT } from './fiction-resources.ts';
 
 const handbooks:Record<string,string>={
  'workflow-preparation':`# 从交付倒推工作流

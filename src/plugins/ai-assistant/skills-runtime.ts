@@ -1,30 +1,30 @@
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import {
-  LEGACY_AI_AUTOMATION_CAPABILITIES,
-  isAISkillCompatibility,
-  type AISkillAutomation,
-  type AISkillCatalogContribution,
-  type AISkillCatalogContributionV2,
-  MAX_AI_SKILL_CATALOG,
-  type AISkillDescriptor,
-  type AISkillReadContribution,
-  type AISkillReadRequest,
-  type AISkillResourceReadRequest,
-  type AISkillResourceReadContribution,
+LEGACY_AI_AUTOMATION_CAPABILITIES,
+MAX_AI_SKILL_CATALOG,
+isAISkillCompatibility,
+type AISkillAutomation,
+
+type AISkillCatalogContributionV2,
+type AISkillDescriptor,
+type AISkillReadContribution,
+type AISkillReadRequest,
+type AISkillResourceReadContribution,
+type AISkillResourceReadRequest,
 } from '../../protocols/ai-skills.ts';
-import { BUILTIN_SKILLS,builtinSkillRevision } from "./builtin-skills.ts";
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import {
-  AI_SKILL_PACKAGE_NAMESPACE,
-  installedAISkills,
-  registerAISkillPackages,
-  type InstalledAISkill,
-} from './skill-packages.ts';
 import type { PatchOperation } from '../../protocols/state.ts';
-import { skillResourcePath, parseStandardSkill } from './skill-package-format.ts';
-import { isRoleDefinition, isSkillAutomation } from './role-definitions.ts';
+import { BUILTIN_SKILLS,builtinSkillRevision } from "./builtin-skills.ts";
 import { roleCapabilities } from './role-access.ts';
-import {skillBundleFromRecord,requiredSkillResources} from './skill-bundle-layout.ts';
-import {inspectSkillCompatibility} from './skill-import-adapter.ts';
+import { isRoleDefinition,isSkillAutomation } from './role-definitions.ts';
+import { requiredSkillResources,skillBundleFromRecord } from './skill-bundle-layout.ts';
+import { inspectSkillCompatibility } from './skill-import-adapter.ts';
+import { parseStandardSkill,skillResourcePath } from './skill-package-format.ts';
+import {
+AI_SKILL_PACKAGE_NAMESPACE,
+installedAISkills,
+registerAISkillPackages,
+type InstalledAISkill,
+} from './skill-packages.ts';
 
 const OWNER = 'ai-assistant';
 function installedDescriptor(skill: InstalledAISkill): AISkillDescriptor {
@@ -38,9 +38,9 @@ export function registerAISkills(context: PluginContext, removeReferences?: (id:
     id: skill.id, name: skill.name, description: skill.description,...'packageVersion'in skill?{packageVersion:skill.packageVersion}:{},...'automation'in skill?{automation:skill.automation}:{} });
   const collect=(input:unknown,version:number):AISkillAutomation=>{if(!isRecord(input)||input.version!==version||Object.keys(input).some(key=>!['version','skillIds'].includes(key))||!Array.isArray(input.skillIds)||input.skillIds.length>3||input.skillIds.some(id=>typeof id!=='string'||id.length>100))throw new Error('角色能力请求无效');const capabilities=roleCapabilities(context,{skillIds:input.skillIds as string[]});return {version:capabilities.some(capability=>!LEGACY_AI_AUTOMATION_CAPABILITIES.includes(capability as typeof LEGACY_AI_AUTOMATION_CAPABILITIES[number]))?3:capabilities.some(capability=>!['read','inputs','plan','run'].includes(capability))?2:1,capabilities};};
   context.capabilities.provide<{version:2;skillIds:string[]},AISkillAutomation>({key:'ai.skills.automation@2',invoke:input=>{return collect(input,2);}});
-  context.capabilities.provide<{version:1;skillIds:string[]},{version:1|2;capabilities:import('../../protocols/ai-skills.ts').AIAutomationCapability[]}>({key:'ai.skills.automation@1',invoke:input=>{const profile=collect(input,1);return {version:profile.version===3?2:profile.version,capabilities:profile.capabilities.filter(capability=>LEGACY_AI_AUTOMATION_CAPABILITIES.includes(capability as typeof LEGACY_AI_AUTOMATION_CAPABILITIES[number]))};}});
+
   const catalog=()=>{const installed=installedAISkills(context);return [...BUILTIN_SKILLS.filter(skill=>!context.store.readValue?.<{hidden?:boolean}>(AI_SKILL_PACKAGE_NAMESPACE,skill.id)?.hidden).map(skill=>{const override=installed.find(item=>item.id===skill.id&&item.builtinOverride?.version===1);return override?installedDescriptor(override):descriptor(skill);}),...installed.filter(skill=>!BUILTIN_SKILLS.some(builtin=>builtin.id===skill.id)).map(installedDescriptor)];};
-  context.capabilities.provide<undefined,AISkillCatalogContribution>({key:'ai.skills.catalog@1',invoke:()=>({version:1,provider:OWNER,skills:catalog().slice(0,64)})});
+
   context.capabilities.provide<undefined,AISkillCatalogContributionV2>({key:'ai.skills.catalog@2',invoke:()=>({version:2,provider:OWNER,skills:catalog()})});
   context.capabilities.provide<AISkillReadRequest, AISkillReadContribution>({ key: 'ai.skills.read@1', invoke: input => {
     if (!isRecord(input) || input.version !== 1 || typeof input.id !== 'string' || !Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < 1 || Object.keys(input).some(key => !['version', 'id', 'expectedRevision'].includes(key))) {
@@ -79,14 +79,9 @@ export function isAISkillDescriptor(value: unknown): value is AISkillDescriptor 
 }
 
 export async function readAISkillCatalog(context: { capabilities: Pick<PluginContext['capabilities'], 'requestAll'> }, signal?: AbortSignal): Promise<AISkillDescriptor[]> {
-  const [modern,legacy]=await Promise.all([
-    context.capabilities.requestAll<AISkillCatalogContributionV2>('ai.skills.catalog@2',undefined,signal),
-    context.capabilities.requestAll<AISkillCatalogContribution>('ai.skills.catalog@1',undefined,signal),
-  ]);
+  const contributions=await context.capabilities.requestAll('ai.skills.catalog@2',undefined,signal);
   signal?.throwIfAborted();
-  const upgrades=modern.filter(item=>item?.version===2&&typeof item.provider==='string'&&Array.isArray(item.skills));
-  const contributions=[...upgrades,...legacy.filter(item=>item?.version===1&&typeof item.provider==='string'&&Array.isArray(item.skills)&&!upgrades.some(next=>next.provider===item.provider))];
-  if(contributions.some(item=>item.skills.length>(item.version===2?MAX_AI_SKILL_CATALOG:64)))throw new Error('技能目录超过协议限额，未截断或隐藏技能');
+  if(contributions.some(item=>item?.version!==2||typeof item.provider!=='string'||!Array.isArray(item.skills)||item.skills.length>MAX_AI_SKILL_CATALOG))throw new Error('技能目录版本无效或超过协议限额');
   const skills = contributions.flatMap(item => item.skills.filter(skill => isAISkillDescriptor(skill) && skill.provider === item.provider))
     .sort((a, b) => a.id.localeCompare(b.id) || a.provider.localeCompare(b.provider));
   // Ambiguous identities are unavailable; installing order must never select a different workflow.
@@ -100,7 +95,7 @@ export async function readAISkill(context: PluginContext, skill: AISkillDescript
 }
 export interface ResolvedAISkillDetails extends AISkillReadContribution {ruleParts:Array<{path:string;text:string}>}
 export async function readAISkillDetails(context: PluginContext, skill: AISkillDescriptor, signal: AbortSignal): Promise<ResolvedAISkillDetails> {
-  const reads = await context.capabilities.requestAll<AISkillReadContribution>('ai.skills.read@1', {
+  const reads = await context.capabilities.requestAll('ai.skills.read@1', {
     version: 1, id: skill.id, expectedRevision: skill.revision,
   } satisfies AISkillReadRequest, signal);
   signal.throwIfAborted();
@@ -111,7 +106,7 @@ export async function readAISkillDetails(context: PluginContext, skill: AISkillD
     const resource=details.resources?.find(file=>file.path===path&&!file.encoding);if(!resource)throw new Error('必读技能文件缺失：'+path);
     const pieces:string[]=[];
     for(let start=0;start<resource.length;start+=8192){
-      const results=await context.capabilities.requestAll<AISkillResourceReadContribution>('ai.skills.resourceRead@1',{version:1,id:skill.id,expectedRevision:skill.revision,path,start,length:Math.min(8192,resource.length-start)},signal);
+      const results=await context.capabilities.requestAll('ai.skills.resourceRead@1',{version:1,id:skill.id,expectedRevision:skill.revision,path,start,length:Math.min(8192,resource.length-start)},signal);
       signal.throwIfAborted();const matches=results.filter(value=>value.handled&&value.provider===skill.provider&&value.id===skill.id&&value.revision===skill.revision&&value.path===path&&value.start===start&&value.totalCharacters===resource.length&&typeof value.text==='string');
       if(matches.length!==1||matches[0]!.text!.length!==Math.min(8192,resource.length-start))throw new Error('必读技能资料已变化或不完整：'+path);
       pieces.push(matches[0]!.text!);

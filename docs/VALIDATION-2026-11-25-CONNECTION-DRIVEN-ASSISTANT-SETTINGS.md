@@ -22,13 +22,10 @@
 | 最后运行回执修复后定向托管 | 5/5 通过 | `local-data/assistant-delivery-hosted.log` |
 | `pnpm run build:portable` | 通过 | `local-data/assistant-delivery-build.log` |
 | 最终 HTML `file://` 全量，4 workers | 130/130 通过 | `local-data/assistant-delivery-portable.log` |
-| Firefox 托管定向 | 4/4 通过 | `local-data/assistant-cross-firefox.log` |
-| WebKit 托管定向 | 4/4 通过 | `local-data/assistant-final-cross-hosted.log` 中 WebKit 结果 |
-| 最终 HTML Firefox/WebKit `file://` 定向 | 8/8 通过 | `local-data/assistant-delivery-cross-file.log` |
 
 初次全量运行默认启动 14 个浏览器 worker，三项旧的启动断言在启动屏超过 5 秒；单独复测通过，限制为 4 个 worker 后全量通过，未修改产品或放宽断言。并行套件初次共用 Playwright 输出目录曾产生 trace 文件冲突，后续使用不同输出目录。移除目录导入后，将旧目录上传用例改为验证同一技能包 ZIP 的按需资料读取。视觉差异经实际/差异图核对，仅来自既有帮助文字和统计变化，更新对应基线。
 
-Firefox 在受限进程环境中不能创建页面，使用获自动审查允许的正常本机权限运行原测试，未关闭浏览器安全功能。未调用真实或付费模型，提供者均为本地夹具或请求拦截。
+未调用真实或付费模型，提供者均为本地夹具或请求拦截。
 
 新增单元验证聊天只赋值一次、自动名称、实际成果 ID 和下游内容、创建与覆写/追加的权限隔离、连线颜色与结构权限隔离、解散群组保留节点、运行控制细项、即时撤销权限、资产兼容及真实对话工具撤销后保持重做。界面覆盖 100%/40%/89% 双击、滚动、入口删除、保存保留连线、窄屏、暗色及技能 ZIP 读取。
 

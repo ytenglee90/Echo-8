@@ -1,5 +1,5 @@
-import { normalizeAssistantConnectionDirection, connectionJunctionDragRequest, isTitleConnection, type ConnectionDraft, type ConnectionNodeGeometry, type ConnectionRecord } from '../../protocols/connections.ts';
-import { connectionGraphPoints, type ConnectionPoints } from './routing.ts';
+import { connectionJunctionDragRequest,isTitleConnection,normalizeAssistantConnectionDirection,type ConnectionDraft,type ConnectionNodeGeometry,type ConnectionRecord } from '../../protocols/connections.ts';
+import { connectionGraphPoints,type ConnectionPoints } from './routing.ts';
 
 export interface ConnectionScene { points: Map<string, ConnectionPoints>; draft?: { record: ConnectionRecord; points: ConnectionPoints } }
 

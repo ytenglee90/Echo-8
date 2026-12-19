@@ -51,10 +51,8 @@
 | 工具边界与既有强化定向 | 23 / 23 |
 | 托管 Chromium 全量重跑 | 381 / 381 |
 | file:// Chromium 全量 | 170 / 170 |
-| WebKit 托管、file:// 新工具场景 | 各 2 / 2 |
 
-当前 HTML 为 3,303,220 字节，SHA-256：`4cbf6f5f14a4dda734b808cc3ed335a84a5c6f6a15484b24684f04f3d2234842`。生成后完成文件模式全量和 WebKit 文件模式检查。没有向真实收费模型发送请求。
+当前 HTML 为 3,303,220 字节，SHA-256：`4cbf6f5f14a4dda734b808cc3ed335a84a5c6f6a15484b24684f04f3d2234842`。没有向真实收费模型发送请求。
 
-Firefox 再次在访问产品之前的 `about:blank/newPage` 阶段报 `Cannot read properties of undefined (reading '_page')`，属于环境启动失败，未计作通过。WebKit 本轮验证的是新工具场景，未宣称全量跨浏览器通过。
 
 完整日志和散列见 [机器汇总](../../artifacts/assistant-comparison/verification.json)，交付说明见 [README](../../artifacts/assistant-comparison/README.zh-CN.md)。前轮 100 卡暂停、取消、重试与恢复记录仍保留，本轮新增工具链路测试与其分开计数。

@@ -1,42 +1,19 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+import { useCallback,useEffect,useMemo,useRef,useState,type PointerEvent as ReactPointerEvent } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type {
-  AIInlineReference,
-  AIPreparedContext,
-  AISessionRecord,
-  AIStatusSignal,
-} from '../../protocols/ai.ts';
+import type { AICatalogSnapshot } from '../../protocols/ai-assistant-requests.ts';
+import type { AIInlineReference,AIPreparedContext,AISessionRecord,AIStatusSignal } from '../../protocols/ai.ts';
 import { useLocalTextHistory } from '../../ui/use-local-text-history.ts';
-import { canCompileLocalCreation } from './local-turn-routing.ts';
-import { classifyAITurn } from './turn-route.ts';
-import { collaborationConversation, collaborationManagerRoute, isWorkflowManagementRequest, isShortWorkflowControl, isWorkflowCoordinatorConversation } from './collaboration-manager.ts';
-import type {CollaborationState} from '../../protocols/ai-collaboration.ts';
-import {isStandaloneConversation} from './context-intent.ts';
 import type { AIComposerProps } from './AIComposer.tsx';
-import {
-  activeInlineReferences,
-  atQueryAt,
-  compactReferenceToken,
-  explicitAtOperation,
-  replaceAtQuery,
-} from './command-parser.ts';
-import { buildAIMentionSuggestions } from './mention-suggestions.ts';
+import { collaborationConversation,collaborationManagerRoute,isShortWorkflowControl,isWorkflowCoordinatorConversation,isWorkflowManagementRequest } from './collaboration-manager.ts';
+import { activeInlineReferences,atQueryAt,compactReferenceToken,explicitAtOperation,replaceAtQuery } from './command-parser.ts';
+import { isStandaloneConversation } from './context-intent.ts';
+import { canCompileLocalCreation } from './local-turn-routing.ts';
 import { naturalMemoryDirective } from './memory-suggestion.ts';
-import {
-  AI_COMPOSER_HEIGHT_MAX,
-  normalizeAIComposerHeight,
-  type AIAssistantInstanceState,
-  type AICatalogSnapshot,
-} from './types.ts';
+import { buildAIMentionSuggestions } from './mention-suggestions.ts';
+import { classifyAITurn } from './turn-route.ts';
+import { AI_COMPOSER_HEIGHT_MAX,normalizeAIComposerHeight,type AIAssistantInstanceState } from './types.ts';
 
 export function useAIComposerController({
   client,
@@ -222,7 +199,7 @@ export function useAIComposerController({
       if (acceptsWriteback && pendingWritebackId) {
         await client.dispatch('ai.proposal.accept', { proposalId: pendingWritebackId });
       } else {
-        const state=await client.ask<CollaborationState>('ai.collaboration.state@1');
+        const state=await client.ask('ai.collaboration.state@1');
         if(state.error)throw new Error(state.error);
         const card=state.graph.cards.find(card=>card.sessionId===activeSession.id);
         const taskRoute=classifyAITurn(prompt,explicitAtOperation(prompt));

@@ -1,5 +1,5 @@
-import {createSkillBundle} from '../skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../skill-package-format.ts';
+import { createSkillBundle } from '../skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../skill-package-format.ts';
 
 /** Optional authored writing policy, enforced by the existing editable skill contract. */
 const bundle=createSkillBundle('novel-chapter-length','长篇章节篇幅','适用于每章至少1100汉字的长篇正文，与长篇创作技能搭配；不适用于短稿、大纲或检查报告。','每份交付一个完整章节，正文必须至少1100汉字。按实际计数修订，欠长扩充场景行动与因果，超长删重复；不以占位句或自报字数代替正文。只交纯正文，不包outputs/body信封或围栏。');

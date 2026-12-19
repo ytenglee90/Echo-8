@@ -101,9 +101,7 @@
   line-height: 1;
 }
 .autosave-notice-saved .task-notice-progress::-webkit-progress-value { background: var(--success); }
-.autosave-notice-saved .task-notice-progress::-moz-progress-bar { background: var(--success); }
 .autosave-notice-error .task-notice-progress::-webkit-progress-value { background: var(--danger); }
-.autosave-notice-error .task-notice-progress::-moz-progress-bar { background: var(--danger); }
 .task-notice-copy { display: grid; min-width: 0; gap: 2px; }
 .task-notice-copy strong { overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .task-notice-copy small { overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
@@ -119,7 +117,6 @@
 }
 .task-notice-progress::-webkit-progress-bar { border-radius: 999px; background: var(--accent-soft); }
 .task-notice-progress::-webkit-progress-value { border-radius: 999px; background: var(--ink); }
-.task-notice-progress::-moz-progress-bar { border-radius: 999px; background: var(--ink); }
 .task-notice-more {
   display: inline-flex;
   align-items: center;

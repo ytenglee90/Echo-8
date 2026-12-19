@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { UIRuntime } from '../src/core/ui-runtime.ts';
 import type { UIContribution } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
+import { UIRuntime } from '../src/core/ui-runtime.ts';
 import { createCloudSyncPlugin } from '../src/plugins/cloud-sync/model.ts';
-import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
+import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
 
 function page(id: string, order: number): UIContribution {
   return {

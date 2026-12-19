@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { isRecord, type ViewClient } from '../../core/contracts.ts';
-import type { WorkspaceActionIndex, WorkspaceCoverageReport, WorkspacePlan, WorkspacePlanReceipt, WorkspacePlanResume } from '../../protocols/workspace-actions.ts';
+import { useEffect,useState,useSyncExternalStore } from 'react';
+import { isRecord,type ViewClient } from '../../core/contracts.ts';
+import type { WorkspaceActionIndex,WorkspaceCoverageReport,WorkspacePlan,WorkspacePlanReceipt,WorkspacePlanResume } from '../../protocols/workspace-actions.ts';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 import { WORKSPACE_ACTIONS_NAMESPACE } from './model.ts';
 
@@ -22,15 +22,15 @@ export function WorkspaceActionsPanel({ client }: { client: ViewClient }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const refresh = () => Promise.all([
-    client.ask<WorkspaceActionIndex>('workspace.actions@1').then(setIndex),
-    client.ask<WorkspaceCoverageReport>('workspace.coverage@1').then(setCoverage),
+    client.ask('workspace.actions@1').then(setIndex),
+    client.ask('workspace.coverage@1').then(setCoverage),
   ]);
   useEffect(() => {
     let live = true;
-    void client.ask<{ open: boolean }>('workspace.actions.state@1').then(state => { if (live) setOpen(state.open); });
-    void client.ask<WorkspaceActionIndex>('workspace.actions@1').then(result => { if (live) setIndex(result); });
-    void client.ask<WorkspaceCoverageReport>('workspace.coverage@1').then(result => { if (live) setCoverage(result); });
-    void client.ask<{ plan: WorkspacePlan; receipt: WorkspacePlanReceipt } | undefined>('workspace.plan.latest@1').then(result => {
+    void client.ask('workspace.actions.state@1').then(state => { if (live) setOpen(state.open); });
+    void client.ask('workspace.actions@1').then(result => { if (live) setIndex(result); });
+    void client.ask('workspace.coverage@1').then(result => { if (live) setCoverage(result); });
+    void client.ask('workspace.plan.latest@1').then(result => {
       if (live && result) { setText(JSON.stringify(result.plan, null, 2)); setReceipt(result.receipt); }
     });
     return () => { live = false; };

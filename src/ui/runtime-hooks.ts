@@ -1,13 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../core/contracts.ts';
-import { commandTooltip } from './shortcut-presentation.ts';
+import type { CommandArguments,KnownCommandType } from '../protocols/commands.ts';
 import type {
-  ContentCatalogDelta,
-  ContentCatalogInvalidation,
-  ContentSummary,
+ContentCatalogDelta,
+ContentCatalogInvalidation,
+ContentSummary,
 } from '../protocols/content.ts';
+import { commandTooltip } from './shortcut-presentation.ts';
+
+/** Typed UI commands share error handling while each caller retains its own error channel. */
+export function createViewCommandDispatcher(client: Pick<ViewClient, 'dispatch'>, onError: (message: string) => void) {
+  return async <TType extends KnownCommandType>(type: TType, ...args: CommandArguments<TType>): Promise<void> => {
+    onError('');
+    try {
+      await client.dispatch(type, ...args);
+    } catch (reason) {
+      onError(reason instanceof Error ? reason.message : String(reason));
+    }
+  };
+}
 
 export function useCommandAvailability(client: ViewClient, type: string): boolean {
   useSyncExternalStore(client.subscribeCommands, client.getCommandVersion, () => 0);
@@ -52,7 +65,7 @@ export function useContentCatalog(client: ViewClient, options?: { geometryOnly?:
   const enqueueRefresh = useCallback((reset: boolean) => {
     const expectedGeneration = generation.current;
     queue.current = queue.current.catch(() => undefined).then(async () => {
-      const deltas = await client.requestAll<ContentCatalogDelta>('content.catalog@2',
+      const deltas = await client.requestAll('content.catalog@2',
         reset || multipleProviders.current ? undefined : { sinceVersion: catalogVersion.current });
       if (generation.current !== expectedGeneration) return;
       if (deltas.length === 0) throw new Error('Content catalog unavailable');

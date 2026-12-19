@@ -1,4 +1,7 @@
+import { lazy } from 'react';
 import { createMinimapPlugin } from './model.ts';
-import { Minimap, MinimapToggle } from './Minimap.tsx';
+
+const MinimapToggle = lazy(() => import('./Minimap.tsx').then(module => ({ default: module.MinimapToggle })));
+const Minimap = lazy(() => import('./Minimap.tsx').then(module => ({ default: module.Minimap })));
 
 export const minimapPlugin = createMinimapPlugin(Minimap, MinimapToggle);

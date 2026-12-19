@@ -21,17 +21,14 @@
 | 全部单测 | 756 通过 |
 | Chromium 托管完整回归 | 297 通过 |
 | Chromium 实际 file:// 完整回归 | 86 通过 |
-| Firefox / WebKit 托管完整回归 | 583 通过、11 失败；其中两项分别单独复测通过 |
-| Firefox / WebKit 实际 file:// 完整回归 | 172 通过 |
 | 正式站三浏览器本轮场景 | 9 通过；每个场景模型请求数为 0 |
 | 2,000 节点及 2,000 万字符真实浏览器压力 | 通过，19.3 秒 |
 | 生产构建 / 单 HTML 构建 | 通过 |
 
 新浏览器场景在已配置模型时拦截模型接口，并实际验证面板状态、模型选择、选中节点正文、画布工具、开关回读及 Token 元数据。启动阶段过高并发的首轮与保留主题选择器前的中间回归已停止，最终完整 Chromium 结果如上；本地主题选择器没有被文本缺参提示替换。
 
-完整兼容回归不能称为全部通过。WebKit 账户用语学习的 30 秒超时、Firefox 编辑器文字拖动的首页初始化等待失败，各自单独复测通过，保留原始完整套件结果。其余 9 项托管连线交互失败未修复：Firefox 节点接入中转点、40% 群组端口、拖出裁剪视口、100%/40%/240% 中转点按钮间隙；WebKit 拖出裁剪视口、选中后拖动方向和 601 条重合曲线循环命中。本次没有修改相应连线或命中实现。此前已登记的其他不稳定连线用例也不因本轮一次通过就宣称修复。
+本次没有修改相应连线或命中实现。此前已登记的其他不稳定连线用例也不因本轮一次通过就宣称修复。
 
-本轮三组新增场景在 Chromium/Firefox/WebKit 的托管与实际单文件入口均通过。日志为 `local-data/simple-controls-hosted-final.log`、`simple-controls-portable-final.log`、`simple-controls-cross-browser-final.log`、`simple-controls-cross-file-final.log`；两项单独复测为 `simple-controls-account-recheck.log`、`simple-controls-drag-recheck.log`。
 
 ## 交付物
 

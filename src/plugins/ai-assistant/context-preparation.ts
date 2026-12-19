@@ -1,80 +1,47 @@
-import { workspaceRequirements } from '../../services/workspace-semantic-plan.ts';
-import { createId, type PluginContext } from '../../core/contracts.ts';
-import type {
-  AIContextSearchContribution,
-  AIContextIntent,
-  AIContextSource,
-  AIProviderCatalog,
-  AIMemoryIndexRecord,
-  AIProposalRecord,
-  AIPreparedContext,
-  AIPreparedSource,
-  AISessionRecord,
-} from '../../protocols/ai.ts';
-import { explicitAtOperation, stripOperationCommands } from './command-parser.ts';
-import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
-import { roleCapabilities } from './role-access.ts';
-import { classifyAIContextIntent, isAssistantIdentityQuestion, isNearConversationFollowup, isSocialGreeting, isStandaloneConversation, referencesRecentConversationValue } from './context-intent.ts';
-import type { PreparePayload } from './command-payloads.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import { compileWorkspaceLanguage, workspaceNameKey } from './language/workspace-language.ts';
-import { prepareCatalogIntent, workspaceDocumentInstruction } from './workspace-language-runtime.ts';
-import {
-  readContextCatalog,
-  readContextSource,
-  readCanvasDraftEvidence,
-  readHeadEvidenceBlock,
-  readNaturalEvidenceBlock,
-  readTailEvidenceBlock,
-} from './context-source-reader.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
-import { MEMORY_SOURCE_WINDOW } from './memory-indexing.ts';
-import { isAbortError, isCapabilityUnavailable } from './runtime-errors.ts';
+import { createId,type PluginContext } from '../../core/contracts.ts';
+import type { PreparePayload } from '../../protocols/ai-assistant-requests.ts';
+import type { AIContextIntent,AIContextSearchContribution,AIContextSource,AIMemoryIndexRecord,AIPreparedContext,AIPreparedSource,AIProposalRecord,AISessionRecord } from '../../protocols/ai.ts';
+import { OPERATION_LOG_STAGE_V2,type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
 import type { SemanticRetrievalResult } from '../../protocols/retrieval.ts';
-import {
-  detectMemoryConflicts,
-  matchConversationMemories,
-  mergeContextSearchContributions,
-  orderMemoryMatches,
-  staleEvidenceStillMatches,
-  type MemoryMatch,
-} from './memory-retrieval.ts';
-import { extractTerms } from './memory-terms.ts';
-import { readConversationReadback } from './conversation-readback.ts';
-import { sessionTranscriptSourceId } from './transcript-storage.ts';
-import { canvasCommandText, canvasDraftTopic, isCanvasStatusFollowup, isFocusedCanvasContentTask, naturalCanvasOperation } from '../../services/ai-task-route.ts';
-import { readParagraphTarget } from './paragraph-target.ts';
-import { operationCreatesWriteback } from './operations.ts';
-import { bindNaturalWriteback, naturalWritebackIntent, readBoundWriteback, writebackTaskInstructions } from './natural-writeback.ts';
-import { naturalMemoryDirective } from './memory-suggestion.ts';
-import type { CanvasCompoundPreparation } from '../../protocols/canvas-control.ts';
-import {
-  turnAssembly,
-  classifyAITurn,
-  mixedCanvasWrite,
-  rememberTurnAssembly,
-  type AITurnRoute,
-  type TurnAssembly,
-} from './turn-route.ts';
-import type { PersonalTurn } from './personal-preferences.ts';
-import { bindNaturalSourceScope, naturalResultDestination } from './natural-source-scope.ts';
-import { planFullSourceSummary } from './full-source-summary.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
-import { conversationDraftRequest, conversationTopicRequest, exactHistoryRequest, readConversationDraft, recallConversation } from './conversation-recall.ts';
+import { canvasCommandText,canvasDraftTopic,isCanvasStatusFollowup,isFocusedCanvasContentTask,naturalCanvasOperation } from '../../services/ai-task-route.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
 import { nativeCanvasUsesSelection } from '../../services/native-canvas-intent.ts';
-import { OPERATION_LOG_STAGE_V2, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
-import { prepareStructuredFields } from './structured-fields.ts';
-import { prepareCardRestructure } from './card-restructure.ts';
-import { canvasReceiptReply, checkCanvasRecovery, readCanvasReceipt, recoverCanvasRequest, recoverFieldDelegation } from './canvas-recovery.ts';
-import { interpretLocalTurn,compileLocalInstructions } from './local-turn-routing.ts';
+import { workspaceRequirements } from '../../services/workspace-semantic-plan.ts';
+import { allowedAssistantMemories,assistantAccessScope,scopeAssistantContext } from './assistant-access.ts';
 import { requestsCanvasTextGeneration } from './canvas-execution-policy.ts';
-import { prepareTextComposition } from './text-composition-preparation.ts';
-import { conversationOpeningRequest, readConversationOpening } from './conversation-opening.ts';
-import { readTopicHistory } from './topic-history.ts';
+import { canvasReceiptReply,checkCanvasRecovery,readCanvasReceipt,recoverCanvasRequest,recoverFieldDelegation } from './canvas-recovery.ts';
+import { prepareCardRestructure } from './card-restructure.ts';
+import { collaborationConversation,collaborationManagerRoute } from './collaboration-manager.ts';
+import { explicitAtOperation,stripOperationCommands } from './command-parser.ts';
+import { classifyAIContextIntent,isAssistantIdentityQuestion,isNearConversationFollowup,isSocialGreeting,isStandaloneConversation,referencesRecentConversationValue } from './context-intent.ts';
+import { readCanvasDraftEvidence,readContextCatalog,readContextSource,readHeadEvidenceBlock,readNaturalEvidenceBlock,readTailEvidenceBlock } from './context-source-reader.ts';
 import { conversationMentionRequest } from './conversation-mention-query.ts';
 import { countConversationMentions } from './conversation-mentions.ts';
+import { conversationOpeningRequest,readConversationOpening } from './conversation-opening.ts';
+import { readConversationReadback } from './conversation-readback.ts';
+import { conversationDraftRequest,conversationTopicRequest,exactHistoryRequest,readConversationDraft,recallConversation } from './conversation-recall.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { planFullSourceSummary } from './full-source-summary.ts';
+import { compileWorkspaceLanguage,workspaceNameKey } from './language/workspace-language.ts';
+import { compileLocalInstructions,interpretLocalTurn } from './local-turn-routing.ts';
+import { MEMORY_SOURCE_WINDOW } from './memory-indexing.ts';
+import { detectMemoryConflicts,matchConversationMemories,mergeContextSearchContributions,orderMemoryMatches,staleEvidenceStillMatches,type MemoryMatch } from './memory-retrieval.ts';
+import { naturalMemoryDirective } from './memory-suggestion.ts';
+import { extractTerms } from './memory-terms.ts';
+import { bindNaturalSourceScope,naturalResultDestination } from './natural-source-scope.ts';
+import { bindNaturalWriteback,naturalWritebackIntent,readBoundWriteback,writebackTaskInstructions } from './natural-writeback.ts';
+import { operationCreatesWriteback } from './operations.ts';
+import { readParagraphTarget } from './paragraph-target.ts';
+import type { PersonalTurn } from './personal-preferences.ts';
+import { roleCapabilities } from './role-access.ts';
+import { isAbortError,isCapabilityUnavailable } from './runtime-errors.ts';
 import { stableMemoryContext } from './stable-memory-context.ts';
-import { allowedAssistantMemories, assistantAccessScope, scopeAssistantContext } from './assistant-access.ts';
+import { prepareStructuredFields } from './structured-fields.ts';
+import { prepareTextComposition } from './text-composition-preparation.ts';
+import { readTopicHistory } from './topic-history.ts';
+import { sessionTranscriptSourceId } from './transcript-storage.ts';
+import { classifyAITurn,mixedCanvasWrite,rememberTurnAssembly,turnAssembly,type AITurnRoute,type TurnAssembly } from './turn-route.ts';
+import { prepareCatalogIntent,workspaceDocumentInstruction } from './workspace-language-runtime.ts';
 
 export interface AIContextBudget {
   characterLimit: number;
@@ -125,7 +92,7 @@ async function prepareAIContextInScope(
   let route = turnRoute ?? (manager ? collaborationManagerRoute(payload.prompt) : classifyAITurn(payload.prompt, explicitAtOperation(payload.prompt) ?? payload.operation));
   if (route.semanticFallback && workspaceRequirements(payload.prompt).length === 1) {
     const parsed = naturalCanvasOperation(payload.prompt);
-    const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal)
+    const nodes = await context.capabilities.request('content.summaries@1', undefined, signal)
       .catch(error => { if (isCapabilityUnavailable(error, 'content.summaries@1')) return []; throw error; });
     if (parsed?.names.length && parsed.names.every(name => nodes.some(node => normalizeCanvasTitle(node.title) === normalizeCanvasTitle(name)))) {
       route = { ...route, local: parsed, semanticFallback: false };
@@ -176,7 +143,7 @@ async function prepareAIContextInScope(
     const requiresNames = route.workspaceSteps.some(step =>
       step.arguments?.target || step.arguments?.targets || step.arguments?.from || step.arguments?.to || step.action === 'content.find');
     if (requiresNames) {
-      const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal)
+      const nodes = await context.capabilities.request('content.summaries@1', undefined, signal)
         .catch(error => { if (isCapabilityUnavailable(error, 'content.summaries@1')) return []; throw error; });
       const workspaceSteps = compileWorkspaceLanguage(payload.prompt, new Set(nodes.map(node => workspaceNameKey(node.title))));
       if (workspaceSteps) route = { ...route, workspaceSteps };
@@ -228,7 +195,7 @@ async function prepareAIContextInScope(
         localInstructions: compound.steps.flatMap(step => 'instruction' in step ? [step.instruction] : []) });
     }
     const binding = compound.clarification ? { clarification: compound.clarification } :
-      await context.capabilities.request<CanvasCompoundPreparation>('canvasControl.prepareCompound@1', {
+      await context.capabilities.request('canvasControl.prepareCompound@1', {
         preparationId, sessionId: session.id, prompt: payload.prompt, steps: compound.steps, sourceIds, selectedIds: selectionAtSend,
       }, signal);
     const createdAt = Date.now();
@@ -339,7 +306,7 @@ async function prepareAIContextInScope(
     };
   }
   const contentTarget = route.category === 'operation' && route.local?.kind === 'content';
-  const contentBinding = contentTarget ? await context.capabilities.request<{ ids: string[]; needsChoice: boolean }>('canvasControl.bindContent@1', {
+  const contentBinding = contentTarget ? await context.capabilities.request('canvasControl.bindContent@1', {
     preparationId, sessionId: session.id, prompt: payload.prompt,
     sourceIds: payload.references?.filter(reference => payload.prompt.includes(reference.token)).map(reference => reference.sourceId),
   }, signal) : undefined;
@@ -349,7 +316,7 @@ async function prepareAIContextInScope(
       !payload.references?.length && !parseExplicitReferences(payload.prompt).length) ||
     (route.category === 'operation' && (!contentTarget || contentBinding?.needsChoice) && (route.local || route.interpretedSearch) && !payload.references?.length && !parseExplicitReferences(payload.prompt).length))) {
     const nativeSelection = route.native && nativeCanvasUsesSelection(route.native)
-      ? selectionAtSend ?? (await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal)).ids : undefined;
+      ? selectionAtSend ?? (await context.capabilities.request('selection.read@1', undefined, signal)).ids : undefined;
     const createdAt = Date.now();
     report(1);
     return completePreparation({ id: preparationId, sessionId: session.id, assistantId: payload.assistantId, prompt: payload.prompt,
@@ -830,7 +797,7 @@ async function prepareAIContextInScope(
     try {
       let contributions: AIContextSearchContribution[] = [];
       try {
-        contributions = await context.capabilities.requestAll<AIContextSearchContribution>(
+        contributions = await context.capabilities.requestAll(
           'context.search@3',
           { terms, query: stripOperationCommands(payload.prompt), maxResults: 12 },
           signal,
@@ -841,7 +808,7 @@ async function prepareAIContextInScope(
       }
       if (contributions.length === 0) {
         try {
-          contributions = await context.capabilities.requestAll<AIContextSearchContribution>(
+          contributions = await context.capabilities.requestAll(
             'context.search@2',
             { terms, query: stripOperationCommands(payload.prompt), maxResults: 12 },
             signal,
@@ -852,7 +819,7 @@ async function prepareAIContextInScope(
         }
       }
       if (contributions.length === 0) {
-        contributions = await context.capabilities.requestAll<AIContextSearchContribution>(
+        contributions = await context.capabilities.requestAll(
           'context.search@1',
           { terms, maxResults: 12 },
           signal,
@@ -864,16 +831,16 @@ async function prepareAIContextInScope(
           ...(selectedMemorySet.size ? { sourceIds: [...selectedMemorySet].slice(0, 100) } : {}) };
         try {
           if (route.category !== 'chat') {
-            semantic = await context.capabilities.requestAll<AIContextSearchContribution>('context.localSemanticSearch@1', query, signal);
+            semantic = await context.capabilities.requestAll('context.localSemanticSearch@1', query, signal);
           } else {
-            retrievalDetails = await context.capabilities.request<SemanticRetrievalResult>('context.semanticSearch@3', {
+            retrievalDetails = await context.capabilities.request('context.semanticSearch@3', {
               ...query, lexicalHits: new Set(contributions.flatMap(part => part.hits.map(hit => hit.source.sourceId))).size,
             }, signal);
             semantic = retrievalDetails.contributions;
           }
         } catch (error) {
           if (!isCapabilityUnavailable(error, 'context.semanticSearch@3')) throw error;
-          semantic = await context.capabilities.requestAll<AIContextSearchContribution>('context.localSemanticSearch@1', query, signal);
+          semantic = await context.capabilities.requestAll('context.localSemanticSearch@1', query, signal);
         }
       } catch (error) {
         if (isAbortError(error)) throw error;
@@ -998,7 +965,7 @@ async function resolveAIContextBudget(
   signal: AbortSignal,
 ): Promise<{ budget: Readonly<AIContextBudget>; modelContextWindowTokens?: number }> {
   try {
-    const catalog = await context.capabilities.request<AIProviderCatalog>(
+    const catalog = await context.capabilities.request(
       'ai.provider.catalog@1',
       undefined,
       signal,

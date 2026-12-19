@@ -1,20 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
+import type { AIAssistantState,AICatalogSnapshot,AITranscriptSnapshot } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIPreparedContext,
-  AIMemoryCatalogSnapshot,
-  AIPromptTemplateCatalog,
-  AIProviderCatalog,
+AIMemoryCatalogSnapshot,
+AIPreparedContext,
+AIPromptTemplateCatalog,
+AIProviderCatalog,
 } from '../../protocols/ai.ts';
 import type { FloatingPanelRect } from '../../protocols/floating.ts';
-import {
-  AI_COMPOSER_HEIGHT_DEFAULT,
-  type AIAssistantState,
-  type AICatalogSnapshot,
-  type AITranscriptSnapshot,
-} from './types.ts';
+import { AI_COMPOSER_HEIGHT_DEFAULT } from './types.ts';
 
 const DEFAULT_RECT: FloatingPanelRect = { x: 720, y: 76, width: 520, height: 720 };
 const EMPTY_STATE: AIAssistantState = {
@@ -79,10 +75,10 @@ export function useAIWindowData({
     let current = true;
     const runtimeRevision=captureGenerationRuntime();
     void Promise.all([
-      client.ask<AIAssistantState>('ai.state'),
-      client.ask<AICatalogSnapshot>('ai.catalog'),
-      client.request<AIProviderCatalog>('ai.provider.catalog@1').catch(() => ({ options: [] })),
-      client.ask<AIPromptTemplateCatalog>('ai.promptTemplates').catch(() => EMPTY_PROMPT_CATALOG),
+      client.ask('ai.state'),
+      client.ask('ai.catalog'),
+      client.request('ai.provider.catalog@1').catch(() => ({ options: [] })),
+      client.ask('ai.promptTemplates').catch(() => EMPTY_PROMPT_CATALOG),
     ]).then(
       ([nextState, nextCatalog, nextProviderCatalog, nextPromptCatalog]) => {
         if (!current) return;
@@ -117,7 +113,7 @@ export function useAIWindowData({
     // The chat view owns a per-assistant memory picker, so keep this catalog
     // warm for every open assistant instead of only inside the memory center.
     if (!state.open) return () => { current = false; };
-    void client.ask<AIMemoryCatalogSnapshot>('ai.memoryCatalog').then(
+    void client.ask('ai.memoryCatalog').then(
       (next) => { if (current) setMemoryCatalog(next); },
       (reason) => { if (current) onError(errorMessage(reason)); },
     );
@@ -129,8 +125,8 @@ export function useAIWindowData({
     if (!state.activeSessionId) return () => { current = false; };
     const sessionId = state.activeSessionId;
     void Promise.all([
-      client.ask<AITranscriptSnapshot>('ai.transcript', { sessionId }),
-      client.ask<AIPreparedContext | undefined>('ai.pendingPreparation', { sessionId }),
+      client.ask('ai.transcript', { sessionId }),
+      client.ask('ai.pendingPreparation', { sessionId }),
     ]).then(
       ([next, pending]) => {
         if (!current) return;

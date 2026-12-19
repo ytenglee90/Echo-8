@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { PluginDefinition } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { OperationLog } from '../src/core/operation-log.ts';
 import { TaskScheduler } from '../src/core/task-scheduler.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { OPERATION_LOG_QUERY, type OperationLogSnapshot } from '../src/protocols/operation-log.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
-import type { PluginDefinition } from '../src/core/contracts.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { OPERATION_LOG_QUERY,type OperationLogSnapshot } from '../src/protocols/operation-log.ts';
 
 test('operation log retains actual scheduler progress, delay, retry, timeout, and cancellation', async () => {
   const log = new OperationLog(() => undefined);

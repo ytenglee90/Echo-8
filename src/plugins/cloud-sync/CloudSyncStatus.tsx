@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import type { ViewClient } from '../../core/contracts.ts';
+import { useEffect,useState } from 'react';
 import type { CloudSyncState } from '../../cloud/contracts.ts';
+import type { ViewClient } from '../../core/contracts.ts';
 import { AUTOSAVE_DISABLED_INTERVAL_MS } from '../../protocols/files.ts';
 import { Icon } from '../../ui/Icon.tsx';
 
@@ -16,7 +16,7 @@ export function CloudSyncStatus({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    const refresh = () => void client.ask<CloudSyncState>('cloudSync.state').then((value) => {
+    const refresh = () => void client.ask('cloudSync.state').then((value) => {
       if (current) setState(value);
     });
     refresh();
@@ -25,7 +25,7 @@ export function CloudSyncStatus({ client }: { client: ViewClient }) {
   }, [client]);
 
   const synced = state.phase === 'ready' && Boolean(state.activeProjectId) && state.pendingCommits === 0;
-  const active = state.phase === 'connecting' || state.phase === 'syncing';
+  const active = state.phase === 'syncing' || (state.phase === 'connecting' && state.configured);
 
   return (
     <button

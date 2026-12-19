@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import {
-  FULL_SEMANTIC_COVERAGE_LENGTH,
-  MAX_SEMANTIC_BLOCKS_PER_SOURCE,
-  partitionSemanticText,
-  semanticBlockAround,
-  stratifiedSemanticAnchors,
+FULL_SEMANTIC_COVERAGE_LENGTH,
+MAX_SEMANTIC_BLOCKS_PER_SOURCE,
+partitionSemanticText,
+semanticBlockAround,
+stratifiedSemanticAnchors,
 } from '../src/services/semantic-blocks.ts';
 
 test('semantic text blocks prefer complete paragraph boundaries and retain absolute offsets', () => {

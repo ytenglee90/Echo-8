@@ -1,10 +1,10 @@
-import { isRecord, type PluginDefinition } from '../../core/contracts.ts';
-import { validateAIContextSearchRequest, type AIContextSearchContribution } from '../../protocols/ai.ts';
-import type { RetrievalMode, RetrievalSettingsState, SemanticRetrievalRequest, SemanticRetrievalResult, ReadySemanticContribution } from '../../protocols/retrieval.ts';
+import { isRecord,type PluginDefinition } from '../../core/contracts.ts';
+import { validateAIContextSearchRequest } from '../../protocols/ai.ts';
+import type { RetrievalMode,RetrievalSettingsState,SemanticRetrievalRequest,SemanticRetrievalResult } from '../../protocols/retrieval.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { isAbortError } from '../../services/abort.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
-import { defineManifest } from '../manifest.ts';
 import { defineOperations } from '../../ui/operation-contributions.ts';
+import { defineManifest } from '../manifest.ts';
 
 const NAMESPACE = 'retrievalSettings';
 const modes: readonly RetrievalMode[] = ['keyword', 'local', 'cloud-fallback'];
@@ -60,8 +60,8 @@ export function createRetrievalSettingsPlugin(panel?: unknown): PluginDefinition
           try {
             const readyOnly = key === 'context.semanticSearch@3';
             const providerKey = kind === 'local' ? readyOnly ? 'context.localSemanticSearch@2' : 'context.localSemanticSearch@1' : readyOnly ? 'context.remoteSemanticSearch@2' : 'context.remoteSemanticSearch@1';
-            const parts = await context.capabilities.requestAll<AIContextSearchContribution & Partial<ReadySemanticContribution>>(providerKey, request, signal);
-            if (readyOnly && (!parts.length || parts.some(part => part.ready === false))) result.warnings.push(kind === 'local'
+            const parts = await context.capabilities.requestAll(providerKey, request, signal);
+            if (readyOnly && (!parts.length || parts.some(part => 'ready' in part && part.ready === false))) result.warnings.push(kind === 'local'
               ? '本地语义索引尚未就绪，本轮使用关键词结果。可在检索设置中后台建立索引。'
               : '云端语义索引尚未就绪，本轮保留本地结果。可在检索设置中后台建立索引。');
             result.contributions.push(...parts);

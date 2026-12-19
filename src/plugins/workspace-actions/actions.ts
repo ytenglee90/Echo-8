@@ -1,25 +1,23 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { CameraState, CanvasViewportSize } from '../../protocols/canvas.ts';
-import type { SelectionCatalogContribution } from '../../protocols/selection.ts';
-import type { KnownCommandType } from '../../protocols/commands.ts';
-import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
-import { isClipboardCopySelectionRequest, MAX_CLIPBOARD_SOURCE_IDS } from '../../protocols/clipboard.ts';
-import type { AnnotationRecord } from '../../protocols/annotations.ts';
-import type { GroupRecord } from '../../protocols/groups.ts';
-import type { ConnectionGraphSnapshot } from '../../protocols/connections.ts';
-import type { ContentStatistics } from '../../protocols/statistics.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import type { CanvasControlPlan } from '../../protocols/canvas-control.ts';
-import type { KnownCapabilityType, KnownQueryType } from '../../protocols/messages.ts';
-import type { WorkspaceActionDescriptor, WorkspaceTarget } from '../../protocols/workspace-actions.ts';
-import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
-import { isResultReference } from './result-references.ts';
-import { scheduleWorkspaceQuery } from './query-tasks.ts';
-import { canvasTitleAliases } from '../../services/canvas-titles.ts';
+import type { CameraState } from '../../protocols/canvas.ts';
+import { isClipboardCopySelectionRequest,MAX_CLIPBOARD_SOURCE_IDS } from '../../protocols/clipboard.ts';
+import type { KnownCommandType } from '../../protocols/commands.ts';
+import type { ContentReadRequest,ContentSummary } from '../../protocols/content.ts';
 import { DEFAULT_AUTOSAVE_INTERVAL_MS } from '../../protocols/files.ts';
-import { cancelFileOperation, cancelSearchOperation, settleFileOperation, settleSearchOperation,
-  cancelEditorOpen, settleEditorOpen, cancelFileOpen, settleFileOpen } from './completion.ts';
+import type { KnownCapabilityType,KnownQueryType } from '../../protocols/messages.ts';
+import type { WorkspaceActionDescriptor,WorkspaceTarget } from '../../protocols/workspace-actions.ts';
+import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
+import { canvasTitleAliases } from '../../services/canvas-titles.ts';
+import { cancelEditorOpen,cancelFileOpen,cancelFileOperation,cancelSearchOperation,settleEditorOpen,settleFileOpen,settleFileOperation,settleSearchOperation } from './completion.ts';
+import { scheduleWorkspaceQuery } from './query-tasks.ts';
+import { isResultReference } from './result-references.ts';
 
 type Args = Record<string, unknown>;
+function readNodeIds(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every((id): id is string => typeof id === 'string')) throw new Error('节点范围必须包含有效标识');
+  return value;
+}
 type Rule = { description: string; test: (value: unknown) => boolean; optional?: boolean; schema?: Record<string, unknown> };
 type Rules = Record<string, Rule>;
 type Effect = WorkspaceActionDescriptor['effect'];
@@ -147,6 +145,11 @@ const asTarget = (value: unknown): WorkspaceTarget => {
   return value;
 };
 
+async function resolveNodeChange(args: Args, resolve: Resolve): Promise<Args> {
+  const { target: requested, ...change } = args;
+  return { nodeId: (await resolve(asTarget(requested))).id, ...change };
+}
+
 function readRange(start: unknown, length: unknown) {
   if (typeof start !== 'number' || typeof length !== 'number') throw new Error('正文读取范围参数无效');
   return { start, length };
@@ -184,16 +187,16 @@ function command(
   const definition = action(id, owner, label, category, effect, rules, {
     commands: [message], queries: ['system.command.validate@1', ...queries], capabilities: reads,
     ...(!payload ? { preflight: async (context: PluginContext, args: Args) =>
-      (await context.queries.ask<{ valid: boolean }>('system.command.validate@1', {
+      (await context.queries.ask('system.command.validate@1', {
         owner: expectedOwner, command: message, ...(Object.keys(rules).length ? { arguments: args } : {}),
       })).valid } : {}),
     run: async (context, args, resolve) => {
       const input = payload ? await payload(args, resolve) : Object.keys(rules).length ? args : undefined;
-      const checked = await context.queries.ask<{ valid: boolean }>('system.command.validate@1', {
+      const checked = await context.queries.ask('system.command.validate@1', {
         owner: expectedOwner, command: message, ...(input === undefined ? {} : { arguments: input }),
       });
       if (!checked.valid) throw new Error('所属指令或参数已变化：' + message);
-      const result: unknown = await context.commands.invoke(message, input);
+      const result = await context.commands.invokeDynamic(message, input);
       if (result === false) throw new Error('功能未完成该操作');
       const outcome = readback ? await readback(context, result, args) : { result };
       return isRecord(input) && typeof input.id === 'string' && isRecord(outcome.result)
@@ -213,7 +216,7 @@ function command(
 function capability(id: string, owner: string, label: string, category: string, key: KnownCapabilityType, rules: Rules = {}): LocalAction {
   return action(id, owner, label, category, 'query', rules, {
     commands: [], queries: [], capabilities: [key],
-    run: async (context, args) => ({ result: await context.capabilities.request(key, Object.keys(rules).length ? args : undefined) }),
+    run: async (context, args) => ({ result: await context.capabilities.requestDynamic(key, Object.keys(rules).length ? args : undefined) }),
   });
 }
 
@@ -241,7 +244,7 @@ const cameraSet = command('viewport.set', 'canvas', '设置画布中心、缩放
     return requested ? { ...rest, entityId: (await resolve(asTarget(requested))).id } : rest;
   },
   async (context, result) => {
-    const actual = await context.capabilities.request<CameraState>('canvas.camera@1');
+    const actual = await context.capabilities.request('canvas.camera@1');
     if (!isRecord(result) || actual.x !== result.x || actual.y !== result.y || actual.zoom !== result.zoom) {
       throw new Error('实际视口与计划结果不一致');
     }
@@ -268,11 +271,11 @@ function setOrToggle(
   return action(id, owner, label, category, 'workspace', { enabled: optional(boolean) }, {
     commands: [message], queries: [], capabilities: [state],
     run: async (context, args) => {
-      const before = await context.capabilities.request<Record<string, unknown>>(state);
+      const before = await context.capabilities.requestDynamic<Record<string, unknown>>(state);
       if (typeof before[field] !== 'boolean') throw new Error('未读到开关状态');
       const desired = args.enabled ?? !before[field];
       if (before[field] !== desired) await context.commands.invoke(message);
-      const after = await context.capabilities.request<Record<string, unknown>>(state);
+      const after = await context.capabilities.requestDynamic<Record<string, unknown>>(state);
       if (after[field] !== desired) throw new Error('开关回读与所请求的状态不一致');
       return { result: after };
     },
@@ -331,7 +334,7 @@ export const localActions: LocalAction[] = [
   ...(['open', 'close'] as const).map(mode => command(
     'minimap.' + mode, 'minimap', mode === 'open' ? '打开小地图' : '关闭小地图', '面板', 'workspace', mode === 'open' ? 'minimap.open' : 'minimap.close',
     {}, undefined, async context => {
-      const state = await context.capabilities.request<{ open: boolean }>('minimap.state@1');
+      const state = await context.capabilities.request('minimap.state@1');
       if (state.open !== (mode === 'open')) throw new Error('小地图状态与计划结果不一致');
       return { result: state };
     }, ['minimap.state@1'],
@@ -349,7 +352,7 @@ export const localActions: LocalAction[] = [
   action('content.find', 'text-node', '查找同名文字节点', '查询', 'query', { title: string(200) }, {
     commands: [], queries: [], capabilities: ['content.summaries@1'],
     run: async (context, { title }) => {
-      const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+      const nodes = await context.capabilities.request('content.summaries@1', undefined);
       const matches = matchingNodes(nodes, String(title));
       return { result: { count: matches.length, matches: matches.slice(0, 20)
         .map(({ id, title, revision }) => ({ id, title, revision })) } };
@@ -360,7 +363,7 @@ export const localActions: LocalAction[] = [
       commands: [], queries: [], capabilities: ['content.read@1'],
       run: async (context, args, resolve) => {
         const { start, length } = readRange(args.start, args.length);
-        const result = await context.capabilities.request<ContentReadResult>('content.read@1', {
+        const result = await context.capabilities.request('content.read@1', {
           nodeId: (await resolve(asTarget(args.target))).id, start, length,
         } satisfies ContentReadRequest);
         if (args.expectedRevision !== undefined && result.revision !== args.expectedRevision) throw new Error('原文范围已变化，请重新读取');
@@ -371,7 +374,8 @@ export const localActions: LocalAction[] = [
     { query: string(240), matchCase: optional(boolean), wholeWord: optional(boolean), nodeIds: optional(ids) }, {
       commands: [], queries: [], capabilities: ['content.search@2'],
       run: async (context, args) => ({ result: await context.capabilities.request('content.search@2', {
-        maxResults: 50, matchCase: false, wholeWord: false, ...args,
+        query: String(args.query), maxResults: 50, matchCase: args.matchCase === true, wholeWord: args.wholeWord === true,
+        ...(args.nodeIds === undefined ? {} : { nodeIds: readNodeIds(args.nodeIds) }),
       }) }),
     }),
   editorOpen,
@@ -383,10 +387,10 @@ export const localActions: LocalAction[] = [
   action('editor.immersive.current', 'editor', '进入当前编辑器的沉浸写作模式', '编辑器', 'workspace', {}, {
     commands: ['editor.enterImmersive'], queries: ['editor.state'], capabilities: [],
     run: async context => {
-      const state = await context.queries.ask<{ activePane?: string }>('editor.state');
+      const state = await context.queries.ask('editor.state');
       if (!state.activePane) throw new Error('请先打开要沉浸写作的节点，或在指令中提供节点名称。');
       await context.commands.invoke('editor.enterImmersive', { id: state.activePane });
-      const after = await context.queries.ask<{ immersivePane?: string }>('editor.state');
+      const after = await context.queries.ask('editor.state');
       if (after.immersivePane !== state.activePane) throw new Error('未能进入当前编辑器的沉浸写作模式');
       return { result: { targetId: state.activePane, immersive: true } };
     },
@@ -402,7 +406,7 @@ export const localActions: LocalAction[] = [
       const opened = await context.commands.invoke('editor.openTracked@1', { id: node.id, mode: 'add' });
       if (opened.state === 'waiting') return { status: 'waiting', message: '请先选择要替换的编辑窗格，再进入沉浸编辑。', result: { ...opened, immersive: true } };
       await context.commands.invoke('editor.enterImmersive', { id: node.id });
-      const state = await context.queries.ask<{ immersivePane?: string }>('editor.state');
+      const state = await context.queries.ask('editor.state');
       if (state.immersivePane !== node.id) throw new Error('未能进入目标节点的沉浸编辑');
       return { result: { targetId: node.id, title: node.title, immersive: true } };
     },
@@ -440,10 +444,7 @@ export const localActions: LocalAction[] = [
   command('content.edit', 'text-node', '替换指定修订的正文范围', '正文', 'document', 'content.applyDelta',
     { target, start: number(0, 1e9, true), deleteCount: number(0, 1e9, true),
       insert: emptyOrText(32768), expectedRevision: number(0, 1e9, true) },
-    async (args, resolve) => {
-      const { target: requested, ...change } = args;
-      return { nodeId: (await resolve(asTarget(requested))).id, ...change };
-    }),
+    resolveNodeChange),
   command('canvas.batch.preview', 'canvas-control', '预览可一次撤销的画布修改', '文档方案', 'document',
     'canvasControl.workspacePreview@1', { plan: canvasPlan, expectedRevision: number(0, 1e9, true) }, undefined,
     async (_context, result) => ({ status: 'waiting', result, message: '请在画布控制中确认并应用文档预览' })),
@@ -480,7 +481,7 @@ export const localActions: LocalAction[] = [
         throw new Error('请提供一组明确的复制对象。');
       }
       if (Array.isArray(args.expectedIds)) {
-        const { ids } = await context.capabilities.request<{ ids: string[] }>('selection.read@1');
+        const { ids } = await context.capabilities.request('selection.read@1');
         const expected = new Set(args.expectedIds);
         if (ids.length !== expected.size || ids.some(id => !expected.has(id))) throw new Error('发送后选区已变化，请重新选中要复制的对象');
       }
@@ -506,7 +507,7 @@ export const localActions: LocalAction[] = [
     },
   }),
   duplicate,
-  capability('statistics.read', 'statistics', '读取统计快照', '统计', 'statistics.current@1'),
+  capability('statistics.read', 'statistics', '读取统计快照', '统计', 'statistics.current@2'),
   capability('statistics.selection', 'statistics', '读取选区统计', '统计', 'statistics.selected@1'),
   command('library.show', 'book-library', '打开书库', '书库', 'workspace', 'bookLibrary.show'),
   command('library.canvas', 'book-library', '返回当前画布', '书库', 'workspace', 'bookLibrary.enterCanvas'),
@@ -536,7 +537,7 @@ export const localActions: LocalAction[] = [
   command('settings.retrieval.configure', 'retrieval-settings', '设置关键词、本地或云端补查方式', '设置', 'workspace', 'retrieval.configure@1',
     { mode: oneOf('keyword', 'local', 'cloud-fallback') }, undefined,
     async (context, _result, args) => {
-      const state = await context.queries.ask<{ mode: string }>('retrieval.state@1');
+      const state = await context.queries.ask('retrieval.state@1');
       if (state.mode !== args.mode) throw new Error('检索方式回读不匹配');
       return { result: state };
     }),
@@ -557,7 +558,7 @@ export const localActions: LocalAction[] = [
   command('assistant.create', 'ai-assistant', '新开独立 AI 助手', '助手', 'workspace', 'ai.assistant.openNew'),
   command('assistant.collaboration.add', 'ai-assistant', '将指定助手加入协作画布', '助手', 'document', 'ai.collaboration.add@1',
     { assistantId: string(200) }, undefined, async (context, result, args) => {
-      const state = await context.queries.ask<{ graph: { cards: Array<{ id: string; sessionId: string }> } }>('ai.collaboration.state@1');
+      const state = await context.queries.ask('ai.collaboration.state@1');
       const card = state.graph.cards.find(item => item.id === result);
       if (!card) throw new Error('助手卡创建回读不匹配');
       return { result: { cardId: card.id, sessionId: card.sessionId, assistantId: args.assistantId } };
@@ -568,7 +569,7 @@ export const localActions: LocalAction[] = [
   command('assistant.view', 'ai-assistant', '切换助手对话、记忆或模板页面', '助手', 'workspace', 'ai.setView',
     { assistantId: string(200), view: oneOf('chat', 'memory', 'prompt') }, undefined,
     async (context, _result, args) => {
-      const state = await context.queries.ask<{ assistants: Array<{ id: string; view: string }> }>('ai.state');
+      const state = await context.queries.ask('ai.state');
       const assistant = state.assistants.find(assistant => assistant.id === args.assistantId);
       if (!assistant || assistant.view !== args.view) throw new Error('助手页面没有切换到所请求的视图');
       return { result: { assistantId: assistant.id, view: assistant.view } };
@@ -630,9 +631,10 @@ export const localActions: LocalAction[] = [
       commands: ['annotation.delete'], queries: [], capabilities: ['annotations.list@1'],
       run: async (context, args) => {
         if (args.expectedRevision !== undefined) {
-          const annotations = await context.capabilities.request<AnnotationRecord[]>('annotations.list@1');
+          const annotations = await context.capabilities.request('annotations.list@1');
           if (annotations.find(item => item.id === args.id)?.revision !== args.expectedRevision) throw new Error('标注已变化，请重新确认要删除的内容。');
         }
+        if (typeof args.id !== 'string') throw new Error('标注 ID 无效');
         return { result: await context.commands.invoke('annotation.delete', { id: args.id }) };
       },
     }),
@@ -642,7 +644,7 @@ export const localActions: LocalAction[] = [
     run: async (context, args) => {
       await context.commands.invoke('annotation.open', { id: String(args.id) });
       if (!await context.commands.invoke('annotation.focus')) throw new Error('指定标注未能聚焦');
-      const state = await context.queries.ask<{ id: string } | undefined>('annotation.openState@1');
+      const state = await context.queries.ask('annotation.openState@1');
       if (!state || state.id !== args.id) throw new Error('聚焦标注的回读不匹配');
       return { result: { id: state.id, focused: true } };
     },
@@ -662,22 +664,18 @@ export const localActions: LocalAction[] = [
       expectedRevision: args.expectedRevision, expectedContentRevision: args.expectedContentRevision })),
   command('format.document', 'text-node', '设置文档排版', '格式', 'document', 'content.setDocumentFormat',
     { target, expectedRevision: number(0, 1e9, true), patch: fields(formatFields) },
-    async (args, resolve) => {
-      const { target: requested, ...change } = args;
-      return { nodeId: (await resolve(asTarget(requested))).id, ...change };
-    }),
+    resolveNodeChange),
   command('format.range', 'text-node', '设置指定文字范围的排版', '格式', 'document', 'content.setRangeFormat',
     { target, expectedRevision: number(0, 1e9, true), expectedContentRevision: number(0, 1e9, true),
       start: number(0, 32e6, true), end: number(0, 32e6, true), scope: oneOf('selection', 'paragraph'), patch: fields(formatFields) },
-    async (args, resolve) => {
-      const { target: requested, ...change } = args;
-      return { nodeId: (await resolve(asTarget(requested))).id, ...change };
-    }),
+    resolveNodeChange),
   action('format.read', 'text-node', '读取指定范围的排版修订', '格式', 'query',
     { target, start: optional(number(0, 32e6, true)), length: optional(number(1, 32768, true)) }, {
       commands: [], queries: [], capabilities: ['content.formatting@2'],
       run: async (context, args, resolve) => ({ result: await context.capabilities.request('content.formatting@2', {
-        nodeId: (await resolve(asTarget(args.target))).id, start: args.start, length: args.length,
+        nodeId: (await resolve(asTarget(args.target))).id,
+        start: typeof args.start === 'number' ? args.start : undefined,
+        length: typeof args.length === 'number' ? args.length : undefined,
       }) }),
     }),
   searchRun,
@@ -696,11 +694,11 @@ export const localActions: LocalAction[] = [
   action('persistence.enabled', 'import-export', '切换自动保存', '保存恢复', 'workspace', { enabled: optional(boolean) }, {
     commands: ['system.persistence.setAutosaveInterval'], queries: ['system.persistence.preferences@1'], capabilities: [],
     run: async (context, args) => {
-      const before = await context.queries.ask<{ autosaveIntervalMs: number }>('system.persistence.preferences@1');
+      const before = await context.queries.ask('system.persistence.preferences@1');
       const enabled = typeof args.enabled === 'boolean' ? args.enabled : before.autosaveIntervalMs === 0;
       const intervalMs = enabled ? before.autosaveIntervalMs || DEFAULT_AUTOSAVE_INTERVAL_MS : 0;
       await context.commands.invoke('system.persistence.setAutosaveInterval', { intervalMs });
-      const after = await context.queries.ask<{ autosaveIntervalMs: number }>('system.persistence.preferences@1');
+      const after = await context.queries.ask('system.persistence.preferences@1');
       if (after.autosaveIntervalMs !== intervalMs) throw new Error('自动保存开关回读不一致');
       return { result: { enabled, intervalMs } };
     },
@@ -711,7 +709,7 @@ export const localActions: LocalAction[] = [
   command('shortcuts.set', 'shortcut-center', '修改已有快捷键', '设置', 'workspace', 'shortcuts.setOverride',
     { targetOwner: string(200), targetId: string(200), chord: string(100) }, undefined,
     async (context, _result, args) => {
-      const state = await context.queries.ask<{ overrides: Array<{ targetOwner: string; targetId: string; chord?: string }> }>('shortcuts.state');
+      const state = await context.queries.ask('shortcuts.state');
       const saved = state.overrides.find(entry => entry.targetOwner === args.targetOwner && entry.targetId === args.targetId);
       if (!saved?.chord) throw new Error('快捷键未能保存，请检查冲突');
       return { result: { chord: saved.chord, targetId: saved.targetId } };
@@ -740,7 +738,7 @@ for (const [id, label, message, field] of [
   commands: [message], queries: ['ai.state'], capabilities: [],
   run: async (context, args) => {
     const read = async () => {
-      const state = await context.queries.ask<{ assistants: Array<{ id: string; webSearchEnabled?: boolean; autoMemoryCandidates?: boolean }> }>('ai.state');
+      const state = await context.queries.ask('ai.state');
       const assistant = state.assistants.find(assistant => assistant.id === args.assistantId);
       if (!assistant) throw new Error('发送指令的助手窗口已经关闭');
       return assistant;
@@ -754,7 +752,7 @@ for (const [id, label, message, field] of [
 }));
 
 export async function documentPreview(context: PluginContext, plan: CanvasControlPlan, sourceIds?: string[]): Promise<Outcome> {
-  const { revision } = await context.queries.ask<{ revision: number }>('system.document.revision');
+  const { revision } = await context.queries.ask('system.document.revision');
   const result = await context.commands.invoke('canvasControl.workspacePreview@1', { plan, expectedRevision: revision, sourceIds });
   return { status: 'waiting', result, message: '本地文档方案已准备，请核对并应用' };
 }
@@ -763,17 +761,17 @@ localActions.push(
   action('group.inspect', 'groups', '查看指定群组名称、成员与修订', '群组', 'query', { id: string(200) }, {
     commands: [], queries: [], capabilities: ['groups.list@1'],
     run: async (context, args) => {
-      const group = (await context.capabilities.request<GroupRecord[]>('groups.list@1')).find(group => group.id === args.id);
+      const group = (await context.capabilities.request('groups.list@1')).find(group => group.id === args.id);
       if (!group) throw new Error('指定群组不存在');
       return { result: group };
     },
   }),
   action('group.rename', 'groups', '修改指定群组名称', '群组', 'document', { id: string(200), title: string(300), expectedRevision: number(1, 1e9, true) }, {
     commands: ['group.rename@1'], queries: [], capabilities: ['groups.list@1'],
-    preflight: async (context, args) => (await context.capabilities.request<GroupRecord[]>('groups.list@1')).some(group => group.id === args.id && group.revision === args.expectedRevision),
+    preflight: async (context, args) => (await context.capabilities.request('groups.list@1')).some(group => group.id === args.id && group.revision === args.expectedRevision),
     run: async (context, args) => {
       await context.commands.invoke('group.rename@1', { id: String(args.id), title: String(args.title), expectedRevision: Number(args.expectedRevision) });
-      const group = (await context.capabilities.request<GroupRecord[]>('groups.list@1')).find(group => group.id === args.id);
+      const group = (await context.capabilities.request('groups.list@1')).find(group => group.id === args.id);
       if (group?.title !== String(args.title).trim()) throw new Error('群组名称回读不匹配');
       return { result: { id: group.id, title: group.title, revision: group.revision } };
     },
@@ -783,7 +781,7 @@ localActions.push(
   action('connection.inspect', 'connections', '查看指定连线端点、样式与修订', '连线', 'query', { id: string(200) }, {
     commands: [], queries: [], capabilities: ['connections.graph@1'],
     run: async (context, args) => {
-      const edge = (await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1')).connections.find(edge => edge.id === args.id);
+      const edge = (await context.capabilities.request('connections.graph@1')).connections.find(edge => edge.id === args.id);
       if (!edge) throw new Error('指定连接线不存在');
       return { result: edge };
     },
@@ -794,7 +792,7 @@ localActions.push(
     commands: ['canvasControl.workspacePreview@1'], queries: ['system.document.revision'], capabilities: ['connections.graph@1'],
     preflight: async (_context, args) => args.color !== undefined || args.line !== undefined,
     run: async (context, args) => {
-      const edge = (await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1')).connections.find(edge => edge.id === args.id);
+      const edge = (await context.capabilities.request('connections.graph@1')).connections.find(edge => edge.id === args.id);
       if (!edge) throw new Error('指定连接线不存在');
       return documentPreview(context, { version: 1, actions: [{ type: 'update-connection', id: edge.id,
         ...(args.color === undefined ? {} : { color: String(args.color) }),
@@ -804,13 +802,13 @@ localActions.push(
   command('connection.labelSize', 'connections', '设置连线标签尺寸', '连线', 'document', 'connection.resizeLabel',
     { id: string(200), width: number(40, 1000), height: number(20, 1000), expectedRevision: number(1, 1e9, true) }, undefined,
     async (context, _result, args) => {
-      const edge = (await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1')).connections.find(edge => edge.id === args.id);
+      const edge = (await context.capabilities.request('connections.graph@1')).connections.find(edge => edge.id === args.id);
       if (!edge) throw new Error('连线标签回读不可用');
       return { result: edge };
     }, ['connections.graph@1']),
   command('connection.properties.open', 'connections', '打开指定连线属性', '连线', 'workspace', 'connection.properties.open@1',
     { id: string(200) }, undefined, async (context, _result, args) => {
-      const edge = await context.queries.ask<{ id: string } | undefined>('connection.properties@1');
+      const edge = await context.queries.ask('connection.properties@1');
       if (!edge || edge.id !== args.id) throw new Error('连线属性打开回读不匹配');
       return { result: edge };
     }),
@@ -831,9 +829,9 @@ localActions.push(
   }, {
     commands: [], queries: ['system.document.revision'], capabilities: ['content.canvasSummariesById@1'],
     run: async (context, args) => {
-      const { revision: expectedRevision } = await context.queries.ask<{ revision: number }>('system.document.revision');
+      const { revision: expectedRevision } = await context.queries.ask('system.document.revision');
       const requested = args.nodeIds as string[]; const excluded = new Set(args.excludeIds as string[] | undefined);
-      const all = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: requested });
+      const all = await context.capabilities.request('content.canvasSummariesById@1', { nodeIds: requested });
       if (all.length !== requested.length) throw new Error('布局范围包含失效对象');
       const nodes = requested.filter(id => !excluded.has(id)).map(id => all.find(node => node.id === id)!);
       if (!nodes.length || nodes.length > 80) throw new Error('本次布局需包含 1–80 个节点');
@@ -857,12 +855,12 @@ localActions.push(
   }, {
     commands: [], queries: [], capabilities: ['selection.entities@1', 'canvas.camera@1', 'canvas.viewport@1'],
     run: async (context, args) => {
-      const catalogs = await context.capabilities.requestAll<SelectionCatalogContribution>('selection.entities@1');
+      const catalogs = await context.capabilities.requestAll('selection.entities@1');
       let entities = catalogs.flatMap(catalog => catalog.entities.map(entity => ({ ...entity, owner: catalog.owner })));
       if (args.kind) entities = entities.filter(entity => entity.kind === args.kind);
       if (args.inViewport) {
         const [camera, viewport] = await Promise.all([
-          context.capabilities.request<CameraState>('canvas.camera@1'), context.capabilities.request<CanvasViewportSize>('canvas.viewport@1'),
+          context.capabilities.request('canvas.camera@1'), context.capabilities.request('canvas.viewport@1'),
         ]);
         const box = { x: -camera.x / camera.zoom, y: -camera.y / camera.zoom, width: viewport.width / camera.zoom, height: viewport.height / camera.zoom };
         entities = entities.filter(entity => entity.bounds && entity.bounds.x < box.x + box.width && entity.bounds.x + entity.bounds.width > box.x &&
@@ -881,10 +879,10 @@ localActions.push(
     commands: ['canvas.viewport.set@1'], queries: [], capabilities: ['canvas.viewport@1', 'canvas.camera@1'],
     run: async (context, args) => {
       const camera = args.camera as unknown as CameraState;
-      const viewport = await context.capabilities.request<CanvasViewportSize>('canvas.viewport@1');
+      const viewport = await context.capabilities.request('canvas.viewport@1');
       await context.commands.invoke('canvas.viewport.set@1', { zoom: camera.zoom,
         center: { x: (viewport.width / 2 - camera.x) / camera.zoom, y: (viewport.height / 2 - camera.y) / camera.zoom } });
-      const actual = await context.capabilities.request<CameraState>('canvas.camera@1');
+      const actual = await context.capabilities.request('canvas.camera@1');
       if (Math.abs(actual.x - camera.x) > 0.001 || Math.abs(actual.y - camera.y) > 0.001 || actual.zoom !== camera.zoom) throw new Error('返回视口的回读不匹配');
       return { result: actual };
     },
@@ -893,12 +891,12 @@ localActions.push(
     { factor: number(0.01, 6), expectedZoom: optional(number(0.4, 2.4)) }, {
     commands: ['canvas.viewport.set@1'], queries: [], capabilities: ['canvas.camera@1'],
     run: async (context, args) => {
-      const before = await context.capabilities.request<CameraState>('canvas.camera@1');
+      const before = await context.capabilities.request('canvas.camera@1');
       if (args.expectedZoom !== undefined && before.zoom !== args.expectedZoom) throw new Error('当前画布倍率与指定的初始倍率不一致。');
       const zoom = Number((before.zoom * Number(args.factor)).toFixed(6));
       if (zoom < 0.4 || zoom > 2.4) throw new Error('相对缩放超出当前支持的 40%–240% 范围');
       await context.commands.invoke('canvas.viewport.set@1', { zoom });
-      const actual = await context.capabilities.request<CameraState>('canvas.camera@1');
+      const actual = await context.capabilities.request('canvas.camera@1');
       if (actual.zoom !== zoom) throw new Error('相对缩放的回读不匹配');
       return { result: { ...actual, previousZoom: before.zoom, factor: args.factor } };
     },
@@ -906,7 +904,7 @@ localActions.push(
   command('viewport.focusEntity', 'canvas', '聚焦任意公开画布对象', '视口', 'workspace', 'canvas.viewport.set@1',
     { entityId: string(200), zoom: optional(number(0.4, 2.4)) }, undefined,
     async (context, result) => {
-      const actual = await context.capabilities.request<CameraState>('canvas.camera@1');
+      const actual = await context.capabilities.request('canvas.camera@1');
       if (!isRecord(result) || actual.x !== result.x || actual.y !== result.y || actual.zoom !== result.zoom) throw new Error('聚焦视口的回读不匹配');
       return { result: actual };
     }, ['canvas.camera@1']),
@@ -917,7 +915,7 @@ localActions.push(
     run: async (context, args, resolve) => {
       const [left, right] = await Promise.all([resolve(asTarget(args.left)), resolve(asTarget(args.right))]);
       const { start, length } = readRange(args.start ?? 0, args.length);
-      const read = (node: ContentSummary) => context.capabilities.request<ContentReadResult>('content.read@1', {
+      const read = (node: ContentSummary) => context.capabilities.request('content.read@1', {
         nodeId: node.id, start, length,
       } satisfies ContentReadRequest);
       const [a, b] = await Promise.all([read(left), read(right)]);
@@ -964,7 +962,7 @@ localActions.push(
     run: async (context, args, resolve) => {
       const node = await resolve(asTarget(args.target));
       const { start, length } = readRange(args.start, args.length);
-      const source = await context.capabilities.request<ContentReadResult>('content.read@1', {
+      const source = await context.capabilities.request('content.read@1', {
         nodeId: node.id, start, length,
       } satisfies ContentReadRequest);
       if (source.revision !== args.expectedRevision || source.text.length !== length) throw new Error('待复制的原文范围已变化');
@@ -975,19 +973,19 @@ localActions.push(
   }),
   action('content.statistics', 'text-node', '统计指定节点的正文', '统计', 'query', { nodeIds: ids }, {
     continuation: 'workspace-query',
-    commands: [], queries: [], capabilities: ['content.statistics@2', 'content.canvasSummariesById@1'],
+    commands: [], queries: [], capabilities: ['content.statistics@3', 'content.canvasSummariesById@1'],
     run: async (context, args, _resolve, execution) => {
-      const input = { nodeIds: args.nodeIds };
-      const nodes = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', input);
+      const input = { nodeIds: readNodeIds(args.nodeIds) };
+      const nodes = await context.capabilities.request('content.canvasSummariesById@1', input);
       if (nodes.length !== (args.nodeIds as string[]).length) throw new Error('统计范围包含失效节点');
       const validateSources = async (signal?: AbortSignal) => {
-        const current = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', input, signal);
+        const current = await context.capabilities.request('content.canvasSummariesById@1', input, signal);
         if (current.length !== nodes.length || nodes.some(node => current.find(item => item.id === node.id)?.revision !== node.revision)) {
           throw new Error('统计期间原文已经变化，请重新统计');
         }
       };
       const compute = async (signal?: AbortSignal) => {
-        const result = await context.capabilities.request<ContentStatistics>('content.statistics@2', input, signal);
+        const result = await context.capabilities.request('content.statistics@3', input, signal);
         await validateSources(signal);
         return result;
       };
@@ -1004,15 +1002,15 @@ localActions.push(
   }, {
     commands: [], queries: [], capabilities: ['content.summaries@1', 'groups.list@1', 'connections.graph@1'],
     run: async (context, args) => {
-      let nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+      let nodes = await context.capabilities.request('content.summaries@1', undefined);
       if (args.groupId) {
-        const group = (await context.capabilities.request<GroupRecord[]>('groups.list@1')).find(group => group.id === args.groupId);
+        const group = (await context.capabilities.request('groups.list@1')).find(group => group.id === args.groupId);
         if (!group) throw new Error('限定的群组已失效');
         const members = new Set(group.memberIds);
         nodes = nodes.filter(node => members.has(node.id));
       }
       if (args.unconnected !== undefined) {
-        const graph = await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');
+        const graph = await context.capabilities.request('connections.graph@1');
         const linked = new Set(graph.connections.flatMap(edge => [edge.from.nodeId, edge.to.nodeId]));
         nodes = nodes.filter(node => linked.has(node.id) !== args.unconnected);
       }
@@ -1022,7 +1020,7 @@ localActions.push(
         (args.empty === undefined || (node.length === 0) === args.empty));
       if (args.inViewport) {
         const [camera, viewport] = await Promise.all([
-          context.capabilities.request<CameraState>('canvas.camera@1'), context.capabilities.request<CanvasViewportSize>('canvas.viewport@1'),
+          context.capabilities.request('canvas.camera@1'), context.capabilities.request('canvas.viewport@1'),
         ]);
         const box = { x: -camera.x / camera.zoom, y: -camera.y / camera.zoom, width: viewport.width / camera.zoom, height: viewport.height / camera.zoom };
         nodes = nodes.filter(node => node.x < box.x + box.width && node.x + node.width > box.x && node.y < box.y + box.height && node.y + node.height > box.y);
@@ -1057,7 +1055,7 @@ localActions.push(
     run: async (context, args, resolve) => {
       const start = (await resolve(asTarget(args.from))).id;
       const end = (await resolve(asTarget(args.to))).id;
-      const graph = await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');
+      const graph = await context.capabilities.request('connections.graph@1');
       const adjacency = new Map<string, Array<{ to: string; edge: string }>>();
       const add = (from: string, to: string, edge: string) => {
         const list = adjacency.get(from) ?? [];
@@ -1094,7 +1092,7 @@ localActions.push(
   action('layout.inspect', 'text-node', '读取重叠与位置证据', '布局', 'query', { nodeIds: ids }, {
     commands: [], queries: [], capabilities: ['content.canvasSummariesById@1'],
     run: async (context, args) => {
-      const nodes = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: args.nodeIds });
+      const nodes = await context.capabilities.request('content.canvasSummariesById@1', { nodeIds: readNodeIds(args.nodeIds) });
       const overlaps: Array<{ a: string; b: string }> = [];
       for (let i = 0; i < nodes.length; i += 1) for (let j = i + 1; j < nodes.length; j += 1) {
         const a = nodes[i]!;

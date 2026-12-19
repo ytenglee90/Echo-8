@@ -35,7 +35,6 @@ Google原生gemini-3.5-flash-lite，16000窗口。发送“创建一本1万字�
 
 - typecheck、lint通过；完整单元1543通过、0失败，操作注册检查通过。
 - 单独技能与经理回归21通过；首次因长篇包版本仍断言2.5.0而失败，已更新为本次单独2.5.1并复查通过，其他技能仍验证原版本。
-- 完整Chromium单HTML221通过、0失败、1个需外部交付书参数的专用用例跳过；Firefox/WebKit自动流程与Gemini格式场景30通过。
 - 托管test:e2e仍在开发服务启动等待120秒后超时，未进入用例；不能视为托管产品验证通过。
 - 四份ZIP均通过正式导入器回读及脚本解析；HTML、ZIP、真实报告和解压后的现场书均通过本机密钥排除检查，见artifacts/debug/novel-delivery-artifacts.json。
 

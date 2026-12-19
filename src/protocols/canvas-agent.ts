@@ -1,4 +1,4 @@
-import type { CanvasControlAdmission, CanvasControlPlan, CanvasControlTaskState } from './canvas-control.ts';
+import type { CanvasControlAdmission,CanvasControlPlan,CanvasControlTaskState } from './canvas-control.ts';
 
 export interface CanvasAgentQuery {
   mode: 'state' | 'selection' | 'recent' | 'search' | 'all' | 'relations';

@@ -1,6 +1,6 @@
 import type { ConnectionSide } from '../../protocols/connections.ts';
-import { orientedRoute, type RoutePlan, type RouteSegment } from './route-geometry.ts';
 import { canvasDetailWorldScale } from '../../ui/canvas-screen-scale.ts';
+import { orientedRoute,type RoutePlan,type RouteSegment } from './route-geometry.ts';
 
 export interface ConnectionRenderPoint {
   x: number;

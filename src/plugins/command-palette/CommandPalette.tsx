@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { RegisteredAction, RegisteredShortcut, ViewClient } from '../../core/contracts.ts';
+import { useEffect,useMemo,useRef,useState,useSyncExternalStore } from 'react';
+import type { RegisteredAction,RegisteredShortcut,ViewClient } from '../../core/contracts.ts';
 import { formatShortcutChord } from '../../ui/shortcut-presentation.ts';
-import { displayCategory, groupActionsByCategory, sortActionsByCategory } from './action-groups.ts';
+import { displayCategory,groupActionsByCategory,sortActionsByCategory } from './action-groups.ts';
 import { COMMAND_PALETTE_NAMESPACE } from './model.ts';
 
 export function CommandPalette({ client }: { client: ViewClient }) {
@@ -24,9 +24,9 @@ export function CommandPalette({ client }: { client: ViewClient }) {
   useEffect(() => {
     let current = true;
     void Promise.all([
-      client.ask<{ open: boolean }>('commandPalette.state'),
-      client.ask<RegisteredAction[]>('system.actions'),
-      client.ask<RegisteredShortcut[]>('system.shortcuts'),
+      client.ask('commandPalette.state'),
+      client.ask('system.actions'),
+      client.ask('system.shortcuts'),
     ]).then(([state, nextActions, nextShortcuts]) => {
       if (!current) return;
       setOpen(state.open);

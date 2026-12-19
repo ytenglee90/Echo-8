@@ -1,7 +1,7 @@
 import { canvasIntentText } from './ai-task-route.ts';
-import { naturalColor, naturalName, NATURAL_QUOTED_NAME } from './natural-canvas-rules.ts';
+import { connectionColorIntent,type ConnectionColorIntent } from './connection-color-intent.ts';
+import { NATURAL_QUOTED_NAME,naturalColor,naturalName } from './natural-canvas-rules.ts';
 import { palettePresetIntent } from './palette-preset-intent.ts';
-import { connectionColorIntent, type ConnectionColorIntent } from './connection-color-intent.ts';
 
 export type NativeCanvasIntent =
   | ConnectionColorIntent

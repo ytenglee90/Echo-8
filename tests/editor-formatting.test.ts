@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_TEXT_DOCUMENT_FORMAT as defaults, type TextFormatMark } from '../src/protocols/formatting.ts';
-import { inferFormatTarget, resolveActiveFormat, resolveFormatRange, resolveMixedFormatFields } from '../src/plugins/editor/format-target.ts';
+import { inferFormatTarget,resolveActiveFormat,resolveFormatRange,resolveMixedFormatFields } from '../src/plugins/editor/format-target.ts';
+import { DEFAULT_TEXT_DOCUMENT_FORMAT as defaults,type TextFormatMark } from '../src/protocols/formatting.ts';
 import { transformTextFormatMarks } from '../src/services/text-format-anchors.ts';
 
 const mark = (start: number, end: number, format: TextFormatMark['format'], scope: TextFormatMark['scope'] = 'paragraph'): TextFormatMark => ({

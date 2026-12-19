@@ -1,7 +1,7 @@
 import type {
-  AIContextSource,
-  AIProposalRecord,
-  AIProposalTarget,
+AIContextSource,
+AIProposalRecord,
+AIProposalTarget,
 } from '../../protocols/ai.ts';
 
 export type AIWritebackMode = 'replace' | 'append';

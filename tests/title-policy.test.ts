@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import {
-  createUniqueNodeTitle,
-  isNodeTitleTaken,
+createUniqueNodeTitle,
+isNodeTitleTaken,
 } from '../src/plugins/text-node/title-policy.ts';
 
 test('node title policy appends the first free sequence without creating nested suffixes', () => {

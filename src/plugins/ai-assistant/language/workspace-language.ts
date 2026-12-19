@@ -1,9 +1,9 @@
-import { workspaceSimpleControl } from './workspace-controls.ts';
-import { workspaceRequestText } from '../../../services/workspace-request-intent.ts';
-import type { WorkspacePlanStep } from '../../../protocols/workspace-actions.ts';
-import { readWorkspaceSelectionReference, type WorkspaceSelectionReference } from '../../../services/workspace-selection-reference.ts';
-import { workspaceRequirements } from '../../../services/workspace-semantic-plan.ts';
 import { isRecord } from '../../../core/contracts.ts';
+import type { WorkspacePlanStep } from '../../../protocols/workspace-actions.ts';
+import { workspaceRequestText } from '../../../services/workspace-request-intent.ts';
+import { readWorkspaceSelectionReference,type WorkspaceSelectionReference } from '../../../services/workspace-selection-reference.ts';
+import { workspaceRequirements } from '../../../services/workspace-semantic-plan.ts';
+import { workspaceSimpleControl } from './workspace-controls.ts';
 
 export { workspaceSurfaceAction } from './workspace-controls.ts';
 

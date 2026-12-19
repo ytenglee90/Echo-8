@@ -1,5 +1,5 @@
-import type { OperationLogEntry, OperationLogEntryV2, OperationLogSnapshot, OperationLogSnapshotV2, OperationStagePolicyV1, OperationStatus } from '../protocols/operation-log.ts';
-import { isOperationLogCode as safeCode, isOperationStagePolicy, readOperationStageUpdate } from '../protocols/operation-log-validation.ts';
+import { isOperationStagePolicy,readOperationStageUpdate,isOperationLogCode as safeCode } from '../protocols/operation-log-validation.ts';
+import type { OperationLogEntry,OperationLogEntryV2,OperationLogSnapshot,OperationLogSnapshotV2,OperationStagePolicyV1,OperationStatus } from '../protocols/operation-log.ts';
 import { isAbortError } from '../services/abort.ts';
 
 const HISTORY_LIMIT = 240;

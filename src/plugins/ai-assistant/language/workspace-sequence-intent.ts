@@ -1,8 +1,8 @@
-import { canvasIntentText, canvasRequestDisposition } from '../../../services/ai-task-route.ts';
-import { workspaceRequirements } from '../../../services/workspace-semantic-plan.ts';
+import { canvasIntentText,canvasRequestDisposition } from '../../../services/ai-task-route.ts';
 import { workspaceRequestText } from '../../../services/workspace-request-intent.ts';
-import { workspaceCatalogIntent, type CatalogIntent } from './workspace-catalog-intent.ts';
-import { compileWorkspaceLanguage, bindLocalWorkspacePronouns } from './workspace-language.ts';
+import { workspaceRequirements } from '../../../services/workspace-semantic-plan.ts';
+import { workspaceCatalogIntent,type CatalogIntent } from './workspace-catalog-intent.ts';
+import { bindLocalWorkspacePronouns,compileWorkspaceLanguage } from './workspace-language.ts';
 
 const verb = '(?:打开|开(?:小)?地图|关闭|显示|隐藏|保存|另存|缩放|聚焦|定位|读取|查询|查看|检查|预览|展示|统计|设置|恢复|还原|重置|切换|停止|创建|建立|修改|把|将|给|为|选择|导入|更新|调出|唤出|呼出|叫出|亮出|弹开|翻到|翻开|去到|去|进到|进入|进|退出|收起|展开|看一下|看下|暂停|撤销|重做|启用|禁用|停用)';
 const imperativeStart = new RegExp('^(?:(?:先|临时)\\s*)?' + verb, 'u');

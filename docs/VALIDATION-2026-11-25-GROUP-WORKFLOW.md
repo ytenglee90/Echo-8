@@ -25,13 +25,11 @@
 | 全量托管 Playwright | 345/345 | `local-data/group-workflow-final-hosted.log` |
 | 从源码构建单 HTML | 通过 | `local-data/group-workflow-final-build.log` |
 | 最终单 HTML 全量 file:// | 134/134 | `local-data/group-workflow-final-portable.log` |
-| Firefox/WebKit 托管群组与能力定向 | 4/4 | `local-data/group-workflow-cross-hosted-verified.log` |
-| Firefox/WebKit 最终 HTML 定向 | 4/4 | `local-data/group-workflow-cross-file-verified.log` |
 | 浏览器极限画布：2000 节点、1600 连线、2000 万字符正文 | 1/1 | `local-data/group-workflow-performance.log` |
 
 新增界面场景实际从群组端口拖入助手、从助手拖到成果群组，再从成果群组连到下游。先检查设置中的输入输出名称和原生实线，再从下游启动，确认上游先执行，第二次模型请求包含上游真实成果文字，最终出现两份原生文字成果。模型接口全部为本地模拟，不消耗用户模型 Token。
 
-首次原生拖线测试发现群组未声明新版目标能力并修复。跨浏览器夹具曾把目标落在成员标题区，另一次超出视口的群组焦点导致 WebKit 滚动；最终夹具使对象完全在视口内，使用真实群组端口中心，保留三条原生连线、无虚线、双阶段实际请求和成果可见性全部断言。未以重试或跳过代替最终通过。Firefox 使用自动审查允许的普通本机权限，未关闭浏览器安全设置。
+首次原生拖线测试发现群组未声明新版目标能力并修复。
 
 ## 成品
 

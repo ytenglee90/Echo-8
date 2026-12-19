@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { connectionCurvePath,connectionStrokeGeometry } from '../src/plugins/connections/rendering.ts';
 import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
-import { connectionCurvePath, connectionStrokeGeometry } from '../src/plugins/connections/rendering.ts';
-import { resolveConnectionRecordEndpoints, type ConnectionRecord, type ConnectionNodeGeometry } from '../src/protocols/connections.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { resolveConnectionRecordEndpoints,type ConnectionNodeGeometry,type ConnectionRecord } from '../src/protocols/connections.ts';
 
 const numbers = (path: string) => path.match(/-?\d+(?:\.\d+)?/gu)!.map(Number);
 function forward(path: string, direction = 1) {

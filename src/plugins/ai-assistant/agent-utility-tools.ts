@@ -1,20 +1,19 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import { scopeAssistantContext } from './assistant-access.ts';
-import type { AIChatMessage, AIChatToolCall, AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
-import type { MemoryToolExecution } from './memory-search-tool.ts';
-import { executeLoadSkill, executeReadSkillResource } from './agent-skills.ts';
-import { runAIAgent } from './agent-runtime.ts';
-import { turnAssembly } from './turn-route.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
-import { isAbortError } from './runtime-errors.ts';
-import { isStandaloneConversation } from './context-intent.ts';
+import type { AIChatMessage,AIChatToolCall,AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../../protocols/ai.ts';
+import { compactToolDefinition,executeListSkills,executeLoadTools } from './agent-discovery.ts';
 import { agentToolFailure } from './agent-failures.ts';
-import { COLLABORATION_TOOLS, executeCollaborationTool } from './collaboration-tools.ts';
-import {ROLE_CANVAS_TOOLS,executeRoleCanvasTool} from './role-canvas-tools.ts';
-import {executeSkillScript} from './skill-scripts.ts';
-import {workflowReceiptRequirements} from './collaboration-manager.ts';
-import type {CollaborationState} from '../../protocols/ai-collaboration.ts';
-import { compactToolDefinition, executeListSkills, executeLoadTools } from './agent-discovery.ts';
+import { runAIAgent } from './agent-runtime.ts';
+import { executeLoadSkill,executeReadSkillResource } from './agent-skills.ts';
+import { scopeAssistantContext } from './assistant-access.ts';
+import { workflowReceiptRequirements } from './collaboration-manager.ts';
+import { COLLABORATION_TOOLS,executeCollaborationTool } from './collaboration-tools.ts';
+import { isStandaloneConversation } from './context-intent.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import type { MemoryToolExecution } from './memory-search-tool.ts';
+import { ROLE_CANVAS_TOOLS,executeRoleCanvasTool } from './role-canvas-tools.ts';
+import { isAbortError } from './runtime-errors.ts';
+import { executeSkillScript } from './skill-scripts.ts';
+import { turnAssembly } from './turn-route.ts';
 
 export interface AgentOperationGuard {before(call:AIChatToolCall):Promise<string>;after(id:string,completed:boolean,messages?:AIChatMessage[]):Promise<void>}
 export type AgentReceipt = (name: string, status: 'queried' | 'pending' | 'applied' | 'failed', message: string) => Promise<void>;
@@ -162,7 +161,7 @@ export async function runReadOnlyAgent(context: PluginContext, prepared: AIPrepa
         return {retry:[{role:'assistant' as const,content:result.text,providerContinuation:result.providerContinuation},{role:'user' as const,content:'本轮流程操作尚未完成。已收到的真实回执类型：'+JSON.stringify([...utilities.workflowReceipts])+'；仍缺少：'+JSON.stringify(missing)+'。你的文字回复不是执行回执。先用read_collaboration查证真实状态，再按用户原要求调用plan_collaboration/update_collaboration_task或control_collaboration完成缺少的操作；没有实际配置不能声称已规划，没有运行回执不能声称已启动。不得重放已经成功的写入，不改变用户目标；不运行的要求仍有效。'}]};
       }
       if(required.length===1&&required[0]==='plan'&&utilities.workflowReceipts.has('plan')){
-        const state=await context.queries.ask<CollaborationState>('ai.collaboration.state@1');signal.throwIfAborted();
+        const state=await context.queries.ask('ai.collaboration.state@1');signal.throwIfAborted();
         return {terminal:{result:{...result,text:'已配置流程，共 '+state.graph.cards.length+' 位助手：'+state.graph.cards.slice(0,8).map(card=>card.name).join('、')+(state.graph.cards.length>8?'等':'')+'。本轮尚未启动；发送“启动”后自动执行，实际进度显示在下方。'},request:current}};
       }
       if(validateFinal&&result.finishReason!=='length')try{validateFinal(result.text);}catch(error){if(finalCorrections++>=3||invalidFinals.has(result.text))throw error;invalidFinals.add(result.text);await onReceipt?.('validate_result','failed',error instanceof Error?error.message:'成果未通过契约');return {retry:[{role:'assistant' as const,content:result.text},{role:'user' as const,content:'成果尚未发布。'+(error instanceof Error?error.message:'成果未通过技能契约')+'。保留原任务、正确内容与实际判定，只纠正无效字段、引文或字数；遵守本轮成果契约，不增加契约外字段。不要重新读取已完整提供的技能或资料，不以自述代替实测或实际证据。'}]};}

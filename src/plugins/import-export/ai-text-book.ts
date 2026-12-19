@@ -1,8 +1,9 @@
-import { createId, isRecord } from '../../core/contracts.ts';
-import { AI_TEXT_BOOK_KIND, AI_TEXT_BOOK_VERSION, type AITextBookLinkV1 } from '../../protocols/ai-text-book.ts';
-import { PROJECT_FORMAT_VERSION, PROJECT_KIND, type ProjectOpenPayload } from '../../protocols/files.ts';
+import { CONNECTION_DATA_VERSION } from '../../protocols/connections.ts';
+import { createId,isRecord } from '../../core/contracts.ts';
+import { AI_TEXT_BOOK_KIND,AI_TEXT_BOOK_VERSION,type AITextBookLinkV1 } from '../../protocols/ai-text-book.ts';
+import { PROJECT_FORMAT_VERSION,PROJECT_KIND,type ProjectOpenPayload } from '../../protocols/files.ts';
 import { DEFAULT_TEXT_DOCUMENT_FORMAT } from '../../protocols/formatting.ts';
-import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
+import { assertNotAborted,yieldToMainThread } from '../../services/async-control.ts';
 
 const CHUNK_SIZE = 64 * 1024;
 const MAX_BODY_LENGTH = 32 * 1024 * 1024;
@@ -143,7 +144,7 @@ export class AITextBookReader {
       manifest: { type: 'manifest', kind: PROJECT_KIND, formatVersion: PROJECT_FORMAT_VERSION, coreVersion: '0.1.0',
         historyMode: 'none', savedAt: this.now, documentRevision: 1,
         plugins: [plugin('text-node', ['textNode', 'textContent', 'textContentChunk', 'textFormat', 'textFormatMark'], 2),
-          plugin('groups', ['groups'], 2), plugin('connections', ['connections', 'connectionAppearance', 'connectionJunction'], 14)] },
+          plugin('groups', ['groups'], 2), plugin('connections', ['connections', 'connectionAppearance', 'connectionJunction'], CONNECTION_DATA_VERSION)] },
       document: { revision: 1, namespaces: this.namespaces }, history: { undo: [], redo: [] },
     };
   }

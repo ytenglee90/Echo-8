@@ -1,10 +1,10 @@
-import { defineManifest } from '../manifest.ts';
 import {
-  SEMANTIC_PROVIDER_CHANGED_SIGNAL,
-  SEMANTIC_PROVIDER_COMMANDS,
-  SEMANTIC_PROVIDER_PERSONAL_QUERY,
-  SEMANTIC_PROVIDER_STATE_QUERY,
+SEMANTIC_PROVIDER_CHANGED_SIGNAL,
+SEMANTIC_PROVIDER_COMMANDS,
+SEMANTIC_PROVIDER_PERSONAL_QUERY,
+SEMANTIC_PROVIDER_STATE_QUERY,
 } from '../../protocols/semantic.ts';
+import { defineManifest } from '../manifest.ts';
 
 export const SEMANTIC_PROVIDER_NAMESPACE = 'semanticProvider';
 

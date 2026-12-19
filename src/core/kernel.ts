@@ -1,59 +1,65 @@
-import {ExecutionLeases} from './execution-leases.ts';
-import { PLUGIN_CATALOG_CHANGED } from '../protocols/ui.ts';
+import type { TextAssetReadRequest,TextAssetReadResult } from '../protocols/assets.ts';
 import {
-  type DomainSnapshot,
-  type PluginDefinition,
-  type PluginSnapshot,
-  type RegisteredAction,
-  type RegisteredShortcut,
-  type UIContribution,
-  type UISlot,
-  type ViewClient,
-  isRecord,
-} from './contracts.ts';
-import {
-  AUTOSAVE_INTERVAL_OPTIONS,
-  PROJECT_KIND,
-  type DocumentRevisionSnapshot,
-  type CheckedProjectOpenPayload,
-  type PersistenceSnapshot,
-  type ProjectOpenPayload,
-  type ProjectPluginDescriptor,
-  type ProjectSource,
-  type RecoveryPointSummary,
-  type RecoveryPreview,
+AUTOSAVE_INTERVAL_OPTIONS,
+PROJECT_KIND,
+type CheckedProjectOpenPayload,
+type DocumentReplaceGuardV1,
+type DocumentRevisionSnapshot,
+type PersistenceSnapshot,
+type ProjectOpenPayload,
+type ProjectPluginDescriptor,
+type ProjectSource,
+type RecoveryPointSummary,
+type RecoveryPreview,
 } from '../protocols/files.ts';
-import type { RuntimeSnapshot } from '../protocols/runtime.ts';
-import { isPersistencePreferences, type PersistencePreferences } from '../protocols/persistence-preferences.ts';
 import {
-  isRecoveryDeleteRequest,
-  isRecoveryRetentionLimit,
-  type RecoveryCatalogRequest,
-  type RecoveryDeleteRequest,
-  type RecoveryMaintenanceResult,
-} from '../protocols/recovery-management.ts';
+isInteractionMode,
+type InteractionBeginRequest,
+type InteractionEndRequest,
+} from '../protocols/interactions.ts';
+import type { KnownCapabilityType,KnownQueryType } from '../protocols/messages.ts';
+import { OPERATION_LOG_CHANGED,OPERATION_LOG_QUERY,OPERATION_LOG_QUERY_V2 } from '../protocols/operation-log.ts';
+import { isPersistencePreferences,type PersistencePreferences } from '../protocols/persistence-preferences.ts';
 import type {
-  PersonalPreferenceReadRequest,
-  PersonalPreferenceWriteRequest,
-} from '../protocols/preferences.ts';
-import type {
-  PersonalTextAssetReadRequest,
-  PersonalTextAssetRecord,
-  PersonalTextAssetWriteRequest,
+PersonalTextAssetReadRequest,
+PersonalTextAssetRecord,
+PersonalTextAssetWriteRequest,
 } from '../protocols/personal-assets.ts';
+import type {
+PersonalPreferenceReadRequest,
+PersonalPreferenceWriteRequest,
+} from '../protocols/preferences.ts';
+import {
+isRecoveryDeleteRequest,
+isRecoveryRetentionLimit,
+type RecoveryCatalogRequest,
+type RecoveryDeleteRequest,
+type RecoveryMaintenanceResult,
+} from '../protocols/recovery-management.ts';
+import type { RuntimeSnapshot } from '../protocols/runtime.ts';
+import { PLUGIN_CATALOG_CHANGED } from '../protocols/ui.ts';
 import { CapabilityRegistry } from './capability-registry.ts';
+import { checkpointRecordPolicies } from './checkpoint-preparation.ts';
+import {
+isRecord,
+type DomainSnapshot,
+type PluginDefinition,
+type PluginSnapshot,
+type RegisteredAction,
+type RegisteredShortcut,
+type UIContribution,
+type UISlot,
+type ViewClient,
+} from './contracts.ts';
 import { DiagnosticsService } from './diagnostics.ts';
-import { OperationLog } from './operation-log.ts';
-import { OPERATION_LOG_CHANGED, OPERATION_LOG_QUERY, OPERATION_LOG_QUERY_V2 } from '../protocols/operation-log.ts';
+import { ExecutionLeases } from './execution-leases.ts';
 import { HistoryService } from './history.ts';
 import { InteractionStateMachine } from './interaction-machine.ts';
-import {
-  isInteractionMode,
-  type InteractionBeginRequest,
-  type InteractionEndRequest,
-} from '../protocols/interactions.ts';
 import { MessageRouter } from './message-router.ts';
-import { PersistenceService, type PersistenceLaunchPolicy } from './persistence.ts';
+import { NetworkAccessService } from './network-access.ts';
+import { OperationLog } from './operation-log.ts';
+import type { PersistenceStoreFactory } from './persistence-store.ts';
+import { PersistenceService,type PersistenceLaunchPolicy } from './persistence.ts';
 import { PluginManager } from './plugin-manager.ts';
 import { ResourceRegistry } from './resource-registry.ts';
 import { StateStore } from './store.ts';
@@ -61,11 +67,8 @@ import { TaskScheduler } from './task-scheduler.ts';
 import { TransactionManager } from './transaction-manager.ts';
 import { UIRuntime } from './ui-runtime.ts';
 import { UISurfaceArbiter } from './ui-surface-arbiter.ts';
-import { WorkerService, type ManagedWorkerFactory } from './worker-service.ts';
-import { NetworkAccessService } from './network-access.ts';
-import type { TextAssetReadRequest, TextAssetReadResult } from '../protocols/assets.ts';
+import { WorkerService,type ManagedWorkerFactory } from './worker-service.ts';
 import { createWorkspacePersistencePolicy } from './workspace-persistence.ts';
-import { createRetiredDataRegistry } from './retired-data-registry.ts';
 
 export class ApplicationKernel {
   readonly diagnostics = new DiagnosticsService();
@@ -91,22 +94,26 @@ export class ApplicationKernel {
   private readonly definitions: PluginDefinition[];
   private readonly persistenceLaunchPolicy: PersistenceLaunchPolicy;
   private readonly writeToken = Symbol('kernel-store-write');
-  private readonly viewClients = new Map<string, ViewClient>();
-  private started = false;
+  private readonly viewClients = new Map<string, { activation: number; client: ViewClient }>();
+  private startPromise?: Promise<void>;
+  private startupRestored = false;
+
+  /** Startup fact; later plugin metadata writes do not imply a restored book. */
+  get restoredSessionAtStartup(): boolean { return this.startupRestored; }
 
   constructor(
     definitions: PluginDefinition[],
     options: {
       persistenceLaunchPolicy?: PersistenceLaunchPolicy;
       workerFactory?: ManagedWorkerFactory;
+      persistenceStoreFactory?: PersistenceStoreFactory;
     } = {},
   ) {
     this.definitions = definitions;
     this.persistenceLaunchPolicy = options.persistenceLaunchPolicy ?? 'restore-session';
     this.store = new StateStore(this.writeToken, error =>
       this.diagnostics.record('error', 'core.store', 'State observer failed after commit', error));
-    const retiredData = createRetiredDataRegistry(definitions);
-    this.transactions = new TransactionManager(this.store, this.history, this.writeToken, retiredData);
+    this.transactions = new TransactionManager(this.store, this.history, this.writeToken);
     this.router = new MessageRouter(this.transactions, this.diagnostics, this.operationLog);
     this.workers = new WorkerService(options.workerFactory);
     this.persistence = new PersistenceService(
@@ -126,7 +133,8 @@ export class ApplicationKernel {
       ),
       this.workers,
       createWorkspacePersistencePolicy(definitions.map((definition) => definition.manifest)),
-      retiredData,
+      options.persistenceStoreFactory,
+      checkpointRecordPolicies(definitions),
     );
     this.plugins = new PluginManager({
       resources: this.resources,
@@ -138,6 +146,7 @@ export class ApplicationKernel {
       workers: this.workers,
       network: this.network,
       diagnostics: this.diagnostics,
+      localBuffers: this.persistence.localBuffers,
     });
     this.uiSurfaces = new UISurfaceArbiter(this.router, this.ui, this.diagnostics);
     this.uiSurfaces.start();
@@ -179,16 +188,27 @@ export class ApplicationKernel {
     this.transactions.setPersistenceSink((record) => this.persistence.enqueue(record));
     this.transactions.setNamespaceOwnerResolver(this.plugins.resolveNamespaceOwner);
     this.transactions.setWriteAuthorizer(this.plugins.canWriteOwnStore);
+    this.transactions.setDocumentReplacementGuard(async () => {
+      const guards = await this.capabilities.requestAll<DocumentReplaceGuardV1>('document.replaceGuard@1');
+      for (const guard of guards) {
+        if (!guard || guard.version !== 1 || typeof guard.blocked !== 'boolean' ||
+          guard.message !== undefined && typeof guard.message !== 'string') throw new Error('Invalid document replacement guard');
+        if (guard.blocked) throw new Error(guard.message?.slice(0, 240) || '当前有尚未保存的输入');
+      }
+    });
     this.registerSystemMessages();
   }
 
-  async start(): Promise<void> {
-    if (this.started) return;
-    this.started = true;
+  start(): Promise<void> {
+    return this.startPromise ??= Promise.resolve().then(() => this.initialize());
+  }
+
+  private async initialize(): Promise<void> {
     const persisted = await this.persistence.open(this.persistenceLaunchPolicy);
     if (persisted) {
       this.store.hydrate(persisted.store, this.writeToken);
       this.history.import(persisted.history);
+      this.startupRestored = true;
       this.diagnostics.record('info', 'core.persistence', 'Recovered the latest local snapshot');
     }
     for (const definition of this.definitions) this.plugins.register(definition);
@@ -201,9 +221,29 @@ export class ApplicationKernel {
   }
 
   createViewClient(owner: string): ViewClient {
+    const activation = this.plugins.activationGeneration(owner);
     const cached = this.viewClients.get(owner);
-    if (cached) return cached;
+    if (cached?.activation === activation) return cached.client;
+    const isAdmitted = () => this.plugins.isAdmitted(owner) && this.plugins.activationGeneration(owner) === activation;
+    const assertAdmitted = () => {
+      if (!isAdmitted()) throw new Error(`Plugin ${owner} admission is closed`);
+    };
+    const requestCapability = <TResult = unknown>(capability: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<TResult> => {
+      if (!isAdmitted()) return Promise.reject(new Error(`Plugin ${owner} admission is closed`));
+      if (!this.plugins.canRequestCapability(owner, capability) && !owner.startsWith('core')) {
+        return Promise.reject(new Error(`${owner} did not declare capability ${capability}`));
+      }
+      return this.capabilities.request<TResult>(capability, input, signal);
+    };
+    const requestAllCapabilities = <TResult = unknown>(capability: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<TResult[]> => {
+      if (!isAdmitted()) return Promise.reject(new Error(`Plugin ${owner} admission is closed`));
+      if (!this.plugins.canRequestCapability(owner, capability) && !owner.startsWith('core')) {
+        return Promise.reject(new Error(`${owner} did not declare capability ${capability}`));
+      }
+      return this.capabilities.requestAll<TResult>(capability, input, signal);
+    };
     const dispatchDynamic = <TResult = unknown>(type: string, payload?: unknown): Promise<TResult> => {
+      if (!isAdmitted()) return Promise.reject(new Error(`Plugin ${owner} admission is closed`));
       if (!this.plugins.canDispatch(owner, type) && !owner.startsWith('core')) {
         const error = new Error(`${owner} did not declare dispatched command ${type}`);
         this.reportViewActionFailure(owner, type, error);
@@ -224,9 +264,11 @@ export class ApplicationKernel {
       dispatch: dispatchDynamic as ViewClient['dispatch'],
       dispatchDynamic,
       isCommandAvailable: (type) =>
+        isAdmitted() &&
         (owner.startsWith('core') || this.plugins.canDispatch(owner, type)) &&
         this.router.isCommandAvailable(type),
       subscribeCommands: (listener) => {
+        if (!isAdmitted()) return () => undefined;
         const dispose = this.router.subscribeCommands(listener);
         const untrack = this.resources.track(owner, 'listener', dispose);
         return () => {
@@ -235,37 +277,33 @@ export class ApplicationKernel {
         };
       },
       getCommandVersion: this.router.getCommandVersion,
-      ask: (type, payload) => {
+      ask: (type: KnownQueryType, payload?: unknown) => {
+        if (!isAdmitted()) return Promise.reject(new Error(`Plugin ${owner} admission is closed`));
         if (!this.plugins.canAsk(owner, type) && !owner.startsWith('core')) {
           return Promise.reject(new Error(`${owner} did not declare consumed query ${type}`));
         }
         return this.router.ask(type, payload, owner);
       },
-      request: (capability, input, signal) => {
-        if (!this.plugins.canRequestCapability(owner, capability) && !owner.startsWith('core')) {
-          return Promise.reject(new Error(`${owner} did not declare capability ${capability}`));
-        }
-        return this.capabilities.request(capability, input, signal);
-      },
-      requestAll: (capability, input, signal) => {
-        if (!this.plugins.canRequestCapability(owner, capability) && !owner.startsWith('core')) {
-          return Promise.reject(new Error(`${owner} did not declare capability ${capability}`));
-        }
-        return this.capabilities.requestAll(capability, input, signal);
-      },
-      requestSync: (capability, input) => {
+      request: requestCapability,
+      requestDynamic: requestCapability,
+      requestAll: requestAllCapabilities,
+
+      requestSync: (capability, ...args) => {
+        assertAdmitted();
         if (!this.plugins.canRequestCapability(owner, capability) && !owner.startsWith('core')) {
           throw new Error(`${owner} did not declare capability ${capability}`);
         }
-        return this.capabilities.requestSync(capability, input);
+        return this.capabilities.requestSync(capability, args[0]);
       },
       emit: (type, payload) => {
+        if (!isAdmitted()) return;
         if (!this.plugins.canUseSignal(owner, type) && !owner.startsWith('core')) {
           throw new Error(`${owner} did not declare signal ${type}`);
         }
         this.router.emitSignal(type, payload, owner);
       },
       subscribeSignal: (type, listener) => {
+        if (!isAdmitted()) return () => undefined;
         if (!this.plugins.canUseSignal(owner, type) && !owner.startsWith('core')) {
           throw new Error(`${owner} did not declare signal ${type}`);
         }
@@ -277,6 +315,7 @@ export class ApplicationKernel {
         };
       },
       subscribeState: (listener) => {
+        if (!isAdmitted()) return () => undefined;
         const dispose = this.store.subscribe(listener);
         const untrack = this.resources.track(owner, 'listener', dispose);
         return () => {
@@ -295,6 +334,7 @@ export class ApplicationKernel {
         throw new Error(`${owner} cannot observe private namespace ${namespace}`);
       },
       subscribeCapabilities: (listener) => {
+        if (!isAdmitted()) return () => undefined;
         const dispose = this.capabilities.subscribe(listener);
         const untrack = this.resources.track(owner, 'listener', dispose);
         return () => {
@@ -304,6 +344,7 @@ export class ApplicationKernel {
       },
       getCapabilityVersion: this.capabilities.getVersion,
       subscribeClock: (listener) => {
+        if (!isAdmitted()) return () => undefined;
         const dispose = this.ui.subscribeClock(listener);
         const untrack = this.resources.track(owner, 'timer', dispose);
         return () => {
@@ -313,6 +354,7 @@ export class ApplicationKernel {
       },
       getClock: this.ui.getClock,
       subscribeUI: (listener) => {
+        if (!isAdmitted()) return () => undefined;
         const dispose = this.ui.subscribe(listener);
         const untrack = this.resources.track(owner, 'listener', dispose);
         return () => {
@@ -324,6 +366,7 @@ export class ApplicationKernel {
       getShortcutsForCommand: (command) => this.ui.listShortcuts().filter((shortcut) =>
         shortcut.owner === owner && shortcut.command === command),
       subscribeKeyboard: (listener) => {
+        if (!isAdmitted()) return () => undefined;
         const dispose = this.ui.subscribeKeyboard(listener);
         const untrack = this.resources.track(owner, 'listener', dispose);
         return () => {
@@ -335,7 +378,7 @@ export class ApplicationKernel {
       isKeyPressed: this.ui.isKeyPressed,
       isShortcutPressed: (id) => this.ui.isShortcutPressed(owner, id),
     };
-    this.viewClients.set(owner, client);
+    this.viewClients.set(owner, { activation, client });
     return client;
   }
 
@@ -482,8 +525,8 @@ export class ApplicationKernel {
       return this.router.messageCatalog().commands.some(entry => entry.type === command && entry.owner === owner && entry.available)
         ? command : undefined;
     };
-    this.router.registerCommand<{ owner: string; id: string; arguments?: unknown }, unknown>('core.actions', {
-      type: 'system.action.invoke@1',
+    this.router.registerCommand<{ owner: string; id: string; arguments?: unknown }, import('../protocols/workspace-actions.ts').ActionInvocationReceiptV2>('core.actions', {
+      type: 'system.action.invoke@2',
       validate: (payload): payload is { owner: string; id: string; arguments?: unknown } =>
         isRecord(payload) && Object.keys(payload).every(key => ['owner', 'id', 'arguments'].includes(key)) &&
         typeof payload.owner === 'string' && typeof payload.id === 'string',
@@ -491,7 +534,7 @@ export class ApplicationKernel {
         const command = localActionCommand(payload.owner, payload.id);
         if (!command) throw new Error('动作尚未授权本地带参数调用');
         const result = await this.router.invoke(command, payload.arguments, payload.owner, envelope);
-        return { result };
+        return { result: { version: 2, owner: payload.owner, id: payload.id, value: result } };
       },
     });
     this.router.registerQuery('core.actions', {
@@ -559,12 +602,11 @@ export class ApplicationKernel {
       type: 'system.document.revision',
       handle: () => ({ revision: this.store.getDomainRevision('document'),identity:this.transactions.getDocumentIdentity() }),
     });
-    this.router.registerQuery<PersonalPreferenceReadRequest, unknown>('core.preferences', {
-      type: 'system.preferences.get',
+    this.router.registerQuery<PersonalPreferenceReadRequest, import('../protocols/preferences.ts').PersonalPreferenceReadReceipt>('core.preferences', {
+      type: 'system.preferences.read@1',
       validate: isPersonalPreferenceReadRequest,
-      handle: (payload, envelope) => this.persistence.readPersonalPreference(
-        `${envelope.sourcePlugin}:${payload.key}`,
-      ),
+      handle: async (payload, envelope) => ({ version: 1, key: payload.key,
+        value: await this.persistence.readPersonalPreference(`${envelope.sourcePlugin}:${payload.key}`) }),
     });
     this.router.registerCommand<PersonalPreferenceWriteRequest, { saved: true }>('core.preferences', {
       type: 'system.preferences.set',
@@ -613,9 +655,12 @@ export class ApplicationKernel {
     this.router.registerQuery<undefined, ProjectSource>('core.persistence', {
       type: 'system.project.source',
       handle: async () => {
+        const identity = this.transactions.getDocumentIdentity();
         const store = await this.store.snapshotAsync();
+        if (identity.epoch !== this.transactions.getDocumentIdentity().epoch) throw new Error('书籍在读取期间已被替换，请重试');
         return {
           document: store.document,
+          identity,
           plugins: mergeProjectCatalog(this.persistence.getProjectPlugins(), this.plugins.projectCatalog()),
         };
       },
@@ -720,15 +765,15 @@ export class ApplicationKernel {
       validate: isProjectOpenPayload,
       handle: async (payload, envelope) => {
         assertPortableHistory(payload);
-        const migrated = await this.plugins.migrateProject(payload);
+        const prepared = this.plugins.prepareProject(payload);
         await this.persistence.createRecoveryPoint('打开文件前');
         const id = await this.transactions.replaceDocument(
-          migrated.document,
-          migrated.history,
+          prepared.document,
+          prepared.history,
           envelope,
           payload.origin ?? 'external',
         );
-        this.persistence.setProjectPlugins(migrated.manifest.plugins);
+        this.persistence.setProjectPlugins(prepared.manifest.plugins);
         await this.persistence.checkpoint();
         return { result: { id } };
       },
@@ -817,7 +862,7 @@ function isProjectOpenPayload(value: unknown): value is ProjectOpenPayload {
   return isRecord(value) &&
     isRecord(value.manifest) &&
     value.manifest.kind === PROJECT_KIND &&
-    (value.manifest.formatVersion === 1 || value.manifest.formatVersion === 2) &&
+    value.manifest.formatVersion === 2 &&
     Array.isArray(value.manifest.plugins) && value.manifest.plugins.every(isProjectPluginDescriptor) &&
     isRecord(value.document) &&
     Number.isInteger(value.document.revision) &&
@@ -832,8 +877,7 @@ function isProjectPluginDescriptor(value: unknown): value is ProjectPluginDescri
   return isRecord(value) && typeof value.id === 'string' && typeof value.version === 'string' &&
     typeof value.available === 'boolean' && Array.isArray(value.namespaces) &&
     value.namespaces.every((namespace) => typeof namespace === 'string') &&
-    (value.dataVersion === undefined ||
-      (Number.isInteger(value.dataVersion) && (value.dataVersion as number) >= 1));
+    (Number.isSafeInteger(value.dataVersion) && Number(value.dataVersion) >= 1);
 }
 
 function isPersonalPreferenceReadRequest(value: unknown): value is PersonalPreferenceReadRequest {

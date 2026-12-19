@@ -1,16 +1,16 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type {
-  AIMemoryIndexRecord,
-  AISessionRecord,
-  AIStatusSignal,
+AIMemoryIndexRecord,
+AISessionRecord,
+AIStatusSignal,
 } from '../../protocols/ai.ts';
-import type { AIAssistantInstanceState } from './types.ts';
 import {
-  isAssistantDraftPreview,
-  type AssistantDraftPreview,
+isAssistantDraftPreview,
+type AssistantDraftPreview,
 } from './command-payloads.ts';
+import { invalidateConversationDirectories,noteConversationAppend } from './conversation-recall.ts';
 import { internalTranscriptSourceId } from './transcript-storage.ts';
-import { invalidateConversationDirectories, noteConversationAppend } from './conversation-recall.ts';
+import type { AIAssistantInstanceState } from './types.ts';
 
 export interface AIEventRuntimeOptions {
   readSessions(): Record<string, AISessionRecord>;

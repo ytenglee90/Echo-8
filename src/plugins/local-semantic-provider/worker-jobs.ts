@@ -1,14 +1,14 @@
-import type {
-  LocalSemanticCacheSource,
-  LocalSemanticDecodeCacheRequest,
-  LocalSemanticDecodeCacheResult,
-  LocalSemanticEmbedRequest,
-  LocalSemanticEmbedResult,
-  LocalSemanticEncodeCacheRequest,
-  LocalSemanticEncodeCacheResult,
-  LocalSemanticLoadModelRequest,
-} from './worker-protocol.ts';
 import { LOCAL_SEMANTIC_MODELS } from '../../protocols/local-semantic.ts';
+import type {
+LocalSemanticCacheSource,
+LocalSemanticDecodeCacheRequest,
+LocalSemanticDecodeCacheResult,
+LocalSemanticEmbedRequest,
+LocalSemanticEmbedResult,
+LocalSemanticEncodeCacheRequest,
+LocalSemanticEncodeCacheResult,
+LocalSemanticLoadModelRequest,
+} from './worker-protocol.ts';
 
 interface LocalSemanticRuntime {
   tokenizer: {
@@ -54,17 +54,20 @@ interface SerializedCacheSource {
 let runtime: LocalSemanticRuntime | undefined;
 let releaseRuntimeResources: (() => void) | undefined;
 
-export async function loadLocalSemanticModel(request: LocalSemanticLoadModelRequest): Promise<{ inputNames: string[] }> {
+export async function loadLocalSemanticModel(request: LocalSemanticLoadModelRequest, signal?: AbortSignal): Promise<{ inputNames: string[] }> {
+  signal?.throwIfAborted();
   assertLoadRequest(request);
   await disposeLocalSemanticModel();
   const loadedRuntime = await loadExternalOnnxRuntime(request.runtimeModule, request.runtimeBackend, request.runtimeWasm);
   let session: LocalSemanticRuntime['session'] | undefined;
   try {
+    signal?.throwIfAborted();
     const { Tokenizer } = await import('@huggingface/tokenizers');
     const tokenizer = new Tokenizer(JSON.parse(request.tokenizer), JSON.parse(request.tokenizerConfig));
     session = await loadedRuntime.ort.InferenceSession.create(new Uint8Array(request.model), {
       executionProviders: ['wasm'],
     });
+    signal?.throwIfAborted();
     if (!session.inputNames.includes('input_ids') || !session.inputNames.includes('attention_mask')) {
       throw new Error('本地语义模型缺少 BERT 输入层');
     }
@@ -93,7 +96,7 @@ async function loadExternalOnnxRuntime(
   };
   release: () => void;
 }> {
-  // WebKit rejects nested blob:null imports when a portable worker has an opaque origin.
+  // A portable worker can have an opaque origin; use self-contained module URLs.
   // These are bounded, pinned modules from the existing model asset policy.
   const opaqueOrigin = globalThis.origin === 'null';
   const moduleUrl = (source: string) => opaqueOrigin
@@ -137,10 +140,17 @@ export function linkOnnxRuntimeEntry(runtimeModule: string, backendUrl: string):
   return linked;
 }
 
-export async function embedLocalSemanticTexts(request: LocalSemanticEmbedRequest): Promise<LocalSemanticEmbedResult> {
+export async function embedLocalSemanticTexts(request: LocalSemanticEmbedRequest, signal?: AbortSignal): Promise<LocalSemanticEmbedResult> {
+  signal?.throwIfAborted();
   assertEmbedRequest(request);
   if (!runtime) throw new Error('本地语义模型尚未加载');
-  const vectors = await Promise.all(request.texts.map((text) => embedOne(runtime!, text)));
+  const current = runtime;
+  const vectors = [];
+  for (const text of request.texts) {
+    signal?.throwIfAborted();
+    vectors.push(await embedOne(current, text));
+  }
+  signal?.throwIfAborted();
   const dimensions = vectors[0]?.length ?? 0;
   if (dimensions < 2 || vectors.some((vector) => vector.length !== dimensions)) {
     throw new Error('本地语义模型返回了维度不一致的向量');

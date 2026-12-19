@@ -1,7 +1,7 @@
-import {isRecord} from '../core/contracts.ts';
-import type {CollaborationCard,CollaborationGraph,CollaborationRun,CollaborationSource} from './ai-collaboration.ts';
-import {connectionReturnsToUpstream} from './connections.ts';
-import {isWorkflowProgress,type WorkflowProgress} from './workflow-progress.ts';
+import { isRecord } from '../core/contracts.ts';
+import type { CollaborationCard,CollaborationGraph,CollaborationRun,CollaborationSource } from './ai-collaboration.ts';
+import { connectionReturnsToUpstream } from './connections.ts';
+import { isWorkflowProgress,type WorkflowProgress } from './workflow-progress.ts';
 
 export interface CollaborationLoop {version:2;entryId:string;criteriaSource:'skills';maxRounds:number;roundSource?:{version:1;nodeId:string};previousDefinition?:unknown}
 export interface CollaborationLoopVerdict {version:1;passed:boolean;feedback:string;resolution?:{version:1;status:'undetermined'}}

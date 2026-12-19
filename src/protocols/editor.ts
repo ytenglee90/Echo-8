@@ -1,7 +1,7 @@
-import type { TextDocumentFormat } from './formatting.ts';
 import type { AnnotationClipboardItem } from './annotations.ts';
-import type { OperationReference } from './operations.ts';
 import type { CommandContract } from './commands.ts';
+import type { TextDocumentFormat } from './formatting.ts';
+import type { OperationReference } from './operations.ts';
 
 export const EDITOR_OPEN_REQUESTED_EVENT = 'editor.open.requested';
 
@@ -96,6 +96,8 @@ export interface EditorSelectionSnapshot {
 
 export interface EditorDocumentInvalidation {
   all?: boolean;
+  /** New document incarnation, distinct from undo/redo invalidation. Runtime only. */
+  replaced?: boolean;
   content?: Array<{ id: string; revision?: number }>;
   formatting?: Array<{ id: string; revision?: number }>;
   metadataIds?: string[];

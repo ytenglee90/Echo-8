@@ -1,56 +1,55 @@
-import {AssistantFault} from '../../protocols/assistant-fault.ts';
-import type {AIExecutionProgress} from '../../protocols/ai-execution.ts';
-import {assistantAttemptLimits,MAX_ATTEMPT_TOOL_CALLS,type AssistantAttemptLimits} from '../../protocols/assistant-execution-limits.ts';
-import {isSkillBatchCheckpoints,type SkillBatchCheckpoint} from '../../protocols/skill-batch-recovery.ts';
-import type {DocumentRevisionSnapshot} from '../../protocols/files.ts';
-import {recordWorkflowArtifact} from './engine/artifact-directory.ts';
-import {assertOutputContract} from '../../protocols/skill-output-contract.ts';
-import {assertTaskAcceptance} from './engine/acceptance.ts';
 import {
-  createId,
-  isRecord,
-  type PluginContext,
-  type PatchOperation,
-  type CommandOutcome,
+createId,
+isRecord,
+type CommandOutcome,
+type PatchOperation,
+type PluginContext,
 } from '../../core/contracts.ts';
 import {
-  type CollaborationRun,
-  type CollaborationTask,
-  type CollaborationTaskKey,
-  type CollaborationSource,
-  AI_COLLABORATION_NAMESPACE as NS,
-  collaborationId,
-} from '../../protocols/ai-collaboration.ts';
-import {
-  DEFAULT_COLLABORATION_POLICY,
-  isCollaborationPolicy,
-  assertCollaborationExecution,
-  collaborationReference,
-  type CollaborationLedger,
-  type CollaborationExecutionPolicy,
-  type CollaborationPolicyView,
-  type CollaborationRequestAdmission,
-  type CollaborationRequestReceipt,
-  type CollaborationRequestSettlement,
-  type CollaborationBoundSettlement,
-  type CollaborationTracePage,
-  type CollaborationTraceEvent,
-  type CollaborationDelivery,
+assertCollaborationExecution,
+collaborationReference,
+DEFAULT_COLLABORATION_POLICY,
+isCollaborationPolicy,
+type CollaborationBoundSettlement,
+type CollaborationDelivery,
+type CollaborationExecutionPolicy,
+type CollaborationLedger,
+type CollaborationPolicyView,
+type CollaborationRequestAdmission,
+type CollaborationRequestReceipt,
+type CollaborationRequestSettlement,
+type CollaborationTraceEvent,
+type CollaborationTracePage,
 } from '../../protocols/ai-collaboration-execution.ts';
-import type {AIGenerateRequest,AIGenerateResult} from '../../protocols/ai.ts';
-import {estimateAITokens} from './evidence-boundaries.ts';
-import {networkRequestWasNotSent} from '../../services/network-request-error.ts';
-import {abortableDelay} from '../../services/async-control.ts';
-import {agentInputBudget,inheritAgentInputBudget} from './agent-input-budget.ts';
+import { isLoopVerdict,type CollaborationLoopVerdict } from '../../protocols/ai-collaboration-loop.ts';
+import { assertCollaborationRunConstraints } from '../../protocols/ai-collaboration-scheduling.ts';
 import {
-  changedCollaborationTasks,
-  invalidateCollaboration,
-  assertCollaborationBindings,
+collaborationId,
+AI_COLLABORATION_NAMESPACE as NS,
+type CollaborationRun,
+type CollaborationSource,
+type CollaborationTask,
+type CollaborationTaskKey,
+} from '../../protocols/ai-collaboration.ts';
+import type { AIExecutionProgress } from '../../protocols/ai-execution.ts';
+import type { AIGenerateRequest,AIGenerateResult } from '../../protocols/ai.ts';
+import { assistantAttemptLimits,MAX_ATTEMPT_TOOL_CALLS,type AssistantAttemptLimits } from '../../protocols/assistant-execution-limits.ts';
+import { AssistantFault } from '../../protocols/assistant-fault.ts';
+import { isSkillBatchCheckpoints,type SkillBatchCheckpoint } from '../../protocols/skill-batch-recovery.ts';
+import { assertOutputContract } from '../../protocols/skill-output-contract.ts';
+import { abortableDelay } from '../../services/async-control.ts';
+import { networkRequestWasNotSent } from '../../services/network-request-error.ts';
+import { agentInputBudget,inheritAgentInputBudget } from './agent-input-budget.ts';
+import {
+assertCollaborationBindings,
+changedCollaborationTasks,
+invalidateCollaboration,
 } from './collaboration-integrity.ts';
-import {readAISkillCatalog} from './skills-runtime.ts';
-import {recordExecutionStep} from './execution-progress.ts';
-import {isLoopVerdict,type CollaborationLoopVerdict} from '../../protocols/ai-collaboration-loop.ts';
-import {assertCollaborationRunConstraints} from '../../protocols/ai-collaboration-scheduling.ts';
+import { assertTaskAcceptance } from './engine/acceptance.ts';
+import { recordWorkflowArtifact } from './engine/artifact-directory.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { recordExecutionStep } from './execution-progress.ts';
+import { readAISkillCatalog } from './skills-runtime.ts';
 const telemetry='ai.collaboration.telemetry@1',changed='ai.collaboration.changed@1';
 const patch=(key:string,value:unknown):PatchOperation=>({op:'set',domain:'document',namespace:NS,key,value});
 const keyInput=(v:unknown):v is CollaborationTaskKey=>isRecord(v)&&collaborationId(v.runId)&&collaborationId(v.cardId)&&collaborationId(v.attempt);
@@ -62,7 +61,7 @@ export function registerCollaborationExecution(context:PluginContext,options:{cu
  const runById=(id:string)=>{const run=get<CollaborationRun>('run:'+id);if(!run||run.version!==1)throw new Error('执行记录已不存在或版本不兼容');assertCollaborationExecution(run);return structuredClone(run);};
  const policyRecord=()=>{const p=get<{version:1;revision:number;policy:CollaborationExecutionPolicy}>('executionPolicy');if(p&&(p.version!==1||!isCollaborationPolicy(p.policy)||(!Number.isSafeInteger(p.revision)||p.revision<0)))throw new Error('执行预算版本不兼容，已保留原数据');return p??{version:1 as const,revision:0,policy:{...DEFAULT_COLLABORATION_POLICY}};};
  const readLedger=(runId:string)=>{const l=get<CollaborationLedger>('execution:'+runId);if(l&&(l.version!==1||!isCollaborationPolicy(l.policy)||![l.requests,l.usedTokens,l.reservedTokens,l.traceCount].every(v=>Number.isSafeInteger(v)&&v>=0)||!Array.isArray(l.pending)||l.runId!==runId||l.pending.length>2000||l.pending.some(id=>!collaborationId(id))||new Set(l.pending).size!==l.pending.length))throw new Error('执行账本版本或计数无效，已停止后续请求');return l&&structuredClone(l);};
- const ensure=(run:CollaborationRun):CollaborationLedger=>readLedger(run.id)??{version:1,runId:run.id,policy:run.definition?.policy??policyRecord().policy,requests:0,usedTokens:0,reservedTokens:0,pending:[],traceCount:0,...!run.definition?{legacy:true}:{}};
+ const ensure=(run:CollaborationRun):CollaborationLedger=>readLedger(run.id)??{version:1,runId:run.id,policy:run.definition?.policy??policyRecord().policy,requests:0,usedTokens:0,reservedTokens:0,pending:[],traceCount:0};
  const event=(l:CollaborationLedger,e:Omit<CollaborationTraceEvent,'version'|'sequence'|'at'>,unique?:string):PatchOperation[]=>{const seen=unique&&`seen:${l.runId}:${unique}`;if(seen&&get(seen))return [];return [patch(`trace:${l.runId}:${++l.traceCount}`,{version:1,sequence:l.traceCount,at:Date.now(),...Object.fromEntries(Object.entries(e).filter(([,value])=>value!==undefined))}),...seen?[patch(seen,true)]:[]];};
  const metadata=(label:string,patches:PatchOperation[],result?:unknown,signal=telemetry):CommandOutcome=>({result,transaction:{label,history:false,patches,events:[{type:signal,payload:{}}]}});
  const withLedger=(label:string,l:CollaborationLedger,patches:PatchOperation[],result?:unknown,signal=telemetry)=>metadata(label,[...patches,patch('execution:'+l.runId,l)],result,signal);
@@ -113,7 +112,7 @@ export function registerCollaborationExecution(context:PluginContext,options:{cu
  };
  context.commands.register({type:'ai.collaboration.request.settle@1',validate:settlementInput,handle:settle});
  context.commands.register({type:'ai.collaboration.request.settle@2',validate:(v):v is CollaborationBoundSettlement=>settlementInput(v)&&isRecord(v)&&v.version===2&&['cardId','attempt','leaseId'].every(k=>collaborationId(v[k]))&&isRecord(v.identity)&&v.identity.version===1&&Number.isSafeInteger(v.identity.epoch)&&Number(v.identity.epoch)>=0,handle:async input=>{
-   const current=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+   const current=await context.queries.ask('system.document.revision');
    if(current.identity?.version!==1||current.identity.epoch!==input.identity.epoch)return {};
    const receipt=get<CollaborationRequestReceipt>('request:'+input.requestId);
    if(!receipt||['runId','cardId','attempt','leaseId'].some(k=>receipt[k as keyof CollaborationRequestReceipt]!==input[k as keyof CollaborationBoundSettlement]))throw new Error('请求用量回执的运行、卡片、尝试或租约不匹配');
@@ -138,7 +137,7 @@ export function registerCollaborationExecution(context:PluginContext,options:{cu
    for(const id of [...l.pending]){const receipt=get<CollaborationRequestReceipt>('request:'+id);if(!receipt||receipt.status!=='reserved')continue;const task=run.tasks[receipt.cardId];if(run.state==='running'&&task?.status==='running'&&task.attempt===receipt.attempt)continue;l.pending=l.pending.filter(x=>x!==id);l.reservedTokens-=receipt.reserved;l.usedTokens+=receipt.reserved;patches.push(patch('request:'+id,{...receipt,status:'unknown',tokens:receipt.reserved,estimated:true}),...event(l,{kind:'request-unknown',cardId:receipt.cardId,attempt:receipt.attempt,requestId:id,message:'执行中断，用量未知；保留预留预算，不自动重放'}));}
    return patches.length?withLedger('更新流程运行记录',l,patches):{};
  }});
- context.queries.register({type:'ai.collaboration.policy@1',handle:async():Promise<CollaborationPolicyView>=>{const p=policyRecord(),run=options.current(),configured=options.graph().concurrency,capacity=await context.capabilities.request<import('../../protocols/network.ts').ExecutionCapacity>('execution.capacity@1').catch(()=>undefined);return {...p,runId:run?.id,runState:run?.state,paused:run?.paused,ledger:run&&readLedger(run.id),...capacity?{capacity:{...capacity,configured,effective:Math.min(configured,capacity.taskSlots,capacity.generationSlots)}}:{}};}});
+ context.queries.register({type:'ai.collaboration.policy@1',handle:async():Promise<CollaborationPolicyView>=>{const p=policyRecord(),run=options.current(),configured=options.graph().concurrency,capacity=await context.capabilities.request('execution.capacity@1').catch(()=>undefined);return {...p,runId:run?.id,runState:run?.state,paused:run?.paused,ledger:run&&readLedger(run.id),...capacity?{capacity:{...capacity,configured,effective:Math.min(configured,capacity.taskSlots,capacity.generationSlots)}}:{}};}});
  context.commands.register({type:'ai.collaboration.policy@1',validate:(v):v is {version:1;expectedRevision:number;policy:CollaborationExecutionPolicy;runId?:string}=>isRecord(v)&&v.version===1&&Number.isSafeInteger(v.expectedRevision)&&isCollaborationPolicy(v.policy)&&(v.runId===undefined||collaborationId(v.runId)),handle:input=>{
    const before=policyRecord();if(before.revision!==input.expectedRevision)throw new Error('预算设置已变化，请重新读取');const patches=[patch('executionPolicy',{version:1,revision:before.revision+1,policy:input.policy})];
    if(input.runId){const run=runById(input.runId);if(options.current()?.id!==run.id||(run.state!=='running'||!run.paused))throw new Error('先暂停当前流程再修改运行预算');const l=ensure(run);l.policy=input.policy;patches.push(...event(l,{kind:'policy-changed',message:'用户更新执行预算；已发生用量保留'}),patch('execution:'+run.id,l));}
@@ -161,13 +160,13 @@ export function registerCollaborationExecution(context:PluginContext,options:{cu
 /** All generation, review and correction calls share the same persistent run ledger. */
 export class AssistantUnsentAttemptError extends Error {constructor(cause:unknown){super(cause instanceof Error?cause.message:'暂停期间未发送请求',{cause});}}
 export function collaborationGenerateWithBudget(context:PluginContext,key:CollaborationTaskKey,leaseId:string,dispatch:PluginContext['commands']['dispatch'],signal:AbortSignal,verify?:()=>Promise<void>){let previousSend=false,providerRetries=0;const send=async(request:AIGenerateRequest):Promise<AIGenerateResult>=>{
- signal.throwIfAborted();await verify?.();const identity=(await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity;
+ signal.throwIfAborted();await verify?.();const identity=(await context.queries.ask('system.document.revision')).identity;
  if(identity?.version!==1)throw new Error('缺少书籍执行身份，未调用模型');
  const requestId=createId('collaboration-request'),inputTokens=agentInputBudget(request);
- const admission=await dispatch('ai.collaboration.request.admit@1',{...key,leaseId,requestId,inputTokens,outputTokens:request.maxOutputTokens,purpose:request.usageContext?.purpose??'answer'});if(!admission.admitted){const view=await context.queries.ask<CollaborationPolicyView>('ai.collaboration.policy@1');const error=new AssistantFault(view.ledger?.hold==='budget'?'flow-budget-exhausted':view.ledger?.hold==='stale'?'request-sources-stale':'request-admission-paused',admission.reason??'流程预算未允许本次请求',view.ledger?.hold==='budget'?'budget':view.ledger?.hold==='stale'?'stale-evidence':'unavailable','stop');if(!previousSend&&view.runId===key.runId&&view.runState==='running'&&view.paused&&view.ledger?.hold!=='budget'&&view.ledger?.hold!=='stale')throw new AssistantUnsentAttemptError(error);throw error;}
+ const admission=await dispatch('ai.collaboration.request.admit@1',{...key,leaseId,requestId,inputTokens,outputTokens:request.maxOutputTokens,purpose:request.usageContext?.purpose??'answer'});if(!admission.admitted){const view=await context.queries.ask('ai.collaboration.policy@1');const error=new AssistantFault(view.ledger?.hold==='budget'?'flow-budget-exhausted':view.ledger?.hold==='stale'?'request-sources-stale':'request-admission-paused',admission.reason??'流程预算未允许本次请求',view.ledger?.hold==='budget'?'budget':view.ledger?.hold==='stale'?'stale-evidence':'unavailable','stop');if(!previousSend&&view.runId===key.runId&&view.runState==='running'&&view.paused&&view.ledger?.hold!=='budget'&&view.ledger?.hold!=='stale')throw new AssistantUnsentAttemptError(error);throw error;}
  let sent=false;
  const settle=async(values:Omit<CollaborationRequestSettlement,'runId'|'requestId'>)=>{const input:CollaborationBoundSettlement={version:2,...key,leaseId,requestId,identity,...values};if(signal.aborted){context.commands.defer('ai.collaboration.request.settle@2',input);return;}await dispatch('ai.collaboration.request.settle@2',input);};
- try{signal.throwIfAborted();await context.capabilities.request('persistence.barrier@1',undefined,signal);await verify?.();signal.throwIfAborted();sent=true;const result=await context.capabilities.request<AIGenerateResult>('ai.generate@1',{...request,inspection:{sessionId:request.usageContext?.sessionId??'',userTurn:0,workflow:{version:1,...key,requestId}},transportPolicy:{version:1,maxAttempts:1},dispatchGuard:{version:1,beforeSend:async()=>{signal.throwIfAborted();await request.dispatchGuard?.beforeSend();await verify?.();const current=await context.queries.ask<import("../../protocols/ai-collaboration.ts").CollaborationState>("ai.collaboration.state@1");const run=current.run,task=run?.tasks[key.cardId];if(!run||run.id!==key.runId||run.state!=="running"||run.paused||!task||task.attempt!==key.attempt||task.status!=="running"||task.stale)throw new Error("排队期间执行已暂停、过期或取消，未发送请求");const invalid=await changedCollaborationTasks(context,run);if(invalid.size)throw new Error("排队期间输入或成果已变化，未发送请求");await assertCollaborationBindings(context,current.graph,run);}}},signal);const usage=result.usage,valid=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0,estimated=!valid(usage?.inputTokens)||!valid(usage?.outputTokens)||usage?.inputEstimated||usage?.outputEstimated;const tokens=(valid(usage?.inputTokens)?usage.inputTokens:inputTokens)+(valid(usage?.outputTokens)?usage.outputTokens:estimateAITokens(result.text+JSON.stringify(result.toolCalls??[])));
+ try{signal.throwIfAborted();await context.capabilities.request('persistence.barrier@1',undefined,signal);await verify?.();signal.throwIfAborted();sent=true;const result=await context.capabilities.request('ai.generate@1',{...request,inspection:{sessionId:request.usageContext?.sessionId??'',userTurn:0,workflow:{version:1,...key,requestId}},transportPolicy:{version:1,maxAttempts:1},dispatchGuard:{version:1,beforeSend:async()=>{signal.throwIfAborted();await request.dispatchGuard?.beforeSend();await verify?.();const current=await context.queries.ask("ai.collaboration.state@1");const run=current.run,task=run?.tasks[key.cardId];if(!run||run.id!==key.runId||run.state!=="running"||run.paused||!task||task.attempt!==key.attempt||task.status!=="running"||task.stale)throw new Error("排队期间执行已暂停、过期或取消，未发送请求");const invalid=await changedCollaborationTasks(context,run);if(invalid.size)throw new Error("排队期间输入或成果已变化，未发送请求");await assertCollaborationBindings(context,current.graph,run);}}},signal);const usage=result.usage,valid=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0,estimated=!valid(usage?.inputTokens)||!valid(usage?.outputTokens)||usage?.inputEstimated||usage?.outputEstimated;const tokens=(valid(usage?.inputTokens)?usage.inputTokens:inputTokens)+(valid(usage?.outputTokens)?usage.outputTokens:estimateAITokens(result.text+JSON.stringify(result.toolCalls??[])));
    previousSend=true;await settle({tokens,estimated:!!estimated,provider:result.provider,model:result.model});await verify?.();return result;
  }catch(error){const notSent=networkRequestWasNotSent(error);await settle(sent&&!notSent?{}:{tokens:0,estimated:false}).catch(()=>undefined);if(notSent&&!previousSend)throw new AssistantUnsentAttemptError(error);if(sent&&!notSent)previousSend=true;throw error;}
 };return async(request:AIGenerateRequest)=>{
@@ -175,7 +174,7 @@ export function collaborationGenerateWithBudget(context:PluginContext,key:Collab
     signal.throwIfAborted();let fault:AssistantFault|undefined;
     for(let depth=0,cause=error;depth<4&&cause instanceof Error;depth++,cause=cause.cause)if(cause instanceof AssistantFault){fault=cause;break;}
     if(!fault||!/^provider-http-(?:502|503|504)$/u.test(fault.failure.code)||fault.failure.category!=='transient')throw error;
-    const view=await context.queries.ask<CollaborationPolicyView>('ai.collaboration.policy@1');
+    const view=await context.queries.ask('ai.collaboration.policy@1');
     if(view.runId!==key.runId||view.runState!=='running'||view.paused||providerRetries>=Math.min(2,view.ledger?.policy.maxRetries??view.policy.maxRetries))throw error;
     providerRetries++;await abortableDelay(4000*2**(providerRetries-1),signal);await verify?.();
     const retry={...request,...request.usageContext?{usageContext:{...request.usageContext,purpose:'retry' as const}}:{}};inheritAgentInputBudget(request,retry);request=retry;

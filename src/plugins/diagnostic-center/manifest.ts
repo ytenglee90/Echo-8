@@ -1,5 +1,5 @@
+import { OPERATION_LOG_CHANGED,OPERATION_LOG_QUERY_V2 } from '../../protocols/operation-log.ts';
 import { defineManifest } from '../manifest.ts';
-import { OPERATION_LOG_CHANGED, OPERATION_LOG_QUERY_V2 } from '../../protocols/operation-log.ts';
 
 export const DIAGNOSTIC_CENTER_NAMESPACE = 'diagnosticCenter';
 

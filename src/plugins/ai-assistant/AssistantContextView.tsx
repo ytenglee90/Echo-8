@@ -1,14 +1,14 @@
 'use client';
-import {useEffect,useState} from 'react';
-import type {ViewClient} from '../../core/contracts.ts';
-import type {AssistantContextView as ContextView,AssistantContextCategory,AssistantContextItem} from '../../protocols/assistant-context.ts';
+import { useEffect,useState } from 'react';
+import type { ViewClient } from '../../core/contracts.ts';
+import type { AssistantContextCategory,AssistantContextItem,AssistantContextView as ContextView } from '../../protocols/assistant-context.ts';
 
 const categories:Record<AssistantContextCategory,string>={task:'当前任务',rules:'必读规则',flow:'上游成果',reference:'参考资料',memory:'授权记忆',protocol:'工具与封装'};
 const statuses:Record<AssistantContextItem['status'],string>={included:'完整采用',excerpt:'采用节选',omitted:'未采用',lazy:'按需附件',checked:'应用已校验',missing:'缺少资料',waiting:'等待上游',blocked:'未通过检查'};
 const tokens=(n:number)=>n.toLocaleString('zh-CN');
 export function AssistantContextView({client,cardId,initialOpen=false}:{client:ViewClient;cardId:string;initialOpen?:boolean}){
   const [view,setView]=useState<ContextView>(),[error,setError]=useState(''),[offset,setOffset]=useState(0),[mode,setMode]=useState<'preview'|'actual'>('preview'),[open,setOpen]=useState(initialOpen);
-  useEffect(()=>{let alive=true,sequence=0;const refresh=()=>{const id=++sequence;void client.ask<ContextView>('ai.context.state@1',{cardId,offset}).then(next=>{if(alive&&id===sequence){setView(next);if(next.preparing||next.error){setOpen(true);setMode('preview');}}}).catch(error=>{if(alive)setError(String(error));});};refresh();const stops=['ai.context.changed@1','ai.collaboration.telemetry@1','ai.collaboration.changed@1'].map(type=>client.subscribeSignal(type,refresh));return()=>{alive=false;stops.forEach(stop=>stop());};},[client,cardId,offset]);
+  useEffect(()=>{let alive=true,sequence=0;const refresh=()=>{const id=++sequence;void client.ask('ai.context.state@1',{cardId,offset}).then(next=>{if(alive&&id===sequence){setView(next);if(next.preparing||next.error){setOpen(true);setMode('preview');}}}).catch(error=>{if(alive)setError(String(error));});};refresh();const stops=['ai.context.changed@1','ai.collaboration.telemetry@1','ai.collaboration.changed@1'].map(type=>client.subscribeSignal(type,refresh));return()=>{alive=false;stops.forEach(stop=>stop());};},[client,cardId,offset]);
   const report=mode==='actual'?view?.actual:view?.preview;
   const preview=()=>{setError('');setMode('preview');setOffset(0);void client.dispatch('ai.context.preview@1',{version:1,cardId}).catch(error=>{if(!/abort|cancel|取消/iu.test(String(error)))setError(String(error instanceof Error?error.message:error));});};
   return <details className="ai-context-section" open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary>运行前检查</summary><section className="ai-context-inspector" aria-label="上下文装配与试运行">

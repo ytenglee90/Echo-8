@@ -1,19 +1,19 @@
 'use client';
 
 import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type RefObject,
-  type WheelEvent,
+useCallback,
+useEffect,
+useRef,
+useState,
+type KeyboardEvent,
+type PointerEvent,
+type RefObject,
+type WheelEvent,
 } from 'react';
 import {
-  resolveAIChatScrollMetrics,
-  resolveAIChatScrollTopFromThumb,
-  type AIChatScrollMetrics,
+resolveAIChatScrollMetrics,
+resolveAIChatScrollTopFromThumb,
+type AIChatScrollMetrics,
 } from './chat-scroll.ts';
 
 const EMPTY_METRICS: AIChatScrollMetrics = {

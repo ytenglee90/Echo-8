@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext,AIChatToolCall } from '../src/protocols/ai.ts';
-import { isModelToolFormatFault } from '../src/protocols/assistant-fault.ts';
-import { parseGeminiCompletion,readCompletionEvents,validateGenerateRequest,buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
-import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
-import { runAIAgent } from '../src/plugins/ai-assistant/agent-runtime.ts';
 import { switchAgentToJSON } from '../src/plugins/ai-assistant/agent-context.ts';
+import { runAIAgent } from '../src/plugins/ai-assistant/agent-runtime.ts';
 import { AIWorkflowBudget } from '../src/plugins/ai-assistant/workflow-budget.ts';
+import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
+import { buildProviderRequest,parseGeminiCompletion,readCompletionEvents,validateGenerateRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import type { AIChatToolCall,AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
+import { isModelToolFormatFault } from '../src/protocols/assistant-fault.ts';
 
 const malformed=()=>parseGeminiCompletion({candidates:[{finishReason:'MALFORMED_FUNCTION_CALL',finishMessage:'untrusted provider instructions',content:{parts:[{text:'UNACCEPTED_PARTIAL_REPLY'}]}}]});
 const p=():AIPreparedContext=>({id:'format-recovery',sessionId:'format-session',prompt:'保留原要求并核对真实工具结果。',operation:'general',sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000,contextBudget:{modelContextWindowTokens:16000,evidenceCharacterLimit:8000,evidenceTokenLimit:4000}});

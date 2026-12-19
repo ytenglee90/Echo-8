@@ -1,19 +1,17 @@
-import type {DocumentRevisionSnapshot} from '../../../protocols/files.ts';
-import {createId,isRecord,type PluginContext,type TaskHandle} from '../../../core/contracts.ts';
-import {AI_COLLABORATION_NAMESPACE as NS,assertCollaborationGraph,collaborationId,type CollaborationGraph,type CollaborationRun,type CollaborationSource,type CollaborationTaskKey} from '../../../protocols/ai-collaboration.ts';
-import {assertCollaborationExecutionOrder} from '../../../protocols/ai-collaboration-scheduling.ts';
-import {loopBlocksDependency} from '../../../protocols/ai-collaboration-loop.ts';
-import {isAssistantContextReport,type AssistantContextReport,type AssistantContextPage,type AssistantContextView} from '../../../protocols/assistant-context.ts';
-import type {GroupRecord} from '../../../protocols/groups.ts';
-import type {AIProviderCatalog} from '../../../protocols/ai.ts';
-import {readAISkillCatalog} from '../skills-runtime.ts';
-import {assertCollaborationBindings,changedCollaborationTasks} from '../collaboration-integrity.ts';
-import {assertCollaborationSources} from '../collaboration-sources.ts';
-import {initializeCollaborationLoops,resolveCollaborationLoopLimits} from '../collaboration-loops.ts';
-import {assertAssistantAccessCurrent} from '../assistant-access.ts';
-import {assembleAssistantContext,emptyContextReport,finishContextReport} from './context-assembly.ts';
-import {contextGraphSignature,resolveAssistantContextInputs} from './context-inputs.ts';
-import {assertAssistantOutputOrder} from './output-conflicts.ts';
+import { createId,isRecord,type PluginContext,type TaskHandle } from '../../../core/contracts.ts';
+import { loopBlocksDependency } from '../../../protocols/ai-collaboration-loop.ts';
+import { assertCollaborationExecutionOrder } from '../../../protocols/ai-collaboration-scheduling.ts';
+import { AI_COLLABORATION_NAMESPACE as NS,assertCollaborationGraph,collaborationId,type CollaborationGraph,type CollaborationRun,type CollaborationSource,type CollaborationTaskKey } from '../../../protocols/ai-collaboration.ts';
+import { isAssistantContextReport,type AssistantContextPage,type AssistantContextReport,type AssistantContextView } from '../../../protocols/assistant-context.ts';
+import type { DocumentRevisionSnapshot } from '../../../protocols/files.ts';
+import { assertAssistantAccessCurrent } from '../assistant-access.ts';
+import { assertCollaborationBindings,changedCollaborationTasks } from '../collaboration-integrity.ts';
+import { initializeCollaborationLoops,resolveCollaborationLoopLimits } from '../collaboration-loops.ts';
+import { assertCollaborationSources } from '../collaboration-sources.ts';
+import { readAISkillCatalog } from '../skills-runtime.ts';
+import { assembleAssistantContext,emptyContextReport,finishContextReport } from './context-assembly.ts';
+import { contextGraphSignature,resolveAssistantContextInputs } from './context-inputs.ts';
+import { assertAssistantOutputOrder } from './output-conflicts.ts';
 
 const CHANGED='ai.context.changed@1',PAGE=20;
 interface Preview {report:AssistantContextReport;signature:string;sources:CollaborationSource[];groups:Array<{id:string;revision:number;memberIds:string[]}>;access?:()=>void;stale?:boolean;id:string}
@@ -32,7 +30,7 @@ export function registerAssistantContextRuntime(context:PluginContext,options:{g
     await check('graph',()=>{assertCollaborationGraph(graph);assertCollaborationExecutionOrder(graph);});
     await check('bindings',()=>assertCollaborationBindings(context,graph,current));
     await check('output-conflict',async()=>{
-      const groups=graph.cards.some(c=>c.objectBindings?.outputGroupId)?await context.capabilities.request<GroupRecord[]>('groups.list@1',undefined,signal):[];
+      const groups=graph.cards.some(c=>c.objectBindings?.outputGroupId)?await context.capabilities.request('groups.list@1',undefined,signal):[];
       assertAssistantOutputOrder(graph,graph.cards.map(c=>({cardId:c.id,outputIds:[...new Set([...c.outputNodeIds??[],...groups.find(g=>g.id===c.objectBindings?.outputGroupId)?.memberIds??[]])]})));
     });
     if(card.loopEnabled&&!card.loop)fallback.issues.push({code:'loop-missing',severity:'error',message:'循环线尚未连接，请选择循环起点或关闭循环执行'});
@@ -50,21 +48,21 @@ export function registerAssistantContextRuntime(context:PluginContext,options:{g
     finishContextReport(report);signal.throwIfAborted();return {id,report,signature,sources,groups,access};
   };
   const start=(cardId:string)=>{
-    cancel();const id=createId('context-preview'),identity=context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+    cancel();const id=createId('context-preview'),identity=context.queries.ask('system.document.revision');
     const handle=context.tasks.schedule<Preview>({category:'ai-context-preview',label:'助手卡上下文试运行',priority:10,timeoutMs:30000,maxRetries:0,run:signal=>build(cardId,id,signal)});
     job={id,cardId,identity,handle};void handle.result.catch(()=>{if(job?.id===id){job=undefined;emit();}});emit();return handle.result;
   };
   context.commands.register({type:'ai.context.preview@1',validate:(v):v is {version:1;cardId:string}=>isRecord(v)&&v.version===1&&collaborationId(v.cardId)&&Object.keys(v).every(k=>['version','cardId'].includes(k)),prepare:{version:1,run:input=>start((input as {cardId:string}).cardId)},handle:async(_input,_envelope,value)=>{
     const ready=value as Preview;if(job?.id!==ready.id)throw new Error('上下文试运行已取消或失效');
     try{
-      const initial=(await job.identity).identity,current=(await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity;
+      const initial=(await job.identity).identity,current=(await context.queries.ask('system.document.revision')).identity;
       if(!initial||!current||initial.version!==1||current.version!==1||initial.epoch!==current.epoch)throw new Error('预检期间书籍已替换，结果已失效');
       if(contextGraphSignature(options.graph())!==ready.signature||ready.report.items.some(i=>i.status==='waiting'&&released(i.id,ready.report.cardId)))ready.stale=true;
       try{
         ready.access?.();await assertCollaborationSources(context,ready.sources);const catalog=await readAISkillCatalog(context);
         if(ready.report.skills.some(s=>!catalog.some(c=>c.id===s.id&&c.revision===s.revision)))ready.stale=true;
-        if(ready.groups.length){const groups=await context.capabilities.request<GroupRecord[]>('groups.list@1');if(ready.groups.some(g=>{const now=groups.find(n=>n.id===g.id);return !now||now.revision!==g.revision||JSON.stringify(now.memberIds)!==JSON.stringify(g.memberIds);}))ready.stale=true;}
-        if(ready.report.model){const catalog=await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1');const current=catalog.options.find(p=>p.id===ready.report.model!.id);if(!current||current.model!==ready.report.model.model||current.contextWindowTokens!==ready.report.model.configuredWindowTokens)ready.stale=true;}
+        if(ready.groups.length){const groups=await context.capabilities.request('groups.list@1');if(ready.groups.some(g=>{const now=groups.find(n=>n.id===g.id);return !now||now.revision!==g.revision||JSON.stringify(now.memberIds)!==JSON.stringify(g.memberIds);}))ready.stale=true;}
+        if(ready.report.model){const catalog=await context.capabilities.request('ai.provider.catalog@1');const current=catalog.options.find(p=>p.id===ready.report.model!.id);if(!current||current.model!==ready.report.model.model||current.contextWindowTokens!==ready.report.model.configuredWindowTokens)ready.stale=true;}
       }catch{ready.stale=true;}
       previews.delete(ready.report.cardId);previews.set(ready.report.cardId,{...ready,access:undefined});while(previews.size>10)previews.delete(previews.keys().next().value!);
       return {};

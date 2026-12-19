@@ -1,4 +1,5 @@
-import { CloudConfigurationError } from './env.ts';
+import { readJsonBody } from '../../../cloud/data-worker/json-body.js';
+import { CloudConfigurationError } from './configuration-error.ts';
 
 export const SESSION_COOKIE = '__Host-echo8_session';
 export const OAUTH_STATE_COOKIE = '__Host-echo8_oauth_state';
@@ -46,13 +47,10 @@ export function expiredCookie(name: string): string {
 }
 
 export async function readBody<T extends Record<string, unknown>>(request: Request): Promise<T> {
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (length > 1024 * 1024) throw new HttpError(413, '请求过大');
   try {
-    const value = await request.json();
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
-    return value as T;
-  } catch {
+    return await readJsonBody(request, 1024 * 1024) as T;
+  } catch (error) {
+    if (error instanceof Error && 'status' in error && error.status === 413) throw new HttpError(413, '请求过大');
     throw new HttpError(400, '请求结构无效');
   }
 }

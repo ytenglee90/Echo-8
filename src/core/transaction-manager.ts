@@ -1,8 +1,7 @@
-import { createId, type DomainSnapshot, type MessageEnvelope, type PatchOperation, type TransactionProposal } from './contracts.ts';
 import type { TransactionCommitRecord } from '../protocols/state.ts';
-import { HistoryService, type HistoryEntry, type HistorySnapshot, validateHistorySnapshot } from './history.ts';
+import { createId,type DomainSnapshot,type MessageEnvelope,type PatchOperation,type TransactionProposal } from './contracts.ts';
+import { HistoryService,validateHistorySnapshot,type HistoryEntry,type HistorySnapshot } from './history.ts';
 import { StateStore } from './store.ts';
-import { RetiredDataRegistry } from './retired-data-registry.ts';
 
 export type { TransactionCommitRecord } from '../protocols/state.ts';
 
@@ -15,7 +14,6 @@ export class TransactionManager {
   private readonly store: StateStore;
   private readonly history: HistoryService;
   private readonly writeToken: symbol;
-  private readonly retiredData: RetiredDataRegistry;
   private publishEvent: EventPublisher = async () => undefined;
   private persist: PersistenceSink = () => undefined;
   private resolveNamespaceOwner: NamespaceOwnerResolver = () => undefined;
@@ -23,17 +21,16 @@ export class TransactionManager {
   private active = false;
   private documentEpoch = 0;
   private authorizePatch: (patch: PatchOperation, owner: string) => boolean = () => false;
+  private documentReplacementGuard?: () => Promise<void>;
 
   constructor(
     store: StateStore,
     history: HistoryService,
     writeToken: symbol,
-    retiredData = new RetiredDataRegistry([]),
   ) {
     this.store = store;
     this.history = history;
     this.writeToken = writeToken;
-    this.retiredData = retiredData;
   }
 
   setEventPublisher(publisher: EventPublisher): void {
@@ -57,6 +54,8 @@ export class TransactionManager {
   setPatchAuthorizer(authorizer: (patch: PatchOperation, owner: string) => boolean): void {
     this.authorizePatch = authorizer;
   }
+
+  setDocumentReplacementGuard(guard: () => Promise<void>): void { this.documentReplacementGuard = guard; }
 
   async commit(
     proposal: TransactionProposal,
@@ -162,14 +161,20 @@ export class TransactionManager {
     origin: 'file' | 'cloud' | 'new' | 'recovery' | 'external' = 'external',
   ): Promise<string> {
     if (this.active) throw new Error('Document replacement collided with an active transaction');
+    if (this.documentReplacementGuard) {
+      const revision = this.store.getDomainRevision('document');
+      const epoch = this.documentEpoch;
+      await this.documentReplacementGuard();
+      if (this.active || revision !== this.store.getDomainRevision('document') || epoch !== this.documentEpoch) {
+        throw new Error('Document changed while checking replacement guards');
+      }
+    }
     validateHistorySnapshot(history);
-    const cleanDocument = this.retiredData.scrubDocument(document).value;
-    const cleanHistory = this.retiredData.scrubHistory(history).value;
     const id = createId('document-open');
     this.active = true;
     try {
-      this.store.replaceDocument(cleanDocument, this.writeToken, () => this.history.atomic(() => {
-        this.history.import(cleanHistory);
+      this.store.replaceDocument(document, this.writeToken, () => this.history.atomic(() => {
+        this.history.import(history);
         this.persist({
         id,
         label: '打开书籍',

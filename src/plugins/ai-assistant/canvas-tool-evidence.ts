@@ -1,6 +1,6 @@
-import type { AIGenerateRequest, AIPreparedContext } from '../../protocols/ai.ts';
-import type { CanvasAgentQueryResultV2, CanvasAgentReadResult } from '../../protocols/canvas-agent.ts';
-import { agentDirectory, DIRECTORY_FIELDS, projectCanvasObjects, readCanvasDirectory, type CanvasRequestScope } from './canvas-request-scope.ts';
+import type { AIGenerateRequest,AIPreparedContext } from '../../protocols/ai.ts';
+import type { CanvasAgentQueryResultV2,CanvasAgentReadResult } from '../../protocols/canvas-agent.ts';
+import { agentDirectory,DIRECTORY_FIELDS,projectCanvasObjects,readCanvasDirectory,type CanvasRequestScope } from './canvas-request-scope.ts';
 
 type Reference = { source: number } | { previousCall: string };
 type SentRange = { id: string; revision: number; start: number; text: string; reference: Reference };

@@ -1,28 +1,20 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
-import { createId, type ViewClient } from '../../core/contracts.ts';
+import { memo,useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type PointerEvent } from 'react';
+import { createId,type ViewClient } from '../../core/contracts.ts';
 import type { AppearancePreview } from '../../protocols/appearance.ts';
-import type {
-  CameraState,
-  CanvasAppearanceSnapshot,
-  CanvasPanRequest,
-  CanvasViewportSize,
-  CanvasOverviewEntity,
-  CanvasOverviewEntityV2,
-} from '../../protocols/canvas.ts';
+import type { CameraState,CanvasOverviewEntity,CanvasOverviewEntityV2,CanvasPanRequest,CanvasViewportSize } from '../../protocols/canvas.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import type { MinimapState } from '../../protocols/minimap.ts';
-import { viewportCenterInWorld, worldViewport } from '../../protocols/viewport.ts';
-import { IconButton } from '../../ui/Icon.tsx';
-import { parseColor, relativeLuminance } from '../../ui/color-math.ts';
-import { useCommandAvailability, useCommandTooltip, useContentCatalog } from '../../ui/runtime-hooks.ts';
-import { MAP_HEIGHT, MAP_WIDTH, mapPoint, mapProjection, type MapProjection } from './geometry.ts';
+import { viewportCenterInWorld,worldViewport } from '../../protocols/viewport.ts';
 import { readCanvasOverview } from '../../services/canvas-overview.ts';
+import { IconButton } from '../../ui/Icon.tsx';
+import { parseColor,relativeLuminance } from '../../ui/color-math.ts';
+import { useCommandAvailability,useCommandTooltip,useContentCatalog } from '../../ui/runtime-hooks.ts';
+import { MAP_HEIGHT,MAP_WIDTH,mapPoint,mapProjection,type MapProjection } from './geometry.ts';
 
 function useOpen(client: ViewClient) {
   useSyncExternalStore(client.subscribeState, client.getWorkspaceVersion, () => 0);
-  try { return client.requestSync<MinimapState>('minimap.state@1').open; }
+  try { return client.requestSync('minimap.state@1').open; }
   catch { return false; }
 }
 
@@ -61,9 +53,9 @@ function MapView({ client }: { client: ViewClient }) {
   }, [client, summaries, capabilities, overviewRevision]);
   const groups = useMemo(() => overview.filter(entity => entity.kind === 'group'), [overview]);
   const assistants = useMemo(() => overview.filter(entity => entity.kind === 'assistant'), [overview]);
-  const [camera, setCamera] = useState<CameraState>(() => client.requestSync<CameraState>('canvas.camera@1'));
+  const [camera, setCamera] = useState<CameraState>(() => client.requestSync('canvas.camera@1'));
   const [size, setSize] = useState<CanvasViewportSize>(() => {
-    try { return client.requestSync<CanvasViewportSize>('canvas.viewport@1'); }
+    try { return client.requestSync('canvas.viewport@1'); }
     catch { return { width: 0, height: 0 }; }
   });
   const [background, setBackground] = useState('#efefec');
@@ -99,7 +91,7 @@ function MapView({ client }: { client: ViewClient }) {
   useEffect(() => client.subscribeSignal<CanvasViewportSize>('canvas.viewport.preview', (message) => setSize(message.payload)), [client]);
   useEffect(() => {
     let current = true;
-    const refresh = () => void client.request<CanvasAppearanceSnapshot>('canvas.appearance@1')
+    const refresh = () => void client.request('canvas.appearance@1')
       .then((next) => { if (current) setBackground(next.color); }).catch(() => undefined);
     refresh();
     const unsubscribe = client.subscribeSignal('canvas.appearance.invalidated', refresh);

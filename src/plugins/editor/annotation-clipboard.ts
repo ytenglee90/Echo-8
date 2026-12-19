@@ -1,10 +1,10 @@
 import { isRecord } from '../../core/contracts.ts';
 import {
-  MAX_ANNOTATION_CLIPBOARD_BODY,
-  MAX_ANNOTATION_CLIPBOARD_ITEMS,
-  MAX_ANNOTATION_BODY_LENGTH,
-  type AnnotationClipboardItem,
-  type AnnotationRecord,
+MAX_ANNOTATION_BODY_LENGTH,
+MAX_ANNOTATION_CLIPBOARD_BODY,
+MAX_ANNOTATION_CLIPBOARD_ITEMS,
+type AnnotationClipboardItem,
+type AnnotationRecord,
 } from '../../protocols/annotations.ts';
 import { moveTextAnchor } from '../../services/text-anchor-movement.ts';
 

@@ -33,7 +33,7 @@ export class ResourceRegistry {
 
     return () => {
       resources.delete(record.id);
-      if (resources.size === 0) this.owners.delete(owner);
+      if (resources.size === 0 && this.owners.get(owner) === resources) this.owners.delete(owner);
     };
   }
 
@@ -55,8 +55,10 @@ export class ResourceRegistry {
   }
 
   async releaseOwner(owner: string): Promise<void> {
-    const resources = [...(this.owners.get(owner)?.values() ?? [])].reverse();
+    const owned = this.owners.get(owner);
+    const resources = [...(owned?.values() ?? [])].reverse();
     this.owners.delete(owner);
+    owned?.clear();
     const errors: unknown[] = [];
     for (const resource of resources) {
       try {

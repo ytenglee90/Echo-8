@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {buildProviderRequest} from '../src/plugins/ai-provider/provider-transport.ts';
-import {applyAIProviderPreset} from '../src/plugins/ai-provider/presets.ts';
-import type {AIProviderProfile} from '../src/plugins/ai-provider/types.ts';
+import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
+import { buildProviderRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import type { AIProviderProfile } from '../src/protocols/ai-provider-requests.ts';
+
 const wire=(model:string,reasoningMode:AIProviderProfile['reasoningMode'],tools=true)=>JSON.parse(String(buildProviderRequest({...applyAIProviderPreset('gemini')!,id:'fixture',model,reasoningMode},'fake-key',{messages:[{role:'user',content:'生成完整工具参数'}],maxOutputTokens:2048,temperature:0.2,...tools?{agentToolTransport:'json' as const}:{}},false).init.body));
 test('Gemini auto JSON tool rounds reserve output by using supported low thinking, while ordinary auto and explicit enabled keep their choices',()=>{
   assert.deepEqual(wire('gemini-3.5-flash-lite','auto').generationConfig.thinkingConfig,{thinkingLevel:'MINIMAL'});

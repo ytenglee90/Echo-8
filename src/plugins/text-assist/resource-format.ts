@@ -1,8 +1,8 @@
 import type {
-  TextAssistCorrectionRule,
-  TextAssistLanguageModel,
-  TextAssistResourceIssue,
-  TextAssistResourceRole,
+TextAssistCorrectionRule,
+TextAssistLanguageModel,
+TextAssistResourceIssue,
+TextAssistResourceRole,
 } from '../../protocols/text-assist.ts';
 
 export interface TextAssistResourceTexts {

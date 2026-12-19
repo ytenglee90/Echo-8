@@ -1,24 +1,23 @@
 'use client';
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from 'react';
+import { useEffect,useRef,useState,useSyncExternalStore,type RefObject } from 'react';
 import type { ViewClient } from '../core/contracts.ts';
 import type { AppearancePreview } from '../protocols/appearance.ts';
-import type {
-  CameraState,
-  CanvasAppearanceSnapshot,
-  CanvasEntityHoverPreview,
-  DragPreview,
-  LassoSignal,
-} from '../protocols/canvas.ts';
-import type { ContentSummary, NodePosition } from '../protocols/content.ts';
-import type { SelectionSnapshot } from '../protocols/selection.ts';
+import type { CameraState,CanvasEntityHoverPreview,CanvasWheelZoomRequest,DragPreview,LassoSignal } from '../protocols/canvas.ts';
+import type { ContentSummary,NodePosition } from '../protocols/content.ts';
 import { useContentCatalog } from './runtime-hooks.ts';
+import { useNonPassiveWheel } from './use-non-passive-wheel.ts';
+
+/** Overlay layers forward wheel input to the canvas through its public signal. */
+export function useCanvasLayerWheel<T extends HTMLElement | SVGElement>(client: ViewClient, target: RefObject<T | null>): void {
+  useNonPassiveWheel(target, event => {
+    event.preventDefault();
+    event.stopPropagation();
+    client.emit('canvas.wheel.requested', {
+      clientX: event.clientX, clientY: event.clientY, deltaY: event.deltaY,
+    } satisfies CanvasWheelZoomRequest);
+  });
+}
 
 interface CanvasLayerEnvironment<TElement extends Element> {
   capabilityVersion: number;
@@ -77,7 +76,7 @@ export function useCanvasLayerEnvironment<TElement extends Element>(
 
   useEffect(() => {
     let current = true;
-    void client.request<CameraState>('canvas.camera@1').then((next) => {
+    void client.request('canvas.camera@1').then((next) => {
       if (current) setCamera(next);
     }).catch(() => undefined);
     return () => {
@@ -87,7 +86,7 @@ export function useCanvasLayerEnvironment<TElement extends Element>(
 
   useEffect(() => {
     let current = true;
-    void client.request<CanvasAppearanceSnapshot>('canvas.appearance@1')
+    void client.request('canvas.appearance@1')
       .then((appearance) => current && setCommittedCanvasColor(appearance.color))
       .catch(() => current && setCommittedCanvasColor('#efefec'));
     return () => {
@@ -97,7 +96,7 @@ export function useCanvasLayerEnvironment<TElement extends Element>(
 
   useEffect(
     () => client.subscribeSignal('canvas.appearance.invalidated', () => {
-      void client.request<CanvasAppearanceSnapshot>('canvas.appearance@1')
+      void client.request('canvas.appearance@1')
         .then((appearance) => setCommittedCanvasColor(appearance.color))
         .catch(() => undefined);
     }),
@@ -116,7 +115,7 @@ export function useCanvasLayerEnvironment<TElement extends Element>(
 
   useEffect(() => {
     let current = true;
-    void client.request<SelectionSnapshot>('selection.read@1').then((selection) => {
+    void client.request('selection.read@1').then((selection) => {
       if (current) setSelectedIds(selection.ids);
     }).catch(() => undefined);
     return () => {
@@ -164,7 +163,7 @@ export function useCanvasLayerEnvironment<TElement extends Element>(
   useEffect(() => {
     if (!options.trackInteractionFocus) return;
     let current = true;
-    void client.ask<string[]>('editor.openPanes').then((ids) => {
+    void client.ask('editor.openPanes').then((ids) => {
       if (current) setEditingEntityIds(new Set(ids));
     }).catch(() => {
       if (current) setEditingEntityIds(new Set());

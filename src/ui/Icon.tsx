@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ButtonHTMLAttributes, type CSSProperties } from 'react';
+import { useId,type ButtonHTMLAttributes,type CSSProperties } from 'react';
 
 export type IconName =
   | 'add' | 'search' | 'palette' | 'sparkles' | 'file' | 'undo' | 'redo'
@@ -36,13 +36,9 @@ export function Icon({
           '--echo-8-width': `${width}px`,
           '--echo-8-height': `${size}px`,
           backgroundColor: 'currentColor',
-          WebkitMaskImage: 'url("/favicon.svg")',
           maskImage: 'url("/favicon.svg")',
-          WebkitMaskPosition: 'center',
           maskPosition: 'center',
-          WebkitMaskRepeat: 'no-repeat',
           maskRepeat: 'no-repeat',
-          WebkitMaskSize: 'contain',
           maskSize: 'contain',
         } as CSSProperties}
         data-icon={name}

@@ -1,4 +1,4 @@
-import type { RegisteredAction, RegisteredShortcut } from '../../core/contracts.ts';
+import type { RegisteredAction,RegisteredShortcut } from '../../core/contracts.ts';
 
 export interface OperationRow {
   key: string;

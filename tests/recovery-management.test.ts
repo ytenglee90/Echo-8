@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isRecoveryDeleteRequest, isRecoveryRetentionLimit } from '../src/protocols/recovery-management.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
+import { isRecoveryDeleteRequest,isRecoveryRetentionLimit } from '../src/protocols/recovery-management.ts';
 
 test('recovery management v1 rejects ambiguous or unbounded destructive requests', () => {
   assert.equal(isRecoveryDeleteRequest({ ids: ['recovery:1'] }), true);

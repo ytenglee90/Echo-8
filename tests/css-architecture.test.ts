@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir,readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -70,13 +70,13 @@ test('each stylesheet owner has no duplicate selector blocks', async () => {
 });
 
 test('shell, editor, feature and AI toolbar selectors stay with their owning stylesheets', async () => {
-  const shell = await readFile(path.join(stylesDirectory, 'shell.css'), 'utf8');
+  const shell = `${await readFile(path.join(stylesDirectory, 'shell-base.css'), 'utf8')}\n${await readFile(path.join(stylesDirectory, 'shell.css'), 'utf8')}`;
   const editor = `${await readFile(path.join(stylesDirectory, 'editor.css'), 'utf8')}\n${
     await readFile(path.join(stylesDirectory, 'editor-layout.css'), 'utf8')}`;
   const features = `${await readFile(path.join(stylesDirectory, 'feature-controls.css'), 'utf8')}\n${
     await readFile(path.join(stylesDirectory, 'feature-layout.css'), 'utf8')}`;
   const aiToolbar = await readFile(path.join(stylesDirectory, 'ai-toolbar.css'), 'utf8');
-  assert.doesNotMatch(shell, /\.(?:editor-|immersive-|search-|group-membership|ai-toolbar)/u);
+  assert.doesNotMatch(shell, /\.(?:editor-|immersive-|search-|group-membership|ai-toolbar|format-strip|plugin-row)/u);
   assert.doesNotMatch(editor, /\.(?:search-|plugin-|group-membership|ai-toolbar)/u);
   assert.doesNotMatch(features, /\.(?:editor-|immersive-|ai-toolbar)/u);
   assert.doesNotMatch(aiToolbar, /\.(?:editor-|immersive-|search-|group-membership|plugin-)/u);

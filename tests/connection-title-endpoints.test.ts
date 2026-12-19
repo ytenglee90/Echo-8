@@ -1,28 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  CONNECTION_TITLE_ANCHOR_OFFSET_Y,
-  DEFAULT_CONNECTION_LABEL_HEIGHT,
-  DEFAULT_CONNECTION_LABEL_WIDTH,
-  connectionEndpointPoint,
-  resolveConnectionRecordEndpoints,
-  type ConnectionRecord,
-} from '../src/protocols/connections.ts';
 import { updateConnectionSession } from '../src/plugins/canvas/surface-geometry.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import {
-  CONNECTION_ARROW_SCREEN_HALF_WIDTH,
-  CONNECTION_ARROW_SCREEN_LENGTH,
-  CONNECTION_LASSO_REGION_PADDING,
-  CONNECTION_MIN_HANDLE_LENGTH,
-  connectionCurveBounds,
-  connectionCurveLassoRegions,
-  connectionCurveMidpoint,
-  connectionCurvePath,
-  connectionStrokeGeometry,
-  distanceToConnectionCurve,
-  orderConnectionsForPaint,
-} from '../src/plugins/connections/rendering.ts';
+import { CONNECTION_ARROW_SCREEN_HALF_WIDTH,CONNECTION_ARROW_SCREEN_LENGTH,CONNECTION_LASSO_REGION_PADDING,CONNECTION_MIN_HANDLE_LENGTH,connectionCurveBounds,connectionCurveLassoRegions,connectionCurveMidpoint,connectionCurvePath,connectionStrokeGeometry,distanceToConnectionCurve,orderConnectionsForPaint } from '../src/plugins/connections/rendering.ts';
+import { CONNECTION_TITLE_ANCHOR_OFFSET_Y,DEFAULT_CONNECTION_LABEL_HEIGHT,DEFAULT_CONNECTION_LABEL_WIDTH,connectionEndpointPoint,resolveConnectionRecordEndpoints,type ConnectionRecord } from '../src/protocols/connections.ts';
 
 const nodeDefaults = {
   revision: 1,
@@ -169,52 +149,4 @@ test('selected connections paint after ordinary connections without changing eit
     ['a', 'c', 'b', 'd'],
   );
   assert.deepEqual(items.map((item) => item.connection.id), ['a', 'b', 'c', 'd']);
-});
-
-test('connection data migration adds a revision without dropping legacy fields', async () => {
-  const migration = createConnectionsPlugin().migrations?.find((candidate) => candidate.from === 2);
-  assert.ok(migration);
-  const migrated = await migration.migrate({
-    connections: {
-      legacy: {
-        id: 'legacy',
-        from: { nodeId: 'a', side: 'right' },
-        to: { nodeId: 'b', side: 'left' },
-        createdAt: 1,
-        futureField: '保留',
-      },
-    },
-  });
-  assert.deepEqual(migrated.connections.legacy, {
-    id: 'legacy',
-    from: { nodeId: 'a', side: 'right' },
-    to: { nodeId: 'b', side: 'left' },
-    createdAt: 1,
-    futureField: '保留',
-    revision: 1,
-  });
-
-  const appearanceMigration = createConnectionsPlugin().migrations?.find((candidate) => candidate.from === 3);
-  assert.ok(appearanceMigration);
-  const appearanceMigrated = await appearanceMigration.migrate({
-    connections: migrated.connections,
-    futureNamespace: { keep: true },
-  });
-  assert.deepEqual(appearanceMigrated.connectionAppearance, {});
-  assert.deepEqual(appearanceMigrated.futureNamespace, { keep: true });
-
-  const labelSizeMigration = createConnectionsPlugin().migrations?.find((candidate) => candidate.from === 4);
-  assert.ok(labelSizeMigration);
-  const labelSizeMigrated = await labelSizeMigration.migrate({
-    connections: {
-      legacy: appearanceMigrated.connections.legacy,
-    },
-    connectionAppearance: appearanceMigrated.connectionAppearance,
-    futureNamespace: { keep: true },
-  });
-  const migratedLegacySize = labelSizeMigrated.connections.legacy as Record<string, unknown>;
-  assert.equal(migratedLegacySize.labelWidth, DEFAULT_CONNECTION_LABEL_WIDTH);
-  assert.equal(migratedLegacySize.labelHeight, DEFAULT_CONNECTION_LABEL_HEIGHT);
-  assert.equal(migratedLegacySize.futureField, '保留');
-  assert.deepEqual(labelSizeMigrated.futureNamespace, { keep: true });
 });

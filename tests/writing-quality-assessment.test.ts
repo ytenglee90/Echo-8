@@ -1,6 +1,6 @@
-import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {assessEditorialResult} from '../scripts/lib/writing-quality-assessment.ts';
+import { test } from 'node:test';
+import { assessEditorialResult } from '../scripts/lib/writing-quality-assessment.ts';
 test('editorial evaluation separates a supported conclusion from a broken delivery format',()=>{
   const body='检查如下：\n```json\n{"verdict":"fail","evidence":["20:20加15分钟是20:35"]}\n```';
   const score=assessEditorialResult(body,'fail');assert.equal(score.correct,false);assert.equal(score.formatValid,false);assert.equal(score.semanticCorrect,true);

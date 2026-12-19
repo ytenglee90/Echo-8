@@ -11,7 +11,7 @@
 - 技能面板沿用既有模态插槽与共享 AI 样式；核对浅色、暗调、390px 窄窗、页脚可达、Escape、保存重开、原生文件/文件夹导入。导入刷新技能目录不丢失未保存的处理强度和预选。
 - 内置指南改用节点引用、自然语言任务和记忆管理示例，只影响新空白画布的初始内容，不覆盖已有节点。
 
-定向 Chromium 3/3、托管 Firefox/WebKit 6/6 通过；最终单 HTML 的 Firefox/WebKit 节点引用、本地编辑区与虚线连线用例 2/2 通过。对应测试：`e2e/helpers/canvas-control-scenario.ts`、`e2e/ai-visual-system.spec.ts`、`e2e/critical-workflows.spec.ts`。
+对应测试：`e2e/helpers/canvas-control-scenario.ts`、`e2e/ai-visual-system.spec.ts`、`e2e/critical-workflows.spec.ts`。
 
 ## 静态、浏览器与性能
 
@@ -32,7 +32,6 @@
 
 逐次指标在 `local-data/assistant-ui-delivery-pressure-results/**/performance-metrics.json`。
 
-本轮补测 Firefox/WebKit 的新功能及视觉基线。先前完整兼容门禁及一项 WebKit 曲线测试初次失败、独立连续复测通过的事实，仍保留在上一轮报告；没有把定向补测写成新的全量跨浏览器成绩。
 
 ## 数据与权限边界
 

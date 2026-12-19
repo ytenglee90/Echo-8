@@ -25,8 +25,6 @@
 - 单元全量 1075/1075 通过。日志：`artifacts/workflow-gates-unit-final.log`。
 - Chromium 托管全量 357/357 通过。日志：`artifacts/workflow-gates-full-hosted.log`。
 - Chromium 单 HTML file:// 全量 146/146 通过。日志：`artifacts/workflow-gates-full-portable.log`。
-- WebKit 单 HTML file:// 定向 5/5 通过：单层、嵌套、下游启动等待验收、验收耗尽、互等连线拒绝后合法流程继续。日志：`artifacts/workflow-gates-webkit.log`。
-- Firefox 尝试在产品页面打开前失败：`browserContext.newPage: Cannot read properties of undefined (reading '_page')`，属于浏览器运行时故障，不能视为产品用例失败或获得兼容结论。日志：`artifacts/workflow-gates-firefox.log`。
 
 ## 模块与兼容
 

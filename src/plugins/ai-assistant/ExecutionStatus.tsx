@@ -1,7 +1,7 @@
 'use client';
-import {useRef,type PointerEvent as ReactPointerEvent} from 'react';
-import type {AIExecutionView} from '../../protocols/ai-execution.ts';
-import {ProcessingIndicator} from '../../ui/ProcessingIndicator.tsx';
+import { useRef,type PointerEvent as ReactPointerEvent } from 'react';
+import type { AIExecutionView } from '../../protocols/ai-execution.ts';
+import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
 
 /** The same markup and label is used on cards, conversations and settings. */
 export function ExecutionStatus({view,heading,onOpen,onDragStart,showSymbol=true}:{view:AIExecutionView;heading?:string;onOpen?:()=>void;onDragStart?:(event:ReactPointerEvent<HTMLButtonElement>)=>void;showSymbol?:boolean}) {

@@ -36,7 +36,7 @@ Body commands and format commands share one serial mutation lane per node becaus
 
 Canvas cards remain bounded plain-text summaries rather than miniature rich-text editors. Their body preview always uses the canvas card's default preview ink; document-default colors, range color marks and ephemeral color scrubbing are rendered only by editor surfaces. Changing body text color therefore does not recolor the canvas summary or add formatting work to the canvas node renderer.
 
-Cross-browser editing does not depend on `innerText` layout serialization. Top-level line blocks are read through deterministic `textContent`, paste is normalized to plain text, unsupported native rich-format commands are rejected, and ordinary insertion is projected from plain-text offsets. During a typing burst, delayed React/assistance projections cannot replace the active DOM with an earlier body. Programmatic completion, paste and drop keep an explicit post-edit caret until the next real navigation/input action, so a regenerated title-reference span cannot capture following text.
+ Top-level line blocks are read through deterministic `textContent`, paste is normalized to plain text, unsupported native rich-format commands are rejected, and ordinary insertion is projected from plain-text offsets. During a typing burst, delayed React/assistance projections cannot replace the active DOM with an earlier body. Programmatic completion, paste and drop keep an explicit post-edit caret until the next real navigation/input action, so a regenerated title-reference span cannot capture following text.
 
 ## Writing metric semantics
 

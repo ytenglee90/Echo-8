@@ -1,28 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type {
-  AIContextReadRequest,
-  AIContextSearchContribution,
-  AIContextSource,
-  AIMemoryIndexRecord,
-  AIPreparedContext,
-  AISessionRecord,
-} from '../src/protocols/ai.ts';
-import {
-  deriveAIContextBudget,
-  parseExplicitReferences,
-  prepareAIContext,
-} from '../src/plugins/ai-assistant/context-preparation.ts';
-import { classifyAIContextIntent } from '../src/plugins/ai-assistant/context-intent.ts';
-import { collectFullSourceSummary } from '../src/plugins/ai-assistant/full-source-summary.ts';
-import { classifyAITurn, turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
-import { explicitAtOperation } from '../src/plugins/ai-assistant/command-parser.ts';
+import { buildBoundCanvasWritePlan,resolveBoundCanvasWrite } from '../src/plugins/ai-assistant/bound-canvas-write.ts';
 import { recoverCanvasRequest } from '../src/plugins/ai-assistant/canvas-recovery.ts';
-import { interpretLocalTurn, LOCAL_LANGUAGE_TIMEOUT_MS, mayUseLocalLanguage } from '../src/plugins/ai-assistant/local-turn-routing.ts';
-import { buildBoundCanvasWritePlan, resolveBoundCanvasWrite } from '../src/plugins/ai-assistant/bound-canvas-write.ts';
-import { conversationDraftRequest, invalidateConversationDirectories, noteConversationAppend, readConversationDraft } from '../src/plugins/ai-assistant/conversation-recall.ts';
-import { chunkImportedTranscript, internalTranscriptSourceId } from '../src/plugins/ai-assistant/transcript-storage.ts';
+import { explicitAtOperation } from '../src/plugins/ai-assistant/command-parser.ts';
+import { classifyAIContextIntent } from '../src/plugins/ai-assistant/context-intent.ts';
+import {
+deriveAIContextBudget,
+parseExplicitReferences,
+prepareAIContext,
+} from '../src/plugins/ai-assistant/context-preparation.ts';
+import { conversationDraftRequest,invalidateConversationDirectories,noteConversationAppend,readConversationDraft } from '../src/plugins/ai-assistant/conversation-recall.ts';
+import { collectFullSourceSummary } from '../src/plugins/ai-assistant/full-source-summary.ts';
+import { interpretLocalTurn,LOCAL_LANGUAGE_TIMEOUT_MS,mayUseLocalLanguage } from '../src/plugins/ai-assistant/local-turn-routing.ts';
+import { chunkImportedTranscript,internalTranscriptSourceId } from '../src/plugins/ai-assistant/transcript-storage.ts';
+import { classifyAITurn,turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import type {
+AIContextReadRequest,
+AIContextSearchContribution,
+AIContextSource,
+AIMemoryIndexRecord,
+AIPreparedContext,
+AISessionRecord,
+} from '../src/protocols/ai.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 function session(): AISessionRecord {
   return {
@@ -46,7 +47,7 @@ function preparationContext(
 ): PluginContext {
   const sources = Object.entries(texts).map(([sourceId, item]) => source(sourceId, item.title, item.text));
   return {
-    capabilities: {
+    capabilities: testCapabilities({
       request: async (key: string) => {
         if (key === 'canvasControl.taskState@1') return { version: 1, plans: [] };
         if (key === 'language.embed@1') return { ready: false, reason: 'unavailable' };
@@ -69,7 +70,7 @@ function preparationContext(
         if (key === 'context.search@2' || key === 'context.search@1' || key === 'context.semanticSearch@1') return [];
         throw new Error(`unexpected capability: ${key}`);
       },
-    },
+    }),
     diagnostics: { warn: () => undefined },
     signals: { emit() {}, subscribe() {} },
   } as unknown as PluginContext;
@@ -130,13 +131,13 @@ test('a stalled local classifier reports its own deadline before cloud generatio
     return deadline.signal;
   });
   const context = {
-    capabilities: {
+    capabilities: testCapabilities({
       async request(key: string, _input: unknown, signal: AbortSignal) {
         assert.equal(key, 'language.embed@1');
         await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
         return { ready: false, reason: 'unavailable' };
       },
-    },
+    }),
   } as unknown as PluginContext;
   const prompt = '把这两张配成海港的感觉';
   const interpretation = interpretLocalTurn(context, prompt, classifyAITurn(prompt), new AbortController().signal);
@@ -194,10 +195,10 @@ test('reported counted creation resolves the original blank-card label and noun 
   let classifierCalls = 0;
   const context = preparationContext({});
   const request = context.capabilities.request.bind(context.capabilities);
-  context.capabilities.request = async (key, input, signal) => {
-    if (key === 'language.embed@1') classifierCalls++;
-    return request(key, input, signal);
-  };
+  context.capabilities.request = new Proxy(request, { apply(target, receiver, args) {
+    if (args[0] === 'language.embed@1') classifierCalls++;
+    return Reflect.apply(target, receiver, args);
+  } });
   for (const verb of ['造', '建', '新建', '创建']) {
     const prompt = verb + '一张角色，一张人物，4张空白卡，空白卡群组，角色连接到人物。';
     const prepared = await prepareAIContext(context, session(), {},
@@ -617,7 +618,7 @@ test('ordinary conversation skips automatic memory and search retrieval by inten
 
 test('standalone definitions do not start the local classifier or read the document catalog', async () => {
   const unused = () => { throw new Error('standalone question opened local resources'); };
-  const context = { capabilities: { request: unused, requestAll: unused } } as unknown as PluginContext;
+  const context = { capabilities: testCapabilities({ request: unused, requestAll: unused }) } as unknown as PluginContext;
   const prepared = await prepareAIContext(context, { ...session(), turns: 40 }, {}, {
     sessionId: 'session:1', prompt: '什么是第三人称限知？', operation: 'general', promptTemplateId: 'template:custom',
   }, new AbortController().signal, () => undefined);
@@ -628,7 +629,7 @@ test('standalone definitions do not start the local classifier or read the docum
 
 test('standalone greetings, identity and unrelated definitions open no local source with selected memories', async () => {
   const unused = () => { throw new Error('identity question opened local sources'); };
-  const context = { capabilities: { request: unused, requestAll: unused } } as unknown as PluginContext;
+  const context = { capabilities: testCapabilities({ request: unused, requestAll: unused }) } as unknown as PluginContext;
   for (const prompt of ['你是谁', '你用的什么模型？', '你好，今天怎么样？', '什么是三角函数？']) {
     const prepared = await prepareAIContext(context, { ...session(), turns: 40 },
       { 'node:memory': memory('node:memory', '历史剧本对话') }, {
@@ -647,7 +648,7 @@ test('standalone greetings, identity and unrelated definitions open no local sou
 
 test('a definition containing canvas terminology and a one-turn history veto never read selected memories', async () => {
   const unavailable = () => { throw new Error('a standalone question opened local sources'); };
-  const context = { capabilities: { request: unavailable, requestAll: unavailable } } as unknown as PluginContext;
+  const context = { capabilities: testCapabilities({ request: unavailable, requestAll: unavailable }) } as unknown as PluginContext;
   const result = await prepareAIContext(context, session(), {}, {
     sessionId: 'session:1', prompt: '这次别用历史，什么是群组？', operation: 'general', memorySourceIds: ['node:memory'],
   }, new AbortController().signal, () => undefined);
@@ -670,9 +671,9 @@ test('a confirmed second draft remains verbatim and scoped after 100 unrelated e
 test('a nearby follow-up preserves continuous exchanges within budget and canvas status uses its local receipt', async () => {
   const transcript = '[用户]\n旧问题\n[助手]\n旧回答\n[用户]\n什么是反讽？\n[助手]\n字面与实际的意思有反差。';
   const local = preparationContext({ 'node:transcript': { title: '对话', text: transcript } });
-  const originalRead = local.capabilities.requestAll.bind(local.capabilities);
+  const originalRead = local.capabilities.requestAllDynamic.bind(local.capabilities);
   const calls: string[] = [];
-  const context = { ...local, capabilities: {
+  const context = { ...local, capabilities: testCapabilities({
     request: async (key: string) => {
       calls.push(key);
       if (key === 'canvasControl.receipt@1') return { preparationId: 'last-plan', status: 'undone', message: '已应用' };
@@ -683,7 +684,7 @@ test('a nearby follow-up preserves continuous exchanges within budget and canvas
       if (key !== 'context.read@1') throw new Error(`unexpected capability: ${key}`);
       return originalRead(key, payload);
     },
-  } } as unknown as PluginContext;
+  }) } as unknown as PluginContext;
   const prepare = (prompt: string) => prepareAIContext(context, { ...session(), turns: 2 }, {},
     { sessionId: 'session:1', prompt, operation: 'general', memorySourceIds: ['memory:unrelated'] }, AbortSignal.timeout(5000), () => undefined);
   const followup = await prepare('举个例子说明一下');

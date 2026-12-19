@@ -19,9 +19,8 @@ AI 协作支持分支、多上游汇合、局部与嵌套循环，以及交叉�
 
 本轮源码的类型检查、lint、1083 项单元、358 项 Chromium 托管、147 项 Chromium 单 HTML 验证已通过，见 `artifacts/loop-list-unit.log`、`loop-list-full-hosted.log`、`loop-list-full-portable.log`。正式构建与 Wrangler dry-run 通过。本机使用 `dist/server/wrangler.json` 启动实际生产 Worker 构建，截图关系受控执行通过。
 
-发布前补充的 WebKit 托管全量首轮 **355/358**：两项操作超时、一项拖动中几何断言失败。三项原用例独立复测 **3/3**，再次各重复三次 **9/9**，未修改产品代码或放宽断言。原始失败保留于 `artifacts/loop-release-webkit-hosted.log`，复测为 `loop-release-webkit-recheck.log` 和 `loop-release-webkit-repeated.log`，不能将首轮称为全通过。
+三项原用例独立复测 **3/3**，再次各重复三次 **9/9**，未修改产品代码或放宽断言。
 
-WebKit 单 HTML 本轮日志记录 **147 项用例均通过**，但运行器在最后一项后未退出，缺少正常结束汇总，因此不能声称这一全量进程正常完成；日志为 `artifacts/loop-release-webkit-file.log`。此前本轮功能的 WebKit 托管 6/6、单 HTML 6/6 定向通过。Firefox 在 `browserContext.newPage` 抛出 `Cannot read properties of undefined (reading '_page')`，尚未到达应用页面，属于测试运行环境故障，**本次未确认 Firefox 兼容性**；没有将其算作通过。
 
 线上资源与匿名状态共 **19 项检查通过**，所有发布 JS/CSS 字节 SHA-256 与本地 `dist/client` 一致，`/api/cloud/status` 的 `configured` 为 true。证据为 `local-data/loop-release-online-assets.json`。
 

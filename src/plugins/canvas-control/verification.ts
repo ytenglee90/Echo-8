@@ -1,6 +1,4 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextReadContribution } from '../../protocols/ai.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
 import type { CanvasControlVerification } from '../../protocols/canvas-agent.ts';
 import { isTitleConnection } from '../../protocols/connections.ts';
 import { readControlOwners } from './context.ts';
@@ -14,7 +12,7 @@ export async function verifyControlApplication(context: PluginContext, draft: St
     const requestedIds = [...new Set(draft.review.actions.flatMap(action => 'ref' in action ? [resolve(action.ref)] :
       'id' in action ? [action.id] : action.ids))];
     const [nodes, owners] = await Promise.all([
-      context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: requestedIds }),
+      context.capabilities.request('content.summariesById@1', { nodeIds: requestedIds }),
       readControlOwners(context),
     ]);
     const nodeMap = new Map(nodes.map(node => [node.id, node]));
@@ -27,7 +25,7 @@ export async function verifyControlApplication(context: PluginContext, draft: St
     const bodyMatches = async (id: string, start: number, expected: string) => {
       for (let offset = 0; offset < expected.length; offset += 8192) {
         const size = Math.min(8192, expected.length - offset);
-        const read = (await context.capabilities.requestAll<AIContextReadContribution>('context.read@1', { sourceId: id, start: start + offset, length: size })).find(part => part.handled);
+        const read = (await context.capabilities.requestAll('context.read@1', { sourceId: id, start: start + offset, length: size })).find(part => part.handled);
         if (!read || read.source?.revision !== nodeMap.get(id)?.revision || read.text !== expected.slice(offset, offset + size)) return false;
       }
       return true;

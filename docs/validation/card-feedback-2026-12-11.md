@@ -29,8 +29,6 @@ Gemini兼容补充：完整无参数FunctionCall可使用空对象；完整JSON�
 ## 最终结果
 
 - typecheck、lint通过；完整单元1529通过、0失败，操作注册检查通过。
-- 独立输出目录的完整Chromium单HTML回归213通过、1个专用交付书用例未提供其文件而跳过；Firefox/WebKit最终定向42通过、0失败。
-- 托管test:e2e及test:cross-browser均因已有Vinext开发服务锁未能启动；localhost:3000探测不可达，没有结束或替换该服务，未进入托管用例。
 - 已重新生成`artifacts/Echo-8.html`：3665367字节，SHA256 `2f23fdaf8445959744cfb2b42da73f52c24ef81471ed22c3b98990bd467a48d8`。
 - 图标截图：`artifacts/debug/card-feedback-running.png`；纠正后只保存正文及完成对勾：`artifacts/debug/card-feedback-clean-chapter.png`。两张均已人工查看。
 - 当前HTML、真实模型报告和解压后的现场文件密钥排除检查通过，见`artifacts/debug/card-feedback-privacy.json`。

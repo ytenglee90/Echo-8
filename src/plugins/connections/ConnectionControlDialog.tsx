@@ -1,19 +1,19 @@
 'use client';
-import {useEffect,useState} from 'react';
-import type {ViewClient} from '../../core/contracts.ts';
-import type {ConnectionRecord} from '../../protocols/connections.ts';
-import type {ContentSummary} from '../../protocols/content.ts';
-import {IconButton} from '../../ui/Icon.tsx';
+import { useEffect,useState } from 'react';
+import type { ViewClient } from '../../core/contracts.ts';
+import type { ConnectionRecord } from '../../protocols/connections.ts';
+import type { ContentSummary } from '../../protocols/content.ts';
+import { IconButton } from '../../ui/Icon.tsx';
 
 export function ConnectionControlDialog({client}:{client:ViewClient}){
   const [edge,setEdge]=useState<ConnectionRecord>();
-  useEffect(()=>{let alive=true;const refresh=()=>void client.ask<ConnectionRecord|undefined>('connection.properties@1').then(value=>{if(alive)setEdge(value);}).catch(()=>{if(alive)setEdge(undefined);});refresh();const stop=client.subscribeSignal('connections.controlEditor.changed@1',refresh);return()=>{alive=false;stop();};},[client]);
+  useEffect(()=>{let alive=true;const refresh=()=>void client.ask('connection.properties@1').then(value=>{if(alive)setEdge(value);}).catch(()=>{if(alive)setEdge(undefined);});refresh();const stop=client.subscribeSignal('connections.controlEditor.changed@1',refresh);return()=>{alive=false;stop();};},[client]);
   return edge?<ConnectionControlForm key={edge.id} client={client} edge={edge} onClose={()=>void client.dispatch('connection.properties.close@1')}/>:null;
 }
 function ConnectionControlForm({client,edge,onClose}:{client:ViewClient;edge:ConnectionRecord;onClose:()=>void}){
   const [kind,setKind]=useState(edge.control?'loop':'task'),[rounds,setRounds]=useState(edge.control?.maxRounds??3),[source,setSource]=useState(edge.control?.roundSource?.nodeId??'');
   const [nodes,setNodes]=useState<ContentSummary[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  useEffect(()=>{let alive=true;void client.request<ContentSummary[]>('content.summaries@1').then(items=>{if(alive)setNodes(items);}).catch(()=>undefined);return()=>{alive=false;};},[client]);
+  useEffect(()=>{let alive=true;void client.request('content.summaries@1', undefined).then(items=>{if(alive)setNodes(items);}).catch(()=>undefined);return()=>{alive=false;};},[client]);
   const save=()=>{setError('');setBusy(true);void client.dispatch('connection.setControl@1',{id:edge.id,expectedRevision:edge.revision,control:kind==='loop'?{...edge.control,version:1,kind:'loop',maxRounds:rounds,roundSource:source?{version:1,nodeId:source}:undefined}:null}).then(onClose).catch(e=>setError(e instanceof Error?e.message:String(e))).finally(()=>setBusy(false));};
   return <div className="confirmation-dialog-backdrop" onPointerDown={()=>{if(!busy)onClose();}}><section className="confirmation-dialog connection-control-dialog" role="dialog" aria-modal="true" aria-labelledby="connection-control-title" onPointerDown={event=>event.stopPropagation()} onKeyDown={event=>{if(event.key==='Escape'&&!busy){event.stopPropagation();onClose();}}}>
     <header><div className="confirmation-dialog-copy"><strong id="connection-control-title">连线属性</strong><p>拖动箭头可更换循环起点。</p></div><IconButton autoFocus icon="close" label="关闭连线属性" onClick={onClose} disabled={busy}/></header>

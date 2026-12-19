@@ -1,15 +1,14 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { LocalLanguageResult } from '../../protocols/local-language.ts';
 import type { AIProviderCatalog } from '../../protocols/ai.ts';
-import { predictLocalIntent } from './language/local-intent-semantics.ts';
-import { compileLocalClause, isLocalDiscussion, LOCAL_GROUP_CLAUSE, LOCAL_GROUP_PARTITION, localInstructionContext, splitLocalInstruction } from './local-instruction-parser.ts';
-import { isAbortError, isCapabilityUnavailable } from './runtime-errors.ts';
-import type { AITurnRoute } from './turn-route.ts';
-import { isNearConversationFollowup, isStandaloneConversation } from './context-intent.ts';
-import { canvasIntentText, isCanvasStatusFollowup, naturalCanvasOperation } from '../../services/ai-task-route.ts';
-import { MAX_LOCAL_CREATIONS } from './creation-batches.ts';
-import { conversationDraftRequest } from './conversation-recall.ts';
+import { canvasIntentText,isCanvasStatusFollowup,naturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { isCanvasFailureFollowup } from './canvas-recovery.ts';
+import { isNearConversationFollowup,isStandaloneConversation } from './context-intent.ts';
+import { conversationDraftRequest } from './conversation-recall.ts';
+import { MAX_LOCAL_CREATIONS } from './creation-batches.ts';
+import { predictLocalIntent } from './language/local-intent-semantics.ts';
+import { compileLocalClause,isLocalDiscussion,LOCAL_GROUP_CLAUSE,LOCAL_GROUP_PARTITION,localInstructionContext,splitLocalInstruction } from './local-instruction-parser.ts';
+import { isAbortError,isCapabilityUnavailable } from './runtime-errors.ts';
+import type { AITurnRoute } from './turn-route.ts';
 
 export interface LocalTurnInterpretation {
   instructions?: string[];
@@ -27,7 +26,7 @@ export const LOCAL_LANGUAGE_TIMEOUT_MS = 3 * 60_000;
 
 async function classifyLocally(context: PluginContext, texts: string[], signal: AbortSignal) {
   try {
-    const result = await context.capabilities.request<LocalLanguageResult>('language.embed@1', { texts }, signal);
+    const result = await context.capabilities.request('language.embed@1', { texts }, signal);
     signal.throwIfAborted();
     if (result.ready && (result.modelId === 'small' || result.modelId === 'base') && result.vectors.length === texts.length) {
       const modelId = result.modelId;
@@ -123,7 +122,7 @@ export async function interpretLocalTurn(context: PluginContext, prompt: string,
   if (input.exactCreations) return interpretLocalClauses(context, prompt, route, input, signal);
   if (route.operation === 'canvas-control') {
     let providers: AIProviderCatalog | undefined;
-    try { providers = await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1', undefined, signal); } catch { signal.throwIfAborted(); }
+    try { providers = await context.capabilities.request('ai.provider.catalog@1', undefined, signal); } catch { signal.throwIfAborted(); }
     signal.throwIfAborted();
     if (Array.isArray(providers?.options) && providers.options.some(option => option.id === (providerId ?? providers.activeId) && option.configured)) return {};
   }

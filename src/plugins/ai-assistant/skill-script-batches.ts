@@ -1,8 +1,8 @@
-import {invalidAssistantArgument} from '../../protocols/assistant-fault.ts';
-import {createId,isRecord} from '../../core/contracts.ts';
-import type {SkillScriptArguments,SkillScriptBatch,SkillScriptProgram} from '../../protocols/skill-scripts.ts';
-import {MAX_SKILL_BATCH_PARTS} from '../../protocols/assistant-execution-limits.ts';
-import {isSkillBatchCheckpoints,type SkillBatchCheckpoint} from '../../protocols/skill-batch-recovery.ts';
+import { createId,isRecord } from '../../core/contracts.ts';
+import { MAX_SKILL_BATCH_PARTS } from '../../protocols/assistant-execution-limits.ts';
+import { invalidAssistantArgument } from '../../protocols/assistant-fault.ts';
+import { isSkillBatchCheckpoints,type SkillBatchCheckpoint } from '../../protocols/skill-batch-recovery.ts';
+import type { SkillScriptArguments,SkillScriptBatch,SkillScriptProgram } from '../../protocols/skill-scripts.ts';
 
 const stable=(value:unknown):string=>JSON.stringify(value,(_,v)=>isRecord(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 const same=(a:unknown,b:unknown)=>stable(a)===stable(b);

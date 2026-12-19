@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AISessionRecord } from '../src/protocols/ai.ts';
 import {
-  AI_SESSION_NAMESPACE,
-  AI_TRANSCRIPT_NAMESPACE,
-  chunkImportedTranscript,
-  internalTranscriptSessionId,
-  internalTranscriptSourceId,
-  planTranscriptAppend,
-  readInternalTranscript,
-  sessionTranscriptSourceId,
-  type AITranscriptChunkRecord,
+AI_SESSION_NAMESPACE,
+AI_TRANSCRIPT_NAMESPACE,
+chunkImportedTranscript,
+internalTranscriptSessionId,
+internalTranscriptSourceId,
+planTranscriptAppend,
+readInternalTranscript,
+sessionTranscriptSourceId,
+type AITranscriptChunkRecord,
 } from '../src/plugins/ai-assistant/transcript-storage.ts';
+import type { AISessionRecord } from '../src/protocols/ai.ts';
 
 function session(overrides: Partial<AISessionRecord> = {}): AISessionRecord {
   return {

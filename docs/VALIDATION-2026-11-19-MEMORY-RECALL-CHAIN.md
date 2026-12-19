@@ -35,7 +35,6 @@
 | 单元/内核回归 | **814 / 814 通过**；`local-data/memory-chain-final-unit.log`。含 300 轮后年龄更正、武器多次更换、正文各版、四种指令、去重、假设/歧义、禁用范围、缺失原文、取消及 65 份候选上限反馈。 |
 | 托管 Chromium 全量 | **317 / 317 通过**；`local-data/memory-chain-hosted-verified.log`。最终相关流程另行定向复核 4 项通过，含四种指令离线执行及回答覆盖信息。 |
 | file:// Chromium 全量 | **106 / 106 通过**；`local-data/memory-chain-portable-delivery.log`。最终 SHA 对应的成品另行复核 4 项通过：`local-data/memory-chain-final-file.log`。 |
-| WebKit | 托管相关流程 3 项通过；file:// 相关流程 4 项通过；最终成品再次定向复核，见 `local-data/memory-chain-final-webkit.log`。没有声称完成 WebKit 全量回归。 |
 | 浏览器压力 | 2,000 节点/2,000 万字级现有压力流程通过；`local-data/memory-chain-performance.log`。 |
 | 两款新增模型 | 实际下载固定版本 ONNX，加载 WASM、验证 384/1024 维及归一化、相关原文排序高于干扰项并释放会话；`local-data/memory-chain-model-verification.json`。该检查不是全面准确率基准。 |
 | 构建与补丁检查 | `pnpm run build`、`pnpm run build:portable`、`git diff --check` 通过。 |
@@ -48,4 +47,3 @@
 - 单次目录扫描上限为每原文 2 Mi 字符/16,384 条消息；主题回查最多 50 份原文、合计 4 Mi 字符，并受上下文预算限制。超限、缺失、不可解析及未放入的内容会阻止“已全部核验”的结论。
 - 自动初次检索继续支持关键词/本地语义/已授权云端回退；模型主动工具补查需要当前模型连接声明支持工具调用。不支持工具时仍使用初次检索及明确引用，不假装执行了工具。
 - 原文获取与版本判断通过回归，不等于证明所有模型对任意问题均有 100% 回答准确率。未保存的旧稿、已经丢失的原文无法凭索引恢复；有歧义时应定位或澄清，不能编造次数和版本。
-- Firefox 在 `about:blank` 阶段即报 `browser.newPage: Cannot read properties of undefined (reading '_page')`，应用尚未加载。它属于当前环境运行时故障，未完成 Firefox 兼容性验证；记录在 `local-data/memory-chain-firefox-runtime.log`。

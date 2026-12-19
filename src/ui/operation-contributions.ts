@@ -1,4 +1,4 @@
-import type { ActionContribution, PluginContext, ShortcutContribution } from '../core/contracts.ts';
+import type { ActionContribution,PluginContext,ShortcutContribution } from '../core/contracts.ts';
 import type { KnownCommandType } from '../protocols/commands.ts';
 
 interface Operation extends Omit<ShortcutContribution, 'command'> {

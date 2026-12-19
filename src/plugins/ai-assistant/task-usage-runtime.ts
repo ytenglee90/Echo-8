@@ -1,5 +1,5 @@
-import { createId, isRecord, type PluginContext } from '../../core/contracts.ts';
-import { AI_USAGE_CHANGED, type AITaskUsageSnapshot } from '../../protocols/ai-usage.ts';
+import { createId,isRecord,type PluginContext } from '../../core/contracts.ts';
+import { AI_USAGE_CHANGED } from '../../protocols/ai-usage.ts';
 
 /** Explicit task boundaries; continuations, retries and follow-ups keep their task identity. */
 export function registerAITaskUsage(context: PluginContext) {
@@ -23,7 +23,7 @@ export function registerAITaskUsage(context: PluginContext) {
       const ids = tasks.get(input.sessionId);
       const taskId = input.taskId ?? ids?.at(-1);
       if (!taskId || !ids?.includes(taskId)) return undefined;
-      const snapshot = await context.capabilities.request<AITaskUsageSnapshot>('ai.provider.taskUsage@1', { taskId })
+      const snapshot = await context.capabilities.request('ai.provider.taskUsage@1', { taskId })
         .catch(() => undefined);
       return snapshot ? { ...snapshot, availableTaskIds: [...ids] } : undefined;
     },

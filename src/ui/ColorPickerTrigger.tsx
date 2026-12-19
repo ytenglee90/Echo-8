@@ -1,11 +1,11 @@
 'use client';
 
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
-import { createId, type ViewClient } from '../core/contracts.ts';
+import { type CSSProperties,useEffect,useRef,useState } from 'react';
+import { createId,type ViewClient } from '../core/contracts.ts';
 import type {
-  ColorPickerOpenRequest,
-  ColorPickerPreview,
-  ColorPickerResult,
+ColorPickerOpenRequest,
+ColorPickerPreview,
+ColorPickerResult,
 } from '../protocols/appearance.ts';
 import { useCommandAvailability } from './runtime-hooks.ts';
 

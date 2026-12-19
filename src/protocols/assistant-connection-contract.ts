@@ -1,5 +1,5 @@
-import {isConnectionLoopControl,connectionExecutionControl} from './connection-control.ts';
-import type {ConnectionEndpoint} from './connections.ts';
+import { connectionExecutionControl,isConnectionLoopControl } from './connection-control.ts';
+import type { ConnectionEndpoint } from './connections.ts';
 
 /** Execution meaning, never inferred from prose, screen positions or model instructions. */
 export type AssistantConnectionMeaningV1=

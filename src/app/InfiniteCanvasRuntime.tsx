@@ -1,26 +1,30 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ApplicationKernel } from '../core/kernel.ts';
 import type { PersistenceLaunchPolicy } from '../core/persistence.ts';
-import { InfiniteCanvasShell } from '../shell/InfiniteCanvasShell.tsx';
+import { ApplicationShellHost } from '../shell/ApplicationShellHost.tsx';
+import { DEFAULT_APPLICATION_SHELL } from '../shell/InfiniteCanvasShell.tsx';
+import type { ApplicationShellV1 } from '../shell/contracts.ts';
 import { BrandLoadingMark } from '../ui/ProcessingIndicator.tsx';
 import {
-  StartupFailureView,
-  StartupSafeModeBanner,
-  type StartupDiscardState,
+StartupFailureView,
+StartupSafeModeBanner,
+type StartupDiscardState,
 } from './StartupRecoveryView.tsx';
 import {
-  getSafeStartServerSnapshot,
-  isSafeStartRequested,
-  reloadWithSafeStart,
-  subscribeSafeStart,
+getSafeStartServerSnapshot,
+isSafeStartRequested,
+reloadWithSafeStart,
+subscribeSafeStart,
 } from './startup-recovery.ts';
 
 export function InfiniteCanvasRuntime({
   createKernel,
+  shell = DEFAULT_APPLICATION_SHELL,
 }: {
   createKernel: (policy?: PersistenceLaunchPolicy) => ApplicationKernel | Promise<ApplicationKernel>;
+  shell?: ApplicationShellV1;
 }) {
   const initializationRef = useRef<Promise<ApplicationKernel> | null>(null);
   const [kernel, setKernel] = useState<ApplicationKernel | null>(null);
@@ -114,7 +118,7 @@ export function InfiniteCanvasRuntime({
       {safeMode === true && (
         <StartupSafeModeBanner onRetryRecovery={() => reload(false)} />
       )}
-      <InfiniteCanvasShell kernel={kernel} />
+      <ApplicationShellHost kernel={kernel} shell={shell} />
     </>
   );
 }

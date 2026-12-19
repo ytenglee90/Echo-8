@@ -1,9 +1,9 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIInlineReference, AIPreparedSource } from '../../protocols/ai.ts';
+import type { AIContextSource,AIInlineReference,AIPreparedSource } from '../../protocols/ai.ts';
 import type { CanvasAgentQueryResult } from '../../protocols/canvas-agent.ts';
 import type { CanvasControlPlan } from '../../protocols/canvas-control.ts';
-import { naturalName, naturalNames, NATURAL_QUOTED_NAME } from '../../services/natural-canvas-rules.ts';
-import { canvasTitleAliases, normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import { canvasTitleAliases,normalizeCanvasTitle } from '../../services/canvas-titles.ts';
+import { NATURAL_QUOTED_NAME,naturalName,naturalNames } from '../../services/natural-canvas-rules.ts';
 import { readContextSource } from './context-source-reader.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 

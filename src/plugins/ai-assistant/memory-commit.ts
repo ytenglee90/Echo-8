@@ -1,34 +1,34 @@
 import {
-  createId,
-  type EventDeclaration,
-  type PatchOperation,
-  type PluginContext,
+createId,
+type EventDeclaration,
+type PatchOperation,
+type PluginContext,
 } from '../../core/contracts.ts';
 import type {
-  AIMemoryIndexDraft,
-  AIMemoryIndexRecord,
-  AISessionRecord,
+AIMemoryIndexDraft,
+AIMemoryIndexRecord,
+AISessionRecord,
 } from '../../protocols/ai.ts';
 import type {
-  ContentCreatePlanRequest,
-  ContentDeltaPlanRequest,
-  ContentMutationPlan,
-  ContentPlacementPlanRequest,
-  ContentSummary,
+ContentCreatePlanRequest,
+ContentDeltaPlanRequest,
+ContentMutationPlan,
+ContentPlacementPlanRequest,
+ContentSummary,
 } from '../../protocols/content.ts';
 import {
-  readCompleteContextSourceText,
-  readContextSource,
+readCompleteContextSourceText,
+readContextSource,
 } from './context-source-reader.ts';
 import {
-  createMemoryFileStem,
-  formatMemoryIndexText,
-  memoryIndexTitle,
+createMemoryFileStem,
+formatMemoryIndexText,
+memoryIndexTitle,
 } from './memory-artifacts.ts';
 import { buildMemoryIndexDraft } from './memory-indexing.ts';
 import {
-  AI_SESSION_NAMESPACE,
-  sessionTranscriptSourceId,
+AI_SESSION_NAMESPACE,
+sessionTranscriptSourceId,
 } from './transcript-storage.ts';
 
 export const AI_MEMORY_NAMESPACE = 'aiMemoryIndex';
@@ -86,7 +86,7 @@ async function prepareMemoryCommitPlan(
   const memoryNodeIds = currentIndexes.flatMap((item) =>
     [item.sourceId, item.indexNodeId].filter(Boolean) as string[]);
   const summaries = memoryNodeIds.length > 0
-    ? await context.capabilities.request<ContentSummary[]>('content.summariesById@1', {
+    ? await context.capabilities.request('content.summariesById@1', {
         nodeIds: memoryNodeIds,
       }, signal)
     : [];
@@ -118,7 +118,7 @@ async function prepareMemoryCommitPlan(
         events: [],
       }
     : reuseArchive
-      ? await context.capabilities.request<ContentMutationPlan>(
+      ? await context.capabilities.request(
           'content.deltaPlan@1',
           {
             nodeId: existingArchive!.id,
@@ -129,7 +129,7 @@ async function prepareMemoryCommitPlan(
           } satisfies ContentDeltaPlanRequest,
           signal,
         )
-      : await context.capabilities.request<ContentMutationPlan>(
+      : await context.capabilities.request(
           'content.createPlan@1',
           {
             title: archiveTitle,
@@ -141,7 +141,7 @@ async function prepareMemoryCommitPlan(
           signal,
         );
   const archivePlacement = reuseArchive
-    ? await context.capabilities.request<ContentMutationPlan>(
+    ? await context.capabilities.request(
         'content.placementPlan@1',
         { nodeId: archive.nodeId, placement: 'system' } satisfies ContentPlacementPlanRequest,
         signal,
@@ -162,7 +162,7 @@ async function prepareMemoryCommitPlan(
     savedAt,
   });
   const indexPlan = reuseIndex
-    ? await context.capabilities.request<ContentMutationPlan>(
+    ? await context.capabilities.request(
         'content.deltaPlan@1',
         {
           nodeId: existingIndex!.id,
@@ -173,7 +173,7 @@ async function prepareMemoryCommitPlan(
         } satisfies ContentDeltaPlanRequest,
         signal,
       )
-    : await context.capabilities.request<ContentMutationPlan>(
+    : await context.capabilities.request(
         'content.createPlan@1',
         {
           title: indexTitle,
@@ -185,7 +185,7 @@ async function prepareMemoryCommitPlan(
         signal,
       );
   const indexPlacement = reuseIndex
-    ? await context.capabilities.request<ContentMutationPlan>(
+    ? await context.capabilities.request(
         'content.placementPlan@1',
         { nodeId: indexPlan.nodeId, placement: 'system' } satisfies ContentPlacementPlanRequest,
         signal,

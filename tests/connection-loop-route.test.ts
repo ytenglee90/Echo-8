@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {planLoopRoute,resolveLoopLaneY,type RoutePoint,type RouteSegment} from '../src/plugins/connections/route-geometry.ts';
-import {connectionCurveBounds,connectionCurveMidpoint} from '../src/plugins/connections/rendering.ts';
-import {connectionGraphPoints} from '../src/plugins/connections/routing.ts';
-import type {ConnectionRecord} from '../src/protocols/connections.ts';
+import { connectionCurveBounds,connectionCurveMidpoint } from '../src/plugins/connections/rendering.ts';
+import { planLoopRoute,resolveLoopLaneY,type RoutePoint,type RouteSegment } from '../src/plugins/connections/route-geometry.ts';
+import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
+import type { ConnectionRecord } from '../src/protocols/connections.ts';
 
 test('loop captions share the horizontal lane center across unequal heights, reversed lanes and moving endpoints',()=>{
   for(const y of [-1200,-100,700,2200])for(const shift of [-420,0,900]){

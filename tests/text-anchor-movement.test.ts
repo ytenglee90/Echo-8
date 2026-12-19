@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import { moveTextAnchor } from '../src/services/text-anchor-movement.ts';
 
 test('text anchors retain character ownership while a range moves in either direction', () => {

@@ -1,6 +1,6 @@
 import type {
-  TextAssistAnalysis,
-  TextAssistDecoration,
+TextAssistAnalysis,
+TextAssistDecoration,
 } from '../../protocols/text-assist.ts';
 
 export interface TextEditDelta {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { defineManifest } from '../src/plugins/manifest.ts';
-import { buildProviderRequest, fetchWithInitialRetry } from '../src/plugins/ai-provider/provider-transport.ts';
 import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
+import { buildProviderRequest,fetchWithInitialRetry } from '../src/plugins/ai-provider/provider-transport.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
 
 declare module '../src/protocols/commands.ts' {
   interface ApplicationCommandMap {

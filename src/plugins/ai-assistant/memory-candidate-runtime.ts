@@ -1,32 +1,12 @@
-import { createId, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
-import { advanceConversationState } from './conversation-state.ts';
-import { jsonWorkflowValue, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
-import type {
-  AIGenerateRequest,
-  AIGenerateResult,
-  AIMemoryCandidateDraft,
-  AIMemoryCandidateRecord,
-  AIMemoryClaimKind,
-  AIMemoryIndexRecord,
-  AISessionRecord,
-  AIStatusSignal,
-} from '../../protocols/ai.ts';
-import {
-  isMemoryCandidateCommitPayload,
-  isMemoryCandidateExtractPayload,
-  isMemoryCandidateIdPayload,
-  type MemoryCandidateCommitPayload,
-  type MemoryCandidateExtractPayload,
-  type MemoryCandidateIdPayload,
-} from './command-payloads.ts';
+import { createId,type PluginContext,type TaskHandle } from '../../core/contracts.ts';
+import type { MemoryCandidateExtractPayload,MemoryCandidateIdPayload } from '../../protocols/ai-assistant-requests.ts';
+import type { AIGenerateRequest,AIMemoryCandidateDraft,AIMemoryCandidateRecord,AIMemoryClaimKind,AIMemoryIndexRecord,AISessionRecord,AIStatusSignal } from '../../protocols/ai.ts';
+import { jsonWorkflowValue,runWorkflowTool,workflowTool } from './agent-workflow-tools.ts';
+import { isMemoryCandidateCommitPayload,isMemoryCandidateExtractPayload,isMemoryCandidateIdPayload,type MemoryCandidateCommitPayload } from './command-payloads.ts';
 import { readContextSource } from './context-source-reader.ts';
+import { advanceConversationState } from './conversation-state.ts';
 import { normalizeMemoryField } from './memory-artifacts.ts';
-import {
-  AI_SESSION_NAMESPACE,
-  formatAITranscriptEntry,
-  planTranscriptAppend,
-  sessionTranscriptSourceId,
-} from './transcript-storage.ts';
+import { AI_SESSION_NAMESPACE,formatAITranscriptEntry,planTranscriptAppend,sessionTranscriptSourceId } from './transcript-storage.ts';
 import type { AIAssistantInstanceState } from './types.ts';
 
 export const AI_MEMORY_CANDIDATE_NAMESPACE = 'aiMemoryCandidates';
@@ -108,7 +88,7 @@ export function registerAIMemoryCandidateRuntime(
             messages: buildCandidateExtractionMessages(evidence.text ?? ''),
             usageContext: { taskId: usageTaskId, sessionId: session.id, purpose: 'memory-extraction' },
             inspection: { sessionId: session.id, userTurn: Math.max(1, session.turns - (session.turns % 2 === 0 ? 1 : 0)) },
-          } satisfies AIGenerateRequest, request => context.capabilities.request<AIGenerateResult>('ai.generate@1', request, signal), signal, {
+          } satisfies AIGenerateRequest, request => context.capabilities.request('ai.generate@1', request, signal), signal, {
             reportStatus: false,
             tool: workflowTool('submit_memory_candidates', '提交带用户原句证据的待确认候选，不改变原文、索引或已确认记忆。', { type: 'object', required: ['candidates'],
               properties: { candidates: { type: 'array', maxItems: MAX_CANDIDATES_PER_EXTRACTION, items: { type: 'object' } } } }),

@@ -1,4 +1,4 @@
-import type { PluginContext, PluginDefinition, PluginManifest } from './contracts.ts';
+import type { PluginContext,PluginDefinition,PluginManifest } from './contracts.ts';
 
 export interface LazyPluginDescriptor {
   manifest: PluginManifest;
@@ -22,10 +22,6 @@ export function createLazyPlugin(descriptor: LazyPluginDescriptor): PluginDefini
   };
   return {
     manifest: { ...descriptor.manifest, autoStart: false },
-    async loadMigrations() {
-      const definition = await load();
-      return definition.migrations ?? await definition.loadMigrations?.() ?? [];
-    },
     async start(context: PluginContext) {
       const definition = await load();
       if (!installed) {

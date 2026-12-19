@@ -1,41 +1,41 @@
-import {assistantTools} from './fixtures/assistant-tools.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import type {PluginContext} from '../src/core/contracts.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import {createPalettePlugin} from '../src/plugins/palette/model.ts';
-import {executeRoleCanvasTool} from '../src/plugins/ai-assistant/role-canvas-tools.ts';
-import {prepareAgentSkills} from '../src/plugins/ai-assistant/agent-skills.ts';
-import {parsePersonalSkillPackages} from '../src/plugins/ai-assistant/skill-package-persistence.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../src/plugins/ai-assistant/skill-package-format.ts';
-import {skillExportArtifact,readSkillImport} from '../src/plugins/ai-assistant/skill-file-import.ts';
-import {AUTOMATION_CHOICES,visibleAutomationCapabilities} from '../src/plugins/ai-assistant/automation-capabilities.ts';
-import {executeCollaborationTool} from '../src/plugins/ai-assistant/collaboration-tools.ts';
-import {collaborationOutputTitle} from '../src/plugins/ai-assistant/collaboration-title.ts';
-import {collaborationTextSources,assertCollaborationSources} from '../src/plugins/ai-assistant/collaboration-generation.ts';
-import {agentUtilityTools} from '../src/plugins/ai-assistant/agent-utility-tools.ts';
-import {contrastTextColor} from '../src/ui/color-contrast.ts';
-import {serializeProject,parseProject} from '../src/plugins/import-export/codec.ts';
-import type {AIGenerateRequest,AIGenerateResult,AIPreparedContext} from '../src/protocols/ai.ts';
-import type {AIAgentOptionsView,AIAssistantSettingsUpdate,AIAssistantConnections,AIToolsAccess,AIAutomationResult} from '../src/protocols/ai-agent.ts';
-import type {AISkillDescriptor,AISkillExport} from '../src/protocols/ai-skills.ts';
-import {AI_COLLABORATION_NAMESPACE,type CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {ContentSummary} from '../src/protocols/content.ts';
-import type {GroupRecord} from '../src/protocols/groups.ts';
-import type {ProjectSource} from '../src/protocols/files.ts';
-import {isTitleConnection,type ConnectionGraphSnapshot} from '../src/protocols/connections.ts';
-import {turnAssembly} from '../src/plugins/ai-assistant/turn-route.ts';
-import {executeListSkills,executeLoadTools,stepToolDefinitions,compactToolDefinition} from '../src/plugins/ai-assistant/agent-discovery.ts';
-import {executeReadSkillResource,executeLoadSkill} from '../src/plugins/ai-assistant/agent-skills.ts';
-import {AIAgentContext} from '../src/plugins/ai-assistant/agent-context.ts';
-import {RUN_SKILL_SCRIPT_TOOL} from '../src/plugins/ai-assistant/skill-scripts.ts';
+import type { PluginContext } from '../src/core/contracts.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { AIAgentContext } from '../src/plugins/ai-assistant/agent-context.ts';
+import { compactToolDefinition,executeListSkills,executeLoadTools,stepToolDefinitions } from '../src/plugins/ai-assistant/agent-discovery.ts';
+import { executeLoadSkill,executeReadSkillResource,prepareAgentSkills } from '../src/plugins/ai-assistant/agent-skills.ts';
+import { agentUtilityTools } from '../src/plugins/ai-assistant/agent-utility-tools.ts';
+import { AUTOMATION_CHOICES } from '../src/plugins/ai-assistant/automation-capabilities.ts';
+import { assertCollaborationSources,collaborationTextSources } from '../src/plugins/ai-assistant/collaboration-generation.ts';
+import { collaborationOutputTitle } from '../src/plugins/ai-assistant/collaboration-title.ts';
+import { executeCollaborationTool } from '../src/plugins/ai-assistant/collaboration-tools.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { executeRoleCanvasTool } from '../src/plugins/ai-assistant/role-canvas-tools.ts';
+import { readSkillImport,skillExportArtifact } from '../src/plugins/ai-assistant/skill-file-import.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { parsePersonalSkillPackages } from '../src/plugins/ai-assistant/skill-package-persistence.ts';
+import { RUN_SKILL_SCRIPT_TOOL } from '../src/plugins/ai-assistant/skill-scripts.ts';
+import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createPalettePlugin } from '../src/plugins/palette/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { AIAgentOptionsView,AIAssistantConnections,AIAssistantSettingsUpdate,AIAutomationResult,AIToolsAccess } from '../src/protocols/ai-agent.ts';
+import { AI_COLLABORATION_NAMESPACE,type CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AISkillDescriptor,AISkillExport } from '../src/protocols/ai-skills.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
+import { isTitleConnection,type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import type { GroupRecord } from '../src/protocols/groups.ts';
+import { contrastTextColor } from '../src/ui/color-contrast.ts';
+import { assistantTools } from './fixtures/assistant-tools.ts';
 
 async function harness(t:{after(fn:()=>Promise<void>):void},generate?:(request:AIGenerateRequest)=>string|Pick<AIGenerateResult,'text'|'toolCalls'>|Promise<string|Pick<AIGenerateResult,'text'|'toolCalls'>>){
   const requests:AIGenerateRequest[]=[];
@@ -48,7 +48,7 @@ async function harness(t:{after(fn:()=>Promise<void>):void},generate?:(request:A
   }});}};
   const kernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),createConnectionsPlugin(),createGroupsPlugin(),createCanvasControlPlugin(),createPalettePlugin(),fixture,createAIAssistantPlugin()]);await kernel.start();t.after(async()=>{for(const plugin of kernel.plugins.list().reverse())if(plugin.status==='active')await kernel.plugins.stop(plugin.id);});
   const dispatch=<T=unknown>(type:string,input?:unknown)=>kernel.router.dispatch<T>(type,input,'core.test'),ask=<T=unknown>(type:string,input?:unknown)=>kernel.router.ask<T>(type,input,'core.test');
-  const context={capabilities:kernel.capabilities,commands:{dispatch},queries:{ask}} as unknown as PluginContext;
+  const context={capabilities:testCapabilities(kernel.capabilities),commands:{dispatch},queries:{ask}} as unknown as PluginContext;
   const summaries=()=>kernel.capabilities.request<ContentSummary[]>('content.summaries@1');
   const node=async(title:string,body:string,presentation?:'text-box')=>{await dispatch('node.create',{title,body});const node=(await summaries()).find(node=>node.title===title)!;if(presentation)await dispatch('node.presentation.set',{id:node.id,presentation});return (await summaries()).find(item=>item.id===node.id)!;};
   const settings=async(assistantId:string)=>{await dispatch('ai.agent.options.open@1',{assistantId});return (await ask<AIAgentOptionsView>('ai.agent.options@1'))!;};
@@ -187,11 +187,11 @@ test('foreign SKILL frontmatter, Markdown, scripts and binary attachments export
   assert.throws(()=>parseStandardSkill(markdown.replace('model: vendor-model','vendor-value: .nan')),/文件头/u);
   const artifact=skillExportArtifact([exported]),again=await readSkillImport([new File([artifact.blob],artifact.filename)],false);assert.deepEqual(again.files,exported.files);assert.deepEqual(parseStandardSkill(again.markdown).frontmatter,parsed.frontmatter);
   const copy=await h.dispatch<AISkillDescriptor>('ai.skills.create@3',{version:3,name:'外部技能副本',description:skill.description,instructions:parsed.instructions,automation:{version:2,capabilities:[]},copyFrom:{id:skill.id,expectedRevision:skill.revision}}),copied=await h.dispatch<AISkillExport>('ai.skills.export@1',{version:1,id:copy.id,expectedRevision:copy.revision});for(const file of exported.files.filter(f=>!f.path.startsWith('references/workflow')))assert(copied.files.some(f=>f.path===file.path&&f.text===file.text));assert.equal(parseStandardSkill(copied.markdown).frontmatter.model,'vendor-model');assert.equal(parseStandardSkill(copied.markdown).id,copy.id);
-  await assert.rejects(h.dispatch('ai.skills.import@2',{version:2,markdown:markdown.replaceAll('foreign-skill','old-import'),files:exported.files}),/Invalid command payload/u);
+  await assert.rejects(h.dispatch('ai.skills.import@2',{version:2,markdown:markdown.replaceAll('foreign-skill','old-import'),files:exported.files}),/No handler|unavailable|Unknown|未注册/u);
   await h.dispatch('ai.skills.persistPersonal@1');const asset=(await h.kernel.persistence.readPersonalTextAsset('ai-assistant:installed-skill-packages@1'))!;assert.equal(JSON.parse(asset.text).version,9);assert.deepEqual((parsePersonalSkillPackages(asset.text)[skill.id] as {files:unknown}).files,exported.files);
-  assert.deepEqual((await h.kernel.capabilities.request<{capabilities:string[]}>('ai.skills.automation@1',{version:1,skillIds:[skill.id]})).capabilities,[]);
-  const manager=(await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.find(skill=>skill.id==='collaboration-manager')!;
-  await h.dispatch('ai.skills.remove@2',{version:1,id:manager.id,expectedRevision:manager.revision});assert(!(await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.some(skill=>skill.id==='collaboration-manager'));assert.deepEqual((await h.kernel.capabilities.request<{capabilities:string[]}>('ai.skills.automation@1',{version:1,skillIds:['collaboration-manager']})).capabilities,[]);await h.dispatch('ai.skills.restoreDefaults@1');assert((await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1')).skills.some(skill=>skill.id==='collaboration-manager'));
+  assert.deepEqual((await h.kernel.capabilities.request<{capabilities:string[]}>('ai.skills.automation@2',{version:2,skillIds:[skill.id]})).capabilities,[]);
+  const manager=(await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@2')).skills.find(skill=>skill.id==='collaboration-manager')!;
+  await h.dispatch('ai.skills.remove@2',{version:1,id:manager.id,expectedRevision:manager.revision});assert(!(await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@2')).skills.some(skill=>skill.id==='collaboration-manager'));assert.deepEqual((await h.kernel.capabilities.request<{capabilities:string[]}>('ai.skills.automation@2',{version:2,skillIds:['collaboration-manager']})).capabilities,[]);await h.dispatch('ai.skills.restoreDefaults@1');assert((await h.kernel.capabilities.request<{skills:AISkillDescriptor[]}>('ai.skills.catalog@2')).skills.some(skill=>skill.id==='collaboration-manager'));
 });
 
 test('expanded canvas role tools enforce action capabilities, read-only requests and immediate revocation',async t=>{
@@ -236,17 +236,16 @@ test('legacy granular profiles cannot authorize canvas actions without the local
   assert(!request.tools?.some(t=>t.function.name==='apply_canvas_operations'));
 });
 
-test('granular profiles round-trip in version-five personal assets and older schemas keep exactly their original grants',async t=>{
+test('granular profiles round-trip current personal assets while retired schemas are rejected',async t=>{
   const h=await harness(t),capabilities=AUTOMATION_CHOICES.map(choice=>choice.id),skill=await h.dispatch<AISkillDescriptor>('ai.skills.create@3',{version:3,name:'完整能力',description:'测试本机能力格式',instructions:'只执行授权操作',automation:{version:3,capabilities}});
   const profile=await h.kernel.capabilities.request<{version:number;capabilities:string[]}>('ai.skills.automation@2',{version:2,skillIds:[skill.id]});assert.equal(profile.version,3);assert.deepEqual(new Set(profile.capabilities),new Set(capabilities));
-  const legacy=await h.kernel.capabilities.request<{version:number;capabilities:string[]}>('ai.skills.automation@1',{version:1,skillIds:[skill.id]});assert.deepEqual(new Set(legacy.capabilities),new Set(['read','inputs','plan']));
+  const legacy=await h.kernel.capabilities.request<{version:number;capabilities:string[]}>('ai.skills.automation@2',{version:2,skillIds:[skill.id]});assert.deepEqual(new Set(legacy.capabilities),new Set(capabilities));
   await h.dispatch('ai.skills.persistPersonal@1');const saved=JSON.parse((await h.kernel.persistence.readPersonalTextAsset('ai-assistant:installed-skill-packages@1'))!.text);assert.equal(saved.version,9);assert.deepEqual((parsePersonalSkillPackages(JSON.stringify(saved))[skill.id] as AISkillDescriptor).automation,{version:3,capabilities});
   assert.throws(()=>parsePersonalSkillPackages(JSON.stringify({...saved,version:4})),/版本未知/u);
   for(const version of [1,2,3,4]){
     const record=structuredClone(saved.records[skill.id]);delete record.automation;delete record.frontmatter;delete record.role;
     if(version===3)record.automation={version:1,capabilities:['read','plan']};if(version===4)record.automation={version:2,capabilities:['canvas-read','text-edit','run']};
-    const restored=parsePersonalSkillPackages(JSON.stringify({version,records:{[skill.id]:record}}))[skill.id] as AISkillDescriptor;assert.deepEqual(restored.automation,record.automation);
-    if(version===4){const expanded=visibleAutomationCapabilities(restored.automation!.capabilities);assert(expanded.includes('text-append'));assert(expanded.includes('run-publish'));assert(!expanded.includes('node-delete'));assert(!expanded.includes('history-undo'));}
+    assert.throws(()=>parsePersonalSkillPackages(JSON.stringify({version,records:{[skill.id]:record}})),/版本未知/u);
   }
 });
 

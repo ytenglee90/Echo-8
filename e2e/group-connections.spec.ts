@@ -1,3 +1,4 @@
+import { CONNECTION_DATA_VERSION } from "../src/protocols/connections.ts";
 import { expect, test, type Page } from '@playwright/test';
 import { waitForCanvasCommands } from './helpers/canvas-ready.ts';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
@@ -28,7 +29,7 @@ async function openGroups(page: Page, routedCopy = false, routedTitle = false, s
   const blob = await serializeProject({ document: { revision: 1, namespaces }, plugins: [
     { id: 'text-node', version: '0.1.0', dataVersion: 2, namespaces: ['textNode', 'textContent', 'textContentChunk'], available: true },
     { id: 'groups', version: '0.1.0', dataVersion: 2, namespaces: ['groups'], available: true },
-    { id: 'connections', version: '0.1.0', dataVersion: 8, namespaces: ['connections', 'connectionJunction'], available: true },
+    { id: 'connections', version: '0.1.0', dataVersion: CONNECTION_DATA_VERSION, namespaces: ['connections', 'connectionJunction'], available: true },
   ] });
   await page.getByRole('button', { name: '命令面板', exact: true }).click();
   const palette = page.getByRole('dialog', { name: '命令面板' });

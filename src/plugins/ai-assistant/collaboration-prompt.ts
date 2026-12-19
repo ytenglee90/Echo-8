@@ -1,6 +1,6 @@
-import type {AIChatMessage} from '../../protocols/ai.ts';
-import type {CollaborationCard,CollaborationSource} from '../../protocols/ai-collaboration.ts';
-import type {SkillOutputContract} from '../../protocols/skill-output-contract.ts';
+import type { CollaborationCard,CollaborationSource } from '../../protocols/ai-collaboration.ts';
+import type { AIChatMessage } from '../../protocols/ai.ts';
+import type { SkillOutputContract } from '../../protocols/skill-output-contract.ts';
 export function collaborationMessages(card:CollaborationCard,evidence:Array<{source:CollaborationSource;text:string;range?:{start:number;length:number}}>,outputContracts:SkillOutputContract[],retryContext?:{version:1;reason:string},measurements=false):AIChatMessage[]{
   const format = card.outputTitles.length === 1 ? '需要资料时可使用本轮提供的工具。最终直接输出完整成果正文，不混入工具信封、执行说明或完成报告。'+(/^任务成果(?:\s*\d+)?$/u.test(card.outputTitles[0]!)?'请根据任务和内容自动拟定简短名称，放在正文首行作为 Markdown 标题。':'') :
     `只输出 JSON 对象，outputs 必须有 ${card.outputTitles.length} 个独立元素，严格按标题顺序分别输出，不能将多个成果合并进一个 body。结构示例：` +

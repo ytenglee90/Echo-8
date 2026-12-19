@@ -1,5 +1,5 @@
-import type {CollaborationCard,CollaborationSource} from './ai-collaboration.ts';
-import type {AIWorkflowTracePage} from './ai-request-inspection.ts';
+import type { CollaborationCard,CollaborationSource } from './ai-collaboration.ts';
+import type { AIWorkflowTracePage } from './ai-request-inspection.ts';
 export interface WorkflowArtifact {version:1;sequence:number;runId:string;cardId:string;attempt:string;at:number;kind:'generated'|'adopted';outputs:CollaborationSource[];inputs?:CollaborationSource[];bodyRanges?:{version:1;ranges:Array<{id:string;start:number;length:number}>};transcript?:{sessionId:string;start:number;length:number}}
 export interface WorkflowArtifactPage {items:Array<WorkflowArtifact&{states:Array<'current'|'superseded'|'missing'>}>;nextCursor?:number}
 export interface WorkflowSlot {id:string;title:string;kind:'text'|'group';required:boolean}

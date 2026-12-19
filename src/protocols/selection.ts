@@ -1,4 +1,4 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
 
 export type SelectionMode = 'replace' | 'add' | 'remove' | 'toggle';
 
@@ -23,8 +23,6 @@ export interface SelectionResolution extends SelectionSnapshot {
 export interface SelectionResolutionRequest extends SelectionSetPayload {
   /** Point-drag semantics: keep a mixed selection when the pointed entity is already inside it. */
   preserveIfSelected?: boolean;
-  /** Version-one compatibility flag. Members are now independently selectable in every mode. */
-  moveContainedItemsDirectly?: boolean;
 }
 
 export interface SelectionSetPayload {

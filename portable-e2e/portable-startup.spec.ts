@@ -27,7 +27,6 @@ test('portable recovery management clears historical copies and preserves the cu
 
 test('the generated single HTML starts from the library and edits without external assets', async ({
   page,
-  browserName,
 }) => {
   const failures: string[] = [];
   const requestedUrls: string[] = [];
@@ -51,7 +50,7 @@ test('the generated single HTML starts from the library and edits without extern
   await expect(libraryMark).toBeVisible();
   await expect.poll(() => libraryMark.evaluate((element) => {
     const style = getComputedStyle(element);
-    return style.getPropertyValue('mask-image') || style.getPropertyValue('-webkit-mask-image');
+    return style.getPropertyValue('mask-image');
   })).toMatch(/^url\("data:image\/svg\+xml,/u);
   const libraryMarkBox = await libraryMark.boundingBox();
   expect(libraryMarkBox).not.toBeNull();
@@ -73,9 +72,7 @@ test('the generated single HTML starts from the library and edits without extern
     };
   });
   expect(libraryMarkAlpha).toMatchObject({ outer: 0, body: 255 });
-  // Gecko's offscreen SVG decoder reports luminance-mask cutouts as opaque,
-  // although the actual CSS mask remains transparent in the rendered page.
-  if (browserName !== 'firefox') expect(libraryMarkAlpha.channel).toBe(0);
+  expect(libraryMarkAlpha.channel).toBe(0);
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml,/u);
   await expect(library.getByText('单文件模式已保留云同步入口')).toBeVisible();
   await expect(library.getByRole('button', { name: '继续当前浏览器中的画布' })).toHaveCount(0);

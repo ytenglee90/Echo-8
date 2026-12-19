@@ -1,17 +1,19 @@
+import { updateCurrentSkill } from './helpers/current-skill-writes.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
-import { workflowHarness, workflowTask } from './helpers/workflow-harness.ts';
-import { assistantTools } from './fixtures/assistant-tools.ts';
+import { AIAgentContext } from '../src/plugins/ai-assistant/agent-context.ts';
 import { prepareAgentSkills } from '../src/plugins/ai-assistant/agent-skills.ts';
 import { runReadOnlyAgent } from '../src/plugins/ai-assistant/agent-utility-tools.ts';
-import { AIAgentContext } from '../src/plugins/ai-assistant/agent-context.ts';
+import { isWorkflowCoordinatorConversation,workflowReceiptRequirements } from '../src/plugins/ai-assistant/collaboration-manager.ts';
 import { COLLABORATION_TOOLS,executeCollaborationTool } from '../src/plugins/ai-assistant/collaboration-tools.ts';
-import { workflowReceiptRequirements, isWorkflowCoordinatorConversation } from '../src/plugins/ai-assistant/collaboration-manager.ts';
+import { readAISkillCatalog,readAISkillDetails } from '../src/plugins/ai-assistant/skills-runtime.ts';
 import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
 import { validateGenerateRequest } from '../src/plugins/ai-provider/provider-transport.ts';
-import {readAISkillCatalog,readAISkillDetails} from '../src/plugins/ai-assistant/skills-runtime.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
+import { assistantTools } from './fixtures/assistant-tools.ts';
+import { workflowHarness,workflowTask } from './helpers/workflow-harness.ts';
 
 const signal=new AbortController().signal;
 const result=(text:string):AIGenerateResult=>({text,provider:'fixture',model:'fixture',finishReason:'stop',usage:{inputTokens:20,outputTokens:10}});
@@ -21,7 +23,7 @@ const request:AIGenerateRequest={messages:[{role:'system',content:'使用真实�
 async function harness(t:{after(fn:()=>Promise<void>):void}){
   const h=await workflowHarness();t.after(h.stop);
   const {sessionId}=await h.dispatch<{sessionId:string}>('ai.assistant.openNew');await assistantTools(h.kernel,sessionId);
-  const context={capabilities:h.kernel.capabilities,queries:{ask:h.ask},commands:{dispatch:h.dispatch},signals:{emit(){}},diagnostics:{warn(){}}} as unknown as PluginContext;
+  const context={capabilities:testCapabilities(h.kernel.capabilities),queries:{ask:h.ask},commands:{dispatch:h.dispatch},signals:{emit(){}},diagnostics:{warn(){}}} as unknown as PluginContext;
   return {...h,sessionId,context};
 }
 const memory=async()=>{throw new Error('不应读取记忆');};
@@ -122,7 +124,7 @@ test('coordinator operating rules load from its editable skill resources and nev
   const active=new AIAgentContext(built,undefined,true);active.syncSkills(turnAssembly(p).skills!.loaded);active.assemble(signal,16000);
   assert.ok(isWorkflowCoordinatorConversation(p.agentOptions,p.prompt));
   const edited='用户自己的经理规则：本次先比较分工，等待用户选定，不自动执行。';
-  await h.dispatch('ai.skills.update@1',{version:1,id:manager.id,expectedRevision:manager.revision,name:manager.name,description:manager.description,instructions:edited});
+  await updateCurrentSkill(h,{id:manager.id,expectedRevision:manager.revision,name:manager.name,description:manager.description,instructions:edited});
   const refreshed=(await readAISkillCatalog(h.context)).find(skill=>skill.id===manager.id)!;
   assert.match((await readAISkillDetails(h.context,refreshed,signal)).instructions!,/用户自己的经理规则/u);
   const custom=await prepareAgentSkills(h.context,p,{...request,tools:undefined},false,signal);

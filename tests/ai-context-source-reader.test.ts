@@ -1,18 +1,19 @@
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type {
-  AIContextReadRequest,
-  AIContextSource,
-  AIPreparedSource,
-} from '../src/protocols/ai.ts';
 import {
-  readCompleteContextSourceText,
-  readContextCatalog,
-  readContextSource,
-  readNaturalEvidenceBlock,
-  revalidatePreparedSources,
+readCompleteContextSourceText,
+readContextCatalog,
+readContextSource,
+readNaturalEvidenceBlock,
+revalidatePreparedSources,
 } from '../src/plugins/ai-assistant/context-source-reader.ts';
+import type {
+AIContextReadRequest,
+AIContextSource,
+AIPreparedSource,
+} from '../src/protocols/ai.ts';
 
 function sourceFor(text: string, revision = 1): AIContextSource {
   return {
@@ -32,7 +33,7 @@ function readingContext(
   const requests: AIContextReadRequest[] = [];
   let calls = 0;
   const context = {
-    capabilities: {
+    capabilities: testCapabilities({
       requestAll: async (key: string, request: AIContextReadRequest) => {
         assert.equal(key, 'context.read@1');
         requests.push(request);
@@ -45,7 +46,7 @@ function readingContext(
           text: text.slice(request.start, request.start + request.length),
         }];
       },
-    },
+    }),
   } as unknown as PluginContext;
   return { context, requests };
 }
@@ -54,12 +55,12 @@ test('AI context catalog deduplicates source identities in provider order', asyn
   const first = sourceFor('正文');
   const second = { ...sourceFor('另一段'), sourceId: 'node:2', title: '第二节点' };
   const context = {
-    capabilities: {
+    capabilities: testCapabilities({
       requestAll: async () => [
         { provider: 'first', sources: [first, second] },
         { provider: 'second', sources: [{ ...first, title: '重复节点' }] },
       ],
-    },
+    }),
   } as unknown as PluginContext;
 
   assert.deepEqual((await readContextCatalog(context)).map((source) => source.sourceId), ['node:1', 'node:2']);
@@ -85,7 +86,7 @@ test('complete AI source reads stay range-bounded and verify the final revision'
 
 test('AI source reads reject missing providers and revision changes before stale evidence is used', async () => {
   const missing = {
-    capabilities: { requestAll: async () => [] },
+    capabilities: testCapabilities({ requestAll: async () => [] }),
   } as unknown as PluginContext;
   await assert.rejects(
     () => readContextSource(missing, { sourceId: 'missing', start: 0, length: 1 }),

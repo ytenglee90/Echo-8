@@ -1,10 +1,10 @@
 'use client';
 
-import { createContext, useContext, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createContext,useContext,type ReactNode,type PointerEvent as ReactPointerEvent } from 'react';
 import type { AppearancePreview } from '../protocols/appearance.ts';
 import type { CameraState } from '../protocols/canvas.ts';
-import type { ConnectionSide, ConnectionNodeGeometry } from '../protocols/connections.ts';
-import type { ContentSummary, NodePosition } from '../protocols/content.ts';
+import type { ConnectionNodeGeometry,ConnectionSide } from '../protocols/connections.ts';
+import type { ContentSummary,NodePosition } from '../protocols/content.ts';
 
 export interface CanvasEntityCharacterCount {
   revision: number;

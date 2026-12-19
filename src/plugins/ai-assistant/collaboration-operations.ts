@@ -1,8 +1,8 @@
-import {createId,type PluginContext,type CommandOutcome,type PatchOperation} from '../../core/contracts.ts';
-import type {CanvasControlAction,CanvasOperationParticipant,CanvasOperationParticipantRequest,CanvasOperationReceipt} from '../../protocols/canvas-control.ts';
-import type {CollaborationGraph,CollaborationRun,CollaborationLinkLabels} from '../../protocols/ai-collaboration.ts';
-import {assistantGeometry,collaborationLinks} from './collaboration-canvas.ts';
-import type {ConnectionGraphSnapshot,ConnectionLogicalGraph,ConnectionLoopControl} from '../../protocols/connections.ts';
+import { createId,type CommandOutcome,type PatchOperation,type PluginContext } from '../../core/contracts.ts';
+import type { CollaborationGraph,CollaborationLinkLabels,CollaborationRun } from '../../protocols/ai-collaboration.ts';
+import type { CanvasControlAction,CanvasOperationParticipant,CanvasOperationParticipantRequest,CanvasOperationReceipt } from '../../protocols/canvas-control.ts';
+import type { ConnectionLoopControl } from '../../protocols/connections.ts';
+import { assistantGeometry,collaborationLinks } from './collaboration-canvas.ts';
 
 export interface CanvasBinding {id:string;from:string;to:string;line:'solid'|'dashed'}
 export interface CollaborationCanvasBindings {version:1|2;values:Record<string,CanvasBinding>}
@@ -22,10 +22,10 @@ export function registerCollaborationOperations(context:PluginContext,options:{g
     const tx=outcome.transaction;if(!tx)return outcome;
     let graph=options.graph(),run=options.run();
     for(const p of tx.patches)if(p.namespace===NS){if(p.key==='graph'&&p.op==='set')graph=p.value as CollaborationGraph;if(p.key==='latestRunId'&&p.op==='delete')run=undefined;if(p.key.startsWith('run:')&&p.op==='set')run=p.value as CollaborationRun;}
-    const previous=bindings(),desired=collaborationLinks(graph,run),current=await context.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');
+    const previous=bindings(),desired=collaborationLinks(graph,run),current=await context.capabilities.request('connections.graph@1');
     const present=new Map(current.connections.map(edge=>[edge.id,edge])),next:Record<string,CanvasBinding>={},created=new Map<string,string>();
     const refs=new Set(actions.flatMap(action=>'ref'in action?[action.ref]:[])),initialLabelSizes:Record<string,{width:number;height:number}>={},connectionControls:Record<string,ConnectionLoopControl>={};
-    const logical=await context.capabilities.request<ConnectionLogicalGraph>('connections.logicalGraph@1');
+    const logical=await context.capabilities.request('connections.logicalGraph@1');
     for(const [index,link]of desired.entries()){
       const prior=previous.values[link.id],line=link.relation==='insert'?'dashed':'solid';
       const loop=link.kind==='loop'?graph.cards.find(card=>card.id===link.from)?.loop:undefined;

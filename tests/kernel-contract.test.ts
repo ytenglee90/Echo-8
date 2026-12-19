@@ -1,183 +1,94 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import type { AIAssistantState } from '../src/protocols/ai-assistant-requests.ts';
 
 declare module '../src/protocols/commands.ts' {
   interface ApplicationCommandMap {
     'probe.child': CommandContract<undefined, string>;
     'probe.deferred': CommandContract<undefined, boolean>;
     'loop.tick': CommandContract<undefined, void>;
-    'probe.ui-failure': CommandContract<unknown, never>;
+    'probe.ui-failure': CommandContract<{ body: string }, never>;
     'external.noop': CommandContract<undefined, boolean>;
   }
 }
 
+import type { CloudSyncState } from '../src/cloud/contracts.ts';
 import { CapabilityRegistry } from '../src/core/capability-registry.ts';
-import type { MessageEnvelope, PluginDefinition } from '../src/core/contracts.ts';
+import type { MessageEnvelope,PluginDefinition } from '../src/core/contracts.ts';
 import { DiagnosticsService } from '../src/core/diagnostics.ts';
 import { HistoryService } from '../src/core/history.ts';
 import { InteractionStateMachine } from '../src/core/interaction-machine.ts';
-import { RetiredDataRegistry } from '../src/core/retired-data-registry.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { MessageRouter } from '../src/core/message-router.ts';
-import { SpatialHashIndex } from '../src/services/spatial-index.ts';
-import { canvasNodeDetail, NODE_PREVIEW_MIN_ZOOM } from '../src/services/canvas-lod.ts';
-import { TEXT_NODE_RETIRED_DATA } from '../src/plugins/text-node/plugin.ts';
-import { AI_PROPOSAL_RETIRED_DATA } from '../src/plugins/ai-assistant/model.ts';
-import { EDITOR_RETIRED_DATA } from '../src/plugins/editor/model.ts';
-import { CLIPBOARD_RETIRED_DATA } from '../src/plugins/clipboard/model.ts';
-import {
-  clampCanvasZoom,
-  MAX_ZOOM,
-  MIN_ZOOM,
-} from '../src/plugins/canvas/surface-geometry.ts';
-import { snapDraggedBounds, snapResizedBounds } from '../src/plugins/smart-layout/alignment.ts';
-import { PluginManager, resolvePluginStartOrder } from '../src/core/plugin-manager.ts';
-import { WorkerService, type ManagedWorkerFactory, type WorkerRequestMessage, type WorkerResponseMessage } from '../src/core/worker-service.ts';
-import {
-  externalizeContentChunks,
-  hydrateExternalizedContentChunks,
-  isAutosaveCheckpointDue,
-  replayApplication,
-  type PersistedApplication,
-} from '../src/core/persistence.ts';
+import { externalizeCheckpointRecords,hydrateCheckpointRecords,isAutosaveCheckpointDue,replayApplication,type PersistedApplication } from '../src/core/persistence.ts';
+import { PluginManager,resolvePluginStartOrder } from '../src/core/plugin-manager.ts';
 import { ResourceRegistry } from '../src/core/resource-registry.ts';
 import { StateStore } from '../src/core/store.ts';
 import { TaskScheduler } from '../src/core/task-scheduler.ts';
 import { TransactionManager } from '../src/core/transaction-manager.ts';
 import { UIRuntime } from '../src/core/ui-runtime.ts';
 import { UISurfaceArbiter } from '../src/core/ui-surface-arbiter.ts';
-import { contrastingInk } from '../src/ui/color-contrast.ts';
-import { createAIAssistantPlugin, estimateAITokens } from '../src/plugins/ai-assistant/model.ts';
-import { createAnnotationsPlugin } from '../src/plugins/annotations/model.ts';
-import {
-  activeInlineReferences,
-  atQueryAt,
-  compactReferenceToken,
-  explicitAtOperation,
-  inferAtOperation,
-  replaceAtQuery,
-  stripOperationCommands,
-} from '../src/plugins/ai-assistant/command-parser.ts';
-import { AI_OPERATION_DEFINITIONS } from '../src/plugins/ai-assistant/operations.ts';
+import { WorkerService,type ManagedWorkerFactory,type WorkerRequestMessage,type WorkerResponseMessage } from '../src/core/worker-service.ts';
+import { activeInlineReferences,atQueryAt,compactReferenceToken,explicitAtOperation,inferAtOperation,replaceAtQuery,stripOperationCommands } from '../src/plugins/ai-assistant/command-parser.ts';
 import { inferMemorySuggestion } from '../src/plugins/ai-assistant/memory-suggestion.ts';
 import { buildAIMentionSuggestions } from '../src/plugins/ai-assistant/mention-suggestions.ts';
-import type { AIAssistantState } from '../src/plugins/ai-assistant/types.ts';
-import { AI_PROVIDER_NAMESPACE, createAIProviderPlugin } from '../src/plugins/ai-provider/model.ts';
-import { AI_PROVIDER_PRESETS, applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
-import {
-  SEMANTIC_PROVIDER_PRESETS,
-  applySemanticProviderPreset,
-} from '../src/plugins/ai-provider/semantic-presets.ts';
-import {
-  SEMANTIC_PROVIDER_COMMANDS,
-  SEMANTIC_PROVIDER_PERSONAL_QUERY,
-  type SemanticProviderPersonalConnections,
-} from '../src/protocols/semantic.ts';
-import {
-  boundsIntersect,
-  viewportCenterInWorld,
-  worldViewport,
-  type WorldBounds,
-} from '../src/protocols/viewport.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import {
-  CONNECTION_BATCH_RENDER_THRESHOLD,
-  CONNECTION_OVERVIEW_MAX_ZOOM,
-  connectionCurvePath,
-  connectionOverviewMode,
-  connectionRenderMode,
-  connectionVisibleForOverview,
-  distanceToConnectionCurve,
-} from '../src/plugins/connections/rendering.ts';
-import type { ConnectionAppearanceSnapshot, ConnectionRecord } from '../src/protocols/connections.ts';
+import { createAIAssistantPlugin,estimateAITokens } from '../src/plugins/ai-assistant/model.ts';
+import { AI_OPERATION_DEFINITIONS } from '../src/plugins/ai-assistant/operations.ts';
+import { AI_PROVIDER_NAMESPACE,createAIProviderPlugin } from '../src/plugins/ai-provider/model.ts';
+import { AI_PROVIDER_PRESETS,applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
+import { applySemanticProviderPreset,SEMANTIC_PROVIDER_PRESETS } from '../src/plugins/ai-provider/semantic-presets.ts';
+import { createAnnotationsPlugin } from '../src/plugins/annotations/model.ts';
+import { clampCanvasZoom,MAX_ZOOM,MIN_ZOOM } from '../src/plugins/canvas/surface-geometry.ts';
 import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { applyTextColorPreview } from '../src/plugins/editor/appearance-preview.ts';
 import { groupActionsByCategory } from '../src/plugins/command-palette/action-groups.ts';
-import {
-  inferFormatTarget,
-  resolveActiveFormat,
-  resolveFormatBrushRange,
-  resolveFormatRange,
-} from '../src/plugins/editor/format-target.ts';
-import { resizePaneLayout, resizePaneWidths } from '../src/plugins/editor/pane-layout.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { CONNECTION_BATCH_RENDER_THRESHOLD,CONNECTION_OVERVIEW_MAX_ZOOM,connectionCurvePath,connectionOverviewMode,connectionRenderMode,connectionVisibleForOverview,distanceToConnectionCurve } from '../src/plugins/connections/rendering.ts';
+import { applyTextColorPreview } from '../src/plugins/editor/appearance-preview.ts';
+import { inferFormatTarget,resolveActiveFormat,resolveFormatBrushRange,resolveFormatRange } from '../src/plugins/editor/format-target.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { resizePaneLayout,resizePaneWidths } from '../src/plugins/editor/pane-layout.ts';
 import { computeGroupBounds } from '../src/plugins/groups/layout.ts';
 import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { parseProject, serializeProject, writeProjectToWritable } from '../src/plugins/import-export/codec.ts';
+import { parseProject,serializeProject,writeProjectToWritable } from '../src/plugins/import-export/codec.ts';
 import { createImportExportPlugin } from '../src/plugins/import-export/model.ts';
-import type { CloudSyncState } from '../src/cloud/contracts.ts';
-import { createPalettePlugin } from '../src/plugins/palette/model.ts';
+import { createLocalSemanticProviderPlugin,LOCAL_SEMANTIC_PROVIDER_NAMESPACE } from '../src/plugins/local-semantic-provider/model.ts';
+import { decodeLocalSemanticCache,encodeLocalSemanticCache } from '../src/plugins/local-semantic-provider/worker-jobs.ts';
+import { LOCAL_SEMANTIC_DECODE_CACHE_JOB,LOCAL_SEMANTIC_ENCODE_CACHE_JOB,type LocalSemanticDecodeCacheRequest,type LocalSemanticEncodeCacheRequest } from '../src/plugins/local-semantic-provider/worker-protocol.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { SelectionCatalogIndex } from '../src/plugins/selection/catalog-index.ts';
-import type { SelectionCatalogContribution } from '../src/protocols/selection.ts';
+import { createPalettePlugin } from '../src/plugins/palette/model.ts';
+import { createSearchIndexPlugin } from '../src/plugins/search-index/model.ts';
 import { createSearchReplacePlugin } from '../src/plugins/search-replace/model.ts';
 import { resolveSearchNavigation } from '../src/plugins/search-replace/navigation.ts';
 import { groupHitsByNode } from '../src/plugins/search-replace/result-order.ts';
-import { createSearchIndexPlugin } from '../src/plugins/search-index/model.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../src/protocols/ui.ts';
-import {
-  SEMANTIC_PROVIDER_NAMESPACE,
-  createSemanticProviderPlugin,
-  semanticBlockFingerprint,
-} from '../src/plugins/semantic-provider/model.ts';
-import {
-  LOCAL_SEMANTIC_PROVIDER_NAMESPACE,
-  createLocalSemanticProviderPlugin,
-} from '../src/plugins/local-semantic-provider/model.ts';
-import {
-  decodeLocalSemanticCache,
-  encodeLocalSemanticCache,
-} from '../src/plugins/local-semantic-provider/worker-jobs.ts';
-import {
-  LOCAL_SEMANTIC_DECODE_CACHE_JOB,
-  LOCAL_SEMANTIC_ENCODE_CACHE_JOB,
-  type LocalSemanticDecodeCacheRequest,
-  type LocalSemanticEncodeCacheRequest,
-} from '../src/plugins/local-semantic-provider/worker-protocol.ts';
+import { SelectionCatalogIndex } from '../src/plugins/selection/catalog-index.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createSemanticProviderPlugin,SEMANTIC_PROVIDER_NAMESPACE,semanticBlockFingerprint } from '../src/plugins/semantic-provider/model.ts';
 import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
+import { snapDraggedBounds,snapResizedBounds } from '../src/plugins/smart-layout/alignment.ts';
 import { createSmartLayoutPlugin } from '../src/plugins/smart-layout/model.ts';
 import { createStatisticsPlugin } from '../src/plugins/statistics/model.ts';
+import { createTextAssistPlugin,textAssistPlugin } from '../src/plugins/text-assist/plugin.ts';
 import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createTextAssistPlugin, textAssistPlugin } from '../src/plugins/text-assist/plugin.ts';
-import { endEllipsis } from '../src/ui/title-ellipsis.ts';
-import { scrollHorizontalOverflow } from '../src/ui/horizontal-overflow.ts';
-import { commandTooltip, formatShortcutChord } from '../src/ui/shortcut-presentation.ts';
-import { mergeContentCatalogDeltas } from '../src/ui/runtime-hooks.ts';
-import type {
-  AIGenerateRequest,
-  AIGenerateResult,
-  AIGenerateStream,
-  AIToolDefinition,
-  AIMemoryCatalogSnapshot,
-  AIMemoryIndexRecord,
-  AIPreparedContext,
-  AIPromptTemplateCatalog,
-  AIProviderCatalog,
-} from '../src/protocols/ai.ts';
-import type { AIContextSearchContribution } from '../src/protocols/ai.ts';
-import type { ContentCatalogDelta, ContentMutationPlan, ContentReadRequest, ContentReadResult, ContentSummary } from '../src/protocols/content.ts';
-import {
-  AUTOSAVE_DISABLED_INTERVAL_MS,
-  AUTOSAVE_INTERVAL_OPTIONS,
-  AUTOSAVE_REALTIME_INTERVAL_MS,
-  isEcho8ProjectFile,
-  PROJECT_KIND,
-  PROJECT_MEDIA_TYPE,
-  PROJECT_RELATED_DIRECTORY_CAPABILITY,
-  safeLocalFilename,
-  type FileDirectoryTarget,
-  type FileSaveTarget,
-  type FileRuntimeState,
-  type PersistenceSnapshot,
-  type ProjectOpenPayload,
-  type ProjectSource,
-} from '../src/protocols/files.ts';
+import type { AIContextSearchContribution,AIGenerateRequest,AIGenerateResult,AIGenerateStream,AIMemoryCatalogSnapshot,AIMemoryIndexRecord,AIPreparedContext,AIPromptTemplateCatalog,AIProviderCatalog,AIToolDefinition } from '../src/protocols/ai.ts';
+import type { ConnectionAppearanceSnapshot,ConnectionRecord } from '../src/protocols/connections.ts';
+import type { ContentCatalogDelta,ContentMutationPlan,ContentReadRequest,ContentReadResult,ContentSummary } from '../src/protocols/content.ts';
+import { AUTOSAVE_DISABLED_INTERVAL_MS,AUTOSAVE_INTERVAL_OPTIONS,AUTOSAVE_REALTIME_INTERVAL_MS,isEcho8ProjectFile,PROJECT_KIND,PROJECT_MEDIA_TYPE,PROJECT_RELATED_DIRECTORY_CAPABILITY,safeLocalFilename,type FileDirectoryTarget,type FileRuntimeState,type FileSaveTarget,type PersistenceSnapshot,type ProjectSource } from '../src/protocols/files.ts';
 import { DEFAULT_TEXT_DOCUMENT_FORMAT } from '../src/protocols/formatting.ts';
-import type { SearchHit, SearchNavigationSignal, SearchResult } from '../src/protocols/search.ts';
-import type { SelectionSnapshot } from '../src/protocols/selection.ts';
+import type { SearchHit,SearchNavigationSignal,SearchResult } from '../src/protocols/search.ts';
+import type { SelectionCatalogContribution,SelectionSnapshot } from '../src/protocols/selection.ts';
+import { SEMANTIC_PROVIDER_COMMANDS,SEMANTIC_PROVIDER_PERSONAL_QUERY,type SemanticProviderPersonalConnections } from '../src/protocols/semantic.ts';
 import type { TextAssistResourceStatus } from '../src/protocols/text-assist.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../src/protocols/ui.ts';
+import { boundsIntersect,viewportCenterInWorld,worldViewport,type WorldBounds } from '../src/protocols/viewport.ts';
+import { canvasNodeDetail,NODE_PREVIEW_MIN_ZOOM } from '../src/services/canvas-lod.ts';
+import { SpatialHashIndex } from '../src/services/spatial-index.ts';
+import { contrastingInk } from '../src/ui/color-contrast.ts';
+import { scrollHorizontalOverflow } from '../src/ui/horizontal-overflow.ts';
+import { mergeContentCatalogDeltas } from '../src/ui/runtime-hooks.ts';
+import { commandTooltip,formatShortcutChord } from '../src/ui/shortcut-presentation.ts';
+import { endEllipsis } from '../src/ui/title-ellipsis.ts';
+import { ExecutionLeases } from '../src/core/execution-leases.ts';
 
 function createHarness(taskConcurrency = 1, workerFactory?: ManagedWorkerFactory) {
   const writeToken = Symbol('test-write');
@@ -188,6 +99,13 @@ function createHarness(taskConcurrency = 1, workerFactory?: ManagedWorkerFactory
   const router = new MessageRouter(transactions, diagnostics);
   const resources = new ResourceRegistry();
   const capabilities = new CapabilityRegistry();
+  capabilities.register('core.persistence',{key:'persistence.barrier@1',invoke:()=>({version:1,mode:'session',revision:0,restoresSession:false})});
+  const leases=new ExecutionLeases();
+  capabilities.register('core.execution',{key:'execution.lease@1',invoke:async(input:{action:string;key:string;id?:string},signal)=>{
+    if(input.action==='acquire')return leases.acquire(input.key,signal);
+    if(!input.id||!leases.check(input.id,input.key))return false;
+    if(input.action==='release')await leases.release(input.id);return true;
+  }});
   const textAssistRules = readFileSync(
     new URL('../public/Echo-8-text-assist-rules.txt', import.meta.url),
     'utf8',
@@ -814,7 +732,8 @@ test('an existing bundled correction dictionary is compacted to a versioned over
       namespace: 'textAssistResource',
       key: 'rules',
       value: {
-        schemaVersion: 3,
+        schemaVersion: 4,
+        ruleStorage: 'embedded',
         role: 'rules',
         nodeId: existing.id,
         createdAt: now,
@@ -849,7 +768,7 @@ test('text assistance upgrades an existing rule node without copying bundled rul
   }, 'core.test');
   const now = Date.now();
   await harness.transactions.commit({
-    label: '注入旧规则绑定',
+    label: '注入当前自定义规则绑定',
     history: false,
     patches: [{
       op: 'set',
@@ -857,7 +776,9 @@ test('text assistance upgrades an existing rule node without copying bundled rul
       namespace: 'textAssistResource',
       key: 'rules',
       value: {
-        schemaVersion: 2,
+        schemaVersion: 4,
+        defaultRuleVersion: 0,
+        ruleStorage: 'embedded',
         role: 'rules',
         nodeId: existing.id,
         createdAt: now,
@@ -902,7 +823,7 @@ test('text assistance upgrades an existing rule node without copying bundled rul
   assert.equal(harness.history.getState().undoCount, undoBeforeStart);
 });
 
-test('text assistance permanently deletes retired lexicon nodes through entity deletion plans', async () => {
+test('text assistance rejects retired lexicon bindings without migrating or deleting their nodes', async () => {
   const harness = createHarness();
   harness.plugins.register(textNodePlugin);
   harness.plugins.register(textAssistPlugin);
@@ -931,10 +852,11 @@ test('text assistance permanently deletes retired lexicon nodes through entity d
     })),
   }, testEnvelope('legacy-text-assist'), 'text-assist');
 
-  await harness.router.dispatch('textAssist.ensureResources', undefined, 'core.test');
-  const remaining = await harness.capabilities.request<ContentSummary[]>('content.summaries@1');
-  assert.equal(remaining.some((node) => legacyNodes.some((legacy) => legacy.id === node.id)), false);
-  assert.deepEqual(Object.keys(harness.store.readNamespace('document', 'textAssistResource')), ['rules']);
+  const before = harness.store.snapshot().document;
+  const history = harness.history.getState();
+  await assert.rejects(harness.router.dispatch('textAssist.ensureResources', undefined, 'core.test'), /不是当前格式/u);
+  assert.deepEqual(harness.store.snapshot().document, before);
+  assert.deepEqual(harness.history.getState(), history);
 });
 
 test('text node titles are auto-numbered on creation and duplicate manual renames are rejected', async () => {
@@ -1515,11 +1437,11 @@ test('shortcut overrides survive a fresh workspace through the personal preferen
   const startSession = async () => {
     const harness = createHarness();
     harness.router.registerQuery('core.preferences', {
-      type: 'system.preferences.get',
+      type: 'system.preferences.read@1',
       validate: (payload): payload is { key: string } =>
         typeof payload === 'object' && payload !== null &&
         typeof (payload as { key?: unknown }).key === 'string',
-      handle: (payload) => preferences.get(payload.key),
+      handle: (payload) => ({version:1,key:payload.key,value:(preferences.get(payload.key))}),
     });
     harness.router.registerCommand('core.preferences', {
       type: 'system.preferences.set',
@@ -1986,15 +1908,13 @@ test('palette composes owner appearance plans into one undoable document transac
   }>>('palette.targets@1');
   const titleTarget = targets.find((target) => target.kind === 'node-title');
   assert.ok(titleTarget);
-  const initialTitleColors = await harness.capabilities.request<Array<{ color: string; count: number }>>(
-    'palette.titleColors@1',
-  );
+  const initialTitleColors = (await harness.capabilities.requestAll<{ colors: Array<{ color: string; count: number }> }>('appearance.colors@1', undefined)).flatMap(item => item.colors);
   const initialSummaries = await harness.capabilities.request<Array<{ titleColor: string }>>(
     'content.summaries@1',
   );
   assert.equal(
     initialTitleColors.reduce((total, record) => total + record.count, 0),
-    initialSummaries.length,
+    initialSummaries.length * 2,
   );
   assert.ok(initialTitleColors.some((record) => record.color === titleTarget.color && record.count >= 1));
   const historyBefore = harness.history.getState().undoCount;
@@ -2008,12 +1928,10 @@ test('palette composes owner appearance plans into one undoable document transac
     'content.summaries@1',
   );
   assert.equal(changed.find((node) => node.id === created.id)?.titleColor, '#8a3ffc');
-  const changedTitleColors = await harness.capabilities.request<Array<{ color: string; count: number }>>(
-    'palette.titleColors@1',
-  );
+  const changedTitleColors = (await harness.capabilities.requestAll<{ colors: Array<{ color: string; count: number }> }>('appearance.colors@1', undefined)).flatMap(item => item.colors);
   assert.equal(
     changedTitleColors.reduce((total, record) => total + record.count, 0),
-    changed.length,
+    changed.length * 2,
   );
   assert.ok(changedTitleColors.some((record) => record.color === '#8a3ffc' && record.count === 1));
   assert.equal(harness.history.getState().undoCount, historyBefore + 1);
@@ -2520,58 +2438,6 @@ test('global color reset restores document and personal defaults while keeping t
   assert.equal(restoredFormat.marks.some((mark) => mark.format.color === '#c34567'), true);
 });
 
-test('object-level appearance migrations keep legacy records inheriting global colors', async () => {
-  const legacyConnection = {
-    id: 'connection-legacy',
-    from: { nodeId: 'left', side: 'right' },
-    to: { nodeId: 'right', side: 'left' },
-    revision: 1,
-    createdAt: 1,
-  };
-  const legacyGroup = {
-    id: 'group-legacy',
-    title: '',
-    memberIds: ['left', 'right'],
-    titleStyle: { fontSize: 16, fontWeight: 600 },
-    revision: 1,
-    createdAt: 1,
-    updatedAt: 1,
-  };
-  const legacyAnnotation = {
-    id: 'annotation-legacy',
-    target: { kind: 'text-node', targetId: 'left' },
-    body: '旧注释',
-    revision: 1,
-    createdAt: 1,
-    updatedAt: 1,
-  };
-  const connections = createConnectionsPlugin();
-  const groups = createGroupsPlugin();
-  const annotations = createAnnotationsPlugin();
-  const connectionMigration = connections.migrations?.find((item) => item.from === 5 && item.to === 6);
-  const groupMigration = groups.migrations?.find((item) => item.from === 1 && item.to === 2);
-  const annotationMigration = annotations.migrations?.find((item) => item.from === 1 && item.to === 2);
-  assert.ok(connectionMigration);
-  assert.ok(groupMigration);
-  assert.ok(annotationMigration);
-
-  assert.deepEqual(
-    await connectionMigration.migrate({ connections: { [legacyConnection.id]: legacyConnection } }),
-    { connections: { [legacyConnection.id]: legacyConnection } },
-  );
-  assert.deepEqual(
-    await groupMigration.migrate({ groups: { [legacyGroup.id]: legacyGroup } }),
-    { groups: { [legacyGroup.id]: legacyGroup } },
-  );
-  assert.deepEqual(
-    await annotationMigration.migrate({ annotations: { [legacyAnnotation.id]: legacyAnnotation } }),
-    { annotations: { [legacyAnnotation.id]: legacyAnnotation } },
-  );
-  assert.equal(connections.manifest.dataVersion, 19);
-  assert.equal(groups.manifest.dataVersion, 2);
-  assert.equal(annotations.manifest.dataVersion, 2);
-});
-
 test('global palette persists one contrast-safe connection curve color through the connection owner', async () => {
   const kernel = new ApplicationKernel([
     textNodePlugin,
@@ -2638,8 +2504,10 @@ test('global palette persists one contrast-safe connection curve color through t
 test('global color picker is an ephemeral governed modal and lists canvas colors', async () => {
   const harness = createHarness();
   harness.plugins.register(textNodePlugin);
+  harness.plugins.register(createSelectionPlugin());
   harness.plugins.register(createPalettePlugin());
   await harness.plugins.start('text-node');
+  await harness.plugins.start('selection');
   await harness.plugins.start('palette');
 
   const first = await harness.router.dispatch<{ id: string }>('node.create', { title: '颜色一' }, 'core.test');
@@ -2656,39 +2524,22 @@ test('global color picker is an ephemeral governed modal and lists canvas colors
     }],
   }, 'core.test');
   nodes = await harness.capabilities.request<ContentSummary[]>('content.summaries@1');
-  const firstNode = nodes.find((node) => node.id === first.id)!;
   const historyBeforeOpen = harness.history.getState().undoCount;
 
-  await harness.router.dispatch('palette.nodeTitlePicker.open', {
-    targets: [{
-      id: firstNode.id,
-      revision: firstNode.nodeRevision ?? firstNode.revision,
-      expectedColor: firstNode.titleColor,
-    }],
-    anchor: { x: 240, y: 160, width: 24, height: 24 },
-  }, 'core.test');
+  await harness.router.dispatch('palette.selectionColor.openFor@1', { ids: [first.id] }, 'core.test');
   assert.deepEqual(harness.ui.topSurface(['overlay.modal']), {
     owner: 'palette',
-    id: 'palette.node-title-picker',
+    id: 'palette.color-picker',
     slot: 'overlay.modal',
     closeCommand: 'palette.colorPicker.close',
   });
-  const picker = await harness.router.ask<{
-    open: boolean;
-    targets: Array<{ id: string }>;
-    titleColors: Array<{ color: string; count: number }>;
-  }>('palette.nodeTitlePicker.state', undefined, 'core.test');
-  assert.equal(picker.open, true);
-  assert.equal(picker.targets[0]?.id, first.id);
-  assert.equal(picker.titleColors.reduce((total, record) => total + record.count, 0), nodes.length);
-  assert.equal(picker.titleColors.some((record) => record.color === '#7a8b9c'), true);
   const globalPicker = await harness.router.ask<{
     open: boolean;
     sessionId: string;
     colors: Array<{ color: string; count: number }>;
   }>('palette.colorPicker.state', undefined, 'core.test');
   assert.equal(globalPicker.open, true);
-  assert.equal(globalPicker.sessionId.startsWith(`node-title:${first.id}:`), true);
+  assert.ok(globalPicker.sessionId.length > 0);
   assert.equal(
     globalPicker.colors.reduce((total, record) => total + record.count, 0),
     nodes.length * 2,
@@ -2697,18 +2548,11 @@ test('global color picker is an ephemeral governed modal and lists canvas colors
   assert.equal(globalPicker.colors.some((record) => record.color === '#f1f1ef'), false);
   assert.equal(harness.history.getState().undoCount, historyBeforeOpen);
 
-  await harness.router.dispatch('palette.nodeTitlePicker.close', undefined, 'core.test');
+  await harness.router.dispatch('palette.colorPicker.close', undefined, 'core.test');
   assert.equal(harness.ui.topSurface(['overlay.modal']), undefined);
   assert.equal(harness.history.getState().undoCount, historyBeforeOpen);
 
-  await harness.router.dispatch('palette.nodeTitlePicker.open', {
-    targets: [{
-      id: firstNode.id,
-      revision: firstNode.nodeRevision ?? firstNode.revision,
-      expectedColor: firstNode.titleColor,
-    }],
-    anchor: { x: 240, y: 160, width: 24, height: 24 },
-  }, 'core.test');
+  await harness.router.dispatch('palette.selectionColor.openFor@1', { ids: [first.id] }, 'core.test');
   let cancelledSession: { sessionId: string; committed: boolean } | undefined;
   harness.router.subscribeSignal('core.test', 'palette.colorPicker.result', (message) => {
     cancelledSession = message.payload as { sessionId: string; committed: boolean };
@@ -2730,17 +2574,7 @@ test('project container round-trips fragmented records and rejects checksum corr
         unknownPlugin: { opaque: { retained: true } },
       },
     },
-    history: {
-      undo: Array.from({ length: 8 }, (_, index) => ({
-        id: `old-${index}`,
-        label: '不应写进紧凑书籍的旧操作',
-        timestamp: index,
-        forward: [{ op: 'set', domain: 'document', namespace: 'textContent', key: `old-${index}`, value: largeValue }],
-        inverse: [],
-      })),
-      redo: [],
-    },
-    plugins: [{ id: 'unknown-plugin', version: '7.2.1', namespaces: ['unknownPlugin'], available: false }],
+    plugins: [{dataVersion: 1,  id: 'unknown-plugin', version: '7.2.1', namespaces: ['unknownPlugin'], available: false }],
   };
   const blob = await serializeProject(source);
   const streamedParts: Blob[] = [];
@@ -2947,7 +2781,6 @@ test('book-library file switching skips the canvas prompt and keeps a recovery p
   );
   const targetBlob = await serializeProject({
     document: { revision: 0, namespaces: {} },
-    history: { undo: [], redo: [] },
     plugins: [],
   }) as Blob & { name?: string };
   Object.defineProperty(targetBlob, 'name', { value: '书库目标.e8' });
@@ -3386,7 +3219,7 @@ test('opening a project uses the core replacement boundary and preserves opaque 
   );
   const source = await kernel.router.ask<ProjectSource>('system.project.source', undefined, 'core.test');
   source.document.namespaces.unknownFeature = { opaque: { version: 9, payload: ['a', 'b'] } };
-  source.plugins.push({
+  source.plugins.push({dataVersion: 1,
     id: 'unknown-feature',
     version: '9.0.0',
     namespaces: ['unknownFeature'],
@@ -3430,134 +3263,6 @@ test('new book replacement clears document content and history behind a recovery
   assert.deepEqual(summaries, []);
   assert.equal(kernel.history.getState().undoCount, 0);
   assert.equal(recoveryLabels.includes('新建书籍前'), true);
-});
-
-test('project opening applies ordered plugin data migrations on a staged copy and retires legacy history', async () => {
-  const migratingPlugin: PluginDefinition = {
-    manifest: defineManifest('migration-probe', '迁移探针', {
-      dataVersion: 3,
-      namespaces: ['migrationCurrent'],
-    }),
-    migrations: [
-      {
-        from: 1,
-        to: 2,
-        migrate(data) {
-          const legacy = structuredClone(data.migrationLegacy ?? {});
-          return { ...data, migrationLegacy: { ...legacy, migratedOnce: true } };
-        },
-      },
-      {
-        from: 2,
-        to: 3,
-        migrate(data) {
-          return { migrationCurrent: structuredClone(data.migrationLegacy ?? {}) };
-        },
-      },
-    ],
-    start() {},
-  };
-  const kernel = new ApplicationKernel([migratingPlugin]);
-  await kernel.start();
-  const project: ProjectOpenPayload = {
-    manifest: {
-      type: 'manifest',
-      kind: PROJECT_KIND,
-      formatVersion: 1,
-      coreVersion: '0.1.0',
-      savedAt: 1,
-      documentRevision: 7,
-      plugins: [{
-        id: 'migration-probe',
-        version: '0.0.1',
-        dataVersion: 1,
-        namespaces: ['migrationLegacy'],
-        available: true,
-      }],
-    },
-    document: {
-      revision: 7,
-      namespaces: { migrationLegacy: { item: { value: '旧结构' } } },
-    },
-    history: {
-      undo: [{
-        id: 'legacy-history',
-        label: '旧结构操作',
-        timestamp: 1,
-        forward: [{
-          op: 'set', domain: 'document', namespace: 'migrationLegacy', key: 'item', value: { value: '旧结构' },
-        }],
-        inverse: [],
-      }],
-      redo: [],
-    },
-  };
-
-  await kernel.router.dispatch('system.document.replace', project, 'core.test');
-  assert.deepEqual(kernel.store.readNamespace('document', 'migrationCurrent'), {
-    item: { value: '旧结构' },
-    migratedOnce: true,
-  });
-  assert.deepEqual(kernel.store.readNamespace('document', 'migrationLegacy'), {});
-  assert.equal(kernel.history.getState().undoCount, 0);
-  const source = await kernel.router.ask<ProjectSource>('system.project.source', undefined, 'core.test');
-  const descriptor = source.plugins.find((candidate) => candidate.id === 'migration-probe');
-  assert.equal(descriptor?.dataVersion, 3);
-  assert.deepEqual(descriptor?.namespaces, ['migrationCurrent']);
-});
-
-test('failed plugin data migration preserves both the open document and the source payload', async () => {
-  const failingPlugin: PluginDefinition = {
-    manifest: defineManifest('failing-migration', '失败迁移', {
-      dataVersion: 2,
-      namespaces: ['failingMigration'],
-    }),
-    migrations: [{
-      from: 1,
-      to: 2,
-      migrate(data) {
-        data.failingMigration.changed = true;
-        throw new Error('fixture migration failure');
-      },
-    }],
-    start() {},
-  };
-  const kernel = new ApplicationKernel([textNodePlugin, failingPlugin]);
-  await kernel.start();
-  const current = await kernel.router.dispatch<{ id: string }>(
-    'node.create',
-    { title: '必须保留', body: '当前正文' },
-    'core.test',
-  );
-  const project: ProjectOpenPayload = {
-    manifest: {
-      type: 'manifest',
-      kind: PROJECT_KIND,
-      formatVersion: 2,
-      coreVersion: '0.1.0',
-      savedAt: 1,
-      documentRevision: 2,
-      historyMode: 'none',
-      plugins: [{
-        id: 'failing-migration',
-        version: '0.0.1',
-        dataVersion: 1,
-        namespaces: ['failingMigration'],
-        available: true,
-      }],
-    },
-    document: { revision: 2, namespaces: { failingMigration: { old: { value: true } } } },
-    history: { undo: [], redo: [] },
-  };
-  const untouched = structuredClone(project);
-
-  await assert.rejects(
-    () => kernel.router.dispatch('system.document.replace', project, 'core.test'),
-    /数据迁移 1 → 2 失败/u,
-  );
-  assert.deepEqual(project, untouched);
-  const summaries = await kernel.capabilities.request<Array<{ id: string }>>('content.summaries@1');
-  assert.equal(summaries.some((item) => item.id === current.id), true);
 });
 
 test('recovery journal replay restores state and linear history actions after a checkpoint', () => {
@@ -3639,17 +3344,17 @@ test('local checkpoints externalize immutable text chunks and hydrate without ch
       redo: [],
     },
   };
-  const externalized = externalizeContentChunks(application);
-  assert.deepEqual(externalized.stored.contentChunkIds, ['chunk:a', 'chunk:b', 'chunk:old']);
-  assert.deepEqual(externalized.stored.activeContentChunkIds, ['chunk:a', 'chunk:b']);
+  const externalized = externalizeCheckpointRecords(application, [{version:1, namespace:'textContentChunk'}]);
+  assert.deepEqual(externalized.stored.recordGroups[0].recordIds, ['chunk:a', 'chunk:b', 'chunk:old']);
+  assert.deepEqual(externalized.stored.recordGroups[0].activeRecordIds, ['chunk:a', 'chunk:b']);
   assert.deepEqual(externalized.stored.application.store.document.namespaces.textContentChunk, {});
-  assert.equal(externalized.chunks.get('chunk:a'), chunkA);
+  assert.equal(externalized.chunks.get('["textContentChunk","chunk:a"]'), chunkA);
   assert.doesNotMatch(JSON.stringify(externalized.stored), /历史正文/u);
-  const hydrated = hydrateExternalizedContentChunks(externalized.stored, externalized.chunks);
+  const hydrated = hydrateCheckpointRecords(externalized.stored, externalized.chunks);
   assert.deepEqual(hydrated, application);
   assert.throws(
-    () => hydrateExternalizedContentChunks(externalized.stored, new Map([['chunk:a', chunkA]])),
-    /chunk:b/u,
+    () => hydrateCheckpointRecords(externalized.stored, new Map()),
+    /chunk:a/u,
   );
 });
 
@@ -5422,7 +5127,6 @@ test('group containers and their member nodes resolve as independent direct sele
     items: [{ id: first.id, kind: 'text-node' }],
     mode: 'replace',
     preserveIfSelected: true,
-    moveContainedItemsDirectly: true,
   });
   assert.deepEqual(memberDragResolution.ids, [first.id]);
   assert.deepEqual(memberDragResolution.expandedIds, [first.id]);
@@ -5836,49 +5540,6 @@ test('title-and-body replace changes every matched field and linked title refere
   assert.equal(restoredLinkedOnlyBody.text, '关联项目检查清单；保留检查正文');
 });
 
-test('legacy inline text chunks migrate through a broadcast command without entering document history', async () => {
-  const harness = createHarness();
-  harness.plugins.register(textNodePlugin);
-  await harness.plugins.start('text-node');
-  const nodeId = 'node:legacy-storage';
-  const contentId = 'content:legacy-storage';
-  await harness.transactions.replaceDocument({
-    revision: 1,
-    namespaces: {
-      textNode: {
-        [nodeId]: {
-          id: nodeId,
-          contentId,
-          title: '旧正文',
-          x: 0,
-          y: 0,
-          width: 280,
-          titleColor: '#202124',
-          revision: 1,
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      },
-      textContent: {
-        [contentId]: { id: contentId, chunks: ['旧格式', '仍可恢复'], length: 9, revision: 3 },
-      },
-    },
-  }, { undo: [], redo: [] }, testEnvelope('legacy-open'));
-  const migrated = await waitFor(async () => {
-    const content = harness.store.readValue<Record<string, unknown>>('document', 'textContent', contentId);
-    return content?.storageVersion === 2 ? content : undefined;
-  });
-  assert.equal('chunks' in migrated, false);
-  assert.ok(harness.store.countNamespace('document', 'textContentChunk') > 0);
-  assert.equal(harness.history.getState().undoCount, 0);
-  const body = await harness.capabilities.request<{ text: string }>('content.read@1', {
-    nodeId,
-    start: 0,
-    length: 20,
-  });
-  assert.equal(body.text, '旧格式仍可恢复');
-});
-
 test('twenty-million-character text stays independently chunked, locally undoable and file-roundtrippable', { timeout: 20_000 }, async () => {
   const harness = createHarness();
   harness.plugins.register(textNodePlugin);
@@ -5940,7 +5601,6 @@ test('twenty-million-character text stays independently chunked, locally undoabl
   const snapshot = harness.store.snapshot();
   const blob = await serializeProject({
     document: snapshot.document,
-    history: harness.history.export(),
     plugins: harness.plugins.projectCatalog(),
   });
   const saveMs = performance.now() - saveStarted;
@@ -6639,19 +6299,17 @@ test('statistics distinguish graphemes, non-whitespace characters and words', as
     nodeCount: number;
     graphemes: number;
     nonWhitespaceGraphemes: number;
-    words: number;
     lines: number;
-  }>('content.statistics@1');
+  }>('content.statistics@3');
   const sample = await harness.router.dispatch<{ id: string }>(
     'node.create',
     { title: '统计样本', body: '你好 world 👨‍👩‍👧‍👦\nA' },
     'core.test',
   );
-  const after = await harness.capabilities.request<typeof before>('content.statistics@1');
+  const after = await harness.capabilities.request<typeof before>('content.statistics@3');
   assert.equal(after.nodeCount - before.nodeCount, 1);
   assert.equal(after.graphemes - before.graphemes, 12);
   assert.equal(after.nonWhitespaceGraphemes - before.nonWhitespaceGraphemes, 9);
-  assert.equal(after.words - before.words, 3);
   assert.equal(after.lines - before.lines, 2);
 
   const bounded = await harness.capabilities.request<{
@@ -6723,7 +6381,7 @@ test('statistics plugin recomputes module counts through cancellable background 
     const current = await harness.capabilities.request<{
       status: string;
       modules: Array<{ kind: string; count: number }>;
-    }>('statistics.current@1');
+    }>('statistics.current@2');
     return current.status === 'ready' ? current : undefined;
   });
   assert.equal(snapshot.modules.find((item) => item.kind === 'text-nodes')?.count, initialNodeCount + 2);
@@ -7112,12 +6770,12 @@ test('ordinary editor opens replace the dock while explicit additive opens prese
   );
   assert.equal(replacement.status, 'replaced');
   assert.deepEqual(replacement.openPanes, [ids[2]]);
-  state = await harness.router.ask('editor.state', undefined, 'core.test');
+  state = await harness.router.ask<{ openPanes: string[]; dockWidth: number; paneRatios: Record<string, number> }>('editor.state', undefined, 'core.test');
   assert.deepEqual(state.openPanes, [ids[2]]);
 
   await harness.router.dispatch('editor.open', { id: ids[0], mode: 'add' }, 'core.test');
   await harness.router.dispatch('editor.open', { id: ids[2] }, 'core.test');
-  state = await harness.router.ask('editor.state', undefined, 'core.test');
+  state = await harness.router.ask<{ openPanes: string[]; dockWidth: number }>('editor.state', undefined, 'core.test');
   assert.deepEqual(state.openPanes, [ids[2]]);
   assert.equal(state.activePane, ids[2]);
 });
@@ -7310,7 +6968,7 @@ test('closing panes preserves the rendered widths of the panes that remain open'
   assert.equal(state.dockWidth, 998);
   assert.deepEqual(state.paneRatios, { [ids[0]]: 1, [ids[2]]: 1 });
   await harness.router.dispatch('editor.close', { id: ids[0], currentDockWidth: 998 }, 'core.test');
-  state = await harness.router.ask('editor.state', undefined, 'core.test');
+  state = await harness.router.ask<{ openPanes: string[]; dockWidth: number; paneRatios: Record<string, number> }>('editor.state', undefined, 'core.test');
   assert.equal(state.dockWidth, 496);
   assert.deepEqual(state.paneRatios, { [ids[2]]: 1 });
 });
@@ -7482,43 +7140,6 @@ test('text-box presentation is registered as a customizable shortcut and toggles
     nodeIds: [created.id],
   }))[0];
   assert.equal(summary?.presentation, 'text-box');
-});
-
-test('text-node data migration initializes legacy cards and their remembered size', async () => {
-  const migration = textNodePlugin.migrations?.find((candidate) => candidate.from === 1);
-  assert.ok(migration);
-  const migrated = await migration.migrate({
-    textNode: {
-      legacy: {
-        id: 'legacy',
-        contentId: 'content-legacy',
-        title: '旧节点',
-        x: 10,
-        y: 20,
-        width: 440,
-        height: 260,
-        titleColor: '#202124',
-        revision: 1,
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    },
-  });
-  assert.deepEqual(migrated.textNode?.legacy, {
-    id: 'legacy',
-    contentId: 'content-legacy',
-    title: '旧节点',
-    x: 10,
-    y: 20,
-    width: 440,
-    height: 260,
-    titleColor: '#202124',
-    revision: 1,
-    createdAt: 1,
-    updatedAt: 1,
-    presentation: 'card',
-    cardSize: { width: 440, height: 260 },
-  });
 });
 
 test('selected text nodes reset size and arrange into one undoable square grid transaction', async () => {
@@ -7703,97 +7324,6 @@ test('content deltas reject a stale editor revision before changing text', async
     length: 20,
   });
   assert.equal(body.text, 'abcd');
-});
-
-test('legacy privacy metadata is scrubbed and all text sources remain readable and searchable', async () => {
-  const harness = createHarness();
-  harness.plugins.register(textNodePlugin);
-  await harness.plugins.start('text-node');
-  const publicNode = await harness.router.dispatch<{ id: string }>(
-    'node.create',
-    { title: '公开资料', body: 'privacy-search-token 公开内容' },
-    'core.test',
-  );
-  const secondNode = await harness.router.dispatch<{ id: string }>(
-    'node.create',
-    { title: '第二份资料', body: 'privacy-search-token 第二份内容' },
-    'core.test',
-  );
-  const storedNode = harness.store.readValue<Record<string, unknown>>('document', 'textNode', secondNode.id)!;
-  await harness.transactions.commit({
-    label: '注入旧版字段',
-    history: false,
-    patches: [{
-      op: 'set',
-      domain: 'document',
-      namespace: 'textNode',
-      key: secondNode.id,
-      value: { ...storedNode, private: true },
-      schemaOwner: 'text-node',
-    }],
-  }, testEnvelope('legacy-privacy'), 'text-node');
-  await harness.router.dispatch('content.migrateStorage', undefined, 'core.test');
-  assert.equal(
-    Object.prototype.hasOwnProperty.call(
-      harness.store.readValue<Record<string, unknown>>('document', 'textNode', secondNode.id)!,
-      'private',
-    ),
-    false,
-  );
-  const result = await harness.capabilities.request<{
-    hits: Array<{ source: { sourceId: string } }>;
-  }>('context.search@1', { terms: ['privacy-search-token'], maxResults: 20 });
-  assert.deepEqual(new Set(result.hits.map((hit) => hit.source.sourceId)), new Set([publicNode.id, secondNode.id]));
-
-  const readable = await harness.capabilities.request<{ text?: string }>(
-    'context.read@1',
-    { sourceId: secondNode.id, start: 0, length: 100 },
-  );
-  assert.equal(readable.text, 'privacy-search-token 第二份内容');
-});
-
-test('plugin-owned retirement rules clean snapshots, history and clipboard fragments', () => {
-  const retiredData = new RetiredDataRegistry([
-    TEXT_NODE_RETIRED_DATA,
-    AI_PROPOSAL_RETIRED_DATA,
-    EDITOR_RETIRED_DATA,
-    CLIPBOARD_RETIRED_DATA,
-  ]);
-  const store = retiredData.scrubStore({
-    formatVersion: 1,
-    document: {
-      revision: 1,
-      namespaces: {
-        textNode: { node: { id: 'node', title: '旧节点', private: true } },
-        aiProposals: { proposal: { id: 'proposal', sourceRefs: [{ sourceId: 'node', private: true }] } },
-      },
-    },
-    workspace: {
-      revision: 1,
-      namespaces: {
-        editor: { 'metrics:node': { nodeId: 'node', recentBuckets: [], recentWindowMs: 300_000 } },
-        clipboard: {
-          bundle: {
-            fragments: [{ owner: 'text-node', payload: { nodes: [{ node: { id: 'node', private: true } }] } }],
-          },
-        },
-      },
-    },
-  });
-  const history = retiredData.scrubHistory({
-    undo: [{
-      id: 'old',
-      label: '旧操作',
-      timestamp: 1,
-      forward: [{ op: 'set', domain: 'document', namespace: 'textNode', key: 'node', value: { private: true } }],
-      inverse: [{ op: 'set', domain: 'document', namespace: 'aiProposals', key: 'proposal', value: { sourceRefs: [{ private: true }] } }],
-    }],
-    redo: [],
-  });
-  assert.equal(store.changed, true);
-  assert.equal(history.changed, true);
-  assert.doesNotMatch(JSON.stringify(store.value), /"private"|"recentBuckets"|"recentWindowMs"/u);
-  assert.doesNotMatch(JSON.stringify(history.value), /"private"/u);
 });
 
 test('search index is rebuildable, covers all sources and invalidates by content revision', async () => {
@@ -8073,10 +7603,10 @@ test('session-only AI provider keys are excluded from personal backup', async ()
   const harness = createHarness();
   const preferences = new Map<string, unknown>();
   harness.router.registerQuery('core.preferences', {
-    type: 'system.preferences.get',
+    type: 'system.preferences.read@1',
     validate: (payload): payload is { key: string } =>
       typeof payload === 'object' && payload !== null && typeof (payload as { key?: unknown }).key === 'string',
-    handle: (payload) => preferences.get(payload.key),
+    handle: (payload) => ({version:1,key:payload.key,value:(preferences.get(payload.key))}),
   });
   harness.router.registerCommand('core.preferences', {
     type: 'system.preferences.set',
@@ -8229,10 +7759,10 @@ test('AI chat and semantic connections round-trip without leaking Prompt templat
   const installPreferences = (harness: ReturnType<typeof createHarness>) => {
     const preferences = new Map<string, unknown>();
     harness.router.registerQuery('core.preferences', {
-      type: 'system.preferences.get',
+      type: 'system.preferences.read@1',
       validate: (payload): payload is { key: string } =>
         typeof payload === 'object' && payload !== null && typeof (payload as { key?: unknown }).key === 'string',
-      handle: (payload) => preferences.get(payload.key),
+      handle: (payload) => ({version:1,key:payload.key,value:(preferences.get(payload.key))}),
     });
     harness.router.registerCommand('core.preferences', {
       type: 'system.preferences.set',
@@ -8383,8 +7913,8 @@ test('AI provider startup checks a persisted backup handle without reading or pr
     },
   };
   harness.router.registerQuery('core.preferences', {
-    type: 'system.preferences.get',
-    handle: (payload: { key: string }) => payload.key === 'ai-personal-backup-handle@1' ? handle : undefined,
+    type: 'system.preferences.read@1',
+    handle: (payload: { key: string }) => ({version:1,key:payload.key,value:(payload.key === 'ai-personal-backup-handle@1' ? handle : undefined)}),
   });
   harness.router.registerCommand('core.preferences', {
     type: 'system.preferences.set',
@@ -8508,10 +8038,9 @@ test('AI assistant streams ordinary answers without creating a write-back propos
 
   await harness.plugins.stop('ai-assistant');
   await harness.plugins.start('ai-assistant');
-  const migratedCatalog=await harness.router.ask<AIPromptTemplateCatalog>('ai.promptTemplates',undefined,'core.test');
-  assert.equal(migratedCatalog.activeTemplateId,undefined);
-  assert.ok(migratedCatalog.templates.some(template=>template.id===savedTemplate.id));
-  assert.ok(Object.values(harness.store.snapshot().workspace.namespaces.aiSkillPackages??{}).some(skill=>(skill as {name?:string}).name==='结构审查'));
+  const restartedCatalog=await harness.router.ask<AIPromptTemplateCatalog>('ai.promptTemplates',undefined,'core.test');
+  assert.equal(restartedCatalog.activeTemplateId,savedTemplate.id);
+  assert.ok(restartedCatalog.templates.some(template=>template.id===savedTemplate.id));
 });
 
 test('AI assistant retries a failed send and repeats a successful answer without duplicating the original question', async () => {
@@ -9326,7 +8855,7 @@ test('AI keeps exact transcript, creates reviewable proposals and accepts output
   assert.equal((await harness.router.ask<AIMemoryIndexRecord[]>('ai.memoryIndexes', undefined, 'core.test'))
     .find((item) => item.sourceId === memoryIndex.sourceId)?.enabled, true);
   const viewHistoryBefore = harness.history.getState().undoCount;
-  await harness.router.dispatch('ai.setView', 'memory', 'core.test');
+  await harness.router.dispatch('ai.setView', { view: 'memory' }, 'core.test');
   assert.equal((await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test')).view, 'chat');
   assert.equal((await harness.router.ask<{section:string}>('ai.agent.options@1',undefined,'core.test')).section,'memory');
   assert.equal(harness.history.getState().undoCount, viewHistoryBefore);
@@ -9872,7 +9401,7 @@ test('AI assistant keeps concurrent generation tasks and stream signals scoped t
   removeDelta();
 });
 
-test('AI model settings own a settings-center page and legacy aliases preserve assistant state', async () => {
+test('AI model settings own their actions and settings page and reject assistant forwarding aliases', async () => {
   const harness = createHarness();
   const assistant = createAIAssistantPlugin();
   const provider = createAIProviderPlugin({});
@@ -9892,20 +9421,25 @@ test('AI model settings own a settings-center page and legacy aliases preserve a
   assert.equal(page?.settings?.order, 15);
   assert.equal(page?.settings?.openCommand, 'aiProvider.open@1');
   const before = await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test');
-  await harness.router.dispatch('ai.openProviderSettings', undefined, 'core.test');
+  await assert.rejects(harness.router.dispatch('ai.openProviderSettings', undefined, 'core.test'));
+  await harness.router.dispatch('aiProvider.open@1', undefined, 'core.test');
   assert.deepEqual(await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test'), before);
   assert.equal(harness.ui.topSurface(['right.primary'])?.id, 'ai-provider.settings');
-  assert.equal((await harness.router.ask<import('../src/plugins/ai-provider/types.ts').AIProviderPanelState>('aiProvider.state', undefined, 'core.test')).open, true);
+  assert.equal((await harness.router.ask<import('../src/protocols/ai-provider-requests.ts').AIProviderPanelState>('aiProvider.state', undefined, 'core.test')).open, true);
   await harness.router.dispatch('aiProvider.close@1', undefined, 'core.test');
   assert.equal(harness.ui.topSurface(['right.primary']), undefined);
-  await harness.router.dispatch('ai.setView', 'provider', 'core.test');
+  await assert.rejects(harness.router.dispatch('ai.setView', 'provider', 'core.test'), /Invalid command payload/u);
+  await assert.rejects(harness.router.dispatch('ai.setView', { view: 'provider' }, 'core.test'), /Invalid command payload/u);
+  assert.equal(harness.ui.listShortcuts().find(item => item.id === 'ai-provider.open-shortcut')?.owner, 'ai-provider');
+  await harness.router.dispatch('aiProvider.open@1', undefined, 'core.test');
   assert.deepEqual(await harness.router.ask<AIAssistantState>('ai.state', undefined, 'core.test'), before);
-  assert.equal((await harness.router.ask<import('../src/plugins/ai-provider/types.ts').AIProviderPanelState>('aiProvider.state', undefined, 'core.test')).open, true);
+  assert.equal((await harness.router.ask<import('../src/protocols/ai-provider-requests.ts').AIProviderPanelState>('aiProvider.state', undefined, 'core.test')).open, true);
   assert.equal(
     (await harness.capabilities.request<Array<{ id: string }>>('content.summaries@1')).length,
     nodeCountBeforeOpen,
   );
   await harness.plugins.stop('ai-provider');
+  assert.equal(harness.ui.listShortcuts().some(item => item.id === 'ai-provider.open-shortcut'), false);
   assert.equal(harness.ui.topSurface(['right.primary']), undefined);
   assert.equal(harness.ui.listSettingsPages().some(item => item.owner === 'ai-provider'), false);
   assert.equal(harness.ui.list('ai.settings').length, 0);
@@ -10417,7 +9951,6 @@ function testEnvelope(id: string): MessageEnvelope {
   };
 }
 
-
 test('clearing all body formatting is revision checked, atomic, replayable and undoable after editor stop', async () => {
   const harness = createHarness();
   harness.plugins.register(textNodePlugin);
@@ -10537,250 +10070,6 @@ test('paragraph formatting finds real boundaries beyond a mounted editor window 
     nodeId: node.id, expectedRevision: result.revision, expectedContentRevision: result.contentRevision,
     start: 3, end: 3, scope: 'paragraph', patch: { fontSize: 24 },
   }, 'core.test'), /空范围/u);
-});
-
-// An independent native v1 wire fixture. Going through the v2 writer would lose legacy history.
-async function nativeV1Book(options: { formatVersion?: number; textVersion?: number; badChecksum?: boolean } = {}) {
-  const { crc32 } = await import('node:zlib');
-  const manifest = {
-    type: 'manifest', kind: 'echo-8-project', formatVersion: options.formatVersion ?? 1,
-    coreVersion: '0.1.0', savedAt: 1, documentRevision: 7,
-    plugins: [
-      { id: 'text-node', version: '0.1.0', namespaces: ['textNode', 'textContent'],
-        available: true, dataVersion: options.textVersion },
-      { id: 'connections', version: '0.1.0', namespaces: ['connections'], available: true },
-      { id: 'absent-addon', version: '3.1.0', namespaces: ['opaqueData'], dataVersion: 8, available: false },
-    ],
-  };
-  const entry = (namespace: string, key: string, value: unknown) =>
-    ({ type: 'entry', section: 'document', namespace, key, value });
-  const records = ['a', 'b'].flatMap((id, index) => {
-    const contentId = 'content-' + id;
-    const body = index ? '乙' : '**甲**🙂';
-    return [
-      entry('textNode', id, { id, contentId, title: id, x: 500 * index, y: 20, width: 440, height: 260,
-        titleColor: '#202124', revision: 1, createdAt: 1, updatedAt: 1 }),
-      entry('textContent', contentId, { id: contentId, chunks: [body], length: body.length, revision: 1 }),
-    ];
-  });
-  const oldHistory = { id: 'old-edit', label: '旧结构修改', timestamp: 1,
-    forward: [{ op: 'set', domain: 'document', namespace: 'opaqueData', key: 'record', value: { tags: ['旧'] } }],
-    inverse: [{ op: 'delete', domain: 'document', namespace: 'opaqueData', key: 'record' }] };
-  const rows = [
-    manifest, ...records,
-    entry('connections', 'edge', { id: 'edge', from: { nodeId: 'a', side: 'right' }, to: { nodeId: 'b', side: 'left' },
-      label: '上下文', labelWidth: 120, labelHeight: 40, createdAt: 1 }),
-    entry('opaqueData', 'record', { tags: ['旧'] }),
-    { type: 'entry', section: 'history', key: 'undo', value: [oldHistory] },
-    { type: 'entry', section: 'history', key: 'redo', value: [] },
-  ];
-  const text = rows.map(row => JSON.stringify(row) + '\n').join('');
-  const checksum = (crc32(text) + (options.badChecksum ? 1 : 0)) >>> 0;
-  const footer = { type: 'footer', algorithm: 'crc32', entryCount: rows.length - 1, checksum: checksum.toString(16).padStart(8, '0') };
-  return new File([text, JSON.stringify(footer), '\n'], '合成旧书.e8');
-}
-
-async function bookKernel(textOwner: PluginDefinition = textNodePlugin) {
-  const kernel = new ApplicationKernel([
-    textOwner, createSelectionPlugin(), createConnectionsPlugin(), createImportExportPlugin(),
-  ], { persistenceLaunchPolicy: 'memory-only' });
-  await kernel.start();
-  return kernel;
-}
-
-async function fileOutcome(kernel: ApplicationKernel, operation: 'project-open' | 'project-save',
-  action: () => Promise<unknown>, expectedError?: RegExp) {
-  type Status = import('../src/protocols/files.ts').FileOperationStatus;
-  let outcome: Status | undefined;
-  const release = kernel.router.subscribeSignal('core.test', 'file.status', message => {
-    const status = message.payload as Status;
-    if (status.operation === operation && status.state !== 'running') outcome = status;
-  });
-  try {
-    await action();
-    const result = await waitFor(async () => outcome, 5_000);
-    assert.equal(result.state, expectedError ? 'error' : 'ready', result.message);
-    if (expectedError) assert.match(result.message, expectedError);
-  } finally {
-    release();
-  }
-}
-
-function bookSource(kernel: ApplicationKernel) {
-  return kernel.router.ask<ProjectSource>('system.project.source', undefined, 'core.test');
-}
-
-async function confirmBookOpen(kernel: ApplicationKernel, file: File) {
-  const request = await kernel.router.dispatch<{ pending?: boolean }>('file.openProject', { file }, 'core.test');
-  if (request.pending) await kernel.router.dispatch('file.proceedPendingOpen', undefined, 'core.test');
-}
-
-async function checkRestoredBook(kernel: ApplicationKernel, expectedText: string) {
-  const source = await bookSource(kernel);
-  const text = await kernel.capabilities.request<{ text: string }>('content.read@1', { nodeId: 'a' });
-  assert.equal(text.text, expectedText);
-  const data = source.document.namespaces;
-  assert.deepEqual(data.opaqueData.record, { tags: ['旧'] });
-  assert.deepEqual(source.plugins.find(plugin => plugin.id === 'absent-addon'), {
-    id: 'absent-addon', version: '3.1.0', namespaces: ['opaqueData'], dataVersion: 8, available: false,
-  });
-  const card = data.textNode.a as { presentation: string; cardSize: unknown };
-  assert.equal(card.presentation, 'card');
-  assert.deepEqual(card.cardSize, { width: 440, height: 260 });
-  assert.equal(source.plugins.find(plugin => plugin.id === 'text-node')?.dataVersion, 2);
-  assert.equal((data.textContent['content-a'] as { storageVersion: number }).storageVersion, 2);
-  const edges = await kernel.capabilities.request<ConnectionRecord[]>('connections.list@1');
-  assert.equal(edges.length, 1);
-  assert.deepEqual([edges[0].from.nodeId, edges[0].to.nodeId, edges[0].label], ['a', 'b', '上下文']);
-  assert.deepEqual(kernel.history.export(), { undo: [], redo: [] });
-}
-
-test('native v1 migrates on open, edits through public commands and recovers a separate v2 copy in a fresh kernel', async () => {
-  const input = await nativeV1Book();
-  const original = await input.arrayBuffer();
-  const legacy = await parseProject(input);
-  assert.equal(legacy.manifest.formatVersion, 1);
-  assert.equal(legacy.history.undo[0].id, 'old-edit');
-  const kernel = await bookKernel();
-  await fileOutcome(kernel, 'project-open', () => confirmBookOpen(kernel, input));
-  await checkRestoredBook(kernel, '**甲**🙂');
-  const summary = (await kernel.capabilities.request<ContentSummary[]>('content.summaries@1')).find(item => item.id === 'a')!;
-  await kernel.router.dispatch('content.applyDelta', {
-    nodeId: 'a', start: summary.length, deleteCount: 0, insert: '新', expectedRevision: summary.revision,
-  }, 'core.test');
-  assert.equal(kernel.history.getState().undoCount, 1);
-  const output: File[] = [];
-  const destination: FileSaveTarget = {
-    name: '恢复副本.e8',
-    async createWritable() {
-      const parts: Blob[] = [];
-      return {
-        async write(part: Blob) { parts.push(part); },
-        async close() { output.push(new File(parts, '恢复副本.e8', { type: PROJECT_MEDIA_TYPE })); },
-      };
-    },
-  };
-  await fileOutcome(kernel, 'project-save', () =>
-    kernel.router.dispatch('file.saveProject', { mode: 'copy', destination }, 'core.test'));
-  assert.equal(output.length, 1);
-  assert.equal((await kernel.capabilities.request<FileRuntimeState>('file.state@1')).hasProjectDestination, false);
-  assert.deepEqual(new Uint8Array(await output[0].slice(0, 2).arrayBuffer()), new Uint8Array([31, 139]));
-  const compact = await parseProject(output[0]);
-  assert.equal(compact.manifest.formatVersion, 2);
-  assert.deepEqual(compact.history, { undo: [], redo: [] });
-  assert.equal(kernel.history.getState().undoCount, 1);
-  const recovery = await bookKernel();
-  await fileOutcome(recovery, 'project-open', () => confirmBookOpen(recovery, output[0]));
-  await checkRestoredBook(recovery, '**甲**🙂新');
-  assert.deepEqual(await input.arrayBuffer(), original);
-});
-
-test('native v1 cancellation and rejected files keep the current book, history and source bytes intact', async () => {
-  const kernel = await bookKernel();
-  await kernel.router.dispatch('node.create', { title: '未保存', body: '不能丢失' }, 'core.test');
-  const before = await bookSource(kernel);
-  const history = kernel.history.export();
-  assert.equal(history.undo.length, 1);
-  for (const [options, error] of [
-    [{}, undefined],
-    [{ badChecksum: true }, /校验失败/u],
-    [{ formatVersion: 99 }, /不是可识别/u],
-    [{ textVersion: 99 }, /数据版本.*高于/u],
-  ] as const) {
-    const file = await nativeV1Book(options);
-    const original = await file.arrayBuffer();
-    const result = await kernel.router.dispatch<{ pending: boolean }>('file.openProject', { file }, 'core.test');
-    assert.equal(result.pending, true);
-    if (error) {
-      await fileOutcome(kernel, 'project-open', () =>
-        kernel.router.dispatch('file.proceedPendingOpen', undefined, 'core.test'), error);
-    } else {
-      await kernel.router.dispatch('file.cancelPendingOpen', undefined, 'core.test');
-    }
-    assert.equal((await kernel.capabilities.request<FileRuntimeState>('file.state@1')).pendingOpen, undefined);
-    assert.deepEqual(await bookSource(kernel), before);
-    assert.deepEqual(kernel.history.export(), history);
-    assert.deepEqual(await file.arrayBuffer(), original);
-  }
-});
-
-test('native v1 migration exception discards staged records and preserves current undo', async () => {
-  const kernel = await bookKernel({
-    ...textNodePlugin,
-    migrations: [{
-      from: 1, to: 2,
-      migrate(data) {
-        data.textNode.a = { title: '仅限迁移副本' };
-        throw new Error('fixture: staged migration failed');
-      },
-    }],
-  });
-  await kernel.router.dispatch('node.create', { title: '保留当前节点' }, 'core.test');
-  const before = await bookSource(kernel);
-  const history = kernel.history.export();
-  const input = await nativeV1Book();
-  const original = await input.arrayBuffer();
-  await fileOutcome(kernel, 'project-open', () => confirmBookOpen(kernel, input), /text-node 数据迁移 .*失败/u);
-  assert.deepEqual(await bookSource(kernel), before);
-  assert.deepEqual(kernel.history.export(), history);
-  assert.deepEqual(await input.arrayBuffer(), original);
-});
-
-test('native v1 late read cannot replace an edit made after the open confirmation', async () => {
-  const kernel = await bookKernel();
-  const input = await nativeV1Book();
-  const bytes = new Uint8Array(await input.arrayBuffer());
-  const gate = deferredSignal();
-  let reading = false;
-  // Hold the payload, leaving the real prefix check and parser in the path.
-  Object.defineProperty(input, 'stream', { value: () => new ReadableStream({
-    async start(controller) {
-      reading = true;
-      await gate.promise;
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  }) });
-  let expected: ProjectSource | undefined;
-  await fileOutcome(kernel, 'project-open', async () => {
-    try {
-      await confirmBookOpen(kernel, input);
-      await waitFor(async () => reading || undefined, 5_000);
-      await kernel.router.dispatch('node.create', { title: '刚刚输入的内容' }, 'core.test');
-      expected = await bookSource(kernel);
-    } finally {
-      gate.resolve();
-    }
-  }, /打开书籍期间当前画布已变化/u);
-  assert.deepEqual(await bookSource(kernel), expected);
-  assert.equal(kernel.history.getState().undoCount, 1);
-});
-
-test('native v1 failed save aborts the writer without marking the edited book as saved', async () => {
-  const kernel = await bookKernel();
-  const input = await nativeV1Book();
-  await fileOutcome(kernel, 'project-open', () => confirmBookOpen(kernel, input));
-  await kernel.router.dispatch('node.create', { title: '保留未保存修改' }, 'core.test');
-  const before = await bookSource(kernel);
-  const history = kernel.history.export();
-  const state = await kernel.capabilities.request<FileRuntimeState>('file.state@1');
-  const events: string[] = [];
-  const destination: FileSaveTarget = {
-    name: '目标.e8',
-    async createWritable() {
-      return {
-        async write() { events.push('write'); throw new Error('fixture: write conflict'); },
-        async close() { events.push('close'); },
-        async abort() { events.push('abort'); },
-      };
-    },
-  };
-  await fileOutcome(kernel, 'project-save', () =>
-    kernel.router.dispatch('file.saveProject', { destination }, 'core.test'), /fixture: write conflict/);
-  assert.deepEqual(events, ['write', 'abort']);
-  assert.deepEqual(await bookSource(kernel), before);
-  assert.deepEqual(kernel.history.export(), history);
-  assert.deepEqual(await kernel.capabilities.request<FileRuntimeState>('file.state@1'), state);
 });
 
 test('content.read@1 preserves UTF-16 windows, request offsets and revision metadata', async () => {

@@ -23,14 +23,12 @@
 | 单 HTML 构建 | 通过 | `local-data/assistant-workflow-publish-build.log` |
 | 最终 HTML 全量 `file://`，4 workers | 133/133 通过 | `local-data/assistant-workflow-publish-portable.log` |
 | 整理夹具位置后的最终文件定向 | 2/2 通过 | `local-data/assistant-workflow-layout-verified.log` |
-| Firefox/WebKit 托管定向 | 4/4 通过 | `local-data/assistant-workflow-publish-cross-hosted.log` |
-| Firefox/WebKit 最终 HTML 定向 | 4/4 通过 | `local-data/assistant-workflow-publish-cross-file.log` |
 
 新增界面场景实际拖动上游助手输出到下游顶部，确认仍为实线；连接空正文但有可见文字的输入、输出文本框，通过两次本地模拟模型生成，确认请求包含输入框文字和真实上游成果，最终输出直接显示在原文本框。全部创建、写入、连线均走项目原指令。另一场景把技能列表减为三项，验证无溢出、滚动条槽为 auto、行右侧与容器边缘差不超过 2px，并检查能力只有 10 项。
 
 单元覆盖可见文本框范围读取、实际画布标题写入、下游来源 ID／修订、标题变更拒绝过期结果、过长输出不写入、数据 5 迁移与旧版 5 拒绝版本 6、退休工具在旧检查点执行时被拒绝、原连线中转点及普通画布操作回归。
 
-本次没有调用真实或付费模型。Firefox 以自动审查允许的正常本机进程权限测试，未关闭安全设置。测试只调整了旧能力数、旧助手顶部隐式插入和旧插件数据版本断言；未放宽功能断言。
+测试只调整了旧能力数、旧助手顶部隐式插入和旧插件数据版本断言；未放宽功能断言。
 
 ## 交付物
 

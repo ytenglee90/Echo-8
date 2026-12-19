@@ -1,17 +1,18 @@
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import type { AIGenerateRequest, AIGenerateStreamEvent } from '../src/protocols/ai.ts';
+import type { PluginContext } from '../src/core/contracts.ts';
+import { buildGenerateRequest } from '../src/plugins/ai-assistant/generation-request.ts';
+import { readParagraphTarget } from '../src/plugins/ai-assistant/paragraph-target.ts';
+import { evidenceBodies,nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
+import { buildProviderRequest,fetchWithInitialRetry,providerTokenUsage } from '../src/plugins/ai-provider/provider-transport.ts';
 import { AIUsageLedger } from '../src/plugins/ai-provider/usage-ledger.ts';
 import { observeProviderUsage } from '../src/plugins/ai-provider/usage-observer.ts';
-import { buildProviderRequest, fetchWithInitialRetry, providerTokenUsage } from '../src/plugins/ai-provider/provider-transport.ts';
-import { buildGenerateRequest } from '../src/plugins/ai-assistant/generation-request.ts';
-import { evidenceBodies, nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
 import { localOperation } from '../src/plugins/canvas-control/local-operations.ts';
-import { efficiencyContext, efficiencyScenarios } from './fixtures/ai-efficiency-scenarios.ts';
+import type { AIGenerateRequest,AIGenerateStreamEvent } from '../src/protocols/ai.ts';
 import { estimateAITokens } from '../src/services/ai-token-estimate.ts';
-import { readParagraphTarget } from '../src/plugins/ai-assistant/paragraph-target.ts';
-import type { PluginContext } from '../src/core/contracts.ts';
+import { efficiencyContext,efficiencyScenarios } from './fixtures/ai-efficiency-scenarios.ts';
 
 const request = (): AIGenerateRequest => ({ messages: [{ role: 'user', content: '生成一个角色' }], temperature: 0.7, maxOutputTokens: 1024,
   usageContext: { taskId: 'task:1', sessionId: 'session:1', purpose: 'answer', inputBreakdown: { userRequest: 10 } } });
@@ -131,7 +132,7 @@ test('paragraph targeting reads bounded original chunks with revision checks and
   const text = '第一段🙂。\n\n第二段必须保留限制。\n\n第三段。';
   const source = { sourceId: 'node:1', provider: 'text-node', kind: 'text', title: '原文', revision: 4, length: text.length };
   let stale = false;
-  const context = { capabilities: { requestAll: async (_key: string, input: { start: number; length: number }) => [{ handled: true, source: { ...source, revision: stale ? 5 : 4 }, text: text.slice(input.start, input.start + input.length) }] } } as unknown as PluginContext;
+  const context = { capabilities: testCapabilities({ requestAll: async (_key: string, input: { start: number; length: number }) => [{ handled: true, source: { ...source, revision: stale ? 5 : 4 }, text: text.slice(input.start, input.start + input.length) }] }) } as unknown as PluginContext;
   const target = await readParagraphTarget(context, source, 2);
   assert.equal(text.slice(target.start, target.end), '第二段必须保留限制。');
   stale = true; await assert.rejects(() => readParagraphTarget(context, source, 2), /已经变化/u);

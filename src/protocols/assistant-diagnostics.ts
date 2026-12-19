@@ -1,4 +1,4 @@
-import type {CollaborationSource} from './ai-collaboration.ts';
+import type { CollaborationSource } from './ai-collaboration.ts';
 export interface WorkflowPreviewRevision {version:1;epoch:number;revision:number}
 export interface WorkflowImpact {
   version:1;runId:string;revision:WorkflowPreviewRevision;

@@ -1,6 +1,6 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIPreparedSource, AIMemoryIndexRecord, AIPreparedContext } from '../../protocols/ai.ts';
-import { recallConversationTopic, type ConversationTopicQuery } from './conversation-recall.ts';
+import type { AIContextSource,AIMemoryIndexRecord,AIPreparedContext,AIPreparedSource } from '../../protocols/ai.ts';
+import { recallConversationTopic,type ConversationTopicQuery } from './conversation-recall.ts';
 import { detectMemoryConflicts } from './memory-retrieval.ts';
 import { isAbortError } from './runtime-errors.ts';
 

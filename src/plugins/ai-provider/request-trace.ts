@@ -1,5 +1,5 @@
 import { createId } from '../../core/contracts.ts';
-import type { AIRequestIdentity, AIRequestSnapshot, AIWorkflowTraceRequest, AIWorkflowTracePage } from '../../protocols/ai-request-inspection.ts';
+import type { AIRequestIdentity,AIRequestSnapshot,AIWorkflowTracePage,AIWorkflowTraceRequest } from '../../protocols/ai-request-inspection.ts';
 
 /** Bounded current-open-session cache. Never enters document or preference storage. */
 export class AIRequestTraceBuffer {

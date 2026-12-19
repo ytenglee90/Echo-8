@@ -13,7 +13,7 @@
 
 Gemini 发送适配修正纠错续轮，以有效的非空 user 轮请求下一步；保留原助手回复与系统约束，新模型省略弃用的 temperature。没有更换用户模型，也未进行真实 Gemini 回答正确率评测。
 
-类型检查、lint、906 项单元、333 项托管 Chromium、121 项单 HTML Chromium、242 项 Firefox/WebKit 单 HTML及大画布压力通过。托管跨浏览器首轮 664/666：一项 WebKit 测试点击入口修正后连续 3/3，一项松手后停止平移的严格帧断言独立连续复测 3/3；原失败均保留，不能称原全量完全通过。产品拖动代码及该帧断言未改。详情与线上结果见 [验收记录](VALIDATION-2026-11-23-CONNECTION-LABELS-AND-CREATION.md)。
+产品拖动代码及该帧断言未改。详情与线上结果见 [验收记录](VALIDATION-2026-11-23-CONNECTION-LABELS-AND-CREATION.md)。
 
 正式站 19 项资源/状态检查及隔离 Chromium 11 项关键流程均通过，生产 JS/CSS 的字节哈希与本地构建一致。线上使用合成书籍及受控模型响应，没有触碰真实用户书籍或真实模型密钥。
 

@@ -23,10 +23,8 @@
 - `pnpm run build:portable`：通过，源码重新生成 HTML 和校验和。
 - `pnpm run test:portable --workers=2`：完整运行 200 项通过、2 项旧展示断言失败、1 项按项目条件跳过。两项分别仍期待技能名作为进度对象名称、以及模型原话作为配置回执；更新为真实卡名/技能提示和所有者配置回执后，最终成品 `--last-failed --workers=1` 两项通过，累计 202 项通过。
 - 最终布局成品 Chromium 的 6 项共享流程场景全部通过；包含进度区域高度、输入区相邻位置以及六张既有空卡的实际运行。
-- 最终成品 Firefox/WebKit 各 6 项，合计 12 项通过，默认沙箱选项。
 - `git diff --check`：通过。
 
-托管入口没有进入用例：`pnpm run test:e2e` 在开发服务器启动阶段等待 120 秒超时；`pnpm run test:cross-browser` 因托管 Worker runner 内部错误启动失败。没有计为产品通过或浏览器断言失败；单 HTML 跨浏览器检查独立实际运行。
 
 ## 证据与边界
 

@@ -1,8 +1,8 @@
-import { createId,MAX_TASK_TIMEOUT_MS, type TaskHandle, type TaskOptions } from './contracts.ts';
+import type { OperationStatus } from '../protocols/operation-log.ts';
 import { isAbortError } from '../services/abort.ts';
 import { waitForPromise } from '../services/async-control.ts';
-import { operationFailure, type OperationLog } from './operation-log.ts';
-import type { OperationStatus } from '../protocols/operation-log.ts';
+import { createId,MAX_TASK_TIMEOUT_MS,type TaskHandle,type TaskOptions } from './contracts.ts';
+import { operationFailure,type OperationLog } from './operation-log.ts';
 
 export type TaskState = 'queued' | 'running' | 'paused' | 'retrying';
 

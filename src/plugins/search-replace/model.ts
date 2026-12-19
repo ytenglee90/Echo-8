@@ -1,25 +1,10 @@
-import { createId, isRecord, type PluginDefinition, type TaskHandle } from '../../core/contracts.ts';
-import type {
-  ContentReplacePlan,
-  ContentReplaceRequest,
-  ContentSearchRequest,
-  ContentSearchResultV2,
-  SearchMatchPreview,
-  SearchQueryPreview,
-  SearchNavigationSignal,
-  SearchRequest,
-  SearchReplaceTargetsRequest,
-  SearchResult,
-  SearchHit,
-  SearchStatus,
-  SearchOperationReceipt,
-  SearchOperationReference,
-} from '../../protocols/search.ts';
+import { createId,isRecord,type PluginDefinition,type TaskHandle } from '../../core/contracts.ts';
+import type { EditorContextSnapshot } from '../../protocols/editor.ts';
+import { isFloatingRect,normalizeFloatingRect,type FloatingPanelRect } from '../../protocols/floating.ts';
+import type { ContentReplaceRequest,ContentSearchRequest,SearchHit,SearchMatchPreview,SearchNavigationSignal,SearchOperationReceipt,SearchOperationReference,SearchQueryPreview,SearchReplaceTargetsRequest,SearchRequest,SearchResult,SearchStatus } from '../../protocols/search.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
-import type { EditorContextSnapshot, EditorSelectionSnapshot } from '../../protocols/editor.ts';
-import { isFloatingRect, normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
-import { abortableDelay as waitForDelay } from '../../services/async-control.ts';
 import { isAbortError } from '../../services/abort.ts';
+import { abortableDelay as waitForDelay } from '../../services/async-control.ts';
 import { defineManifest } from '../manifest.ts';
 import { resolveSearchNavigation } from './navigation.ts';
 import { sameSearchHit } from './result-order.ts';
@@ -134,6 +119,12 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
     }),
 
     start(context) {
+      const reportTaskFailure = (error: unknown) => {
+        if (isAbortError(error)) return;
+        context.signals.emit('search.status', {
+          state: 'error', message: error instanceof Error ? error.message : String(error),
+        } satisfies SearchStatus);
+      };
       activeTask = undefined;
       debounceTask = undefined;
       refreshTask = undefined;
@@ -305,13 +296,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
           },
         });
         refreshTask = task;
-        void task.result.catch((error) => {
-          if (isAbortError(error)) return;
-          context.signals.emit('search.status', {
-            state: 'error',
-            message: error instanceof Error ? error.message : String(error),
-          } satisfies SearchStatus);
-        });
+        void task.result.catch(reportTaskFailure);
       };
 
       context.commands.register({
@@ -343,7 +328,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
           let selectionAvailable = false;
           let nodeIds: string[] | undefined;
           try {
-            const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+            const selection = await context.capabilities.request('selection.read@1');
             selectionAvailable = true;
             const selectedTextNodes = selection.items
               .filter((item) => item.kind === 'text-node')
@@ -490,7 +475,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
                 wholeWord: payload.wholeWord,
                 maxResults: 1000,
               };
-              const result = await context.capabilities.request<ContentSearchResultV2>(
+              const result = await context.capabilities.request(
                 'content.search@2',
                 request,
                 signal,
@@ -588,20 +573,14 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
           },
         });
         debounceTask = task;
-        void task.result.catch((error) => {
-          if (isAbortError(error)) return;
-          context.signals.emit('search.status', {
-            state: 'error',
-            message: error instanceof Error ? error.message : String(error),
-          } satisfies SearchStatus);
-        });
+        void task.result.catch(reportTaskFailure);
       });
 
       const createReplacement = async (
         payload: ContentReplaceRequest,
         navigation?: ReplacementNavigationAnchor,
       ) => {
-        const plan = await context.capabilities.request<ContentReplacePlan>(
+        const plan = await context.capabilities.request(
           'content.replacePlan@2',
           payload,
         );
@@ -638,7 +617,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
           }
           if (payload.currentHit) {
             if (payload.currentHit.field !== 'title') {
-              const selection = await context.capabilities.request<EditorSelectionSnapshot | undefined>(
+              const selection = await context.capabilities.request(
                 'editor.selection@1',
               );
               if (!selection ||
@@ -676,7 +655,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
           }
           let selectedNodeIds: string[] = [];
           try {
-            const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+            const selection = await context.capabilities.request('selection.read@1');
             selectedNodeIds = [...new Set(selection.items
               .filter((item) => item.kind === 'text-node')
               .map((item) => item.id))];
@@ -739,7 +718,7 @@ export function createSearchReplacePlugin(panel?: unknown): PluginDefinition {
         else if (record?.historyAction === 'redo') invalidateAndRefresh('已重做修改');
       });
       const publishEditorContext = () => {
-        void context.capabilities.request<EditorContextSnapshot>('editor.context@1').then(
+        void context.capabilities.request('editor.context@1').then(
           (snapshot) => context.signals.emit('search.editorContext', snapshot),
           () => context.signals.emit('search.editorContext', { openPanes: [] } satisfies EditorContextSnapshot),
         );
@@ -850,13 +829,13 @@ async function resolveCurrentNode(
 ): Promise<string[]> {
   let activeNode: string | undefined;
   try {
-    activeNode = await context.capabilities.request<string | undefined>('editor.activeNode@1');
+    activeNode = await context.capabilities.request('editor.activeNode@1');
   } catch {
     // The editor is optional; a single selected node is the fallback current node.
   }
   if (!activeNode) {
     try {
-      const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+      const selection = await context.capabilities.request('selection.read@1');
       if (selection.ids.length === 1) activeNode = selection.ids[0];
     } catch {
       // Selection is optional as long as the editor supplies an active node.

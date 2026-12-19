@@ -1,21 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback,useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import {
-  SEMANTIC_PROVIDER_CHANGED_SIGNAL,
-  SEMANTIC_PROVIDER_COMMANDS,
-  SEMANTIC_PROVIDER_STATE_QUERY,
-  type SemanticProviderPanelState,
-  type SemanticProviderProfileDraft,
-  type SemanticProviderProfileState,
+SEMANTIC_PROVIDER_CHANGED_SIGNAL,
+SEMANTIC_PROVIDER_COMMANDS,
+SEMANTIC_PROVIDER_STATE_QUERY,
+type SemanticProviderPanelState,
+type SemanticProviderProfileDraft,
+type SemanticProviderProfileState,
 } from '../../protocols/semantic.ts';
 import { IconButton } from '../../ui/Icon.tsx';
-import { ProcessingIndicator, ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
+import { ProcessingIndicator,ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
+import { createProviderFormOperation } from './form-operation.ts';
 import {
-  applySemanticProviderPreset,
-  matchSemanticProviderPreset,
-  SEMANTIC_PROVIDER_PRESETS,
+applySemanticProviderPreset,
+matchSemanticProviderPreset,
+SEMANTIC_PROVIDER_PRESETS,
 } from './semantic-presets.ts';
 
 const EMPTY_DRAFT: SemanticProviderProfileDraft = {
@@ -58,14 +59,14 @@ export function SemanticProviderSettings({ client }: { client: ViewClient }) {
   }, []);
   const refresh = useCallback(async (preferredId?: string) => {
     if (!available) return applyState(EMPTY_STATE);
-    const next = await client.ask<SemanticProviderPanelState>(SEMANTIC_PROVIDER_STATE_QUERY);
+    const next = await client.ask(SEMANTIC_PROVIDER_STATE_QUERY);
     applyState(next, preferredId);
   }, [applyState, available, client]);
 
   useEffect(() => {
     if (!available) return undefined;
     let current = true;
-    void client.ask<SemanticProviderPanelState>(SEMANTIC_PROVIDER_STATE_QUERY).then((next) => {
+    void client.ask(SEMANTIC_PROVIDER_STATE_QUERY).then((next) => {
       if (current) applyState(next);
     }).catch(() => undefined);
     return () => { current = false; };
@@ -89,19 +90,7 @@ export function SemanticProviderSettings({ client }: { client: ViewClient }) {
     );
   }
 
-  const run = async (operation: () => Promise<unknown>, success: string, preferredId?: string) => {
-    setError('');
-    setBusy(true);
-    try {
-      await operation();
-      setMessage(success);
-      await refresh(preferredId);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = createProviderFormOperation({ setError, setBusy, setMessage }, refresh);
   const selectProfile = (profileId: string) => {
     setApiKey('');
     void run(
@@ -167,10 +156,10 @@ export function SemanticProviderSettings({ client }: { client: ViewClient }) {
           icon="trash"
           label="删除当前语义检索连接"
           disabled={!draft.id}
-          onClick={() => draft.id && void run(
-            () => client.dispatch(SEMANTIC_PROVIDER_COMMANDS.removeProfile, { profileId: draft.id }),
+          onClick={() => { const profileId = draft.id; if (!profileId) return; void run(
+            () => client.dispatch(SEMANTIC_PROVIDER_COMMANDS.removeProfile, { profileId }),
             '语义检索连接已删除',
-          )}
+          ); }}
         />
           </div>
 

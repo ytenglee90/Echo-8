@@ -1,5 +1,5 @@
-import type { AIInlineReference, AIOperation } from '../../protocols/ai.ts';
-import { AI_OPERATION_DEFINITIONS, type AIOperationCategory } from './operations.ts';
+import type { AIInlineReference,AIOperation } from '../../protocols/ai.ts';
+import { AI_OPERATION_DEFINITIONS,type AIOperationCategory } from './operations.ts';
 import { classifyAITurn } from './turn-route.ts';
 
 export const AI_OPERATION_COMMANDS: ReadonlyArray<{

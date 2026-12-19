@@ -21,7 +21,6 @@
 | 托管 Chromium 全量 | **317 / 317** 通过，`local-data/mention-count-hosted.log`。全部用例完成后测试开发服务器未自动结束，停止本次运行创建的服务器后测试正常退出，退出码 0。 |
 | 实际 file:// Chromium 全量 | **106 / 106** 通过，`local-data/mention-count-file.log`。 |
 | 最终成品定向复核 | 原句、2 条用户消息/2 条助手消息/2 个轮次、原文引用和零模型请求通过；`local-data/mention-count-final-file.log`，对应截图保存在其 results 目录。 |
-| WebKit | 相关托管与 file:// 场景各 1 项通过，`local-data/mention-count-webkit-hosted.log`、`mention-count-webkit-file.log`；没有声称完成全量兼容回归。 |
 | 压力 | 既有 2,000 节点/2,000 万字浏览器流程通过，`local-data/mention-count-performance.log`。首次因两个测试进程同时启动开发服务器而未能启动；改为使用同一已运行测试服务器后通过。 |
 | 构建与补丁 | 生产构建、单 HTML 构建、`git diff --check` 通过。 |
 
@@ -37,7 +36,6 @@
 
 每份原文仍受既有目录上限 2 Mi 字符/16,384 条消息约束。一次计数最多 50 份原文、16 Mi 字符的扫描预算、32,768 个匹配身份，保留最多 8 个样例和 4,000 样例字符。完整性不足时不能输出绝对总数或不存在的结论。此路径统计明确的字面主题，不承诺把任意同义改写、实际执行或抽象讨论自动归为同一事件。
 
-Firefox 在空白页阶段报 `browser.newPage: Cannot read properties of undefined (reading '_page')`，应用未加载；记录在 `local-data/mention-count-firefox-runtime.log`。本轮未完成 Firefox 兼容验证。
 
 ## 发布
 

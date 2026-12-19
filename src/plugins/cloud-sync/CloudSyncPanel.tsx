@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback,useEffect,useState } from 'react';
+import type { CloudProjectSummary,CloudSyncState } from '../../cloud/contracts.ts';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { CloudProjectSummary, CloudSyncState } from '../../cloud/contracts.ts';
 import { AUTOSAVE_DISABLED_INTERVAL_MS } from '../../protocols/files.ts';
-import { BookNameEditor, useInlineRename } from '../../ui/BookNameEditor.tsx';
-import { Icon, IconButton } from '../../ui/Icon.tsx';
-import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
+import { BookNameEditor,useInlineRename } from '../../ui/BookNameEditor.tsx';
+import { Icon,IconButton } from '../../ui/Icon.tsx';
 import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
+import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 
 const INITIAL: CloudSyncState = {
   phase: 'connecting', configured: false, authenticated: false, accounts: [], installations: [],
@@ -28,8 +28,8 @@ export function CloudSyncPanel({ client }: { client: ViewClient }) {
 
   const refresh = useCallback(async () => {
     const [next, nextProjects] = await Promise.all([
-      client.ask<CloudSyncState>('cloudSync.state'),
-      client.ask<CloudProjectSummary[]>('cloudSync.projects'),
+      client.ask('cloudSync.state'),
+      client.ask('cloudSync.projects'),
     ]);
     setState(next);
     setProjects(nextProjects);

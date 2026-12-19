@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {assertOutputContract,isSkillOutputContract,type SkillOutputContract} from '../src/protocols/skill-output-contract.ts';
-import {assertSkillContractsCompatible} from '../src/protocols/skill-contract-intersection.ts';
-import {isAssistantEnginePlan} from '../src/protocols/assistant-card-engine.ts';
+import { isAssistantEnginePlan } from '../src/protocols/assistant-card-engine.ts';
+import { assertSkillContractsCompatible } from '../src/protocols/skill-contract-intersection.ts';
+import { assertOutputContract,isSkillOutputContract,type SkillOutputContract } from '../src/protocols/skill-output-contract.ts';
 
 const contract:SkillOutputContract={version:1,kind:'json',schema:{type:'object',properties:{title:{type:'string',minLength:1},items:{type:'array',minItems:1,items:{type:'object',properties:{id:{type:'integer',minimum:0},accepted:{type:'boolean'}},required:['id','accepted'],additionalProperties:false}}},required:['title','items'],additionalProperties:false}};
 

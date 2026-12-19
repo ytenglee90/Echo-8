@@ -1,6 +1,6 @@
 import type { CanvasControlPlan } from '../../protocols/canvas-control.ts';
-import type { ControlSnapshot } from './context.ts';
 import { isTitleConnection } from '../../protocols/connections.ts';
+import type { ControlSnapshot } from './context.ts';
 
 export function lineStyleFollowup(prompt: string): 'solid' | 'dashed' | undefined {
   const command = prompt.trim().replace(/^@画布操作\s*/u, '').replace(/[。！!]$/u, '').trim();

@@ -1,12 +1,12 @@
-import { createId, isRecord, type PatchOperation } from '../../core/contracts.ts';
+import { createId,isRecord,type PatchOperation } from '../../core/contracts.ts';
 import {
-  type ConnectionAddJunctionRequest,
-  type ConnectionEndpoint,
-  type ConnectionJunction,
-  type ConnectionMoveJunctionRequest,
-  type ConnectionNodeGeometry,
-  type ConnectionRecord,
-  isTitleConnection,
+type ConnectionAddJunctionRequest,
+type ConnectionEndpoint,
+type ConnectionJunction,
+type ConnectionMoveJunctionRequest,
+type ConnectionNodeGeometry,
+type ConnectionRecord,
+isTitleConnection,
 } from '../../protocols/connections.ts';
 
 export const JUNCTION_NAMESPACE = 'connectionJunction';

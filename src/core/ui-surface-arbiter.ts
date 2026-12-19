@@ -1,11 +1,11 @@
-import type { MessageEnvelope, UISlot } from './contracts.ts';
+import {
+UI_SURFACE_REVEALED_EVENT,
+type UISurfaceRevealedEvent,
+} from '../protocols/ui.ts';
+import type { MessageEnvelope,UISlot } from './contracts.ts';
 import { DiagnosticsService } from './diagnostics.ts';
 import { MessageRouter } from './message-router.ts';
 import { UIRuntime } from './ui-runtime.ts';
-import {
-  UI_SURFACE_REVEALED_EVENT,
-  type UISurfaceRevealedEvent,
-} from '../protocols/ui.ts';
 
 const CONFLICTING_SURFACE_SLOTS: Partial<Record<UISlot, readonly UISlot[]>> = {
   'right.editor': ['right.primary'],

@@ -1,5 +1,5 @@
-import type { WorkspaceActionIndex, WorkspaceCoverageReport } from '../../protocols/workspace-actions.ts';
-import { actionSources, type LocalAction } from './actions.ts';
+import type { WorkspaceActionIndex,WorkspaceCoverageReport } from '../../protocols/workspace-actions.ts';
+import { actionSources,type LocalAction } from './actions.ts';
 import { workspaceCoverageCatalog } from './coverage-catalog.generated.ts';
 
 const modelCategories = new Set(['A30', 'A31', 'A32', 'A33', 'A40', 'A44', 'A61', 'A62', 'A63']);

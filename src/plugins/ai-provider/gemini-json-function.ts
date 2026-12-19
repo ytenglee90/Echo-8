@@ -1,5 +1,5 @@
-import {isRecord} from '../../core/contracts.ts';
-import {inspectGeminiResponse} from './gemini-response-state.ts';
+import { isRecord } from '../../core/contracts.ts';
+import { inspectGeminiResponse } from './gemini-response-state.ts';
 
 /** Transport normalization only; the consumer still validates the tool name, arguments and authority. */
 export function normalizeGeminiJSONFunction(payload:unknown,enabled:boolean):unknown{

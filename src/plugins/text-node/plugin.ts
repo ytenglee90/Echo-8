@@ -1,117 +1,25 @@
-import {
-  createId,
-  isRecord,
-  type PatchOperation,
-  type PluginDefinition,
-  type RetiredDataScrubRule,
-} from '../../core/contracts.ts';
-import { removeOwnKeysInPlace } from '../../services/retired-data.ts';
-import {
-  isAssistantContentOrigin,
-  type ContentClonePlanRequest,
-  type ContentMaterializeCopyRequest,
-  type ContentMutationPlan,
-  type ContentRenamePlan,
-  type ContentSummary,
-  type SetNodePresentationRequest,
-  type SetNodePresentationResult,
-} from '../../protocols/content.ts';
-import type {
-  ContentAnnotationCloneRequest,
-  ContentAnchorMoveRequest,
-  ContentAnchorTransformPlan,
-  ContentAnchorTransformRequest,
-} from '../../protocols/annotations.ts';
-import type { CanvasViewportCenter } from '../../protocols/canvas.ts';
-import {
-  DEFAULT_TEXT_DOCUMENT_FORMAT,
-  type TextFormatMark,
-} from '../../protocols/formatting.ts';
-import type { SelectionSnapshot } from '../../protocols/selection.ts';
+import { createId, isRecord, type PatchOperation, type PluginDefinition } from '../../core/contracts.ts';
+import type { ContentAnchorMoveRequest } from '../../protocols/annotations.ts';
+import { isAssistantContentOrigin, isCreateTextNodeRequest, type ContentClonePlanRequest, type ContentMaterializeCopyRequest, type ContentRenamePlan, type ContentSummary, type SetNodePresentationRequest, type SetNodePresentationResult } from '../../protocols/content.ts';
+import { DEFAULT_TEXT_DOCUMENT_FORMAT, type TextFormatMark } from '../../protocols/formatting.ts';
 import type { GridArrangePlan, GridArrangePlanRequest } from '../../protocols/layout.ts';
+import type { SelectionSnapshot } from '../../protocols/selection.ts';
+import type { MoveManyPayload, RenameNodePayload, ResetNodeSizePayload, ResizeNodePayload } from '../../protocols/text-node-requests.ts';
 import { defineManifest } from '../manifest.ts';
-import {
-  arrangeNodesInGrid,
-} from './grid-layout.ts';
-import {
-  createNodeTitleAllocator,
-  isNodeTitleTaken,
-  normalizeNodeTitle,
-} from './title-policy.ts';
-import {
-  CONTENT_CHUNK_NAMESPACE,
-  MAX_DOCUMENT_LENGTH,
-  createContentStorage,
-  isVersionTwoContent,
-  planContentDelta,
-  planContentMove,
-  planContentReplacements,
-  readContentChunk,
-  readContentRange,
-  type TextContentRecord,
-} from './content-storage.ts';
-import {
-  FORMAT_MARK_NAMESPACE,
-  FORMAT_NAMESPACE,
-  MAX_FORMAT_MARKS_PER_NODE,
-  isSetDocumentFormatRequest,
-  isSetRangeFormatRequest,
-  planFormattingEdits,
-  planFormattingMove,
-  readFormatMarks,
-  readFormatRecord,
-  toFormatSnapshot,
-  toFormattingSnapshot,
-  validateDocumentFormat,
-  validateFormatPatch,
-  type TextFormatRecord,
-} from './formatting-storage.ts';
-import {
-  CONTENT_NAMESPACE,
-  DEFAULT_NODE_HEIGHT,
-  DEFAULT_NODE_WIDTH,
-  NODE_NAMESPACE,
-  buildMovePlan,
-  clampNodeSize,
-  defaultNodeSize,
-  isCanvasTextNode,
-  isDeltaPayload,
-  isMoveManyPayload,
-  isMovePayload,
-  isMoveRangePayload,
-  isResizePayload,
-  nodeHeight,
-  nodePresentation,
-  nodePreviewLength,
-  nodeResizeLimits,
-  rememberedNodeSize,
-  withRememberedNodeSize,
-  defaultNodeTitleColor,
-  type CreateNodePayload,
-  type MoveManyPayload,
-  type MoveNodePayload,
-  type RenameNodePayload,
-  type ResetNodeSizePayload,
-  type ResizeNodePayload,
-  type TextNodeRecord,
-} from './operations.ts';
 import { registerTextNodeCapabilities } from './capability-runtime.ts';
+import { CONTENT_CHUNK_NAMESPACE, MAX_DOCUMENT_LENGTH, createContentStorage, createContentStorageFromChunks, planContentMove, planContentReplacements, readContentChunk, readContentRange, type TextContentRecord } from './content-storage.ts';
+import { FORMAT_MARK_NAMESPACE, FORMAT_NAMESPACE, MAX_FORMAT_MARKS_PER_NODE, isSetDocumentFormatRequest, isSetRangeFormatRequest, planFormattingEdits, planFormattingMove, readFormatMarks, readFormatRecord, toFormatSnapshot, toFormattingSnapshot, validateDocumentFormat, validateFormatPatch, type TextFormatRecord } from './formatting-storage.ts';
+import { arrangeNodesInGrid } from './grid-layout.ts';
+import { TEXT_METRICS_JOB } from './metrics-worker-jobs.ts';
+import { planTextMutation } from './mutation-plan.ts';
+import { CONTENT_NAMESPACE, DEFAULT_NODE_HEIGHT, DEFAULT_NODE_WIDTH, NODE_NAMESPACE, buildMovePlan, clampNodeSize, defaultNodeSize, defaultNodeTitleColor, isCanvasTextNode, isDeltaPayload, isMoveManyPayload, isMovePayload, isMoveRangePayload, isResizePayload, nodeHeight, nodePresentation, nodePreviewLength, nodeResizeLimits, rememberedNodeSize, withRememberedNodeSize, type CreateNodePayload, type MoveNodePayload, type TextNodeRecord } from './operations.ts';
 import { formatRangeParts } from './paragraph-formatting.ts';
-import {
-  findLinkedTitleHits,
-  isReferenceTitle,
-  MAX_TITLE_REFERENCE_REPLACEMENTS,
-} from './title-reference-sync.ts';
-
-export const TEXT_NODE_RETIRED_DATA: RetiredDataScrubRule = {
-  id: 'text-node.remove-retired-private-v1',
-  namespace: NODE_NAMESPACE,
-  scrubInPlace: (value) => removeOwnKeysInPlace(value, ['private']),
-};
+import { createNodeTitleAllocator, isNodeTitleTaken, normalizeNodeTitle } from './title-policy.ts';
+import { MAX_TITLE_REFERENCE_REPLACEMENTS, findLinkedTitleHits, isReferenceTitle } from './title-reference-sync.ts';
 
 export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown): PluginDefinition {
   return {
-  retiredDataScrubbers: [TEXT_NODE_RETIRED_DATA],
+  checkpointRecords: [{ version: 1, namespace: CONTENT_CHUNK_NAMESPACE }],
   manifest: defineManifest('text-node', '文本节点', {
     category: 'core',
     dataVersion: 2,
@@ -151,7 +59,6 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       'node.presentation.set',
       'content.applyDelta',
       'content.moveRange',
-      'content.migrateStorage',
       'content.setDocumentFormat',
       'content.setRangeFormat',
       'content.applyFormatting',
@@ -181,8 +88,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       'content.search@2',
       'content.replacePlan@1',
       'content.replacePlan@2',
-      'content.statistics@1',
-      'content.statistics@2',
+            'content.statistics@3',
       'content.formatting@1',
       'content.formatting@2',
       'appearance.read@1',
@@ -207,7 +113,9 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       'ui.canvas.contribute',
       'ui.action.register',
       'ui.shortcut.register',
+      'workers.run',
     ],
+    workerJobs: [TEXT_METRICS_JOB],
     events: [
       'node.created',
       'node.moved',
@@ -238,36 +146,6 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       'text-node.toggle-selected-presentation-shortcut',
     ],
   }),
-
-  migrations: [{
-    from: 1,
-    to: 2,
-    migrate: (data) => ({
-      ...data,
-      [NODE_NAMESPACE]: Object.fromEntries(
-        Object.entries(data[NODE_NAMESPACE] ?? {}).map(([id, value]) => {
-          if (!isRecord(value)) return [id, value];
-          const width = clampNodeSize(
-            Number.isFinite(value.width) ? Number(value.width) : DEFAULT_NODE_WIDTH,
-            nodeResizeLimits('card').minWidth,
-            nodeResizeLimits('card').maxWidth,
-          );
-          const height = clampNodeSize(
-            Number.isFinite(value.height) ? Number(value.height) : DEFAULT_NODE_HEIGHT,
-            nodeResizeLimits('card').minHeight,
-            nodeResizeLimits('card').maxHeight,
-          );
-          return [id, {
-            ...value,
-            presentation: 'card',
-            width,
-            height,
-            cardSize: { width, height },
-          }];
-        }),
-      ),
-    }),
-  }],
 
   async start(context) {
     const readNodes = () =>
@@ -336,12 +214,8 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       cached.length = reservedTitles.length;
       return cached.allocator;
     };
-    const planExternalAnchors = (input: ContentAnchorTransformRequest) =>
-      context.capabilities.requestAll<ContentAnchorTransformPlan>('content.anchorTransformPlan@1', input);
     const planExternalAnchorMove = (input: ContentAnchorMoveRequest) =>
-      context.capabilities.requestAll<ContentAnchorTransformPlan>('content.anchorMovePlan@1', input);
-    const planExternalAnnotationClones = (input: ContentAnnotationCloneRequest) =>
-      context.capabilities.requestAll<ContentAnchorTransformPlan>('content.annotationClonePlan@1', input);
+      context.capabilities.requestAll('content.anchorMovePlan@1', input);
     const readContents = () =>
       context.store.readNamespace<Record<string, TextContentRecord>>(CONTENT_NAMESPACE);
     const statisticsCache = new Map<string, {
@@ -349,7 +223,6 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       graphemes: number;
       nonWhitespaceGraphemes: number;
       writingUnits: number;
-      words: number;
       lines: number;
     }>();
     let catalogVersion = 0;
@@ -399,6 +272,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
     };
 
     const buildCreateTransaction = (payload: CreateNodePayload, reservedTitles: Iterable<string> = []) => {
+      if (!isCreateTextNodeRequest(payload)) throw new Error('创建文本节点的参数无效');
       if (payload.assistantOrigin !== undefined && !isAssistantContentOrigin(payload.assistantOrigin)) throw new Error('助手成果归属格式无效');
       const reservations = Array.isArray(reservedTitles) ? reservedTitles : [...reservedTitles];
       const nodeIndex = readNodeIndex();
@@ -406,7 +280,13 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       const nodeId = createId('node');
       const contentId = createId('content');
       const now = Date.now();
+      if (payload.body !== undefined && typeof payload.body !== 'string' || payload.bodyChunks !== undefined &&
+        (!Array.isArray(payload.bodyChunks) || payload.body !== undefined ||
+          payload.bodyChunks.some(chunk => typeof chunk !== 'string' || chunk.length > 256 * 1024))) {
+        throw new Error('正文须提供字符串或互斥的有界文本块');
+      }
       const body = payload.body ?? '';
+      const bodyLength = payload.bodyChunks?.reduce((length, chunk) => length + chunk.length, 0) ?? body.length;
       const resolvedTitle = titleAllocator(reservations).allocate(payload.title);
       const width = clampNodeSize(
         payload.width ?? DEFAULT_NODE_WIDTH,
@@ -436,8 +316,10 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
         createdAt: now,
         updatedAt: now,
       };
-      if (body.length > MAX_DOCUMENT_LENGTH) throw new Error('单个正文当前最多支持 3200 万 UTF-16 字符');
-      const createdContent = createContentStorage(contentId, body, 1);
+      if (bodyLength > MAX_DOCUMENT_LENGTH) throw new Error('单个正文当前最多支持 3200 万 UTF-16 字符');
+      const createdContent = payload.bodyChunks
+        ? createContentStorageFromChunks(contentId, [...payload.bodyChunks], 1)
+        : createContentStorage(contentId, body, 1);
       const content = createdContent.content;
       const format: TextFormatRecord = {
         nodeId,
@@ -585,14 +467,14 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       };
     };
 
-    context.commands.register<CreateNodePayload, { id: string }>({
+    context.commands.register<CreateNodePayload | undefined, { id: string }>({
       type: 'node.create',
-      validate: (payload): payload is CreateNodePayload => payload === undefined || isRecord(payload),
+      validate: isCreateTextNodeRequest,
       handle: async (payload = {}) => {
         let positionedPayload = payload;
         if (payload.x === undefined || payload.y === undefined) {
           try {
-            const center = await context.capabilities.request<CanvasViewportCenter>('canvas.viewportCenter@1');
+            const center = await context.capabilities.request('canvas.viewportCenter@1');
             positionedPayload = {
               ...payload,
               x: payload.x ?? center.x - DEFAULT_NODE_WIDTH / 2,
@@ -618,7 +500,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
         if (!sourceNode) throw new Error('要放到画布的文本已经不存在');
         const sourceContent = context.store.readValue<TextContentRecord>(CONTENT_NAMESPACE, sourceNode.contentId);
         if (!sourceContent) throw new Error('要放到画布的正文已经不存在');
-        const plan = await context.capabilities.request<ContentMutationPlan>(
+        const plan = await context.capabilities.request(
           'content.clonePlan@1',
           {
             sourceId: payload.sourceId,
@@ -639,9 +521,9 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       },
     });
 
-    context.commands.register<CreateNodePayload, { id: string }>({
+    context.commands.register<CreateNodePayload | undefined, { id: string }>({
       type: 'node.seed',
-      validate: (payload): payload is CreateNodePayload => payload === undefined || isRecord(payload),
+      validate: isCreateTextNodeRequest,
       handle: (payload = {}) => {
         const created = buildCreateTransaction({ ...payload, history: false });
         return { result: { id: created.nodeId }, transaction: created.transaction };
@@ -741,7 +623,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       handle: async () => {
         let selection: SelectionSnapshot;
         try {
-          selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          selection = await context.capabilities.request('selection.read@1');
         } catch {
           return { result: { changed: 0 } };
         }
@@ -782,15 +664,16 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
     context.capabilities.provide<GridArrangePlanRequest, GridArrangePlan>({
       key: 'layout.gridPlan@1',
       invoke: (input) => {
-        if (!input || !Array.isArray(input.nodeIds) ||
-          input.nodeIds.some((id) => typeof id !== 'string')) {
+        if (!isRecord(input) || Object.keys(input).some(key => !['nodeIds', 'mode'].includes(key)) ||
+          !Array.isArray(input.nodeIds) || input.nodeIds.some((id) => typeof id !== 'string') ||
+          (input.mode !== undefined && !['grid', 'horizontal', 'vertical'].includes(input.mode))) {
           throw new Error('自动排列计划请求不正确');
         }
         const storedNodes = readNodes();
         const selectedNodes = [...new Set(input.nodeIds)]
           .map((id) => storedNodes[id])
           .filter((node): node is TextNodeRecord => Boolean(node));
-        const mode = input.mode ?? (input.direction === 'vertical' ? 'vertical' : 'grid');
+        const mode = input.mode ?? 'grid';
         const layout = arrangeNodesInGrid(selectedNodes, mode);
         if (selectedNodes.length === 0) {
           return { selected: 0, changed: 0, columns: layout.columns, patches: [] };
@@ -911,7 +794,7 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       handle: async () => {
         let selection: SelectionSnapshot;
         try {
-          selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          selection = await context.capabilities.request('selection.read@1');
         } catch {
           return { result: { changed: 0 } };
         }
@@ -1004,81 +887,11 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
         if (content.length - payload.deleteCount + payload.insert.length > MAX_DOCUMENT_LENGTH) {
           throw new Error('单个正文当前最多支持 3200 万 UTF-16 字符');
         }
-        const mutation = planContentDelta(
-          context,
-          content,
-          payload.start,
-          payload.deleteCount,
-          payload.insert,
-        );
-        const formatMutation = planFormattingEdits(context, node.id, [{
-          start: payload.start,
-          deleteCount: payload.deleteCount,
-          insertLength: payload.insert.length,
-        }], payload.inheritFormat && payload.insert.length > 0 ? {
-          start: payload.start,
-          length: payload.insert.length,
-          format: payload.inheritFormat,
-        } : undefined);
-        const anchorPlans = await planExternalAnchors({
-          nodeId: node.id,
-          start: payload.start,
-          deleteCount: payload.deleteCount,
-          insertLength: payload.insert.length,
-        });
-        const clonePlans = payload.annotationCopies && payload.annotationCopies.length > 0
-          ? await planExternalAnnotationClones({
-              nodeId: node.id,
-              insertionStart: payload.start,
-              insertionLength: payload.insert.length,
-              items: payload.annotationCopies,
-            })
-          : [];
-        const nextContent = mutation.content;
-        const nextNode = { ...node, revision: node.revision + 1, updatedAt: Date.now() };
+        const plan = await planTextMutation(context, node, content, payload);
         return {
-          result: {
-            revision: nextContent.revision,
-            length: nextContent.length,
-            formatRevision: formatMutation.revision,
-          },
-          transaction: {
-            label: '编辑正文',
-            mergeKey: `typing:${node.id}:${payload.typingSessionId ?? 'default'}`,
-            mergeWindowMs: 1400,
-            patches: [
-              ...mutation.chunkPatches,
-              {
-                op: 'set',
-                domain: 'document',
-                namespace: CONTENT_NAMESPACE,
-                key: content.id,
-                value: nextContent,
-              },
-              {
-                op: 'set',
-                domain: 'document',
-                namespace: NODE_NAMESPACE,
-                key: node.id,
-                value: nextNode,
-              },
-              ...formatMutation.patches,
-              ...anchorPlans.flatMap((plan) => plan.patches),
-              ...clonePlans.flatMap((plan) => plan.patches),
-            ],
-            events: [
-              {
-                type: 'content.changed',
-                payload: { nodeId: node.id, revision: nextContent.revision, length: nextContent.length },
-              },
-              ...(formatMutation.revision === undefined ? [] : [{
-                type: 'content.format.changed',
-                payload: { nodeId: node.id, revision: formatMutation.revision },
-              }]),
-              ...anchorPlans.flatMap((plan) => plan.events ?? []),
-              ...clonePlans.flatMap((plan) => plan.events ?? []),
-            ],
-          },
+          result: { revision: plan.revision, length: plan.length, formatRevision: plan.formatRevision },
+          transaction: { label: '编辑正文', mergeKey: `typing:${node.id}:${payload.typingSessionId ?? 'default'}`,
+            mergeWindowMs: 1400, patches: plan.patches, events: plan.events },
         };
       },
     });
@@ -1157,61 +970,6 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
               }]),
               ...anchorPlans.flatMap((plan) => plan.events ?? []),
             ],
-          },
-        };
-      },
-    });
-
-    context.commands.register<undefined, { migrated: number }>({
-      type: 'content.migrateStorage',
-      handle: () => {
-        const patches: PatchOperation[] = [];
-        let migrated = 0;
-        for (const content of Object.values(readContents())) {
-          if (isVersionTwoContent(content)) continue;
-          const legacyChunks = Array.isArray(content.chunks) ? content.chunks : [''];
-          const created = createContentStorage(content.id, legacyChunks.join(''), content.revision);
-          patches.push(...created.chunkPatches, {
-            op: 'set',
-            domain: 'document',
-            namespace: CONTENT_NAMESPACE,
-            key: content.id,
-            value: created.content,
-          });
-          migrated += 1;
-        }
-        for (const node of Object.values(readNodes())) {
-          const legacyNode = node as TextNodeRecord & { private?: unknown };
-          if (Object.prototype.hasOwnProperty.call(legacyNode, 'private')) {
-            const cleanNode = { ...legacyNode };
-            delete cleanNode.private;
-            patches.push({
-              op: 'set',
-              domain: 'document',
-              namespace: NODE_NAMESPACE,
-              key: node.id,
-              value: cleanNode satisfies TextNodeRecord,
-            });
-            migrated += 1;
-          }
-          const format = context.store.readValue<TextFormatRecord>(FORMAT_NAMESPACE, node.id);
-          if (!format || format.storageVersion === 2) continue;
-          patches.push({
-            op: 'set',
-            domain: 'document',
-            namespace: FORMAT_NAMESPACE,
-            key: node.id,
-            value: { ...format, storageVersion: 2, markIds: [] } satisfies TextFormatRecord,
-          });
-          migrated += 1;
-        }
-        return {
-          result: { migrated },
-          transaction: {
-            label: '升级文本节点数据',
-            history: false,
-            patches,
-            events: migrated > 0 ? [{ type: 'content.storage.migrated', payload: { migrated } }] : [],
           },
         };
       },
@@ -1385,8 +1143,6 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
       readNodes,
       readNodeIndex,
       titleAllocator,
-      planExternalAnchors,
-      readContents,
       statisticsCache,
       getCatalogVersion: () => catalogVersion,
       catalogChanges,
@@ -1504,13 +1260,6 @@ export function createTextNodePlugin(canvasLayer?: unknown, emptyState?: unknown
     context.events.subscribe('history.changed', () => invalidateCatalog(undefined, true, true));
     context.events.subscribe('document.replaced', () => invalidateCatalog(undefined, true, true));
 
-    const migrateStorageAfterEvent = () => {
-      void context.commands.dispatch('content.migrateStorage').catch((error) => {
-        context.diagnostics.error('超长正文分块迁移失败', error);
-      });
-    };
-    context.events.subscribe('document.replaced', migrateStorageAfterEvent);
-    await context.commands.dispatch('content.migrateStorage');
   },
   };
 }

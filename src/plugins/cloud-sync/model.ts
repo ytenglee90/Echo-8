@@ -1,41 +1,19 @@
-import { isRecord, type MessageEnvelope, type PluginDefinition, type ShortcutOverride } from '../../core/contracts.ts';
-import type { TransactionCommitRecord } from '../../protocols/state.ts';
+import { CLOUD_DATA_WORKER_VERSION,type CloudControlStatus,type CloudDataAccess,type CloudProjectDeleteConfirmation,type CloudProjectSummary,type CloudStorageUsage,type CloudSyncState } from '../../cloud/contracts.ts';
+import { isRecord,type MessageEnvelope,type PluginDefinition } from '../../core/contracts.ts';
+import { isAssistantPreferences,type AssistantPreferenceAccount,type AssistantPreferenceSnapshot } from '../../protocols/assistant-preferences.ts';
+import { DEFAULT_AUTOSAVE_INTERVAL_MS,PROJECT_FORMAT_VERSION,PROJECT_KIND,type ProjectOpenPayload } from '../../protocols/files.ts';
 import type { PersonalTextAssetRecord } from '../../protocols/personal-assets.ts';
-import type {} from '../../protocols/cloud-sync.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
-import {
-  DEFAULT_AUTOSAVE_INTERVAL_MS,
-  PROJECT_FORMAT_VERSION,
-  PROJECT_KIND,
-  type PersistenceSnapshot,
-  type ProjectOpenPayload,
-  type ProjectSource,
-} from '../../protocols/files.ts';
-import {
-  CLOUD_STORAGE_USAGE_WORKER_VERSION,
-  type CloudBootstrap,
-  type CloudControlStatus,
-  type CloudDataAccess,
-  type CloudOperation,
-  type CloudProjectDeleteConfirmation,
-  type CloudProjectSummary,
-  type CloudStorageUsage,
-  type CloudSyncState,
-} from '../../cloud/contracts.ts';
+import type { TransactionCommitRecord } from '../../protocols/state.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { defineManifest } from '../manifest.ts';
-import { BookTransport } from './book-transport.ts';
-import { saveLegacyBook, hydrateRemoteDocument } from './legacy-transport.ts';
-import type {} from '../../protocols/shortcut-sync.ts';
-import { planShortcutSync, shortcutFingerprint, type ShortcutAccountState, type RemoteShortcuts } from './shortcut-sync.ts';
-import { addPendingBookChange, type PendingBookChange } from './pending-book.ts';
+import { BookTransport, type RemoteCloudBook } from './book-transport.ts';
+import { addPendingBookChange,type PendingBookChange } from './pending-book.ts';
 import { registerPersistencePreferenceSync } from './persistence-preferences-sync.ts';
-import { isAssistantPreferences, type AssistantPreferenceAccount, type AssistantPreferenceSnapshot } from '../../protocols/assistant-preferences.ts';
 import { availableCloudProjectName } from './project-name.ts';
-export { externalizeCloudCommit, hydrateRemoteDocument } from './legacy-transport.ts';
+import { planShortcutSync,readShortcutAccountState,shortcutFingerprint,type RemoteShortcuts,type ShortcutAccountState } from './shortcut-sync.ts';
 
 const LOCAL_STATE_KEY = 'cloud-session';
 const QUEUE_ASSET_KEY = 'cloud-pending-commits';
-const CHECKPOINT_INTERVAL_MS = 30_000;
 const LEASE_RENEW_MS = 45_000;
 
 interface LocalCloudState {
@@ -44,7 +22,6 @@ interface LocalCloudState {
   projectId?: string;
   projectName?: string;
   headRevision: number;
-  checkpointAt?: number;
 }
 
 interface TransactionCommittedPayload {
@@ -98,9 +75,9 @@ export function createCloudSyncPlugin(
       ],
       events: ['transaction.committed', 'document.replaced', 'shortcuts.changed'],
       queries: ['cloudSync.state', 'cloudSync.projects', 'cloudSync.deleteConfirmation', 'account.assistantPreferenceScope@1'],
-      providesCapabilities: ['account.assistantPreferences@1', 'account.assistantPreferences@2'],
+      providesCapabilities: ['account.assistantPreferences@2'],
       asks: [
-        'system.preferences.get', 'system.personalAssets.get', 'system.project.source', 'system.project.catalog', 'system.document.revision',
+        'system.preferences.read@1', 'system.personalAssets.get', 'system.project.source', 'system.project.catalog', 'system.document.revision',
         'system.persistence', 'cloudSync.state', 'cloudSync.projects', 'cloudSync.deleteConfirmation', 'shortcuts.state',
         'system.persistence.preferences@1',
       ],
@@ -123,6 +100,9 @@ export function createCloudSyncPlugin(
 
     async start(context) {
       stopped = false;
+      const lifetime = new AbortController();
+      stopRuntime = () => lifetime.abort();
+      context.resources.track('other', stopRuntime);
       state = emptyState();
       projects = [];
       pending = [];
@@ -140,6 +120,7 @@ export function createCloudSyncPlugin(
 
       const emit = () => context.signals.emit('cloudSync.updated', state);
       const update = (value: Partial<CloudSyncState>) => {
+        if (stopped || lifetime.signal.aborted) return;
         state = { ...state, ...value };
         emit();
       };
@@ -199,23 +180,22 @@ export function createCloudSyncPlugin(
       };
       const preferenceScope = (): AssistantPreferenceAccount | undefined => state.user ? {
         userId: state.user.id, installationId: local.installationId, bookId: local.projectId,
-        available: state.installations.some(item => item.id === local.installationId && item.status === 'ready' && item.workerVersion >= 8),
-        extended: state.installations.some(item => item.id === local.installationId && item.status === 'ready' && item.workerVersion >= 9),
+        available: state.installations.some(item => item.id === local.installationId && item.status === 'ready' && item.workerVersion >= CLOUD_DATA_WORKER_VERSION),
       } : undefined;
       context.queries.register({ type: 'account.assistantPreferenceScope@1', handle: preferenceScope });
-      const preferenceTransport = (extended: boolean) => async (input: {
+      const preferenceTransport = async (input: {
         account: AssistantPreferenceAccount;
         write?: { expectedRevision: number; preferences: import('../../protocols/assistant-preferences.ts').AssistantPreferences };
       }, signal?: AbortSignal) => {
         const checkScope = () => {
           const current = preferenceScope();
-          if (!current?.available || extended && !current.extended || current.userId !== input.account.userId || current.installationId !== input.account.installationId) {
+          if (!current?.available || current.userId !== input.account.userId || current.installationId !== input.account.installationId) {
             throw new Error('账号或个人数据服务已经变化，请重新载入');
           }
           signal?.throwIfAborted();
         };
         checkScope();
-        const response = await dataRequest<AssistantPreferenceSnapshot>((extended ? '/v3' : '/v2') + '/assistant-preferences?account=' + encodeURIComponent(input.account.userId), {
+        const response = await dataRequest<AssistantPreferenceSnapshot>('/v3/assistant-preferences?account=' + encodeURIComponent(input.account.userId), {
           ...(input.write ? jsonInit(input.write, 'PUT') : { method: 'GET' }), signal,
         });
         checkScope();
@@ -224,8 +204,7 @@ export function createCloudSyncPlugin(
         }
         return response;
       };
-      context.capabilities.provide({ key: 'account.assistantPreferences@1', invoke: preferenceTransport(false) });
-      context.capabilities.provide({ key: 'account.assistantPreferences@2', invoke: preferenceTransport(true) });
+      context.capabilities.provide({ key: 'account.assistantPreferences@2', invoke: preferenceTransport });
       const refreshStorageUsage = async () => {
         const installation = state.installations.find(
           (item) => item.id === local.installationId && item.status === 'ready',
@@ -234,7 +213,7 @@ export function createCloudSyncPlugin(
           update({ storageUsage: undefined, storageUsageError: undefined });
           return;
         }
-        if (installation.workerVersion < CLOUD_STORAGE_USAGE_WORKER_VERSION) {
+        if (installation.workerVersion < CLOUD_DATA_WORKER_VERSION) {
           update({
             storageUsage: undefined,
             storageUsageError: '升级个人数据服务后可显示容量',
@@ -256,15 +235,15 @@ export function createCloudSyncPlugin(
         await call('system.preferences.set', { key: LOCAL_STATE_KEY, value: local });
         const asset: PersonalTextAssetRecord = {
           schemaVersion: 1,
-          text: JSON.stringify(hasBookStorage() ? {formatVersion:2,dirty:pending.length>0,projectId:local.projectId,
-            documentRevision:(await context.queries.ask<{revision:number}>('system.document.revision')).revision} : pending),
+          text: JSON.stringify({formatVersion:2,dirty:pending.length>0,projectId:local.projectId,
+            documentRevision:(await context.queries.ask('system.document.revision')).revision}),
           fileName: 'cloud-pending-commits.json',
           updatedAt: Date.now(),
         };
         await call('system.personalAssets.set', { key: QUEUE_ASSET_KEY, asset });
       };
 
-      const books = new BookTransport(dataRequest, () => state.installations.some(item => item.id === local.installationId && item.workerVersion >= 7) ? 3 : 2);
+      const books = new BookTransport(dataRequest);
       let syncQueued = false;
       let retryAt = 0;
       let failures = 0;
@@ -277,12 +256,12 @@ export function createCloudSyncPlugin(
       let shortcutSyncing = false;
       const stopPreferenceSync = registerPersistencePreferenceSync(context, { state: () => state, request: dataRequest, update });
       stopRuntime=()=>{cancelRetry?.();cancelShortcutSync?.();stopPreferenceSync();books.clear();};
-      const hasBookStorage = () => state.installations.some(item => item.id === local.installationId && item.workerVersion >= 5);
+      const hasCurrentBookStorage = () => state.installations.some(item => item.id === local.installationId && item.workerVersion >= CLOUD_DATA_WORKER_VERSION);
       context.commands.register({
         type:'cloudSync.resolveShortcuts',
         validate:(payload):payload is {choice:'local'|'account'}=>isRecord(payload)&&(payload.choice==='local'||payload.choice==='account'),
         handle:async payload=>{
-          if(!state.user||!hasBookStorage())throw new Error('请先连接账号');
+          if(!state.user||!hasCurrentBookStorage())throw new Error('请先连接账号');
           const remote=await dataRequest<RemoteShortcuts>('/v2/shortcuts');
           if(payload.choice==='account'){
             applyingShortcuts=true;
@@ -290,7 +269,7 @@ export function createCloudSyncPlugin(
             finally{applyingShortcuts=false;}
             accountSettings={userId:state.user.id,revision:remote.revision,baseline:JSON.stringify([]),dirty:false};
           }else{
-            const current=await context.queries.ask<{overrides:ShortcutOverride[]}>('shortcuts.state');
+            const current=await context.queries.ask('shortcuts.state');
             const saved=await dataRequest<{revision:number}>('/v2/shortcuts',jsonInit({expectedRevision:remote.revision,overrides:current.overrides},'PUT'));
             accountSettings={userId:state.user.id,revision:saved.revision,baseline:shortcutFingerprint(current.overrides),dirty:false};
           }
@@ -303,11 +282,11 @@ export function createCloudSyncPlugin(
       context.commands.register({
         type:'cloudSync.syncShortcuts',
         handle:async()=>{
-          if(shortcutSyncing||!state.user||!hasBookStorage())return {result:{synced:false}};
+          if(shortcutSyncing||!state.user||!hasCurrentBookStorage())return {result:{synced:false}};
           shortcutSyncing=true;
           try{
-            const localSettings=await context.queries.ask<{overrides:ShortcutOverride[]}>('shortcuts.state');
-            accountSettings??=await context.queries.ask<ShortcutAccountState|undefined>('system.preferences.get',{key:'account-shortcuts@1'});
+            const localSettings=await context.queries.ask('shortcuts.state');
+            accountSettings??=readShortcutAccountState((await context.queries.ask('system.preferences.read@1', {key:'account-shortcuts@1'})).value);
             const remote=await dataRequest<RemoteShortcuts>('/v2/shortcuts');
             const decision=planShortcutSync(state.user.id,localSettings.overrides,remote,accountSettings);
             if(decision.action==='conflict'){
@@ -333,7 +312,7 @@ export function createCloudSyncPlugin(
         },
       });
       context.events.subscribe('shortcuts.changed',()=>{
-        if(applyingShortcuts||!state.user||!hasBookStorage())return;
+        if(applyingShortcuts||!state.user||!hasCurrentBookStorage())return;
         if(accountSettings)accountSettings={...accountSettings,dirty:true};
         cancelShortcutSync?.();cancelShortcutSync=context.resources.timeout(()=>{
           cancelShortcutSync=undefined;context.commands.defer('cloudSync.syncShortcuts');
@@ -353,25 +332,14 @@ export function createCloudSyncPlugin(
         const captured=[...pending];
         update({phase:'syncing',error:undefined,retryAt:undefined});
         try {
-          let accepted:number;
-          let acknowledgedIds:string[]|undefined;
-          let savedRevision:number|undefined;
-          if(hasBookStorage()) {
-            const result=await books.save({projectId,baseRevision:local.headRevision,deviceId:local.deviceId,leaseId:currentLease,commits:captured,
-              source:()=>context.queries.ask<ProjectSource>('system.project.source'),catalog:()=>context.queries.ask<ProjectSource['plugins']>('system.project.catalog')});
-            if(stopped||local.projectId!==projectId)return;
-            accepted=captured.length;local.headRevision=result.revision;local.checkpointAt=Date.now();
-            acknowledgedIds=result.acceptedIds;
-            savedRevision=result.documentRevision;
-            update({lastUploadBytes:result.uploadedBytes,storageUsage:result.storage??state.storageUsage});
-          } else {
-            const result=await saveLegacyBook({request:dataRequest,source:()=>context.queries.ask<ProjectSource>('system.project.source'),projectId,deviceId:local.deviceId,leaseId:currentLease,baseRevision:local.headRevision,commits:captured,
-              forceCheckpoint:forceCheckpoint||!local.checkpointAt||Date.now()-local.checkpointAt>=CHECKPOINT_INTERVAL_MS});
-            if(stopped||local.projectId!==projectId)return;
-            accepted=result.accepted;local.headRevision=result.headRevision;if(result.captured)local.checkpointAt=Date.now();
-            update({leaseExpiresAt:result.lease.expiresAt,storageUsage:result.storage??state.storageUsage});
-          }
-          const acknowledged=new Set(acknowledgedIds??captured.slice(0,accepted).map(item=>item.id));
+          if(!hasCurrentBookStorage())throw new Error('请先部署当前版本的数据服务');
+          const result=await books.save({projectId,baseRevision:local.headRevision,deviceId:local.deviceId,leaseId:currentLease,commits:captured,
+            source:()=>context.queries.ask('system.project.source'),catalog:()=>context.queries.ask('system.project.catalog')});
+          if(stopped||local.projectId!==projectId)return;
+          local.headRevision=result.revision;
+          const savedRevision=result.documentRevision;
+          update({lastUploadBytes:result.uploadedBytes,storageUsage:result.storage??state.storageUsage});
+          const acknowledged=new Set(result.acceptedIds);
           pending=pending.filter(item=>!acknowledged.has(item.id));
           failures=0;retryAt=0;cancelRetry?.();cancelRetry=undefined;
           update({phase:'ready',headRevision:local.headRevision,pendingCommits:pending.length,lastSyncedAt:Date.now(),error:undefined,errorKind:undefined,retryAt:undefined});
@@ -437,7 +405,6 @@ export function createCloudSyncPlugin(
           projectId: undefined,
           projectName: undefined,
           headRevision: 0,
-          checkpointAt: undefined,
         };
         const ready = state.installations.some((item) => item.status === 'ready');
         update({
@@ -453,9 +420,9 @@ export function createCloudSyncPlugin(
         await persistLocal(parent);
       };
 
-      const loadRemote = async (bootstrap: CloudBootstrap) => {
-        if (!bootstrap.checkpoint && bootstrap.operations.length === 0) return;
-        const document = hydrateRemoteDocument(bootstrap);
+      const loadRemote = async (bootstrap: RemoteCloudBook) => {
+        if (!bootstrap.source) return;
+        const document = bootstrap.source.document;
         const payload: ProjectOpenPayload = {
           manifest: {
             type: 'manifest',
@@ -465,7 +432,7 @@ export function createCloudSyncPlugin(
             savedAt: Date.now(),
             documentRevision: document.revision,
             historyMode: 'none',
-            plugins: bootstrap.checkpoint?.plugins ?? [],
+            plugins: bootstrap.source.plugins,
           },
           document,
           history: { undo: [], redo: [] },
@@ -515,9 +482,8 @@ export function createCloudSyncPlugin(
             error: '另一台设备正在编辑；你可以只读查看或明确接管',
           });
         }
-        const bootstrap = (hasBookStorage() ? await books.bootstrap(project.id) : undefined) ?? await completeBootstrap(
-          await dataRequest<CloudBootstrap>(`/v1/projects/${encodeURIComponent(project.id)}/bootstrap`), dataRequest,
-        );
+        if(!hasCurrentBookStorage())throw new Error('请先部署当前版本的数据服务');
+        const bootstrap = await books.bootstrap(project.id);
         const sameUnsyncedLocal = previousProjectId === project.id && pending.length > 0;
         if(sameUnsyncedLocal&&!recoveryAvailable){
           update({phase:'conflict',activeProjectId:project.id,activeProjectName:project.name,error:'本机有未上传草稿，请先从本地恢复副本恢复；云端书籍未被覆盖'});
@@ -546,7 +512,6 @@ export function createCloudSyncPlugin(
         }
         await loadRemote(bootstrap);
         local.headRevision = bootstrap.project.headRevision;
-        local.checkpointAt = Date.now();
         update({
           phase: leaseOwned ? 'ready' : 'read-only',
           activeInstallationId: local.installationId,
@@ -557,14 +522,14 @@ export function createCloudSyncPlugin(
           lastSyncedAt: Date.now(),
         });
         await persistLocal(parent);
-        if (leaseOwned && !bootstrap.checkpoint && bootstrap.operations.length === 0) await enqueueSync(true, parent);
+        if (leaseOwned && !bootstrap.source) await enqueueSync(true, parent);
       };
 
       context.queries.register({ type: 'cloudSync.state', handle: () => structuredClone(state) });
       context.commands.register({
         type: 'cloudSync.prepareReconnect',
         handle: async (_payload, envelope) => {
-          const persistence = await context.queries.ask<PersistenceSnapshot>('system.persistence');
+          const persistence = await context.queries.ask('system.persistence');
           if (persistence.state === 'memory-only') throw new Error('当前浏览器无法保存本机恢复数据，请先导出书籍再重新连接');
           await context.commands.invoke('system.persistence.checkpoint', { label: '重新连接账户前' });
           await persistLocal(envelope);
@@ -804,8 +769,7 @@ export function createCloudSyncPlugin(
                 projectId: undefined,
                 projectName: undefined,
                 headRevision: 0,
-                checkpointAt: undefined,
-              };
+                    };
               const ready = state.installations.some((item) => item.status === 'ready');
               update({
                 phase: !state.authenticated ? 'signed-out' : ready ? 'ready' : 'needs-installation',
@@ -895,7 +859,7 @@ export function createCloudSyncPlugin(
           access = undefined;
           leaseId = undefined;
           projects = [];
-          local = { ...local, projectId: undefined, projectName: undefined, headRevision: 0, checkpointAt: undefined };
+          local = { ...local, projectId: undefined, projectName: undefined, headRevision: 0 };
           update({
             ...emptyState(),
             configured: state.configured,
@@ -911,8 +875,7 @@ export function createCloudSyncPlugin(
         if (!record || !record.forward.some((patch) => patch.domain === 'document')) return;
         if (!local.projectId || !leaseId || state.phase === 'read-only' || state.phase === 'conflict') return;
         if (!pending.some((item) => item.id === record.id)) {
-          if(hasBookStorage())pending=addPendingBookChange(pending,record,envelope.payload.documentRevision);
-          else pending.push(structuredClone(record));
+          pending=addPendingBookChange(pending,record,envelope.payload.documentRevision);
         }
         update({
           pendingCommits: pending.length,
@@ -974,9 +937,9 @@ export function createCloudSyncPlugin(
         id: 'cloud-sync.save-as-shortcut', command: 'cloudSync.requestSaveAs@1', label: '另存到云端', category: '文件',
       });
 
-      const saved = await context.queries.ask<LocalCloudState | undefined>('system.preferences.get', { key: LOCAL_STATE_KEY });
+      const saved = await context.queries.ask('system.preferences.read@1', { key: LOCAL_STATE_KEY }).then(receipt => receipt.value);
       local = normalizeLocalState(saved);
-      const queueAsset = await context.queries.ask<PersonalTextAssetRecord | undefined>(
+      const queueAsset = await context.queries.ask(
         'system.personalAssets.get', { key: QUEUE_ASSET_KEY },
       );
       pending = parsePendingQueue(queueAsset?.text);
@@ -984,23 +947,23 @@ export function createCloudSyncPlugin(
         try {
           const marker=JSON.parse(queueAsset.text) as {formatVersion?:number;projectId?:string;documentRevision?:number};
           if(marker.formatVersion===2){
-            const current=await context.queries.ask<{revision:number}>('system.document.revision');
+            const current=await context.queries.ask('system.document.revision');
             recoveryAvailable=marker.projectId===local.projectId&&current.revision>=(marker.documentRevision??0);
           }
         } catch { recoveryAvailable=false; }
       }
-      const persistence = await context.queries.ask<PersistenceSnapshot>('system.persistence');
+      const persistence = await context.queries.ask('system.persistence');
       update({
         pendingCommits: pending.length,
         headRevision: local.headRevision,
         autosaveIntervalMs: persistence.autosaveIntervalMs,
       });
       if (controlOrigin) {
-        try {
-          await refreshControlStatus(controlRequest, update);
-        } catch (error) {
+        // Local routes and persistence are ready. Remote availability has its
+        // own connecting/offline state and must not block the local library.
+        void refreshControlStatus(controlRequest, update, lifetime.signal).catch((error) => {
           update({ phase: 'offline', error: errorMessage(error) });
-        }
+        });
       } else {
         update({ phase: 'disabled', configured: false, error: undefined });
       }
@@ -1027,8 +990,10 @@ export function createCloudSyncPlugin(
   async function refreshControlStatus(
     request: <T>(path: string, init?: RequestInit) => Promise<T>,
     update: (value: Partial<CloudSyncState>) => void,
+    signal?: AbortSignal,
   ) {
-    const control = await request<CloudControlStatus>('/api/cloud/status', { method: 'GET' });
+    const control = await request<CloudControlStatus>('/api/cloud/status', { method: 'GET', signal });
+    signal?.throwIfAborted();
     const ready = control.installations.some((item) => item.status === 'ready');
     const activeInstallation = control.installations.find((item) => item.id === local.installationId && item.status === 'ready') ??
       control.installations.find((item) => item.status === 'ready');
@@ -1076,15 +1041,15 @@ function defaultCloudProjectName(): string {
   return `新书籍 ${stamp}`;
 }
 
-function normalizeLocalState(value: LocalCloudState | undefined): LocalCloudState {
+function normalizeLocalState(input: unknown): LocalCloudState {
+  const value = isRecord(input) ? input : undefined;
   return {
-    deviceId: value?.deviceId && /^[a-zA-Z0-9:_-]{6,160}$/.test(value.deviceId)
+    deviceId: typeof value?.deviceId === 'string' && /^[a-zA-Z0-9:_-]{6,160}$/.test(value.deviceId)
       ? value.deviceId : `device-${crypto.randomUUID()}`,
-    installationId: value?.installationId,
-    projectId: value?.projectId,
-    projectName: value?.projectName,
-    headRevision: Number.isSafeInteger(value?.headRevision) && (value?.headRevision ?? -1) >= 0 ? value!.headRevision : 0,
-    checkpointAt: Number.isFinite(value?.checkpointAt) ? value?.checkpointAt : undefined,
+    installationId: typeof value?.installationId === 'string' ? value.installationId : undefined,
+    projectId: typeof value?.projectId === 'string' ? value.projectId : undefined,
+    projectName: typeof value?.projectName === 'string' ? value.projectName : undefined,
+    headRevision: typeof value?.headRevision === 'number' && Number.isSafeInteger(value.headRevision) && value.headRevision >= 0 ? value.headRevision : 0,
   };
 }
 
@@ -1093,33 +1058,10 @@ function parsePendingQueue(value: string | undefined): TransactionCommitRecord[]
   try {
     const parsed = JSON.parse(value) as unknown;
     if(isRecord(parsed)&&parsed.formatVersion===2&&parsed.dirty===true)return [{id:'resume-local-book',label:'本机未上传修改',timestamp:Date.now(),forward:[],inverse:[],sourceMessageId:'local-recovery',historyAction:'none'}];
-    return Array.isArray(parsed) ? parsed.filter(isCommitRecord).slice(-2400) : [];
+    return [];
   } catch {
     return [];
   }
-}
-
-async function completeBootstrap(
-  initial: CloudBootstrap,
-  request: <T>(path: string, init?: RequestInit, retry?: boolean) => Promise<T>,
-): Promise<CloudBootstrap> {
-  const bootstrap = structuredClone(initial);
-  const chunks = new Map(bootstrap.chunks.map((chunk) => [chunk.id, chunk]));
-  let after = bootstrap.operations.at(-1)?.revision ?? bootstrap.checkpointRevision;
-  while (after < bootstrap.project.headRevision) {
-    const page = await request<{
-      headRevision: number;
-      operations: CloudOperation[];
-      chunks: Array<{ id: string; value: unknown }>;
-    }>(`/v1/projects/${encodeURIComponent(bootstrap.project.id)}/changes?after=${after}`, { method: 'GET' });
-    if (!page.operations.length) throw new Error('云端操作序列不完整，已停止载入');
-    bootstrap.operations.push(...page.operations);
-    for (const chunk of page.chunks) chunks.set(chunk.id, chunk);
-    after = page.operations.at(-1)!.revision;
-    bootstrap.project.headRevision = page.headRevision;
-  }
-  bootstrap.chunks = [...chunks.values()];
-  return bootstrap;
 }
 
 function jsonInit(value: unknown, method = 'POST'): RequestInit {
@@ -1166,11 +1108,6 @@ function errorDetail(error: unknown): unknown {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function isCommitRecord(value: unknown): value is TransactionCommitRecord {
-  return isRecord(value) && typeof value.id === 'string' && typeof value.label === 'string' &&
-    Number.isFinite(value.timestamp) && Array.isArray(value.forward) && Array.isArray(value.inverse);
 }
 
 function isProjectIdPayload(value: unknown): value is { projectId: string } {

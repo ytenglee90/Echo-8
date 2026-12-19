@@ -1,3 +1,4 @@
+import type { AIAssistantState } from '../src/protocols/ai-assistant-requests.ts';
 /** Opt-in real Gemini run through production chat, tool receipts, scheduler and provider transport. */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
@@ -14,7 +15,7 @@ import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
 import {serializeProject,parseProject} from '../src/plugins/import-export/codec.ts';
 import {liveAcceptanceProfile} from './lib/live-acceptance-profile.ts';
 import type {CollaborationState,CollaborationPlan,CollaborationTask} from '../src/protocols/ai-collaboration.ts';
-import type {AIAssistantState} from '../src/plugins/ai-assistant/types.ts';
+
 import type {ProjectSource} from '../src/protocols/files.ts';
 import type {AIToolsAccess} from '../src/protocols/ai-agent.ts';
 import type {CollaborationPolicyView} from '../src/protocols/ai-collaboration-execution.ts';

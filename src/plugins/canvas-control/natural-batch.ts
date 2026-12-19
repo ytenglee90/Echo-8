@@ -1,6 +1,6 @@
 import type { CanvasControlAction } from '../../protocols/canvas-control.ts';
 import type { NaturalCanvasOperation } from '../../services/ai-task-route.ts';
-import type { NaturalControlResult, NaturalControlState } from './natural-operations.ts';
+import type { NaturalControlResult,NaturalControlState } from './natural-operations.ts';
 
 export async function resolveNaturalBatch(
   steps: NaturalCanvasOperation[],

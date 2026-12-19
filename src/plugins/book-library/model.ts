@@ -1,7 +1,7 @@
 import type { PluginDefinition } from '../../core/contracts.ts';
-import type {} from '../../protocols/book-library.ts';
-import type {} from '../../protocols/cloud-sync.ts';
-import type {} from '../../protocols/files.ts';
+import type { } from '../../protocols/book-library.ts';
+import type { } from '../../protocols/cloud-sync.ts';
+import type { } from '../../protocols/files.ts';
 import { defineManifest } from '../manifest.ts';
 
 export function createBookLibraryPlugin(homeView?: unknown): PluginDefinition {
@@ -45,6 +45,8 @@ export function createBookLibraryPlugin(homeView?: unknown): PluginDefinition {
       context.queries.register({ type: 'bookLibrary.state@1', handle: () => ({ open }) });
       const setOpen = (next: boolean) => {
         open = next;
+        if (next) context.ui.activateSurface('application.welcome', 'book-library.home', 'bookLibrary.enterCanvas');
+        else context.ui.deactivateSurface('application.welcome', 'book-library.home');
         context.signals.emit('bookLibrary.updated', { open });
         return { result: { open } };
       };
@@ -82,6 +84,7 @@ export function createBookLibraryPlugin(homeView?: unknown): PluginDefinition {
         label: 'Echo-8 书库',
         component: homeView,
       });
+      context.ui.activateSurface('application.welcome', 'book-library.home', 'bookLibrary.enterCanvas');
       context.ui.action({
         id: 'book-library.open-action',
         label: '返回首页（书库）',

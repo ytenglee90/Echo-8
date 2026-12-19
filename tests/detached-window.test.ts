@@ -43,7 +43,8 @@ class WindowStub extends EventTarget {
   innerHeight = 760;
   document = new DocumentStub(this);
   popup?: WindowStub;
-  open() { return this.popup ?? null; }
+  openedName = '';
+  open(_url: string, name: string) { this.openedName = name; return this.popup ?? null; }
   focus() {}
   close() { if (!this.closed) { this.closed = true; this.dispatchEvent(new Event('pagehide')); } }
 }
@@ -107,5 +108,17 @@ test('retired v1 pin intents and unknown v2 actions leave the current window unc
     assert.equal(f.controller.getSnapshot().mode, 'floating');
     assert.equal(f.popup.closed, false);
   }
+  f.controller.dispose();
+});
+
+test('browser popups use a fresh target and return the same editor on close', async () => {
+  const f = fixture();
+  await f.send('float');
+  assert.equal(f.main.openedName, '_blank');
+  assert.equal(f.controller.getSnapshot().error, '');
+  f.popup.close();
+  assert.equal(f.controller.getSnapshot().mode, 'docked');
+  assert.equal(f.container.parent, f.home);
+  assert.equal(f.bound.size, 0);
   f.controller.dispose();
 });

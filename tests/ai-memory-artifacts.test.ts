@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+AI_MEMORY_FILE_INDEX_SUFFIX,
+AI_MEMORY_FILE_ORIGINAL_SUFFIX,
+countTranscriptTurns,
+createMemoryFileStem,
+formatMemoryIndexText,
+memoryIndexTitle,
+pairMemoryFiles,
+parseImportedMemoryIndex,
+parseImportedMemoryTitle,
+} from '../src/plugins/ai-assistant/memory-artifacts.ts';
 import type { AIMemoryIndexDraft } from '../src/protocols/ai.ts';
 import type { FileReadWriteTarget } from '../src/protocols/files.ts';
-import {
-  AI_MEMORY_FILE_INDEX_SUFFIX,
-  AI_MEMORY_FILE_ORIGINAL_SUFFIX,
-  countTranscriptTurns,
-  createMemoryFileStem,
-  formatMemoryIndexText,
-  memoryIndexTitle,
-  pairMemoryFiles,
-  parseImportedMemoryIndex,
-  parseImportedMemoryTitle,
-} from '../src/plugins/ai-assistant/memory-artifacts.ts';
 
 function file(name: string): FileReadWriteTarget {
   return {

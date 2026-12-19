@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {workflowHarness,workflowTask as task,generated} from './helpers/workflow-harness.ts';
-import type {WorkflowVersionComparison} from '../src/protocols/assistant-diagnostics.ts';
-import type {WorkflowImpact} from '../src/protocols/assistant-diagnostics.ts';
-import {isWorkflowSourceArchive,isWorkflowSourceArchiveInput} from '../src/protocols/workflow-source-versions.ts';
-import {parseProject} from '../src/plugins/import-export/codec.ts';
-import {createSkillBundle} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../src/plugins/ai-assistant/skill-package-format.ts';
-import type {AIContextReadRequest} from '../src/protocols/ai.ts';
+import { createSkillBundle } from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { parseProject } from '../src/plugins/import-export/codec.ts';
+import type { AIContextReadRequest } from '../src/protocols/ai.ts';
+import type { WorkflowImpact,WorkflowVersionComparison } from '../src/protocols/assistant-diagnostics.ts';
+import { isWorkflowSourceArchive,isWorkflowSourceArchiveInput } from '../src/protocols/workflow-source-versions.ts';
+import { generated,workflowTask as task,workflowHarness } from './helpers/workflow-harness.ts';
 
 test('source snapshots survive source deletion, fresh hosts and reads across a surrogate pair chunk boundary',async t=>{
  const body='甲'.repeat(8191)+'🧭'+'乙'.repeat(9000),h=await workflowHarness();t.after(h.stop);const source=await h.dispatch<{id:string}>('node.create',{title:'原件',body});await h.plan([{...task('a'),inputNodeIds:[source.id]}]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed'),card=done.graph.cards[0]!,runId=done.run!.id,count=h.requests.length;
@@ -31,8 +30,13 @@ test('only admitted excerpt ranges are archived; unseen tails never become histo
  const h=await workflowHarness();t.after(h.stop);const bundle=createSkillBundle('bounded-source','节选资料','只采用已装配的头部'),parsed=parseStandardSkill(bundle.markdown);bundle.markdown=serializeStandardSkill({...parsed,name:'bounded-source',metadata:{...parsed.metadata,'echo8-context-contract':'references/context.json'}});bundle.files.push({path:'references/context.json',text:JSON.stringify({version:1,sources:{flow:{coverage:'excerpt',maxCharacters:9000},reference:{coverage:'excerpt',maxCharacters:9000,minSources:1}}})});const skill=await h.dispatch<{id:string}>('ai.skills.saveBundle@1',{version:1,...bundle}),body='可用的头部。'.repeat(3500)+'UNSEEN_TAIL_MUST_NOT_BE_ARCHIVED',source=await h.dispatch<{id:string}>('node.create',{title:'节选来源',body});await h.plan([{...task('a',[],[skill.id]),inputNodeIds:[source.id]}]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed');await h.reopen();const compare=await h.ask<WorkflowVersionComparison>('ai.workflow.compare@1',{runId:done.run!.id,cardId:done.graph.cards[0]!.id,start:0,length:8192});assert(compare.input!.total>0&&compare.input!.total<=9000);assert.equal(compare.input?.text,body.slice(0,Math.min(8192,compare.input!.total)));const archiveChunks=Object.entries(h.kernel.store.snapshot().document.namespaces.aiCollaboration!).filter(([key])=>key.startsWith('source-version-chunk:'));assert(!JSON.stringify(archiveChunks).includes('UNSEEN_TAIL_MUST_NOT_BE_ARCHIVED'));
 });
 
-test('legacy books retain unknown fields and never fabricate a changed source snapshot',async t=>{
- const h=await workflowHarness();t.after(h.stop);const source=await h.dispatch<{id:string}>('node.create',{title:'旧原件',body:'原版'});await h.plan([{...task('a'),inputNodeIds:[source.id]}]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed');await h.dispatch('content.applyDelta',{nodeId:source.id,start:0,deleteCount:2,insert:'新版本',expectedRevision:1});const project=await parseProject(await h.book());for(const key of Object.keys(project.document.namespaces.aiCollaboration!))if(key.startsWith('source-version'))delete project.document.namespaces.aiCollaboration![key];project.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion=25;project.document.namespaces.aiCollaboration!.futureMetadata={version:99,keep:'original'};await h.dispatch('system.document.replace',project);const compare=await h.ask<WorkflowVersionComparison>('ai.workflow.compare@1',{runId:done.run!.id,cardId:done.graph.cards[0]!.id});assert.equal(compare.input?.text,undefined);assert.match(compare.input!.reason!,/不能冒充旧版/u);const saved=await parseProject(await h.book());assert.equal(saved.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion,28);assert.deepEqual(saved.document.namespaces.aiCollaboration!.futureMetadata,{version:99,keep:'original'});
+test('retired workflow books are rejected without changing current source archives or unknown input fields',async t=>{
+  const h=await workflowHarness();t.after(h.stop);const source=await h.dispatch<{id:string}>('node.create',{title:'当前原件',body:'原版'});
+  await h.plan([{...task('a'),inputNodeIds:[source.id]}]);await h.dispatch('ai.collaboration.start@1');await h.wait(s=>s.run?.state==='completed');
+  const project=await parseProject(await h.book());project.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion=25;
+  project.document.namespaces.aiCollaboration!.futureMetadata={version:99,keep:'original'};const input=structuredClone(project),before=await parseProject(await h.book());
+  await assert.rejects(h.dispatch('system.document.replace',project),/只支持当前数据版本/u);
+  const after=await parseProject(await h.book());assert.deepEqual(after.document,before.document);assert.deepEqual(project,input);
 });
 
 test('source archive validators reject unknown versions, duplicate sources and unbounded evidence',()=>{

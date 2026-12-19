@@ -1,33 +1,30 @@
 import {
-  createId,
-  type EventDeclaration,
-  type PatchOperation,
-  type PluginContext,
+createId,
+type EventDeclaration,
+type PatchOperation,
+type PluginContext,
 } from '../../core/contracts.ts';
-import type { AIMemoryIndexRecord, AISessionRecord } from '../../protocols/ai.ts';
-import type { ContentCreatePlanRequest, ContentMutationPlan } from '../../protocols/content.ts';
-import type { FileDirectoryTarget, FileReadWriteTarget } from '../../protocols/files.ts';
+import type { AIMemoryIndexRecord,AISessionRecord } from '../../protocols/ai.ts';
+import { MAX_CONTENT_UTF16_UNITS,type ContentCreatePlanRequest } from '../../protocols/content.ts';
+import type { FileDirectoryTarget,FileReadWriteTarget } from '../../protocols/files.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
+import { Utf8ChunkEncoder,readUtf8TextChunks } from '../../services/text-streams.ts';
 import {
-  readContextSource,
-  readContextSourceRevision,
+readContextSource,
+readContextSourceRevision,
 } from './context-source-reader.ts';
 import {
-  AI_MEMORY_FILE_INDEX_SUFFIX,
-  AI_MEMORY_FILE_ORIGINAL_SUFFIX,
-  countTranscriptTurns,
-  formatMemoryIndexText,
-  memoryIndexTitle,
-  pairMemoryFiles,
-  parseImportedMemoryIndex,
-  parseImportedMemoryTitle,
+AI_MEMORY_FILE_INDEX_SUFFIX,
+AI_MEMORY_FILE_ORIGINAL_SUFFIX,
+formatMemoryIndexText,
+memoryIndexTitle,
+pairMemoryFiles,
+parseImportedMemoryIndex,
+parseImportedMemoryTitle,
 } from './memory-artifacts.ts';
 import { AI_MEMORY_NAMESPACE } from './memory-commit.ts';
-import {
-  AI_SESSION_NAMESPACE,
-  AI_TRANSCRIPT_NAMESPACE,
-  chunkImportedTranscript,
-} from './transcript-storage.ts';
+import { TranscriptTurnCounter,findMemoryAnchor,readMemoryIndexProjection } from './memory-import-source.ts';
+import { AI_SESSION_NAMESPACE } from './transcript-storage.ts';
 
 const AI_MEMORY_IMPORT_FILE_LIMIT = 64 * 1024 * 1024;
 const AI_MEMORY_FILE_WRITE_CHUNK = 256 * 1024;
@@ -54,6 +51,7 @@ export async function writeMemorySourceToDirectory(
   if (revision === undefined) throw new Error('本地记忆来源已经不存在');
   const target = await directory.getFileHandle(filename, { create: true });
   const writable = await target.createWritable();
+  const encoder = new Utf8ChunkEncoder();
   let closed = false;
   try {
     if (length === 0) await writable.write(new Blob([''], { type: 'text/plain;charset=utf-8' }));
@@ -68,12 +66,16 @@ export async function writeMemorySourceToDirectory(
       if (part.source?.revision !== revision) {
         throw new Error('写入本地记忆时原文发生变化，将在下次保存时重试');
       }
-      await writable.write(new Blob([part.text ?? ''], { type: 'text/plain;charset=utf-8' }));
+      const text = part.text ?? '';
+      const expectedLength = Math.min(AI_MEMORY_FILE_WRITE_CHUNK, length - start);
+      if (text.length !== expectedLength) throw new Error('本地记忆范围读取不完整，已停止写入');
+      await writable.write(new Blob([encoder.encode(text, start + text.length === length)], { type: 'text/plain;charset=utf-8' }));
       report(Math.min(1, (start + (part.text?.length ?? 0)) / Math.max(1, length)));
     }
     if (await readContextSourceRevision(context, sourceId) !== revision) {
       throw new Error('写入本地记忆时原文发生变化，将在下次保存时重试');
     }
+    assertNotAborted(signal);
     await writable.close();
     closed = true;
     report(1);
@@ -111,13 +113,23 @@ export async function prepareMemoryFileImport(
     if (originalFile.size > AI_MEMORY_IMPORT_FILE_LIMIT || indexFile.size > AI_MEMORY_IMPORT_FILE_LIMIT) {
       throw new Error('单个 AI 记忆 TXT 不能超过 64 MB');
     }
-    const [originalText, savedIndexText] = await Promise.all([originalFile.text(), indexFile.text()]);
+    const bodyChunks: string[] = [];
+    const turnCounter = new TranscriptTurnCounter();
+    let originalLength = 0, prefix = '';
+    for await (const chunk of readUtf8TextChunks(originalFile, signal, MAX_CONTENT_UTF16_UNITS,
+      bytes => report((pairIndex + bytes / Math.max(1, originalFile.size) * 0.6) / pairs.length), waitIfPaused)) {
+      bodyChunks.push(chunk);
+      originalLength += chunk.length;
+      prefix += chunk.slice(0, Math.max(0, 600 - prefix.length));
+      turnCounter.push(chunk);
+    }
+    const savedIndexText = await readMemoryIndexProjection(indexFile, signal, waitIfPaused);
     const importedTitle = parseImportedMemoryTitle(savedIndexText, pair.stem);
-    const archive = await context.capabilities.request<ContentMutationPlan>(
+    const archive = await context.capabilities.request(
       'content.createPlan@1',
       {
         title: importedTitle,
-        body: originalText,
+        bodyChunks,
         placement: 'system',
         automaticContext: false,
         reservedTitles,
@@ -127,13 +139,19 @@ export async function prepareMemoryFileImport(
     if (archive.resolvedTitle) reservedTitles.push(archive.resolvedTitle);
     const title = archive.resolvedTitle ?? importedTitle;
     const createdAt = Date.now() + pairIndex;
-    const draft = parseImportedMemoryIndex(savedIndexText, originalText, archive.revision, createdAt);
+    const draft = parseImportedMemoryIndex(savedIndexText, prefix, archive.revision, createdAt);
+    draft.sourceLength = originalLength;
+    draft.anchors = [];
+    for (const term of draft.keywords) {
+      const start = await findMemoryAnchor(bodyChunks, term, signal);
+      if (start >= 0) draft.anchors.push({ term, start, length: term.length });
+    }
     const indexText = formatMemoryIndexText(draft, {
       archiveNodeId: archive.nodeId,
       archiveTitle: title,
       savedAt: createdAt,
     });
-    const indexPlan = await context.capabilities.request<ContentMutationPlan>(
+    const indexPlan = await context.capabilities.request(
       'content.createPlan@1',
       {
         title: memoryIndexTitle(title),
@@ -146,16 +164,16 @@ export async function prepareMemoryFileImport(
     );
     if (indexPlan.resolvedTitle) reservedTitles.push(indexPlan.resolvedTitle);
     const sessionId = createId('ai-session');
-    const chunks = chunkImportedTranscript(sessionId, originalText);
-    const transcriptRevision = 1;
+    const transcriptRevision = archive.revision;
     const session: AISessionRecord = {
       id: sessionId,
       title,
+      transcriptSourceId: archive.nodeId,
       transcriptRevision,
-      transcriptLength: originalText.length,
-      transcriptEntries: chunks.length,
+      transcriptLength: originalLength,
+      transcriptEntries: Math.ceil(originalLength / (64 * 1024)),
       revision: 1,
-      turns: countTranscriptTurns(originalText),
+      turns: turnCounter.finish(),
       createdAt,
       updatedAt: createdAt,
       savedAt: createdAt,
@@ -179,13 +197,6 @@ export async function prepareMemoryFileImport(
       ...archive.patches,
       ...indexPlan.patches,
       { op: 'set', domain: 'document', namespace: AI_SESSION_NAMESPACE, key: session.id, value: session },
-      ...chunks.map(({ key, chunk }) => ({
-        op: 'set' as const,
-        domain: 'document' as const,
-        namespace: AI_TRANSCRIPT_NAMESPACE,
-        key,
-        value: chunk,
-      })),
       { op: 'set', domain: 'document', namespace: AI_MEMORY_NAMESPACE, key: memory.sourceId, value: memory },
     );
     events.push(

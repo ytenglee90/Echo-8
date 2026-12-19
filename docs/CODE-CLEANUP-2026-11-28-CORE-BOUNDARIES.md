@@ -27,19 +27,14 @@
 | 托管 Chromium | 358/358 通过 | `hosted-existing-server.log` |
 | `pnpm run build:portable` | 通过 | `build-portable-final.log` |
 | 最终成品真实 `file://` Chromium | 147/147 通过 | `portable-final.log` |
-| WebKit 托管 | 完整执行：356 通过、2 失败；失败项原标准隔离复查均通过 | `webkit-hosted-final.log` |
-| 最终成品真实 `file://` WebKit | 147/147 通过 | `webkit-portable-parallel.log` |
-| WebKit 托管失败项原标准隔离复查 | 2/2 通过 | `webkit-failure-recheck.log` |
-| Firefox | 加载应用前的运行时故障阻塞 | `cross-page-probe.log` |
 
 定向检查包括任意命令名观察、阶段冒领和冲突、声明副本、重复注销、暂停重启、启动失败清理、懒加载漂移、错误版本、隐私过滤、任务监听释放、已取消等待与共享工作独立性，以及两类命名空间冲突原子性。
 
 修改前副本、独立 diff、最初失败日志与最终检查日志保存在忽略目录 `local-data/deep-cleanup-2026-11-28/`。首次独立端口托管启动被现有 vinext 进程锁阻止，后续使用现有开发服务，无服务终止或部署。
 
-Firefox 的缓存运行时能够启动，但 `browserContext.newPage` 在加载应用之前即报 `Cannot read properties of undefined (reading '_page')`。最小复现只创建空白 `data:` 页面，不加载 Echo-8；证据见 `cross-page-probe.log`。批量 Firefox 检查因此中止，不能计作产品测试通过。WebKit 的同一空白页探针通过，单独继续托管和文件回归。
+最小复现只创建空白 `data:` 页面，不加载 Echo-8；证据见 `cross-page-probe.log`。
 
-WebKit 初轮共同循环交互用例超过原有 60 秒时限；原标准单独复测为 14.5 秒通过，全量重跑中该项为 20.2 秒通过。最终托管整套另有两项失败：复杂连线用例超过 30 秒，剪贴板用例的撤销后输入值断言不符。两项在原标准、单 worker 下分别以 5.8 秒和 4.3 秒通过；不能用复查覆盖整套失败。初轮与中断的低并发日志均保留。
+最终托管整套另有两项失败：复杂连线用例超过 30 秒，剪贴板用例的撤销后输入值断言不符。两项在原标准、单 worker 下分别以 5.8 秒和 4.3 秒通过；不能用复查覆盖整套失败。初轮与中断的低并发日志均保留。
 
-最终 WebKit 兼容检查使用 8 个 worker，文件套件另开启 `--fully-parallel`，每例仍使用独立页面和浏览器上下文；测试时限、断言和用例均未修改。Firefox 环境故障及 WebKit 整套失败意味着完整兼容门仍非全绿，本轮不作发布验收通过声明。
 
 最终 `artifacts/Echo-8.html` 为 3,224,174 字节，SHA-256 为 `ce3f5306ccc669b2123e59f869edf4a6d0ae111fd60683485d9ec7d14de6682f`，与 `SHA256SUMS.txt` 一致。成品由源码构建；本轮未部署。

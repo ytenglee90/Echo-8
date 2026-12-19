@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { connectionEndpointPoint, connectionTargetSide, isTitleConnection, type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import { updateConnectionSession } from '../src/plugins/canvas/surface-geometry.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { connectionEndpointPoint,connectionTargetSide,isTitleConnection,type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 
 const box = (id: string, x: number): ContentSummary => ({ id, title: id, preview: '', presentation: 'text-box', x, y: 200, width: 280, height: 160, titleColor: '#202124', textColor: '#202124', revision: 1, length: 0 });

@@ -1,8 +1,8 @@
 'use client';
-import {useState,type ReactNode} from 'react';
-import {type SkillBundleDraft,updateSkillHeader,readSkillHeaderFields,updateSkillBody,renameSkillResource} from './skill-bundle-layout.ts';
-import {parseStandardSkill} from './skill-package-format.ts';
-import {protectedSkillFiles,skillFileTree,type SkillFileTreeNode} from './skill-file-tree.ts';
+import { useState,type ReactNode } from 'react';
+import { readSkillHeaderFields,renameSkillResource,updateSkillBody,updateSkillHeader,type SkillBundleDraft } from './skill-bundle-layout.ts';
+import { protectedSkillFiles,skillFileTree,type SkillFileTreeNode } from './skill-file-tree.ts';
+import { parseStandardSkill } from './skill-package-format.ts';
 
 export function AISkillBundleEditor({draft,onChange,disabled,status}:{draft:SkillBundleDraft;onChange:(draft:SkillBundleDraft)=>void;disabled:boolean;status:string}) {
   const [selected,setSelected]=useState('SKILL.md'),[source,setSource]=useState(false),[rename,setRename]=useState(''),[error,setError]=useState('');

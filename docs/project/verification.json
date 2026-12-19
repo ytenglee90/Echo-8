@@ -71,12 +71,16 @@
   ],
   "required_checks": [
     "catalog",
+    "architecture:impact",
     "typecheck",
     "lint",
     "test",
     "test:e2e",
+    "test:performance-browser",
+    "build",
     "build:portable",
-    "test:portable"
+    "test:portable",
+    "test:architecture:report"
   ],
   "commands": [
     {
@@ -85,6 +89,14 @@
         "node",
         "--experimental-strip-types",
         "tools/echo8-catalog.mjs"
+      ]
+    },
+    {
+      "id": "architecture:impact",
+      "argv": [
+        "pnpm",
+        "run",
+        "architecture:impact"
       ]
     },
     {
@@ -120,6 +132,22 @@
       ]
     },
     {
+      "id": "test:performance-browser",
+      "argv": [
+        "pnpm",
+        "run",
+        "test:performance-browser"
+      ]
+    },
+    {
+      "id": "build",
+      "argv": [
+        "pnpm",
+        "run",
+        "build"
+      ]
+    },
+    {
       "id": "build:portable",
       "argv": [
         "pnpm",
@@ -133,6 +161,14 @@
         "pnpm",
         "run",
         "test:portable"
+      ]
+    },
+    {
+      "id": "test:architecture:report",
+      "argv": [
+        "pnpm",
+        "run",
+        "test:architecture:report"
       ]
     }
   ]

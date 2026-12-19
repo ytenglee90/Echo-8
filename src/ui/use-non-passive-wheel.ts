@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect,useRef,type RefObject } from 'react';
 
 /** Owns one element-local non-passive wheel listener with deterministic cleanup. */
 export function useNonPassiveWheel<T extends HTMLElement | SVGElement>(

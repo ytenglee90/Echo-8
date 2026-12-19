@@ -1,4 +1,4 @@
-import type { SearchHit, SearchNavigationSignal } from '../../protocols/search.ts';
+import type { SearchHit,SearchNavigationSignal } from '../../protocols/search.ts';
 
 export interface SearchNavigationTarget {
   hit: SearchHit;

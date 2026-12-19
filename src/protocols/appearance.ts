@@ -1,5 +1,5 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
 import type { SelectionItem } from './selection.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
 
 export const DEFAULT_ASSISTANT_COLOR = '#ffffff';
 export const PALETTE_PREFERENCES_CHANGED = 'palette.preferences.changed@1';
@@ -113,7 +113,7 @@ export function appearancePreviewTarget(
 }
 
 export interface PalettePreferences {
-  /** Retained for legacy personal workspaces; theme switching is no longer exposed by the global-color panel. */
+  /** Current personal theme, shared by presets and governed theme actions. */
   themeId: 'light' | 'dark';
   editorBackground: string;
   editorChromeBackground: string;
@@ -163,9 +163,6 @@ export interface PalettePreferencesPreview {
   clear?: boolean;
 }
 
-/** @deprecated Legacy capability name; records now cover every canvas appearance owner. */
-export type PaletteTitleColorRecord = AppearanceColorRecord;
-
 export interface PaletteAnchorRect {
   x: number;
   y: number;
@@ -201,16 +198,6 @@ export interface ColorPickerResult extends ColorPickerPreview {
 
 export interface ColorPickerState extends ColorPickerOpenRequest {
   open: true;
-  colors: PaletteTitleColorRecord[];
+  colors: AppearanceColorRecord[];
   appearancePreview?: AppearancePreview;
-}
-
-export interface NodeTitleColorPickerOpenRequest {
-  targets: AppearanceEntityRef[];
-  anchor: PaletteAnchorRect;
-}
-
-export interface NodeTitleColorPickerState extends NodeTitleColorPickerOpenRequest {
-  open: true;
-  titleColors: PaletteTitleColorRecord[];
 }

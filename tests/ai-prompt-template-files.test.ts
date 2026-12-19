@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AIPromptTemplateRecord } from '../src/protocols/ai.ts';
 import {
-  isPromptTemplateCatalog,
-  normalizePromptTemplateCatalog,
-  parsePromptTemplateFile,
-  serializePromptTemplateFile,
-  uniquePromptTemplateName,
+isPromptTemplateCatalog,
+normalizePromptTemplateCatalog,
+parsePromptTemplateFile,
+serializePromptTemplateFile,
+uniquePromptTemplateName,
 } from '../src/plugins/ai-assistant/prompt-template-files.ts';
 import { promptTemplateTransaction } from '../src/plugins/ai-assistant/prompt-template-runtime.ts';
+import type { AIPromptTemplateRecord } from '../src/protocols/ai.ts';
 
 function template(overrides: Partial<AIPromptTemplateRecord> = {}): AIPromptTemplateRecord {
   return {

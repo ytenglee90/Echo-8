@@ -1,3 +1,4 @@
+import { CONNECTION_DATA_VERSION } from "../src/protocols/connections.ts";
 import { expect, test, type Page } from '@playwright/test';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
 import { createContentStorage } from '../src/plugins/text-node/content-storage.ts';
@@ -19,7 +20,7 @@ async function openFixture(page: Page) {
     ['three', { nodeId: 'j2', kind: 'junction', side: 'right' }, { nodeId: 'b', side: 'left' }]] as const) namespaces.connections[id] = { id, from, to, revision: 1, createdAt: 1 };
   const blob = await serializeProject({ document: { revision: 1, namespaces }, plugins: [
     { id: 'text-node', version: '0.1.0', dataVersion: 2, namespaces: ['textNode', 'textContent', 'textContentChunk'], available: true },
-    { id: 'connections', version: '0.1.0', dataVersion: 8, namespaces: ['connections', 'connectionJunction'], available: true },
+    { id: 'connections', version: '0.1.0', dataVersion: CONNECTION_DATA_VERSION, namespaces: ['connections', 'connectionJunction'], available: true },
   ] });
   await page.getByRole('button', { name: '命令面板', exact: true }).click(); const palette = page.getByRole('dialog', { name: '命令面板' });
   await palette.getByRole('textbox', { name: '搜索命令' }).fill('打开书籍'); await palette.getByRole('option', { name: /^打开书籍/u }).click();
@@ -136,7 +137,7 @@ test('a junction can leave the culled viewport and return without losing its dra
   await marker.evaluate(element=>element.addEventListener('pointerdown',event=>element.parentElement!.setAttribute('data-test-pointer-id',String((event as PointerEvent).pointerId)),{once:true}));
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2); await page.mouse.down();
   const leaveViewport=()=>page.locator('.connection-junction-layer').evaluate(element=>element.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId:Number(element.getAttribute('data-test-pointer-id')),clientX:-400,clientY:-400,buttons:1})));
-  // Native Firefox automation clamps off-window moves. Replay the coalesced sample on the persistent capture owner.
+  // Replay the off-window pointer sample on the persistent capture owner.
   await leaveViewport();
   await expect(marker).toHaveCount(0);
   const release = { x: box!.x + box!.width / 2 + 70, y: box!.y + box!.height / 2 + 50 };

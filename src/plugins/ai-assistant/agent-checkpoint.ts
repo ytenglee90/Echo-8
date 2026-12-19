@@ -1,6 +1,6 @@
 import { isRecord } from '../../core/contracts.ts';
-import type { AIPreparedContext } from '../../protocols/ai.ts';
 import type { AIConversationAgentCheckpoint } from '../../protocols/ai-conversation.ts';
+import type { AIPreparedContext } from '../../protocols/ai.ts';
 import { turnAssembly } from './turn-route.ts';
 
 const bounded = (value: unknown, max: number) => typeof value === 'string' && value.length > 0 && value.length <= max;

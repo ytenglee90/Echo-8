@@ -1,12 +1,12 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AISessionRecord, AIMemoryClaimRecord } from '../../protocols/ai.ts';
+import type { AIContextSource,AIMemoryClaimRecord,AISessionRecord } from '../../protocols/ai.ts';
 import { yieldToMainThread } from '../../services/async-control.ts';
 import { readContextSource } from './context-source-reader.ts';
+import { CONVERSATION_FIELD,canonicalConversationField,conversationCorrection } from './conversation-corrections.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
-import { internalTranscriptSourceId } from './transcript-storage.ts';
-import { CONVERSATION_FIELD, canonicalConversationField, conversationCorrection } from './conversation-corrections.ts';
 import { appendConversationClaims } from './memory-indexing.ts';
-import { memoryTermOccurrences, MEMORY_STOP_TERMS } from './memory-terms.ts';
+import { MEMORY_STOP_TERMS,memoryTermOccurrences } from './memory-terms.ts';
+import { internalTranscriptSourceId } from './transcript-storage.ts';
 
 const RANGE = 16_384;
 const MAX_SCAN = 128 * RANGE;

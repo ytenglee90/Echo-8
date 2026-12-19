@@ -1,6 +1,5 @@
-import { createId, isRecord, type PluginContext, type PatchOperation, type CommandOutcome } from '../../core/contracts.ts';
-import type { AIToolsAccess, AIAutomationUpdate, AIAutomationResult } from '../../protocols/ai-agent.ts';
-import type { PersonalTextAssetRecord } from '../../protocols/personal-assets.ts';
+import { createId,isRecord,type CommandOutcome,type PatchOperation,type PluginContext } from '../../core/contracts.ts';
+import type { AIAutomationResult,AIAutomationUpdate,AIToolsAccess } from '../../protocols/ai-agent.ts';
 import { AI_COLLABORATION_NAMESPACE } from '../../protocols/ai-collaboration.ts';
 import { AI_SESSION_NAMESPACE } from './transcript-storage.ts';
 
@@ -98,7 +97,7 @@ export async function registerToolsAccess(context: PluginContext, planAutomation
   } });
   const revision = context.store.revision(AI_TOOLS_ACCESS_NAMESPACE);
   try {
-    const asset = await context.queries.ask<PersonalTextAssetRecord | undefined>('system.personalAssets.get', { key: ASSET_KEY });
+    const asset = await context.queries.ask('system.personalAssets.get', { key: ASSET_KEY });
     if (asset) { if(asset.schemaVersion!==1)throw new Error('未知本机工具授权资产版本');const id = createId('tools-restore'); staged.set(id, { revision, records: parseToolsAccess(asset.text) }); context.commands.defer('ai.agent.toolsAccess.restore@1', { id }); }
   } catch (error) { writable = false; context.diagnostics.warn('工具授权恢复失败，未开启任何新权限', error); }
 }

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { MARKDOWN_OPERATIONS } from '../src/plugins/editor/markdown-operations.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { normalizeShortcutPreferences } from '../src/plugins/shortcut-center/shortcut-preferences.ts';
-import { buildOperationRows } from '../src/plugins/shortcut-center/operation-rows.ts';
-import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
-import type { EditorMarkdownIntent } from '../src/protocols/editor.ts';
 import type { ShortcutOverride } from '../src/core/contracts.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { MARKDOWN_OPERATIONS } from '../src/plugins/editor/markdown-operations.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
+import { buildOperationRows } from '../src/plugins/shortcut-center/operation-rows.ts';
+import { normalizeShortcutPreferences } from '../src/plugins/shortcut-center/shortcut-preferences.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { EditorMarkdownIntent } from '../src/protocols/editor.ts';
 
 test('Markdown replaces typography bindings with 17 editable, versioned actions and releases them on stop', { timeout: 5000 }, async () => {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createEditorPlugin(), createShortcutCenterPlugin()], { persistenceLaunchPolicy: 'memory-only' });

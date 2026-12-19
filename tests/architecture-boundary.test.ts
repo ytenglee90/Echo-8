@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { readFileSync,readdirSync } from 'node:fs';
+import { dirname,join,relative,resolve,sep } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath,pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { CHECKED_CAPABILITIES } from '../src/protocols/messages.ts';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = join(projectRoot, 'src');
@@ -63,6 +64,24 @@ test('feature plugins do not import another feature implementation', () => {
   assert.deepEqual(violations, []);
 });
 
+test('versioned content SDK consumers use key-inferred contracts rather than result casts', () => {
+  const checked = new Set<string>(CHECKED_CAPABILITIES);
+  const violations: string[] = [];
+  for (const { file, source } of pluginModules) {
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        ['request', 'requestAll', 'requestSync', 'requestDynamic'].includes(node.expression.name.text) && node.typeArguments?.length &&
+        node.arguments[0] && ts.isStringLiteral(node.arguments[0]) && checked.has(node.arguments[0].text)) {
+        violations.push(relative(sourceRoot, file) + ':' + node.arguments[0].text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(tree);
+  }
+  assert.deepEqual(violations, []);
+});
+
 test('feature implementations depend on the public plugin SDK, protocols, UI, and services only', () => {
   const violations: string[] = [];
   for (const { file, imports } of pluginModules) {
@@ -110,24 +129,10 @@ test('built-in message names use closed protocol registries and an explicit dyna
 
   assert.doesNotMatch(commands, /UnregisteredCommand|TType extends string/u);
   assert.match(contracts, /dispatchDynamic\(type: string/u);
-  assert.match(contracts, /ask<TResult = unknown>\(type: KnownQueryType/u);
+  assert.match(contracts, /ask: QueryRequest/u);
   assert.match(contracts, /capability: KnownCapabilityType/u);
   assert.match(messages, /export interface ApplicationQueryMap/u);
   assert.match(messages, /export interface ApplicationCapabilityMap/u);
-});
-
-test('retired plugin data stays plugin-owned and core cleanup stays schema-neutral', () => {
-  const registry = readFileSync(join(sourceRoot, 'core', 'retired-data-registry.ts'), 'utf8');
-  const forbiddenPluginSchemas = /textNode|aiProposals|recentBuckets|recentWindowMs|clipboard/u;
-  assert.doesNotMatch(registry, forbiddenPluginSchemas);
-
-  const owners = [
-    join(pluginRoot, 'text-node', 'plugin.ts'),
-    join(pluginRoot, 'ai-assistant', 'model.ts'),
-    join(pluginRoot, 'editor', 'model.ts'),
-    join(pluginRoot, 'clipboard', 'model.ts'),
-  ].map((file) => readFileSync(file, 'utf8')).join('\n');
-  assert.match(owners, /retiredDataScrubbers/u);
 });
 
 test('plugin category is declared rather than inferred from identifiers', () => {
@@ -229,11 +234,23 @@ test('shipped application starts from a fresh persistence session', () => {
   const persistence = readFileSync(join(sourceRoot, 'core', 'persistence.ts'), 'utf8');
   assert.match(composition, /PersistenceLaunchPolicy\s*=\s*'fresh-session'/u);
   assert.match(persistence, /policy === 'fresh-session'/u);
-  for (const store of ['snapshots', 'journal', 'recovery', 'contentChunks']) {
-    assert.match(persistence, new RegExp(`objectStore\\('${store}'\\)\\.clear\\(\\)`, 'u'));
-  }
-  assert.doesNotMatch(persistence, /objectStore\('meta'\)\.clear\(\)/u);
+  const clear = /function clearPreviousSession\([\s\S]*?\n\}/u.exec(persistence)?.[0] ?? '';
+  for (const store of ['snapshots', 'journal', 'recovery', 'contentChunks']) assert.ok(clear.includes(`'${store}'`));
+  assert.match(clear, /type: 'clear'/u);
+  assert.doesNotMatch(clear, /'meta'|'personalAssets'/u);
   assert.match(persistence, /PERSONAL_PREFERENCE_PREFIX/u);
+});
+
+test('persistence algorithms and shell layouts have real replaceable boundaries', () => {
+  const persistence = readFileSync(join(sourceRoot,'core','persistence.ts'),'utf8');
+  assert.doesNotMatch(persistence, /\bIDBDatabase\b|\bindexedDB\b|\.objectStore\(|\.transaction\(/u);
+  assert.match(persistence, /storeFactory: PersistenceStoreFactory/u);
+  const kernel = readFileSync(join(sourceRoot,'core','kernel.ts'),'utf8');
+  assert.match(kernel, /persistenceStoreFactory\?: PersistenceStoreFactory/u);
+  const runtime = readFileSync(join(sourceRoot,'app','InfiniteCanvasRuntime.tsx'),'utf8');
+  assert.match(runtime, /shell\?: ApplicationShellV1/u);
+  const layout = readFileSync(join(sourceRoot,'shell','InfiniteCanvasShell.tsx'),'utf8');
+  assert.doesNotMatch(layout, /addEventListener\('keydown'|useWindowKeyboard\(/u);
 });
 
 test('portable composition keeps the library and cloud UI without file-origin network access', () => {

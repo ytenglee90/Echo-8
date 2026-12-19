@@ -1,24 +1,18 @@
-import { createId, type PluginContext } from '../../core/contracts.ts';
+import { createId,type PluginContext } from '../../core/contracts.ts';
+import type { PromptTemplateExportPayload,PromptTemplateIdPayload } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIPromptTemplateCatalog,
-  AIPromptTemplateRecord,
+AIPromptTemplateCatalog,
+AIPromptTemplateRecord,
 } from '../../protocols/ai.ts';
 import { AI_UI_NAMESPACE } from './assistant-workspace.ts';
+import { isPromptTemplateExportPayload,isPromptTemplateIdPayload,isPromptTemplateImportPayload,type PromptTemplateImportPayload } from './command-payloads.ts';
 import {
-  isPromptTemplateExportPayload,
-  isPromptTemplateIdPayload,
-  isPromptTemplateImportPayload,
-  type PromptTemplateExportPayload,
-  type PromptTemplateIdPayload,
-  type PromptTemplateImportPayload,
-} from './command-payloads.ts';
-import {
-  isPromptTemplateCatalog,
-  isPromptTemplateDraft,
-  parsePromptTemplateFile,
-  serializePromptTemplateFile,
-  uniquePromptTemplateName,
-  type PromptTemplateDraft,
+isPromptTemplateCatalog,
+isPromptTemplateDraft,
+parsePromptTemplateFile,
+serializePromptTemplateFile,
+uniquePromptTemplateName,
+type PromptTemplateDraft,
 } from './prompt-template-files.ts';
 
 declare module '../../protocols/commands.ts' {
@@ -187,7 +181,7 @@ export function registerPromptTemplateRuntime(
 
   return {
     restorePersonal: () => {
-      void context.queries.ask<unknown>('system.preferences.get', { key: PERSONAL_PROMPT_TEMPLATES_KEY })
+      void context.queries.ask('system.preferences.read@1', { key: PERSONAL_PROMPT_TEMPLATES_KEY }).then(receipt => receipt.value)
         .then((value) => {
           if (isPromptTemplateCatalog(value)) {
             return context.commands.dispatch('ai.promptTemplate.restorePersonal', value);

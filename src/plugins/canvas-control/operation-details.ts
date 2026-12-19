@@ -1,5 +1,5 @@
 import type { CanvasControlAction } from '../../protocols/canvas-control.ts';
-import type { OperationDetail, OperationReason } from '../../protocols/operation-log.ts';
+import type { OperationDetail,OperationReason } from '../../protocols/operation-log.ts';
 import type { NaturalCanvasOperation } from '../../services/ai-task-route.ts';
 
 export function actionCounts(actions: readonly CanvasControlAction[]): OperationDetail['actions'] {

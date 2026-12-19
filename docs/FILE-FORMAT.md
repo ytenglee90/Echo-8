@@ -1,47 +1,30 @@
-# Echo-8 file format 2
+# Echo-8 current file and storage contracts
 
-- Extension: `.e8`
-- Media type: `application/x-echo-8-canvas+gzip`
-- Container: gzip-compressed UTF-8 newline-delimited JSON
+Only the current contracts below are supported. ADR-0283 retires old-book readers, plugin migration chains and old local checkpoint adapters. Unsupported input is rejected before replacing the current document or history. No personal files or databases are removed by this source cleanup.
 
-New saves use compact version 2. The compressed payload contains the current document snapshot only: it does not include undo/redo history, local recovery logs, user interface preferences, search indexes, model keys or personal connections. Opening a version 2 book starts a fresh undo history in the receiving browser.
+## Native book
 
-The book picker, drag and drop, and file open commands require the `.e8` filename extension. This naming change leaves the bytes and format version intact. A previous book can be renamed to `.e8` without conversion. The reader still checks the internal manifest and checksum for native books, including uncompressed native version 1.
+- Extension: .e8. Kind: echo-8-project. Container formatVersion: 2, coreVersion: 0.1.0, historyMode: none.
+- Writer: gzip-compressed UTF-8 NDJSON, media type application/x-echo-8-canvas+gzip. The reader also accepts an uncompressed stream with the same current manifest, which is useful for bounded tooling and fixtures.
+- Order: one manifest, sorted document entries (or start/fragments for large entries), one CRC32 footer. History records are rejected. The footer covers every preceding line including newline bytes and checks the logical entry count.
+- Values larger than 64 KiB serialized UTF-16 units use consecutive fragments. Input limits remain 256 MiB compressed/expanded, 64 MiB per logical entry, 1024 fragments per entry and 250,000 entries.
+- Plugin descriptors require a positive integer dataVersion. Known owners must exactly match their current manifest. No version is inferred and no migration runs. Unknown owners remain opaque so unplugging a plugin does not erase its data.
+- Shared books omit undo/redo, local journals, pending input buffers, personal UI, account settings, search caches, keys and file handles. Opening a book starts a fresh history.
 
-## Record order
+Text content storageVersion 2 uses ordered chunkIds/chunkLengths in textContent and independent records in textContentChunk. Inline version-one chunks and content.migrateStorage are retired. Text format storageVersion 2 and ordered textFormatMark records preserve UTF-16 coordinates, paragraph anchors, mark ordering and bias. Card/text-box presentation and remembered geometry belong to textNode dataVersion 2. Connection, group, annotation and AI data versions are declared by their current plugin manifests and the module catalog.
 
-```text
-manifest
-document entry or start + fragment records
-footer
-```
+The separate current AI text-book import grammar remains a bounded input format; normal save writes the native book above. It is not an old native-book migration path. See [AI text reader](../src/plugins/import-export/ai-text-book.ts).
 
-Document entries are sorted by namespace and key. Values whose serialized JSON exceeds 64 KiB are emitted as one `start` record followed by ordered `fragment` records. A parser must join only the declared consecutive fragments and parse the resulting value as JSON. The version 2 manifest declares `historyMode: "none"`; history records are invalid in that format.
+## Local persistence and pending input
 
-The shipped reader applies hard resource ceilings before accepting the document: 256 MiB compressed input, 256 MiB expanded stream, 64 MiB per reconstructed logical record, 1024 fragments per record and 250,000 logical entries. Exceeding any ceiling aborts the read before document replacement. These are product safety limits, not additional wire fields; another conforming reader may choose stricter limits but must not silently accept malformed ordering or checksums.
+IndexedDB schema 6 contains snapshots, journal, recovery, meta, contentChunks, personalAssets and buffers. SQLite implements the same PersistenceStoreV1 port. Current checkpoints use persistenceStorageVersion 3, namespace/key compound record references and owner-declared immutable records. Inline and storageVersion 2 checkpoints are rejected. Standard forward/inverse patches remain the sole undo representation.
 
-Text storage version 2 is represented as ordinary document records: `textContent` contains ordered chunk metadata and `textContentChunk` contains independent physical chunks. Readers must preserve both namespaces even when the text plugin is unavailable. The project container does not require a reader to concatenate正文 content; fragmentation of a large JSON record and logical text chunking are separate layers.
+LocalBufferPortV1 holds bounded, owner-scoped structured inputs separately from books, cloud and history. editor.input@1 stores one mounted-window body, its base text and source revision. Atomic token comparison protects replacement and deletion across windows. Only a completed native storage transaction returns durable:true; memory-only or coalesced-away writes do not.
 
-AI conversations use `aiSessions` plus ordered `aiTranscriptChunks`. Saved-memory originals and readable indexes are ordinary text-content sources referenced by bounded `aiMemoryIndex` records. Optional model reasoning is stored separately in `aiResponseDetails` and is never treated as transcript evidence. A memory's `localFileStem` is a local filename hint with a mutable title-derived prefix and stable identity suffix; its directory handle and any model key remain personal local preferences and are never part of this format.
+Restoration validates source revision and base text, then commits one ordinary owner plan. A conflict keeps the input and offers a new text node. A restored node identity is recorded in the same buffer for retry idempotency. Hosted restore-session launches retire protection after their journal barrier. Fresh-session single HTML launches retain it until a successful native book writer closes; file.document.written@1 carries the captured document identity/revision, and the editor verifies the actual body before deleting its token. A download candidate is not a disk-write acknowledgement.
 
-Connection plugin data version 2 extends endpoint `side` with `title`. Existing `left` and `right` records remain valid and continue to resolve from current node centres. A title connection stores `title` on both endpoints and anchors them at the title-bar leading edge. The version 1 to 2 migration is structural identity because every version 1 record is already valid version 2 data.
+## Current cloud
 
-Text-node data version 2 adds the canvas `presentation` (`card` or `text-box`) and independent remembered `cardSize` / `textBoxSize` geometry to each text-node record. The `1 -> 2` migration preserves old content and initializes every legacy node as a card using its existing width and height. A text box hides正文 only in the canvas view; its content chunks remain part of the project.
+Data Worker release 11 supports cloud book format 3 only: content-addressed packed records, immutable blocks, bounded uploads, read pins, editing leases, revision checks and atomic head commits. Format 2 writers/readers, v1 checkpoint/journal/chunk endpoints, R2 transport, background conversion and old-table collection are retired. Current /v2 book endpoints retain their existing name; old endpoints return a clear rejection. Personal assistant settings use schemaVersion 2 through /v3/assistant-preferences and account.assistantPreferences@2 only.
 
-The footer stores the number of logical entries and CRC32 over every preceding encoded line, including newline bytes. The footer itself is not included in the checksum.
-
-## Compatibility rules
-
-- Readers accept only the `echo-8-project` manifest kind and declared format version. Legacy product formats are intentionally not accepted.
-- Version 1 files are uncompressed and include undo/redo records. They are read for compatibility, but subsequent saves produce compact version 2 files.
-- A future version requires an explicit migration path; it must not be guessed.
-- Unknown document namespaces are retained without interpretation.
-- Plugin descriptors record whether a provider was available at save time and its positive integer `dataVersion`. A missing `dataVersion` in an older book means 1.
-- Plugin implementation `version` and document `dataVersion` are independent. A known plugin upgrades only through its declared consecutive migrations before the document replacement boundary; unsupported newer data aborts opening without changing the current document.
-- Unknown plugin namespaces and descriptors remain opaque and survive resave.
-- Personal workspace state is not portable document data.
-- Search indexes, statistics, previews and other rebuildable caches are not required for recovery.
-
-正文格式仍使用 `textFormat` storageVersion 2 与有序 `textFormatMark` 记录。paragraph 标记可用等值起止锚点表示末尾空段；选区标记仍为非空范围。读写必须保留 markIds 的顺序、作用域及锚点偏置。排版控制和旧 selection 标记兼容投影见 ADR-0123；不会改写 TXT 正文或重新解释已存储的字号/字距数值。
-
-云端 book formatVersion 2 与本地 .e8 formatVersion 2 是不同边界。云端用当前头和哈希分块实现增量上传；本地导出继续是无历史的完整压缩容器。共享书籍保留 document 实际外观，不含账号快捷键或个人布局。release 5 与旧日志迁移规则见 ADR-0124。
+Control schema 4 is the sole supported installation schema. Its runtime statements and deployment SQL share [one source](../cloud/control/schema.js); [the generator](../scripts/generate-control-schema.mjs) produces schema.sql, and a test checks equality. Existing non-current control schemas are rejected without ALTER, conversion or record deletion. Cloud deployment was not executed by this task.

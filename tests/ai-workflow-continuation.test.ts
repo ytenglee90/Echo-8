@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateStreamEvent, AIMemoryIndexRecord, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { AIConversationTask } from '../src/protocols/ai-conversation.ts';
 import { consumeAIGenerationStream } from '../src/plugins/ai-assistant/generation-runtime.ts';
-import { buildProviderRequest, parseCompletion } from '../src/plugins/ai-provider/provider-transport.ts';
-import { AIRequestTraceBuffer } from '../src/plugins/ai-provider/request-trace.ts';
-import { verifyWorkflowResult } from '../src/plugins/ai-assistant/workflow-verification.ts';
-import { stableMemoryContext } from '../src/plugins/ai-assistant/stable-memory-context.ts';
-import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
-import { AI_CONTINUITY_SCENARIOS } from './fixtures/ai-continuity-scenarios.ts';
 import { nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
+import { stableMemoryContext } from '../src/plugins/ai-assistant/stable-memory-context.ts';
+import { verifyWorkflowResult } from '../src/plugins/ai-assistant/workflow-verification.ts';
 import { canResumeWorkspaceStep } from '../src/plugins/ai-assistant/workspace-execution-continuation.ts';
+import { applyAIProviderPreset } from '../src/plugins/ai-provider/presets.ts';
+import { buildProviderRequest,parseCompletion } from '../src/plugins/ai-provider/provider-transport.ts';
+import { AIRequestTraceBuffer } from '../src/plugins/ai-provider/request-trace.ts';
+import type { AIConversationTask } from '../src/protocols/ai-conversation.ts';
+import type { AIGenerateRequest,AIGenerateStreamEvent,AIMemoryIndexRecord,AIPreparedContext } from '../src/protocols/ai.ts';
 import type { WorkspaceActionDescriptor } from '../src/protocols/workspace-actions.ts';
+import { AI_CONTINUITY_SCENARIOS } from './fixtures/ai-continuity-scenarios.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 test('automatic continuation rejects destructive actions and relative toggles even if a model asks to retry', () => {
   const action = (id: string, effect: WorkspaceActionDescriptor['effect']): WorkspaceActionDescriptor => ({ id, effect, owner: 'test', label: '', category: '', parameters: {}, status: 'available' });
@@ -63,17 +64,17 @@ test('DeepSeek thinking keeps complete request-local continuation while display 
 
 test('goal verification has no tools or write authority and excludes source bodies and secrets', async () => {
   const task: AIConversationTask = { version: 1, sessionId: 's', id: 't', prompt: '整理人物并检查遗漏', operation: 'canvas-control', status: 'running', updatedAt: 1 };
-  const context = { capabilities: { request: async (key: string, request: AIGenerateRequest) => {
+  const context = { capabilities: testCapabilities({ request: async (key: string, request: AIGenerateRequest) => {
     assert.equal(key, 'ai.generate@1'); assert.equal(request.tools, undefined);
     assert.equal(request.usageContext?.purpose, 'goal-verification');
     assert.doesNotMatch(JSON.stringify(request), /private-body|test-secret/u);
     return { text: JSON.stringify({ status: 'needs-review', findings: ['已创建人物卡'], nextSteps: ['关系尚需核对'] }), provider: 'mock', model: 'fixture' };
-  } } } as unknown as PluginContext;
+  } }) } as unknown as PluginContext;
   const checked = await verifyWorkflowResult(context, task, { status: 'applied', actions: [{ title: '人物', text: 'private-body', password: 'test-secret', apiKey: 'test-secret', accessToken: 'test-secret' }] }, new AbortController().signal);
   assert.match(checked.text, /尚需核对/u);
   assert.equal(checked.verification.status, 'needs-review');
   assert.doesNotMatch(checked.text, /全部完成/u);
-  const invalid = { capabilities: { request: async () => ({ text: '全部完成', provider: 'mock', model: 'fixture' }) } } as unknown as PluginContext;
+  const invalid = { capabilities: testCapabilities({ request: async () => ({ text: '全部完成', provider: 'mock', model: 'fixture' }) }) } as unknown as PluginContext;
   await assert.rejects(verifyWorkflowResult(invalid, task, {}, new AbortController().signal), /未返回可用/u);
 });
 

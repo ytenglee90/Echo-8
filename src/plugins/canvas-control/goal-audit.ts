@@ -1,10 +1,9 @@
-import { createId, isRecord, type PluginContext } from '../../core/contracts.ts';
+import { createId,isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { CanvasAgentSubmissionV2,CanvasGoalAudit } from '../../protocols/canvas-agent.ts';
 import type { CanvasControlAdmission } from '../../protocols/canvas-control.ts';
-import type { CanvasGoalAudit, CanvasAgentSubmissionV2 } from '../../protocols/canvas-agent.ts';
+import { grantAgentSnapshot,type AgentDiscoverySession } from './agent-discovery.ts';
 import { captureControlSnapshot } from './context.ts';
-import { grantAgentSnapshot, type AgentDiscoverySession } from './agent-discovery.ts';
-import { readControlReviewStatus, type StoredControlReview } from './task-state.ts';
-import type { AIContextReadContribution } from '../../protocols/ai.ts';
+import { readControlReviewStatus,type StoredControlReview } from './task-state.ts';
 
 /** Bounded proof of what an edit replaced; never loads the entire long document. */
 export async function captureGoalBeforeRanges(context: PluginContext, draft: StoredControlReview) {
@@ -14,7 +13,7 @@ export async function captureGoalBeforeRanges(context: PluginContext, draft: Sto
     const node=draft.snapshot.nodes.find(n=>n.id===action.id);if(!node)continue;
     const start=node.length<=4000?0:action.edit?Math.max(0,action.edit.start-200):action.append!==undefined?Math.max(0,node.length-400):0;
     const length=Math.max(1,Math.min(4000,node.length-start,remaining));
-    const reads=await context.capabilities.requestAll<AIContextReadContribution>('context.read@1',{sourceId:node.id,start,length}).catch(()=>[]);
+    const reads=await context.capabilities.requestAll('context.read@1',{sourceId:node.id,start,length}).catch(()=>[]);
     const read=reads.find(r=>r.handled&&r.source?.revision===node.revision&&r.start===start);
     if(read&&typeof read.text==='string'){result.push({id:node.id,revision:node.revision,start,text:read.text,totalLength:node.length});remaining-=read.text.length;}
   }

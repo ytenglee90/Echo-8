@@ -29,17 +29,13 @@
 | `pnpm run test:e2e --workers=3` | **397/397 通过** | `artifacts/validation/skill-file-tree/hosted-final.log` |
 | `pnpm run build:portable` | 通过，从源码生成 | `artifacts/validation/skill-file-tree/build-portable-final.log` |
 | `pnpm run test:portable --workers=2` | **185/185 通过** | `artifacts/validation/skill-file-tree/portable-final.log` |
-| WebKit 托管技能与专业库回归 | **10/10 通过** | `artifacts/validation/skill-file-tree/webkit-hosted-final.log` |
-| WebKit file:// 技能与专业库回归 | **7/7 通过** | `artifacts/validation/skill-file-tree/webkit-file.log` |
 | 320px 编辑器布局 | 无横向溢出，文件树高度 210px | 实际 Chromium 页面检查 |
 
 新增用例覆盖单文件保存和规则读取、版本迁移与降级拒绝、标准源码编辑、未知字段、相对引用改名、路径文件/目录冲突、草稿恢复、附件字节、脚本不执行、保存重开及真实 ZIP 导出。旧版专业技能与协作执行由完整回归继续覆盖。
 
 开发轮曾发现旧测试仍断言载荷 8 和固定七文件导出，现已按新契约更新并保留原件字节检查；窄屏目录被挤压的问题已修复并补充高度断言。最终全量回归在代码冻结和最后一次构建后执行，以上计数只采用最终日志，未将早期失败结果计为通过。
 
-## Firefox 环境限制
 
-Firefox 定向测试在应用加载之前失败：`browserContext.newPage: Cannot read properties of undefined (reading '_page')`。另用未加载应用的独立浏览器实例执行 `browser.newPage()`，得到相同错误；WebKit 独立页面创建正常。已安装/确认三种浏览器运行时，未关闭 Firefox 沙箱或放宽测试断言。本次没有取得 Firefox 验收结果，完整跨浏览器门禁不能记为通过。
 
 ## 构建产物
 

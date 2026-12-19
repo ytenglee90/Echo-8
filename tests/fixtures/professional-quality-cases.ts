@@ -1,4 +1,4 @@
-import type {CollaborationPlan} from '../../src/protocols/ai-collaboration.ts';
+import type { CollaborationPlan } from '../../src/protocols/ai-collaboration.ts';
 
 export const CREATIVE_BRIEF=`这是原创测试委托，所有人物与事件均为虚构。
 写城市奇幻长篇的一个开场场景，正文 700—1100 汉字（按 hanCodePoints 口径，不含标点），第三人称限知，跟随修表学徒林砚。地点始终是修表铺，时间从 19:10 到最迟 19:15。人物只有林砚与师父周衡；门外来人身份不揭示。

@@ -1,4 +1,6 @@
+import { lazy } from 'react';
 import { createSearchReplacePlugin } from './model.ts';
-import { SearchReplacePanel } from './SearchReplacePanel.tsx';
+
+const SearchReplacePanel = lazy(() => import('./SearchReplacePanel.tsx').then(module => ({ default: module.SearchReplacePanel })));
 
 export const searchReplacePlugin = createSearchReplacePlugin(SearchReplacePanel);

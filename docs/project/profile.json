@@ -26,7 +26,7 @@
   "mechanisms": {
     "ui": {
       "status": "now",
-      "reason": "沿用 React 外壳、UIRuntime 插槽、主题与统一焦点仲裁。无完整外壳替换验收。"
+      "reason": "React 外壳通过 ApplicationShellV1 注入，UIRuntime 插槽、主题、统一焦点和键盘由共享 Host 拥有；ADR-0277 两套布局在同一内核的本地替换已验证。"
     },
     "interaction": {
       "status": "now",
@@ -58,7 +58,7 @@
     },
     "infrastructure": {
       "status": "now",
-      "reason": "保留两种启动策略、受管 Worker、浏览器持久化和可选 BYOC。无新供应商迁移要求。"
+      "reason": "保留两种启动策略、受管 Worker 和可选 BYOC；PersistenceStoreV1 已在真实 IndexedDB 与磁盘 SQLite 上运行共同契约及内核恢复，生产云厂商迁移仍未验收。"
     },
     "security": {
       "status": "now",
@@ -70,7 +70,7 @@
     },
     "verification": {
       "status": "now",
-      "reason": "保留六项本地门禁与既有 CI。Kit 结构检查和目录比对补充架构测试，检查范围见 verification.md。"
+      "reason": "六项门禁、目录/注册与负例继续保留；ADR-0281 将十项目标映射到必需用例，并由普通测试和CI检查同源码实测及成品摘要。最终达标状态以实际验收报告为准。"
     },
     "continuous_evolution": {
       "status": "now",

@@ -1,9 +1,14 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
 import type { CloudSyncState } from '../../cloud/contracts.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import { DEFAULT_AUTOSAVE_INTERVAL_MS } from '../../protocols/files.ts';
-import { isPersistencePreferences, type PersistencePreferences } from '../../protocols/persistence-preferences.ts';
+import { isPersistencePreferences,type PersistencePreferences } from '../../protocols/persistence-preferences.ts';
 
 interface AccountState { scope: string; revision: number; baseline: string; dirty: boolean }
+function readAccountState(value: unknown): AccountState | undefined {
+  if (!isRecord(value) || typeof value.scope !== 'string' || !Number.isSafeInteger(value.revision) ||
+    typeof value.baseline !== 'string' || typeof value.dirty !== 'boolean') return undefined;
+  return { scope: value.scope, revision: Number(value.revision), baseline: value.baseline, dirty: value.dirty };
+}
 export interface RemotePersistencePreferences { revision: number; preferences: PersistencePreferences | null }
 const KEY = 'account-persistence@1';
 const defaults: PersistencePreferences = { schemaVersion: 1, autosaveIntervalMs: DEFAULT_AUTOSAVE_INTERVAL_MS, recoveryRetentionLimit: null };
@@ -66,8 +71,8 @@ export function registerPersistencePreferenceSync(context: PluginContext, option
         return { result: { synced: false } };
       }
       try {
-        if (!loaded) { saved = await context.queries.ask<AccountState | undefined>('system.preferences.get', { key: KEY }); loaded = true; }
-        const local = await context.queries.ask<PersistencePreferences>('system.persistence.preferences@1');
+        if (!loaded) { saved = readAccountState((await context.queries.ask('system.preferences.read@1', { key: KEY })).value); loaded = true; }
+        const local = await context.queries.ask('system.persistence.preferences@1');
         const remote = await readRemote();
         if (stopped || scope() !== currentScope) return { result: { synced: false } };
         const decision = planPersistencePreferenceSync(currentScope, local, remote, saved);
@@ -95,7 +100,7 @@ export function registerPersistencePreferenceSync(context: PluginContext, option
       const currentScope = scope();
       if (!currentScope || !available()) throw new Error('请先连接账号并升级个人数据服务');
       const remote = await readRemote();
-      const local = await context.queries.ask<PersistencePreferences>('system.persistence.preferences@1');
+      const local = await context.queries.ask('system.persistence.preferences@1');
       const value = payload.choice === 'account' ? remote.preferences ?? defaults : local;
       if (payload.choice === 'account') await apply(value);
       const revision = payload.choice === 'local' ? (await writeRemote(value, remote.revision)).revision : remote.revision;

@@ -1,9 +1,9 @@
 import type { AIAgentOptions } from '../../protocols/ai-agent.ts';
 import type { AIPreparedContext } from '../../protocols/ai.ts';
 import { canvasRequestDisposition } from '../../services/ai-task-route.ts';
-import { isStandaloneConversation } from './context-intent.ts';
 import { NATURAL_QUOTED_NAME } from '../../services/natural-canvas-rules.ts';
-import { classifyAITurn, type AITurnRoute } from './turn-route.ts';
+import { isStandaloneConversation } from './context-intent.ts';
+import { classifyAITurn,type AITurnRoute } from './turn-route.ts';
 
 export const isCollaborationManager = (options?: AIAgentOptions, automationEnabled?:boolean) => automationEnabled ?? options?.skillIds.includes('collaboration-manager') === true;
 export function isWorkflowManagementRequest(prompt:string):boolean {
