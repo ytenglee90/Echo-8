@@ -1,0 +1,28 @@
+name: Temporary hosted startup diagnosis
+on:
+  push:
+    branches: [release/architecture-gates]
+jobs:
+  hosted-startup-diagnosis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test e2e/account-persistence-preferences.spec.ts --grep 'multiple phrases' --workers 1 --retries 0
+        env:
+          DEBUG: pw:webserver
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: startup-diagnosis-${{ github.run_id }}
+          path: test-results/chromium/
+          retention-days: 1
