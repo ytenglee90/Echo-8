@@ -142,7 +142,7 @@ export default defineConfig(async () => {
         plugins: [{
           name: 'echo8:shared-window-host',
           resolveId(source: string) {
-            if (/(?:^|\/)window-host\.ts$/u.test(source)) return { id: '/src/ui/window-host.ts', external: true };
+            if (/(?:^|\/)window-host\.ts$/u.test(source)) return { id: '/src/ui/window-host.ts', external: 'absolute' as const };
           },
         }],
       },
