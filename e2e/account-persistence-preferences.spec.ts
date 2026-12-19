@@ -19,7 +19,7 @@ async function account(browser: Browser, workerVersion = 11) {
     const page = await context.newPage();
     page.on('response',response=>{
       if(response.status()>=500&&response.url().includes('/node_modules/.vite/'))
-        void fetch(response.url()).then(async retry=>console.error('Optimized module startup failure',response.url(),retry.status(),(await retry.text()).slice(0,18000))).catch(error=>console.error(String(error)));
+        void fetch(response.url()).then(async retry=>console.error('Optimized module startup failure',response.url(),retry.status,(await retry.text()).slice(0,18000))).catch(error=>console.error(String(error)));
     });
     const token = await signDataToken({ sub: user, aud: env.INSTALLATION_ID, installationId: env.INSTALLATION_ID, scope: ['projects:read', 'projects:write'] }, env.DATA_SIGNING_SECRET, 600);
     await page.route('**/api/cloud/status', route => route.fulfill({ json: {
