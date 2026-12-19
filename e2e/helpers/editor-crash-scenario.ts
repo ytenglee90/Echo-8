@@ -13,11 +13,19 @@ async function buffers(page:Page) {
 }
 
 async function crash(page:Page,url:string,recover=true) {
-  const context=page.context(),crashed=page.waitForEvent('crash');
-  const acceptUnload=(dialog:import('@playwright/test').Dialog)=>dialog.accept();
-  page.once('dialog',acceptUnload);
-  const navigation=page.goto('chrome://crash').catch(()=>undefined);
-  await crashed;await navigation;page.off('dialog',acceptUnload);await page.close();
+  const context=page.context(),browser=context.browser();
+  if(!browser)throw Error('Crash validation requires its dedicated Chromium instance');
+  expect(browser.contexts()).toHaveLength(1);expect(context.pages()).toHaveLength(1);
+  const session=await browser.newBrowserCDPSession();
+  const {processInfo}=await session.send('SystemInfo.getProcessInfo');
+  const renderers=processInfo.filter(process=>process.type==='renderer');
+  expect(renderers.length).toBeGreaterThan(0);
+  const crashed=page.waitForEvent('crash');
+  for(const renderer of renderers){
+    expect(Number.isSafeInteger(renderer.id)&&renderer.id>0&&renderer.id!==process.pid).toBe(true);
+    process.kill(renderer.id,'SIGKILL');
+  }
+  await crashed;await session.detach();await page.close();
   const next=await context.newPage();await next.goto(url);
   if(recover){
     await expect(next.getByRole('dialog',{name:'发现未提交输入',exact:true})).toBeVisible();
@@ -27,8 +35,12 @@ async function crash(page:Page,url:string,recover=true) {
 }
 
 export function editorCrashScenarios(url:string,freshSession=false) {
-  test('real Chromium renderer crashes preserve exact uncommitted input through a second crash and a confirmed native file write',async({page},info)=>{
+  test('real Chromium renderer crashes preserve exact uncommitted input through a second crash and a confirmed native file write',async({playwright},info)=>{
     test.setTimeout(60_000);
+    const browser=await playwright.chromium.launch();
+    const context=await browser.newContext({baseURL:info.project.use.baseURL,permissions:['clipboard-read','clipboard-write']});
+    const page=await context.newPage();
+    try{
     await page.addInitScript(()=>{
       Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});
       const clone=window.structuredClone.bind(window);
@@ -86,5 +98,6 @@ export function editorCrashScenarios(url:string,freshSession=false) {
     else await expect(current.locator('.editor-writing-area')).toHaveText('已保存原文');
     await current.keyboard.press('Control+y');await expect(current.locator('.text-node-card')).toHaveCount(1);
     await current.close();
+    }finally{await browser.close();}
   });
 }
