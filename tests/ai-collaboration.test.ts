@@ -88,8 +88,15 @@ test('parallel writers to one target are rejected while ordered writers hand off
   let calls=0;const h=await harness(t,async()=>output('版本'+ ++calls));const target=await h.dispatch<{id:string}>('node.create',{title:'共同目标',body:'初始'});
   const writer=(name:string,parents:string[]=[])=>({...task(name,parents),outputNodeIds:[target.id]});
   await h.plan([writer('A'),writer('B')]);await assert.rejects(h.dispatch('ai.collaboration.start@1'),/写入顺序/u);assert.equal(calls,0);
-  await h.plan([writer('A'),writer('B',['A'])]);await h.dispatch('ai.collaboration.start@1');await h.wait(s=>s.run?.state==='completed');
+  await h.plan([writer('A'),writer('B',['A'])]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed');
+  await h.dispatch('ai.collaboration.validate@1',{runId:done.run!.id});
+  assert.equal((await h.state()).run!.state,'completed');
+  assert.ok(Object.values((await h.state()).run!.tasks).every(task=>!task.stale));
   assert.equal(calls,2);assert.equal((await h.kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:target.id,start:0,length:100})).text,'版本2');
+  await h.dispatch('content.applyDelta',{nodeId:target.id,start:0,deleteCount:0,insert:'人工修改',expectedRevision:3});
+  await h.dispatch('ai.collaboration.validate@1',{runId:done.run!.id});
+  assert.ok(Object.values((await h.state()).run!.tasks).every(task=>!!task.stale));
+  assert.equal(calls,2);
 });
 
 test('an undetermined skill verdict pauses without another round or releasing downstream',async t=>{
