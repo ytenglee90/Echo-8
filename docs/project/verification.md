@@ -1,5 +1,15 @@
 # 验证记录与复现边界
 
+## publish-current-20261218
+
+负责人授权提交发布、远程CI及main必需检查，随后明确授权新建当前控制库并切换、不保留旧控制库。按[ADR-0289](../ADR-0289-CURRENT-CONTROL-RELEASE.md)执行，审查入口为[PR #1](https://github.com/ytenglee90/Echo-8/pull/1)。最终提交、完整远程验收、分支保护读回及实际拒绝、正式Worker、线上冒烟和数据库退役结果，以[正式发布页](https://github.com/ytenglee90/Echo-8/releases/tag/architecture-gates-20261218)及其机器验收附件为唯一发布记录；发布页只在这些检查全部成功后公开。
+
+已保留的真实问题与修正：Node 22架构检查缺少显式去类型参数；按序覆写成果的迟到校验误判；Chromium离页保护阻止故意崩溃导航；Linux将外部浏览器根路径错误重写为文件系统相对路径。分别保留失败、定向复现及修正验证，协作86项通过，三段修订链与人工改动负例通过，故意崩溃5次及账户偏好并发8项通过。Linux冷启动[失败运行](https://github.com/ytenglee90/Echo-8/actions/runs/50457917460)读取到共享外壳分块500原文，明确绝对路径后[定向启动通过](https://github.com/ytenglee90/Echo-8/actions/runs/50458147028)；临时诊断工作流和脚本已删除。
+
+此前最终报告如实拒绝了242通过、1跳过的便携profile，没有将其记为达标。交付书用例现改为用当前内核生成45项已完成任务的合成书，重开确认不重放，再在真实file://执行原45卡完成及零模型网络请求断言；定向1/1通过。不再依赖本机环境变量、个人书或旧版本样本。随后完整11阶段必须针对最终源码重新执行，不复用旧fingerprint的结果。当前生产新库schema 4及字段已只读核对，旧库删除须在新主站绑定和行为验证成功后执行。
+
+详细本机原始日志在忽略目录test-results/publish-current，失败和被替代的运行分开保留；远程最终证据随成功CI上传。完整运行中任一失败、跳过、源码变化或成品摘要不符仍阻止发布，性能预算、原用例和全部适用项保持。
+
 ## GOAL-COMPLETION-20261216
 
 依据 [ADR-0277](../ADR-0277-ARCHITECTURE-GOAL-COMPLETION.md) 和本会话追加授权执行。延续上一批未提交工作，在修改前逐文件归档并读回校验 85 个已有变更文件，路径为忽略目录 local-data/maintenance/goal-completion-20261216/before/。沿用 Node 24.21.0、pnpm 11.19.0、宿主 Python 3.12 和 Chromium，仅在命令环境使用依赖预检 warn，未重装或修改依赖、锁文件、全局配置。
