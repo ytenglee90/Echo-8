@@ -26,6 +26,7 @@ export default defineConfig({
     },
   ],
   webServer: externalServer ? undefined : {
+    stdout: 'pipe',
     command: `node node_modules/vinext/dist/cli.js dev --port ${port}`,
     env: {
       PLAYWRIGHT_TEST: 'true',
