@@ -13,9 +13,9 @@ async function buffers(page:Page) {
 }
 
 async function crash(page:Page,url:string,recover=true) {
-  const context=page.context(),session=await context.newCDPSession(page),crashed=page.waitForEvent('crash');
-  void session.send('Page.crash').catch(()=>undefined);
-  await crashed;await page.close();
+  const context=page.context(),crashed=page.waitForEvent('crash');
+  const navigation=page.goto('chrome://crash').catch(()=>undefined);
+  await crashed;await navigation;await page.close();
   const next=await context.newPage();await next.goto(url);
   if(recover){
     await expect(next.getByRole('dialog',{name:'发现未提交输入',exact:true})).toBeVisible();
