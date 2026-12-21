@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/postcss';
 import vinext from 'vinext';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { createClientRuntimePrebundle } from './tools/vite-client-runtime.ts';
 
 const workerSafeDynamicImport: Plugin = {
   name: 'echo8:worker-safe-dynamic-import',
@@ -116,23 +117,25 @@ const hostedClientChunking = {
   },
 };
 
-export default defineConfig(async () => {
+export default defineConfig(async ({command}) => {
   // Keep Wrangler and Miniflare state project-local. These are non-secret tool
   // settings; application environment belongs in ignored `.env*` files.
   process.env.WRANGLER_WRITE_LOGS ??= 'false';
   process.env.WRANGLER_LOG_PATH ??= '.wrangler/logs';
   process.env.MINIFLARE_REGISTRY_PATH ??= '.wrangler/registry';
+  const clientRuntime=command==='serve'?createClientRuntimePrebundle():undefined;
 
   return {
     css: { postcss: { plugins: [tailwindcss()] } },
     resolve: { alias: {
+      ...clientRuntime?.aliases,
       'echo8-composition': fileURLToPath(new URL('./src/plugins/composition.ts', import.meta.url)),
       'echo8-kernel': fileURLToPath(new URL('./src/core/kernel.ts', import.meta.url)),
       'echo8-shell': fileURLToPath(new URL('./src/shell/InfiniteCanvasShell.tsx', import.meta.url)),
       'echo8-shell-host': fileURLToPath(new URL('./src/shell/ApplicationShellHost.tsx', import.meta.url)),
     } },
     environments: { client: { optimizeDeps: {
-      include: ['echo8-composition', 'echo8-kernel', 'echo8-shell', 'echo8-shell-host', '@huggingface/tokenizers'],
+      include: [...(clientRuntime?.include??[]), 'echo8-composition', 'echo8-kernel', 'echo8-shell', 'echo8-shell-host', '@huggingface/tokenizers'],
       extensions: ['.tsx'],
       force: true,
       rolldownOptions: {
@@ -143,9 +146,11 @@ export default defineConfig(async () => {
           // outside the application chunk to avoid a circular initialization.
           name: 'echo8-react', test: /[\\/]node_modules[\\/](react(?:-dom|-server-dom-webpack)?|scheduler)[\\/]/, priority: 10,
         }, {
+          name: 'echo8-client-runtime', test: /[\\/]node_modules[\\/]vinext[\\/]dist[\\/]/, tags: ['$initial' as const], priority: 5,
+        }, {
           name: 'echo8-startup', test: /[\\/]src[\\/]/, tags: ['$initial' as const],
         }] } },
-        plugins: [{
+        plugins: [...(clientRuntime?[clientRuntime.optimizerPlugin]:[]),{
           name: 'echo8:shared-window-host',
           resolveId(source: string) {
             if (/(?:^|\/)window-host\.ts$/u.test(source)) return { id: '/src/ui/window-host.ts', external: 'absolute' as const };
@@ -164,6 +169,7 @@ export default defineConfig(async () => {
     },
     plugins: [
       architectureFixtureServer,
+      ...(clientRuntime?[clientRuntime.plugin]:[]),
       developmentComposition,
       workerSafeDynamicImport,
       vinext(),

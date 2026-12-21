@@ -6,6 +6,8 @@ on:
       - .github/workflows/diagnose-library-startup.yml
       - src/plugins/editor/markdown-live.ts
       - tests/browser/markdown-projection-contract.ts
+      - vite.config.ts
+      - tools/vite-client-runtime.ts
 jobs:
   collect-performance:
     runs-on: ubuntu-latest
