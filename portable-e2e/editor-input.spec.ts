@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { measureEditorInput } from '../browser-performance/editor-input.ts';
 
-// Like the hosted benchmark, avoid snapshots that force offscreen text layout.
-test.use({trace:{mode:'retain-on-failure',snapshots:false}});
+// Use the same measurement policy as the hosted benchmark.
+test.use({trace:{mode:'retain-on-failure',snapshots:false,screenshots:false},screenshot:'only-on-failure'});
 
 async function verifyInput(page: Page, sourceUnits: number, info: TestInfo) {
   test.setTimeout(90_000);

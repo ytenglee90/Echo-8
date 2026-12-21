@@ -15,8 +15,9 @@ export default defineConfig({
   reporter: [[process.env.CI ? 'github' : 'list'], ['./tools/architecture-playwright-reporter.ts', { profile: 'performance' }]],
   use: {
     baseURL: `http://localhost:${port}`,
-    // DOM snapshots force layout of skipped paragraphs and perturb the benchmark.
-    trace: { mode: 'retain-on-failure', snapshots: false },
+    // DOM snapshots and continuous screen capture perturb measured layout/CPU.
+    // Keep call traces and capture a still image only after a failure.
+    trace: { mode: 'retain-on-failure', snapshots: false, screenshots: false },
     screenshot: 'only-on-failure',
   },
   projects: [

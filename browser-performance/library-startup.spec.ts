@@ -28,7 +28,13 @@ test('fourteen concurrent isolated sessions reach the live library within five s
       page.on('pageerror',error => errors.push(error.message));
       await page.goto(baseURL!);
       const started = performance.now();
-      await expect(page.getByRole('region',{name:'Echo-8 书库'})).toBeVisible({timeout:5_000});
+      try {
+        await expect(page.getByRole('region',{name:'Echo-8 书库'})).toBeVisible({timeout:5_000});
+      } catch (error) {
+        await page.screenshot({path:info.outputPath(`test-failed-session-${index}.png`),timeout:5_000})
+          .catch(reason=>{info.annotations.push({type:'diagnostic',description:String(reason)});});
+        throw error;
+      }
       const libraryMs = performance.now() - started;
       expect(libraryMs).toBeLessThan(5_000);
       await expect(page.locator('.canvas-host')).toHaveCount(0);
