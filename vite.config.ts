@@ -139,7 +139,7 @@ export default defineConfig(async () => {
         // Retain source maps and diagnostic names while reducing the shared
         // dependency payload every isolated browser session has to parse.
         output: { minify: true, keepNames: true, codeSplitting: { groups: [{
-          name: 'echo8-foundation', test: /[\\/]src[\\/](core|protocols|services)[\\/]/, tags: ['$initial' as const],
+          name: 'echo8-startup', test: /[\\/]src[\\/]/, tags: ['$initial' as const],
         }] } },
         plugins: [{
           name: 'echo8:shared-window-host',
