@@ -1,3 +1,4 @@
+import { CONNECTION_DATA_VERSION } from "../src/protocols/connections.ts";
 import { expect, test, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import type { DomainSnapshot } from '../src/core/contracts.ts';
@@ -234,9 +235,8 @@ async function createExtremeProject(): Promise<Blob> {
   }
   const source: ProjectSource = {
     document: { revision: 1, namespaces },
-    history: { undo: [], redo: [] },
     plugins: [
-      {
+      {dataVersion: 2,
         id: 'text-node',
         version: '0.1.0',
         namespaces: ['textNode', 'textContent', 'textContentChunk'],
@@ -245,7 +245,7 @@ async function createExtremeProject(): Promise<Blob> {
       {
         id: 'connections',
         version: '0.4.0',
-        dataVersion: 6,
+        dataVersion: CONNECTION_DATA_VERSION,
         namespaces: ['connections'],
         available: true,
       },

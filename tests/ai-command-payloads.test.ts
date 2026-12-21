@@ -1,25 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  isAcceptProposalPayload,
-  isAssistantContextModePayload,
-  isAssistantInstanceState,
-  isAssistantRectCommandPayload,
-  isAssistantTogglePayload,
-  isComposerHeightPayload,
-  isGenerationRecordPayload,
-  isGenerationRetryPayload,
-  isImportMemoryFilesPayload,
-  isLinkMemoryDirectoryPayload,
-  isMemoryCandidateCommitPayload,
-  isMemoryIndexDraft,
-  isPreparePayload,
-  isPromptTemplateExportPayload,
-  readAssistantView,
+isAcceptProposalPayload,
+isAssistantContextModePayload,
+isAssistantInstanceState,
+isAssistantRectCommandPayload,
+isAssistantTogglePayload,
+isComposerHeightPayload,
+isGenerationRecordPayload,
+isGenerationRetryPayload,
+isImportMemoryFilesPayload,
+isLinkMemoryDirectoryPayload,
+isMemoryCandidateCommitPayload,
+isMemoryIndexDraft,
+isPreparePayload,
+isPromptTemplateExportPayload,
+readAssistantView,
 } from '../src/plugins/ai-assistant/command-payloads.ts';
 import {
-  AI_COMPOSER_HEIGHT_MAX,
-  AI_COMPOSER_HEIGHT_MIN,
+AI_COMPOSER_HEIGHT_MAX,
+AI_COMPOSER_HEIGHT_MIN,
 } from '../src/plugins/ai-assistant/types.ts';
 
 test('assistant panels accept legacy rectangles and instance-scoped rectangles', () => {

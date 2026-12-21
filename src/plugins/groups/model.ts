@@ -1,59 +1,21 @@
-import { createId, isRecord, type PatchOperation, type PluginDefinition } from '../../core/contracts.ts';
-import {
-  isAppearanceColor,
-  isAppearanceEntityUpdateRequest,
-  type AppearanceColorContribution,
-  type AppearanceColorReadRequest,
-  type AppearanceReadContribution,
-  type AppearanceReadRequest,
-  type AppearanceUpdatePlan,
-  type AppearanceUpdateRequest,
-} from '../../protocols/appearance.ts';
-import type {
-  ClipboardFragment,
-  ClipboardInstantiateInput,
-  ClipboardInstantiatePlan,
-} from '../../protocols/clipboard.ts';
-import type { ContentMovePlan, ContentMovePlanRequest, ContentSummary } from '../../protocols/content.ts';
-import type { ConnectionTargetsRequest, ConnectionTarget } from '../../protocols/connections.ts';
-import type { CanvasOverviewEntity, CanvasOverviewRequest } from '../../protocols/canvas.ts';
-import type {
-  GroupDropTarget,
-  GroupDropTargetRequest,
-  GroupMembershipDropRequest,
-  GroupRecord,
-  GroupTitleMark,
-  GroupTitleStyle,
-} from '../../protocols/groups.ts';
-import type {
-  EntityDeletePlan,
-  SelectionCatalogContribution,
-  SelectionScopeAtRequest,
-  SelectionScopeContribution,
-  SelectionSnapshot,
-} from '../../protocols/selection.ts';
+import { createId,isRecord,type PatchOperation,type PluginDefinition } from '../../core/contracts.ts';
+import { isAppearanceColor,isAppearanceEntityUpdateRequest,type AppearanceColorContribution,type AppearanceColorReadRequest,type AppearanceReadContribution,type AppearanceReadRequest,type AppearanceUpdatePlan,type AppearanceUpdateRequest } from '../../protocols/appearance.ts';
+import type { CanvasOverviewEntity,CanvasOverviewRequest } from '../../protocols/canvas.ts';
+import type { ClipboardFragment,ClipboardInstantiateInput,ClipboardInstantiatePlan } from '../../protocols/clipboard.ts';
+import type { ConnectionTarget,ConnectionTargetsRequest } from '../../protocols/connections.ts';
+import type { ContentMovePlan,ContentMovePlanRequest,ContentSummary } from '../../protocols/content.ts';
+import type { CreateGroupPayload,GroupIdPayload,GroupMembershipPayload } from '../../protocols/groups-requests.ts';
+import type { GroupDropTarget,GroupDropTargetRequest,GroupMembershipDropRequest,GroupRecord,GroupTitleMark,GroupTitleStyle } from '../../protocols/groups.ts';
+import type { EntityDeletePlan,SelectionCatalogContribution,SelectionScopeAtRequest,SelectionScopeContribution } from '../../protocols/selection.ts';
 import type { StatisticsContribution } from '../../protocols/statistics.ts';
 import { defineManifest } from '../manifest.ts';
-import { resolveGroupDropTarget } from './drop-target.ts';
-import { computeGroupBounds, pointInsideBounds } from './layout.ts';
-import { groupMembershipSelection } from './membership-selection.ts';
 import { registerGroupControlPlans } from './control-plans.ts';
+import { resolveGroupDropTarget } from './drop-target.ts';
+import { computeGroupBounds,pointInsideBounds } from './layout.ts';
+import { groupMembershipSelection } from './membership-selection.ts';
 
 const GROUP_NAMESPACE = 'groups';
 const GROUP_MEMBERSHIP_UI_NAMESPACE = 'groupMembershipUI';
-
-interface GroupIdPayload {
-  id: string;
-}
-
-interface CreateGroupPayload {
-  title?: string;
-}
-
-interface GroupMembershipPayload {
-  groupId: string;
-  nodeIds: string[];
-}
 
 interface SerializedGroups {
   groups: GroupRecord[];
@@ -167,12 +129,6 @@ export function createGroupsPlugin(
       ],
     }),
 
-    migrations: [{
-      from: 1,
-      to: 2,
-      migrate: (data) => data,
-    }],
-
     start(context) {
       const readGroups = () =>
         context.store.readNamespace<Record<string, GroupRecord>>(GROUP_NAMESPACE);
@@ -201,7 +157,7 @@ export function createGroupsPlugin(
       context.capabilities.provide<ConnectionTargetsRequest | undefined, ConnectionTarget[]>({
         key: 'connections.targets@1',
         invoke: input => input?.nodes ? projectTargets(input, input.nodes) :
-          context.capabilities.request<ContentSummary[]>('content.summaries@1').then(nodes => projectTargets(input, nodes)),
+          context.capabilities.request('content.summaries@1', undefined).then(nodes => projectTargets(input, nodes)),
       });
       context.capabilities.provide<CanvasOverviewRequest, CanvasOverviewEntity[]>({
         key: 'canvas.overview@1', invoke: input => {
@@ -213,7 +169,7 @@ export function createGroupsPlugin(
         },
       });
       const detachConnections = async (ids: string[]): Promise<EntityDeletePlan> => {
-        const plans = await context.capabilities.requestAll<EntityDeletePlan>('connections.detachPlan@1', { ids });
+        const plans = await context.capabilities.requestAll('connections.detachPlan@1', { ids });
         return { patches: plans.flatMap(plan => plan.patches), events: plans.flatMap(plan => plan.events ?? []) };
       };
 
@@ -221,9 +177,9 @@ export function createGroupsPlugin(
         type: 'group.create',
         validate: (payload): payload is CreateGroupPayload => payload === undefined || isRecord(payload),
         handle: async (payload = {}) => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           const knownNodes = new Set(
-            (await context.capabilities.request<ContentSummary[]>('content.summaries@1')).map((node) => node.id),
+            (await context.capabilities.request('content.summaries@1', undefined)).map((node) => node.id),
           );
           const memberIds = [...new Set(selection.ids.filter((id) => knownNodes.has(id)))];
           if (memberIds.length < 2) throw new Error('至少选择两个节点才能创建群组');
@@ -295,7 +251,7 @@ export function createGroupsPlugin(
       context.commands.register({
         type: 'group.ungroupSelection',
         handle: async () => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           const groups = Object.values(readGroups());
           const group = groups.find((candidate) => selection.ids.includes(candidate.id));
           if (!group) throw new Error('请先直接选择一个群组');
@@ -313,7 +269,7 @@ export function createGroupsPlugin(
       context.commands.register({
         type: 'group.toggleSelection',
         handle: async () => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           const selectedGroup = Object.values(readGroups())
             .find((candidate) => selection.ids.includes(candidate.id));
           if (selectedGroup) {
@@ -336,7 +292,7 @@ export function createGroupsPlugin(
           }
 
           const knownNodes = new Set(
-            (await context.capabilities.request<ContentSummary[]>('content.summaries@1')).map((node) => node.id),
+            (await context.capabilities.request('content.summaries@1', undefined)).map((node) => node.id),
           );
           const memberIds = [...new Set(selection.ids.filter((id) => knownNodes.has(id)))];
           if (memberIds.length < 2) throw new Error('至少选择两个节点才能创建群组');
@@ -415,8 +371,8 @@ export function createGroupsPlugin(
         type: 'group.membership.applySelected@1',
         validate: (value): value is { action: 'add' | 'remove' } => isRecord(value) && (value.action === 'add' || value.action === 'remove'),
         handle: async ({ action }) => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: selection.ids });
+          const selection = await context.capabilities.request('selection.read@1');
+          const nodes = await context.capabilities.request('content.summariesById@1', { nodeIds: selection.ids });
           const groups = Object.values(readGroups());
           const intent = groupMembershipSelection(groups, selection, nodes.map(node => node.id));
           if (action === 'add') {
@@ -454,7 +410,7 @@ export function createGroupsPlugin(
           const group = context.store.readValue<GroupRecord>(GROUP_NAMESPACE, payload.groupId);
           if (!group) throw new Error('目标群组不存在');
           const knownNodes = new Set(
-            (await context.capabilities.request<ContentSummary[]>('content.summaries@1')).map((node) => node.id),
+            (await context.capabilities.request('content.summaries@1', undefined)).map((node) => node.id),
           );
           const requested = [...new Set(payload.nodeIds)].filter((id) => knownNodes.has(id));
           if (requested.length === 0) throw new Error('没有可加入群组的文字节点');
@@ -497,14 +453,14 @@ export function createGroupsPlugin(
         type: 'group.membership.drop',
         validate: isGroupMembershipDropRequest,
         handle: async (payload) => {
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const nodes = await context.capabilities.request('content.summaries@1', undefined);
           const groups = Object.values(readGroups());
           const requested = new Set(payload.nodeIds ?? [payload.nodeId]);
           const target = resolveGroupDropTarget(groups, nodes, payload);
           if (!target || target.action !== payload.target.action || target.groupId !== payload.target.groupId) {
             throw new Error('群组边界已经变化，请重新拖动节点');
           }
-          const movePlan = await context.capabilities.request<ContentMovePlan>(
+          const movePlan = await context.capabilities.request(
             'content.movePlan@1',
             { positions: payload.positions } satisfies ContentMovePlanRequest,
           );
@@ -735,7 +691,7 @@ export function createGroupsPlugin(
         key: 'group.dropTarget@1',
         invoke: async (input) => resolveGroupDropTarget(
           Object.values(readGroups()),
-          await context.capabilities.request<ContentSummary[]>('content.summaries@1'),
+          await context.capabilities.request('content.summaries@1', undefined),
           input,
         ),
       });
@@ -743,7 +699,7 @@ export function createGroupsPlugin(
       context.capabilities.provide<undefined, SelectionCatalogContribution>({
         key: 'selection.entities@1',
         invoke: async () => {
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const nodes = await context.capabilities.request('content.summaries@1', undefined);
           const nodeMap = new Map(nodes.map((node) => [node.id, node]));
           return {
             owner: 'groups',
@@ -773,7 +729,7 @@ export function createGroupsPlugin(
       context.capabilities.provide<SelectionScopeAtRequest, SelectionScopeContribution | undefined>({
         key: 'selection.scopeAt@1',
         invoke: async (input) => {
-          const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const nodes = await context.capabilities.request('content.summaries@1', undefined);
           const nodeMap = new Map(nodes.map((node) => [node.id, node]));
           const candidates = Object.values(readGroups()).flatMap((group) => {
             const members = group.memberIds.map((id) => nodeMap.get(id)).filter(Boolean) as ContentSummary[];

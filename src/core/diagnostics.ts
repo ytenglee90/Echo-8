@@ -1,5 +1,5 @@
-import type { PluginStatus } from './contracts.ts';
 import type { DiagnosticRecord } from '../protocols/diagnostics.ts';
+import type { PluginStatus } from './contracts.ts';
 export type { DiagnosticRecord } from '../protocols/diagnostics.ts';
 
 export class DiagnosticsService {

@@ -1,4 +1,4 @@
-import type {LibraryDefinition} from './library-bundle.ts';
+import type { LibraryDefinition } from './library-bundle.ts';
 
 /** Independent Echo-8 task methods, expressed in the native five-file skill format. */
 export const PROFESSIONAL_TASKS:LibraryDefinition[]=[

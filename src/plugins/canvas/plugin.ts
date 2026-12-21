@@ -1,39 +1,20 @@
-import { isRecord, type PluginDefinition } from '../../core/contracts.ts';
-import type {
-  AppearanceColorContribution,
-  AppearanceReadContribution,
-  AppearanceReadRequest,
-  AppearanceUpdatePlan,
-  AppearanceUpdateRequest,
-} from '../../protocols/appearance.ts';
-import type {
-  CameraState,
-  CanvasPointerSnapshot,
-  CanvasToolMode,
-  CanvasViewportCenter,
-  CanvasViewportSize,
-  CanvasZoomRequest,
-  FocusRequest,
-  SetCanvasViewport,
-} from '../../protocols/canvas.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
-import type { SelectionCatalogContribution, SelectionSnapshot } from '../../protocols/selection.ts';
+import { lazy } from 'react';
+import { isRecord,type PluginDefinition } from '../../core/contracts.ts';
+import type { AppearanceColorContribution,AppearanceReadContribution,AppearanceReadRequest,AppearanceUpdatePlan,AppearanceUpdateRequest } from '../../protocols/appearance.ts';
+import type { CanvasAppearanceRecord } from '../../protocols/canvas-requests.ts';
+import type { CameraState,CanvasPointerSnapshot,CanvasToolMode,CanvasViewportCenter,CanvasViewportSize,CanvasZoomRequest,FocusRequest,SetCanvasViewport } from '../../protocols/canvas.ts';
 import { viewportCenterInWorld } from '../../protocols/viewport.ts';
 import { readCanvasOverview } from '../../services/canvas-overview.ts';
 import { defineManifest } from '../manifest.ts';
-import { CanvasSurface } from './CanvasSurface.tsx';
-import { CanvasToolbarStatus } from './CanvasToolbarStatus.tsx';
-import { CanvasToolActions } from './CanvasToolActions.tsx';
-import { clampCanvasZoom, MAX_ZOOM, MIN_ZOOM } from './surface-geometry.ts';
+import { clampCanvasZoom,MAX_ZOOM,MIN_ZOOM } from './surface-geometry.ts';
+
+const CanvasSurface = lazy(() => import('./CanvasSurface.tsx').then(module => ({ default: module.CanvasSurface })));
+const CanvasToolActions = lazy(() => import('./CanvasToolActions.tsx').then(module => ({ default: module.CanvasToolActions })));
+const CanvasToolbarStatus = lazy(() => import('./CanvasToolbarStatus.tsx').then(module => ({ default: module.CanvasToolbarStatus })));
 
 const VIEW_NAMESPACE = 'canvasView';
 const APPEARANCE_NAMESPACE = 'canvasAppearance';
 const DEFAULT_CANVAS_COLOR = '#efefec';
-
-interface CanvasAppearanceRecord {
-  color: string;
-  revision: number;
-}
 
 export const canvasPlugin: PluginDefinition = {
   manifest: defineManifest('canvas', 'Echo-8 画布', {
@@ -257,9 +238,9 @@ export const canvasPlugin: PluginDefinition = {
     context.commands.register({
       type: 'canvas.focusSelection', operationLog: { version: 1, completed: true },
       handle: async () => {
-        const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+        const selection = await context.capabilities.request('selection.read@1');
         const all = selection.ids.length === 0;
-        const catalogs = await context.capabilities.requestAll<SelectionCatalogContribution>(
+        const catalogs = await context.capabilities.requestAll(
           'selection.entities@1',
         );
         const selectedBounds = catalogs
@@ -268,7 +249,7 @@ export const canvasPlugin: PluginDefinition = {
             [entity.bounds.x, entity.bounds.y, entity.bounds.width, entity.bounds.height].every(Number.isFinite))
           .map((entity) => entity.bounds!);
         if (selectedBounds.length === 0) {
-          const selected = (await context.capabilities.request<ContentSummary[]>('content.summaries@1'))
+          const selected = (await context.capabilities.request('content.summaries@1', undefined))
             .filter((node) => all || selection.ids.includes(node.id));
           selectedBounds.push(...selected.map((node) => ({
             x: node.x,
@@ -296,7 +277,7 @@ export const canvasPlugin: PluginDefinition = {
       validate: (payload): payload is { id: string } =>
         isRecord(payload) && typeof payload.id === 'string' && payload.id.length > 0,
       handle: async (payload) => {
-        const nodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+        const nodes = await context.capabilities.request('content.summaries@1', undefined);
         const entity = nodes.find((summary) => summary.id === payload.id) ??
           (await readCanvasOverview(context.capabilities, {
             nodes: nodes.map(({ id, x, y, width, height }) => ({ id, x, y, width, height })),
@@ -323,8 +304,8 @@ export const canvasPlugin: PluginDefinition = {
         let center = input.center ?? viewportCenterInWorld(current, viewport);
         if (input.entityId) {
           const id = input.entityId;
-          const [node] = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: [id] });
-          const bounds = node ?? (await context.capabilities.requestAll<SelectionCatalogContribution>('selection.entities@1'))
+          const [node] = await context.capabilities.request('content.canvasSummariesById@1', { nodeIds: [id] });
+          const bounds = node ?? (await context.capabilities.requestAll('selection.entities@1'))
             .flatMap(item => item.entities).find(entity => entity.id === id)?.bounds;
           if (!bounds) throw new Error('未找到可聚焦的画布对象');
           center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };

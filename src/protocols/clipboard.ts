@@ -1,4 +1,4 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
 
 export interface ClipboardFragment {
   owner: string;

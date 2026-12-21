@@ -1,4 +1,4 @@
-import type {AISkillFile} from '../../../protocols/ai-skills.ts';
+import type { AISkillFile } from '../../../protocols/ai-skills.ts';
 
 export const OPENING_PLAN=`# 长篇立项与结构工作手册
 

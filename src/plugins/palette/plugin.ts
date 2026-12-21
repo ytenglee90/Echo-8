@@ -1,5 +1,7 @@
+import { lazy } from 'react';
 import { createPalettePlugin } from './model.ts';
-import { GlobalColorPicker } from './NodeTitleColorPicker.tsx';
-import { PalettePanel } from './PalettePanel.tsx';
+
+const GlobalColorPicker = lazy(() => import('./GlobalColorPicker.tsx').then(module => ({ default: module.GlobalColorPicker })));
+const PalettePanel = lazy(() => import('./PalettePanel.tsx').then(module => ({ default: module.PalettePanel })));
 
 export const palettePlugin = createPalettePlugin(PalettePanel, GlobalColorPicker);

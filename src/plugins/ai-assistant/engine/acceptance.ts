@@ -1,9 +1,9 @@
-import type {CollaborationCard,CollaborationSource,CollaborationRun,CollaborationTask} from '../../../protocols/ai-collaboration.ts';
-import type {AssistantContextIssue,AssistantContextReport} from '../../../protocols/assistant-context.ts';
-import {MATERIAL_LABELS,assertAcceptanceReport,type SkillAcceptanceContract} from '../../../protocols/skill-acceptance.ts';
-import {isRecord,type PluginContext} from '../../../core/contracts.ts';
-import {readCollaborationSource} from '../collaboration-sources.ts';
-import {AssistantFault} from '../../../protocols/assistant-fault.ts';
+import { isRecord,type PluginContext } from '../../../core/contracts.ts';
+import type { CollaborationCard,CollaborationRun,CollaborationSource,CollaborationTask } from '../../../protocols/ai-collaboration.ts';
+import type { AssistantContextIssue,AssistantContextReport } from '../../../protocols/assistant-context.ts';
+import { AssistantFault } from '../../../protocols/assistant-fault.ts';
+import { MATERIAL_LABELS,assertAcceptanceReport,type SkillAcceptanceContract } from '../../../protocols/skill-acceptance.ts';
+import { readCollaborationSource } from '../collaboration-sources.ts';
 
 export interface SelectedAcceptance {skillId:string;contract:SkillAcceptanceContract}
 export function combinedAcceptance(contracts:SelectedAcceptance[]):SkillAcceptanceContract {

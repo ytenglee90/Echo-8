@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { CanvasControlState, CanvasControlStateV2, CanvasControlReviewV2, CanvasControlAction } from '../../protocols/canvas-control.ts';
+import type { CanvasControlAction,CanvasControlReviewV2,CanvasControlStateV2 } from '../../protocols/canvas-control.ts';
 import { FloatingPanel } from '../../ui/FloatingPanel.tsx';
 import { controlActionLabel } from './planning.ts';
 
@@ -13,10 +13,10 @@ function useControlState(client: ViewClient): CanvasControlStateV2 {
   useEffect(() => {
     let current = true;
     // Closed panels keep the original cheap projection; live metadata checks run only for a visible review.
-    void client.ask<CanvasControlState>('canvasControl.state@1').then(async base => {
+    void client.ask('canvasControl.state@1').then(async base => {
       if (!current) return;
       if (!base.open) { setState(previous => ({ ...previous, ...base, reviews: previous.reviews })); return; }
-      const next = await client.ask<CanvasControlStateV2>('canvasControl.state@2');
+      const next = await client.ask('canvasControl.state@2');
       if (current) setState(next);
     }).catch(() => undefined);
     return () => { current = false; };

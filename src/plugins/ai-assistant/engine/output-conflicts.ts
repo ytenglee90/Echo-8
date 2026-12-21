@@ -1,4 +1,4 @@
-import type {CollaborationGraph} from '../../../protocols/ai-collaboration.ts';
+import type { CollaborationGraph } from '../../../protocols/ai-collaboration.ts';
 
 /** Declared write order comes only from explicit task edges, never card position or name. */
 export function assertAssistantOutputOrder(graph:CollaborationGraph,cards:Array<{cardId:string;outputIds:string[]}>):void{

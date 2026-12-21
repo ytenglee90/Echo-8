@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AIContextSource } from '../src/protocols/ai.ts';
 import {
-  buildMemoryIndexDraft,
-  type MemorySourceReader,
+buildMemoryIndexDraft,
+type MemorySourceReader,
 } from '../src/plugins/ai-assistant/memory-indexing.ts';
+import type { AIContextSource } from '../src/protocols/ai.ts';
 
 function sourceReader(text: string, revision = 1): MemorySourceReader {
   const source: AIContextSource = {

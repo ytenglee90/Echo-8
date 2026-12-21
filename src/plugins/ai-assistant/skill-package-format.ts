@@ -1,4 +1,4 @@
-import { parseDocument, isAlias, visit, stringify } from 'yaml';
+import { isAlias,parseDocument,stringify,visit } from 'yaml';
 import { isRecord } from '../../core/contracts.ts';
 import type { AISkillFile } from '../../protocols/ai-skills.ts';
 
@@ -8,7 +8,7 @@ export function skillResourcePath(path: string): string {
   return path;
 }
 
-/** Metadata only: no YAML tags, aliases or code evaluation. Legacy v1 parsing stays separate. */
+/** Metadata only: no YAML tags, aliases or code evaluation. */
 export function parseStandardSkill(markdown: string, external=false) {
   if (markdown.length > (external?64000:16000)) throw new Error(external?'外部技能入口最多 64000 字符':'技能说明文件最多 16000 字符');
   const match = /^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/u.exec(markdown.replace(/^\uFEFF/u,'').replace(/\r\n?/gu,'\n'));

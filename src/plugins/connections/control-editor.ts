@@ -1,5 +1,5 @@
-import {isRecord,type PluginContext} from '../../core/contracts.ts';
-import type {ConnectionRecord} from '../../protocols/connections.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { ConnectionRecord } from '../../protocols/connections.ts';
 
 export function registerConnectionControlEditor(context:PluginContext,component:unknown,read:()=>Record<string,ConnectionRecord>){
   let id:string|undefined;

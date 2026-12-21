@@ -1,5 +1,5 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { WorkspacePlan, WorkspacePlanReceipt, WorkspacePlanResume } from '../../protocols/workspace-actions.ts';
+import type { WorkspacePlan,WorkspacePlanReceipt,WorkspacePlanResume } from '../../protocols/workspace-actions.ts';
 
 /** Stop only the admitted plan; completed effects remain owned by their original transactions. */
 async function withCancellation(context: PluginContext, id: string, signal: AbortSignal,

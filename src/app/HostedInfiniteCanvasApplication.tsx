@@ -1,7 +1,7 @@
 'use client';
 
-import { InfiniteCanvasRuntime } from './InfiniteCanvasRuntime.tsx';
 import type { PersistenceLaunchPolicy } from '../core/persistence.ts';
+import { InfiniteCanvasRuntime } from './InfiniteCanvasRuntime.tsx';
 
 export function HostedInfiniteCanvasApplication() {
   return <InfiniteCanvasRuntime createKernel={loadHostedApplication} />;

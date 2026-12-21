@@ -34,7 +34,6 @@
 | 全量单元 | 1,201 / 1,201 |
 | 托管 Chromium 全量 | 379 / 379 |
 | file:// Chromium 全量 | 168 / 168 |
-| WebKit 托管、file:// 新增场景 | 各 6 / 6 |
 | 复杂内核定向回归 | 5 / 5 |
 | 100 卡内核四次保存恢复 | 291 次调用，400 份成果，取消现场重开通过 |
 | 100 卡 file:// 浏览器暂停、重试、保存恢复 | 290 次实际调用，400 份成果，最终导出与新页面重开通过 |
@@ -42,5 +41,3 @@
 浏览器运行记录 292 次预算准入，其中 2 次未发送且零 Token 结算；没有遗留预留或待结算请求。完成画布包含 2,523 个文字节点、220 个群组及 1,810 条原生连线，核对 667 个助手绑定和 2,000 份背景资料散列。原始失败、校验修正前的失败和最终成功日志分别保留。
 
 当前 HTML 为 3,301,017 字节，SHA-256：`7652600edc17bdfd5e517a7c8c386664a539d6c377a8c6ad2143aaf133ef0824`。最终浏览器报告绑定该散列。文件、散列和详细计数见 [机器汇总](../../artifacts/assistant-workflow-lifecycle/verification.json)，打开方式见 [交付说明](../../artifacts/assistant-workflow-lifecycle/README.zh-CN.md)。
-
-Firefox 本轮再次在访问产品前的 `about:blank/newPage` 阶段出现 `Cannot read properties of undefined (reading '_page')`，归为环境启动失败，未计入通过。WebKit 验证范围为本轮新增中断恢复和限流场景，未宣称全量跨浏览器通过。

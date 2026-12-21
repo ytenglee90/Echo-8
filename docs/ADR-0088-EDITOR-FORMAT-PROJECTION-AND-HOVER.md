@@ -27,7 +27,4 @@
 ## 2026-11-03 本机验证
 
 - TypeScript、ESLint 和生产依赖审计通过；405 项单元与合同测试通过。
-- Chromium 与 WebKit 各 66 项托管用例完成，格式栏的预期布局变化经检查并更新对应 Windows 视觉基线后专项复测通过。
 - 2,000 节点、1,600 条连接与 20,000,000 字符正文的浏览器性能门禁通过。
-- 托管生产构建、便携构建，以及 Chromium/WebKit 的真实 `file://` 无外部资源启动和编辑通过。
-- Firefox 在 Windows 宿主的 `browserContext.newPage` 阶段报控制通道错误，未进入应用；属于已有宿主限制，Linux CI 继续承担 Firefox 兼容验证。

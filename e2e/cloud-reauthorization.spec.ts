@@ -5,7 +5,7 @@ for (const expiredAtStartup of [true, false]) test(`Cloudflare reconnect is reac
   await page.route('**/api/cloud/status', route => route.fulfill({ json: {
     configured: true, authenticated: true, reauthorizationRequired: expiredAtStartup && !restored,
     user: { id: 'reconnect-user', email: 'reader@example.test' }, accounts: [],
-    installations: [{ id: 'installation-reconnect', accountId: 'reconnect-account', accountName: '个人账户', workerUrl: 'https://reconnect-data.test', workerVersion: 5, latestWorkerVersion: 6, upgradeAvailable: true, status: 'ready' }],
+    installations: [{ id: 'installation-reconnect', accountId: 'reconnect-account', accountName: '个人账户', workerUrl: 'https://reconnect-data.test', workerVersion:11, latestWorkerVersion:11, upgradeAvailable: true, status: 'ready' }],
   } }));
   await page.route('**/api/cloud/upgrade', route => route.fulfill({ status: 401, json: { error: 'Cloudflare 授权已过期，请重新连接' } }));
   await page.route('**/api/cloud/token', route => route.fulfill({ json: { installationId: 'installation-reconnect', workerUrl: 'https://reconnect-data.test', token: 'test-only', expiresAt: Date.now() + 600_000 } }));

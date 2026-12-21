@@ -73,6 +73,7 @@ export function editorWindowScenarios(url: string) {
   test('split-pane resizing remains available with one editor detached', async ({ page }) => {
     await open(page);
     await page.getByRole('button', { name: '新建文本', exact: true }).click();
+    await expect(page.locator('.text-node-card')).toHaveCount(2);
     await page.locator('.text-node-card').last().getByRole('paragraph').dispatchEvent('dblclick', { shiftKey: true });
     await expect(page.locator('.editor-pane')).toHaveCount(2);
     const pending = page.waitForEvent('popup');
@@ -138,8 +139,7 @@ export function editorWindowScenarios(url: string) {
     await expect(page.locator('.editor-writing-area')).toHaveText(original.slice(1) + 'abcdef继续第二行内');
   });
 
-  test('visible desktop Chromium keeps only editable text and restores it after native close', async ({ playwright, browserName }, info) => {
-    test.skip(browserName !== 'chromium', 'Native Chromium window regression');
+  test('visible desktop Chromium keeps only editable text and restores it after native close', async ({ playwright }, info) => {
     const browser = await playwright.chromium.launch({ headless: false });
     try {
       const context = await browser.newContext({ viewport: null, deviceScaleFactor: undefined });

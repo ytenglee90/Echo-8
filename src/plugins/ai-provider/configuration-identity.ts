@@ -1,4 +1,5 @@
-import type {AIProviderProfile} from './types.ts';
+import type { AIProviderProfile } from '../../protocols/ai-provider-requests.ts';
+
 
 /** Public opaque identity: only transport/model fields, never credentials or personal labels. */
 export async function providerConfigurationFingerprint(profile:AIProviderProfile):Promise<string>{

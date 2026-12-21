@@ -1,5 +1,5 @@
-import {isRecord} from '../core/contracts.ts';
-import type {SkillScriptArguments} from './skill-scripts.ts';
+import { isRecord } from '../core/contracts.ts';
+import type { SkillScriptArguments } from './skill-scripts.ts';
 /** Completed inert data only. No source bodies, runtime tool IDs, messages or provider continuations. */
 export interface SkillBatchCheckpoint {
  version:1;binding:string;input:Pick<SkillScriptArguments,'id'|'script'|'sourceIds'|'parameters'>;

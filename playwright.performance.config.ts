@@ -7,14 +7,18 @@ export default defineConfig({
   testDir: './browser-performance',
   outputDir: './test-results/performance',
   fullyParallel: false,
+  workers: 1,
   timeout: 120_000,
   expect: { timeout: 15_000 },
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  reporter: process.env.CI ? 'github' : 'list',
+  reporter: [[process.env.CI ? 'github' : 'list'], ['./tools/architecture-playwright-reporter.ts', { profile: 'performance' }]],
   use: {
     baseURL: `http://localhost:${port}`,
-    trace: 'retain-on-failure',
+    // DOM snapshots and continuous screen capture perturb measured layout/CPU.
+    // Keep call traces and capture a still image only after a failure.
+    trace: { mode: 'retain-on-failure', snapshots: false, screenshots: false },
+    screenshot: 'only-on-failure',
   },
   projects: [
     {

@@ -25,11 +25,11 @@ git log -1 --oneline
 node --version
 pnpm --version
 pnpm install --frozen-lockfile
-pnpm exec playwright install chromium firefox webkit
+pnpm exec playwright install chromium
 pnpm run dev
 ```
 
-解压方式不必再次克隆，先进入 `Echo-8/Canvas-App/infinite-canvas/`，再执行上述检查和安装命令。使用 Node.js >=22.13.0、pnpm 11.19.0；缺少指定 pnpm 时可先运行 `npm install --global pnpm@11.19.0`。Linux 浏览器运行库缺失时使用 `pnpm exec playwright install --with-deps chromium firefox webkit`。依赖和浏览器需要在新设备重新安装，不复制旧设备的 `node_modules`。
+解压方式不必再次克隆，先进入 `Echo-8/Canvas-App/infinite-canvas/`，再执行上述检查和安装命令。使用 Node.js >=22.13.0、pnpm 11.19.0；缺少指定 pnpm 时可先运行 `npm install --global pnpm@11.19.0`。Linux 浏览器运行库缺失时使用 `pnpm exec playwright install --with-deps chromium`。依赖和浏览器需要在新设备重新安装，不复制旧设备的 `node_modules`。
 
 在 Codex 中打开包含 `package.json` 的 `infinite-canvas/` 文件夹，先让它读取 `AGENTS.md` 和本文，再读取[当前交接](project/debt-handoff.md)获取最新状态。项目规范与工程技能随仓库携带；后续开发仍在同一源码目录中进行。GitHub 推送身份、Cloudflare 身份和本机环境变量需要在新设备独立配置，环境变量格式见 `.env.example`、`.dev.vars.example`，部署见项目内 Cloudflare 文档。
 
@@ -56,13 +56,12 @@ pwsh -NoProfile -File scripts/Export-DevelopmentBundle.ps1
 pnpm run typecheck
 pnpm run lint
 pnpm run test
-pnpm exec playwright install chromium firefox webkit
+pnpm exec playwright install chromium
 pnpm run test:e2e
 pnpm run test:performance-browser
 pnpm run build
 pnpm run build:portable
 pnpm run test:portable
-pnpm run test:cross-browser
 ```
 
 当前验收结果以本次运行记录为准，不沿用旧交接包的测试数量。单 HTML 只能从源码构建，输出到 `artifacts/Echo-8.html`，连同纠错规则与 SHA256 清单分发；不直接修改生成文件。Cloudflare 部署步骤见 [部署说明](CLOUDFLARE-BYOC-DEPLOYMENT.zh-CN.md)。
@@ -81,3 +80,5 @@ Playwright 启动时会清空当前套件的输出目录。每份配置都要指
 `local-data/` 只用于本机书籍、个人连接及数据库备份，全部排除于 Git 和发布产物。API Key、浏览器本地数据库、授权句柄、个人配置和会话记录不可放入源码或交接包。依赖、构建缓存与测试诊断可再生成；源码、迁移、许可证和未知插件兼容逻辑不能按“重复文件”删除。
 
 压力夹具按需运行 `pnpm run fixture:brutal` 与 `pnpm run verify:brutal`，不随源码仓库分发。项目工程技能在 `.agents/skills/` 维护，工程规范与项目知识通过 [INDEX.md](INDEX.md) 导航；`pnpm run test:engineering` 检查知识链接、ADR 索引和工程技能。
+
+浏览器运行、测试与发布仅维护 Chromium。项目四个 Playwright 配置分别用于托管、单 HTML、性能及工作区语言；自动门禁拒绝未登记配置和其他设备目标。完整验收后执行 `pnpm run test:architecture:report`，以同源码证据逐项确认十大目标。

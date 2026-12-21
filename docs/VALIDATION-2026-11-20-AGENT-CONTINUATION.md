@@ -36,7 +36,6 @@
 | 完整单元与内核 | 最终 846 / 846 通过，`local-data/agent-loop-unit-delivery.log`；恢复相关最终定向 71 / 71 通过。 |
 | 托管 Chromium | 初轮 308 / 320；12 项降低并发复测 11 项通过。剩下一项是旧 Token 断言漏计拆解请求，更新断言后通过。最终连续观察、检查点保存恢复、澄清用量、用量编号和应用/撤销/保存重开 5 / 5 通过。没有把初轮写成一次全绿。日志 `agent-loop-hosted.log`、`agent-loop-hosted-recheck.log`、`agent-loop-hosted-final.log`。 |
 | 最终 file:// Chromium | 最终成品 109 / 109 通过，`local-data/agent-loop-portable-delivery.log`；实际由最终 HTML 通过 file:// 打开。 |
-| Firefox / WebKit 定向 | 连续观察和画布应用/撤销/保存重开：托管 4 / 4、最终 file:// 成品 4 / 4 通过，日志 `local-data/agent-loop-cross-hosted.log`、`agent-loop-cross-file.log`。本轮未宣称全部历史跨浏览器问题已修复。 |
 | 大画布压力 | 未通过。独立运行 2,000 节点、1,600 连线、2,000 万字场景，小地图 5,440.53 ms，超过原 5,000 ms 门槛；日志 `local-data/agent-loop-performance.log`。阈值未放宽，后续选择和超长正文编辑步骤因断言中止，不能声称整套压力测试完成。 |
 
 初次路由实现把单句“把这两张配成海港的感觉”过早分到工作区语义规划，影响原本的本地分类准备时限。已将指代支持限制在复合句的后续要求，并通过完整单元回归。浏览器首轮的启动/超时等失败仅在复测通过后记录为已通过，不据此假定所有失败都是环境问题。

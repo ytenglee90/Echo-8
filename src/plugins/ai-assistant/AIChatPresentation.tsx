@@ -1,6 +1,6 @@
 import { Icon } from '../../ui/Icon.tsx';
-import { ProcessingIndicator, ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
-import { memoryDirectiveLabel, type MemorySuggestion } from './memory-suggestion.ts';
+import { ProcessingIndicator,ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
+import { memoryDirectiveLabel,type MemorySuggestion } from './memory-suggestion.ts';
 
 export function AIChatEmptyState() {
   return (

@@ -1,5 +1,5 @@
-import type {AIGenerateRequest} from '../../protocols/ai.ts';
-import {estimateAITokens} from './evidence-boundaries.ts';
+import type { AIGenerateRequest } from '../../protocols/ai.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
 const measured=new WeakMap<AIGenerateRequest,{projection:string;tokens:number}>();
 const projection=(request:AIGenerateRequest)=>JSON.stringify([request.providerId,request.messages,request.tools??[],request.responseSchema,request.webSearch]);
 export const estimatedAgentInputTokens=(request:AIGenerateRequest)=>estimateAITokens(JSON.stringify(request.messages))+estimateAITokens(JSON.stringify(request.tools??[]))+(request.responseSchema?estimateAITokens(JSON.stringify(request.responseSchema)):0);

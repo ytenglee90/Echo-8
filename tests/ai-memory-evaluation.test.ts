@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
-import type { AIMemoryClaimRecord, AIMemoryIndexRecord } from '../src/protocols/ai.ts';
 import {
-  detectMemoryConflicts,
-  matchConversationMemories,
+detectMemoryConflicts,
+matchConversationMemories,
 } from '../src/plugins/ai-assistant/memory-retrieval.ts';
+import type { AIMemoryClaimRecord,AIMemoryIndexRecord } from '../src/protocols/ai.ts';
 import {
-  MEMORY_CONFLICT_EVALUATION_CASES,
-  MEMORY_RETRIEVAL_EVALUATION_CASES,
+MEMORY_CONFLICT_EVALUATION_CASES,
+MEMORY_RETRIEVAL_EVALUATION_CASES,
 } from './fixtures/ai-memory-evaluation.ts';
 
 test('AI memory retrieval evaluation set meets exact recall and leakage gates', () => {

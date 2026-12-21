@@ -1,17 +1,17 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIChatMessage, AIChatToolCall, AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AIChatMessage,AIChatToolCall,AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../../protocols/ai.ts';
+import { AssistantFault,isModelToolFormatFault } from '../../protocols/assistant-fault.ts';
 import { withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
-import { AIAgentContext, switchAgentToJSON } from './agent-context.ts';
-import type { AIWorkflowBudget } from './workflow-budget.ts';
-import { agentBudget } from './agent-mode.ts';
-import { agentRunState, beginAgentTool } from './agent-run-state.ts';
-import { turnAssembly } from './turn-route.ts';
 import { agentRecoveryContext } from './agent-checkpoint.ts';
-import {RUN_SKILL_SCRIPT_TOOL} from './skill-scripts.ts';
-import {AssistantFault,isModelToolFormatFault} from '../../protocols/assistant-fault.ts';
-import {AGENT_TASK_TOOLS} from './agent-task-tools.ts';
-import {stepToolDefinitions} from './agent-discovery.ts';
+import { AIAgentContext,switchAgentToJSON } from './agent-context.ts';
+import { stepToolDefinitions } from './agent-discovery.ts';
+import { agentBudget } from './agent-mode.ts';
+import { agentRunState,beginAgentTool } from './agent-run-state.ts';
+import { AGENT_TASK_TOOLS } from './agent-task-tools.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { RUN_SKILL_SCRIPT_TOOL } from './skill-scripts.ts';
+import { turnAssembly } from './turn-route.ts';
+import type { AIWorkflowBudget } from './workflow-budget.ts';
 
 export interface AIAgentDecision<T> {
   calls?: AIChatToolCall[];

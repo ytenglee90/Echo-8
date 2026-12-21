@@ -1,8 +1,8 @@
 /** Synthetic live acceptance rules. No production engine module imports this business fixture. */
-import type {ApplicationKernel} from '../../src/core/kernel.ts';
-import type {CollaborationGraph,CollaborationPlan} from '../../src/protocols/ai-collaboration.ts';
-import {createSkillBundle,type SkillBundle} from '../../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../../src/plugins/ai-assistant/skill-package-format.ts';
+import type { ApplicationKernel } from '../../src/core/kernel.ts';
+import { createSkillBundle,type SkillBundle } from '../../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../../src/plugins/ai-assistant/skill-package-format.ts';
+import type { CollaborationGraph,CollaborationPlan } from '../../src/protocols/ai-collaboration.ts';
 export const branchRoles=['factsA','factsB','independent','draftA','draftB','reviewA','reviewB','finalA','finalB','join','summary','finalReview','delivery'] as const;
 export type BranchRole=typeof branchRoles[number];
 export const branchNames:Record<BranchRole,string>={factsA:'甲资料核对',factsB:'乙资料核对',independent:'独立归档',draftA:'甲说明初稿',draftB:'乙说明初稿',reviewA:'甲循环审查',reviewB:'乙循环审查',finalA:'甲交付正文',finalB:'乙交付正文',join:'双分支汇总',summary:'两份摘要',finalReview:'汇总循环审查',delivery:'最终交付'};

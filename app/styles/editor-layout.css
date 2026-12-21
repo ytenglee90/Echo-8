@@ -130,6 +130,10 @@
 .editor-markdown-controls .markdown-toolbar option { background-color: var(--editor-chrome); color: var(--editor-chrome-ink); }
 [data-theme="dark"] .editor-markdown-controls .markdown-toolbar select { color-scheme: dark; }
 .editor-markdown-live .markdown-line { position: relative; font-size: inherit; line-height: inherit; }
+.editor-markdown-live .markdown-line:not(.markdown-line-active) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1lh;
+}
 .editor-markdown-live .markdown-bold { font-weight: 700; }
 .editor-markdown-live .markdown-italic { font-style: italic; }
 .editor-markdown-live .markdown-strike { text-decoration: line-through; }
@@ -436,3 +440,12 @@
 .immersive-exit-button:focus-visible,
 .immersive-annotation-button:hover,
 .immersive-annotation-button:focus-visible { opacity: 1; }
+.editor-draft-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--editor-chrome-ink);
+  font-size: 12px;
+}

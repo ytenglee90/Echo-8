@@ -44,18 +44,15 @@ pnpm exec wrangler login
 pnpm run cloud:db:create
 ```
 
-4. 复制命令返回的 D1 UUID，同时修改两处：
-
-   - `wrangler.jsonc` 的 `database_id`；
-   - 本机 `.env.production.local` 的 `ECHO8_CONTROL_DB_ID`。
+4. 将命令返回的 D1 UUID 写入 `wrangler.jsonc` 中 `CONTROL_DB` 的 `database_id`；服务端使用这一实际绑定。
 
 5. 初始化主站控制库：
 
 ```powershell
-pnpm run cloud:db:migrate
+pnpm run cloud:db:init
 ```
 
-主站控制库只存用户、加密后的 OAuth grant、用户所选账户、个人数据 Worker 地址和安装状态，不存画布正文。
+主站控制库只存用户、加密后的 OAuth grant、用户所选账户、个人数据 Worker 地址和安装状态，不存画布正文。当前控制库为schema 4，只初始化当前表；旧库明确拒绝，不执行兼容迁移。本项目当前生产目标为 `echo8-control-current`，发布切换与原控制库删除的专项授权见[ADR-0289](ADR-0289-CURRENT-CONTROL-RELEASE.md)。
 
 ## 二、创建公开 Cloudflare OAuth 客户端
 

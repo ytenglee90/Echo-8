@@ -1,9 +1,9 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIPreparedSource } from '../../protocols/ai.ts';
+import type { AIContextSource,AIPreparedSource } from '../../protocols/ai.ts';
 import { yieldToMainThread } from '../../services/async-control.ts';
 import { readContextSource } from './context-source-reader.ts';
-import { conversationMentionRanges } from './conversation-recall.ts';
 import type { ConversationMentionQuery } from './conversation-mention-query.ts';
+import { conversationMentionRanges } from './conversation-recall.ts';
 
 const CHUNK = 16_384;
 const SCAN_LIMIT = 16 * 1024 * 1024;

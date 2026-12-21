@@ -1,27 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
-import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import { prepareCatalogIntent, bindWorkspaceLanguage } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
-import { decomposeSemanticRequest } from '../src/plugins/ai-assistant/semantic-decomposition.ts';
-import { positionControlCreations } from '../src/plugins/canvas-control/creation-layout.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { preservesKnownWorkspaceActions } from '../src/plugins/ai-assistant/language/workspace-known-actions.ts';
 import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
 import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
-import { workspaceRequirements } from '../src/services/workspace-semantic-plan.ts';
-import { preservesKnownWorkspaceActions } from '../src/plugins/ai-assistant/language/workspace-known-actions.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { decomposeSemanticRequest } from '../src/plugins/ai-assistant/semantic-decomposition.ts';
+import { bindWorkspaceLanguage,prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
+import { positionControlCreations } from '../src/plugins/canvas-control/creation-layout.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
+import type { AIGenerateRequest,AIPreparedContext } from '../src/protocols/ai.ts';
+import type { CanvasControlPlan,CanvasControlState,CanvasControlStateV2 } from '../src/protocols/canvas-control.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
-import type { CanvasControlPlan, CanvasControlState, CanvasControlStateV2 } from '../src/protocols/canvas-control.ts';
-import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
+import { workspaceRequirements } from '../src/services/workspace-semantic-plan.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 const signal = () => new AbortController().signal;
 async function harness(t: { after(callback: () => Promise<void>): void }, workspace = false) {
@@ -56,8 +57,8 @@ test('pair references survive real-title revalidation and execute the original o
   const b = await kernel.router.dispatch<{ id: string }>('node.create', { title: '乙' }, 'core.test');
   const intent = readWorkspaceSequence('打开「甲」和「乙」的正文，然后进入后者的沉浸写作').intent;
   assert.ok(intent);
-  const context = { queries: { ask: (key: string, input?: unknown) => kernel.router.ask(key, input, 'core.test') },
-    capabilities: { request: (key: string, input?: unknown, abort?: AbortSignal) => kernel.capabilities.request(key, input, abort) } } as unknown as PluginContext;
+  const context = ({ queries: { ask: (key: string, input?: unknown) => kernel.router.ask(key, input, 'core.test') },
+    capabilities: testCapabilities({ request: (key: string, input?: unknown, abort?: AbortSignal) => kernel.capabilities.request(key, input, abort) }) } as unknown as PluginContext);
   const prepared = await prepareCatalogIntent(context, intent, 'session', undefined, [], signal());
   assert.ok(prepared.steps, prepared.clarify);
   const steps = await bindWorkspaceLanguage(context, prepared.steps, [], signal());
@@ -75,14 +76,14 @@ test('semantic correction preserves explicit operands, numerical values and repe
   assert.equal(preservesKnownWorkspaceActions(known, compileWorkspaceLanguage('画布缩放到80%，打开「乙」的正文')!), false);
   assert.equal(preservesKnownWorkspaceActions(compileWorkspaceLanguage('打开「甲」和「乙」的正文')!, compileWorkspaceLanguage('打开「甲」的正文')!), false);
   let calls = 0;
-  const context = { signals: { emit() {} }, capabilities: { request: async (_key: string, request: AIGenerateRequest) => {
+  const context = ({ signals: { emit() {} }, capabilities: testCapabilities({ request: async (_key: string, request: AIGenerateRequest) => {
     calls++;
     assert.doesNotMatch(JSON.stringify(request), /private body|nodes|connections/u);
     return { provider: 'fixture', model: 'semantic', text: JSON.stringify({ version: 1,
       intents: [{ id: 'a', kind: 'control', request: `画布缩放到${calls === 1 ? '80' : '60'}%`, objects: [], dependsOn: [] },
         { id: 'b', kind: 'control', request: '打开「甲」的正文', objects: [{ role: 'target', name: '甲' }], dependsOn: [] }],
       coverage: [{ requirementId: 'r1', intentIds: ['a'] }, { requirementId: 'r2', intentIds: ['b'] }], clarification: '' }) };
-  } } } as unknown as PluginContext;
+  } }) } as unknown as PluginContext);
   const result = await decomposeSemanticRequest(context, { id: 'known', sessionId: 's', prompt: '画布缩放到60%，打开「甲」的正文' } as AIPreparedContext, undefined, signal());
   assert.equal(result.calls, 2);
   assert.match(result.graph.intents[0]!.request, /60/u);

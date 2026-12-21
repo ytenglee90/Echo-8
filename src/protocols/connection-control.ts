@@ -1,4 +1,4 @@
-import {isRecord} from '../core/contracts.ts';
+import { isRecord } from '../core/contracts.ts';
 
 /** Native line property; the AI owner mirrors it into the executable task graph. */
 export interface ConnectionLoopControl {

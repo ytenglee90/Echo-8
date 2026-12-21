@@ -1,33 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker from '../cloud/data-worker/worker.js';
-import { signDataToken } from '../src/server/cloud/crypto.ts';
-import { emptyAssistantPreferences, isAssistantPreferences, type AssistantPreferences } from '../src/protocols/assistant-preferences.ts';
 import { resolvePreference } from '../src/plugins/ai-assistant/personal-preferences.ts';
+import { emptyAssistantPreferences,isAssistantPreferences,type AssistantPreferences } from '../src/protocols/assistant-preferences.ts';
+import { signDataToken } from '../src/server/cloud/crypto.ts';
 import { SQLiteD1 } from './helpers/d1.ts';
 
-test('v2 preferences migrate old settings and prevent legacy clients from deleting extended entries', async () => {
-  const db = new SQLiteD1();
-  const env = { DB: db, DATA_WORKER_VERSION: '9', STORAGE_MODE: 'd1', INSTALLATION_ID: 'prefs-v2', DATA_SIGNING_SECRET: 'preferences-v2-fixture', ALLOWED_ORIGIN: 'https://canvas.example' };
-  const token = await signDataToken({ sub: 'alice', aud: env.INSTALLATION_ID, installationId: env.INSTALLATION_ID, scope: ['projects:read', 'projects:write'] }, env.DATA_SIGNING_SECRET, 600);
-  const request = (version: 2 | 3, body?: unknown) => worker.fetch(new Request(`https://data.example/v${version}/assistant-preferences?account=alice`, {
-    method: body ? 'PUT' : 'GET', headers: { authorization: `Bearer ${token.token}`, 'content-type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  }), env);
-  const old = { ...emptyAssistantPreferences(), entries: [{ id: 'old', kind: 'gap', gap: 80, enabled: true }] };
-  assert.equal((await request(2, { expectedRevision: 0, preferences: old })).status, 200);
-  const migrated = await (await request(3)).json();
-  assert.deepEqual(migrated, { revision: 1, preferences: { ...old, schemaVersion: 2 } });
-  const preferences = { ...migrated.preferences, entries: [...old.entries,
-    { id: 'new', kind: 'phrase', phrase: '往下摆', action: 'vertical', gap: 120, enabled: true, status: 'active', evidence: 1 },
-    { id: 'vertical', kind: 'gap', layout: 'vertical', gap: 90, enabled: true }] };
-  assert.equal((await request(3, { expectedRevision: 1, preferences })).status, 200);
-  assert.deepEqual(await (await request(2)).json(), { revision: 2, preferences: old });
-  assert.equal((await request(2, { expectedRevision: 2, preferences: old })).status, 409);
-  assert.deepEqual(await (await request(3)).json(), { revision: 2, preferences });
-  assert.equal((await request(3, { expectedRevision: 2, preferences: { ...preferences, entries: [{ ...preferences.entries[1], gap: -1 }] } })).status, 400);
-  assert.deepEqual(await (await request(3)).json(), { revision: 2, preferences });
-  db.sqlite.close();
+test('current preferences accept extended entries while retired routes and schemas cannot change them',async()=>{
+  const db=new SQLiteD1(),env={DB:db,DATA_WORKER_VERSION:'11',STORAGE_MODE:'d1',INSTALLATION_ID:'prefs-current',DATA_SIGNING_SECRET:'preferences-current-fixture',ALLOWED_ORIGIN:'https://canvas.example'};
+  try {
+    const token=await signDataToken({sub:'alice',aud:env.INSTALLATION_ID,installationId:env.INSTALLATION_ID,scope:['projects:read','projects:write']},env.DATA_SIGNING_SECRET,600);
+    const request=(version:2|3,body?:unknown)=>worker.fetch(new Request('https://data.example/v'+version+'/assistant-preferences?account=alice',{method:body?'PUT':'GET',headers:{authorization:'Bearer '+token.token,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);
+    const preferences:AssistantPreferences={...emptyAssistantPreferences(),entries:[{id:'phrase',kind:'phrase',phrase:'往下摆',action:'vertical',gap:120,enabled:true,status:'active',evidence:1},{id:'gap',kind:'gap',layout:'vertical',gap:90,enabled:true}]};
+    assert.equal((await request(3,{expectedRevision:0,preferences:{...preferences,schemaVersion:1}})).status,400);
+    assert.equal((await request(3,{expectedRevision:0,preferences})).status,200);
+    for(const version of [1,99])assert.equal((await request(3,{expectedRevision:1,preferences:{...preferences,schemaVersion:version}})).status,400);
+    assert.equal((await request(2)).status,410);assert.equal((await request(2,{expectedRevision:1,preferences})).status,410);
+    assert.deepEqual(await (await request(3)).json(),{revision:1,preferences});
+  }finally{db.sqlite.close();}
 });
 
 test('personal account settings survive reload, reject stale re-insertion, and stay under the signed identity', async () => {
@@ -37,7 +27,7 @@ test('personal account settings survive reload, reject stale re-insertion, and s
   const request = async (user: string, account: string, body?: unknown) => {
     const signed = await signDataToken({ sub: user, aud: env.INSTALLATION_ID, installationId: env.INSTALLATION_ID,
       scope: ['projects:read', 'projects:write'] }, env.DATA_SIGNING_SECRET, 600);
-    return worker.fetch(new Request('https://data.example/v2/assistant-preferences?account=' + account, {
+    return worker.fetch(new Request('https://data.example/v3/assistant-preferences?account=' + account, {
       method: body === undefined ? 'GET' : 'PUT',
       headers: { authorization: `Bearer ${signed.token}`, 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -55,7 +45,7 @@ test('personal account settings survive reload, reject stale re-insertion, and s
   assert.equal((await request('alice', 'alice', { expectedRevision: 1, preferences: blank })).status, 200);
   assert.equal((await request('alice', 'alice', { expectedRevision: 1, preferences: value })).status, 409);
   assert.deepEqual(await (await request('alice', 'alice')).json(), { revision: 2, preferences: blank });
-  const tampered = { ...value, entries: [{ ...value.entries[0], action: 'delete-all' }] };
+  const tampered = { ...value, entries: [{ ...value.entries[0], action: 'INVALID ACTION' }] };
   assert.equal(isAssistantPreferences(tampered), false);
   assert.equal((await request('alice', 'alice', { expectedRevision: 2, preferences: tampered })).status, 400);
 });

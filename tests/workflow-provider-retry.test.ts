@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {AssistantFault} from '../src/protocols/assistant-fault.ts';
-import {workflowHarness,workflowTask,generated} from './helpers/workflow-harness.ts';
-import type {CollaborationPolicyView} from '../src/protocols/ai-collaboration-execution.ts';
+import type { CollaborationPolicyView } from '../src/protocols/ai-collaboration-execution.ts';
+import { AssistantFault } from '../src/protocols/assistant-fault.ts';
+import { generated,workflowHarness,workflowTask } from './helpers/workflow-harness.ts';
 
 test('known provider 503 retries only the failed generation, charges every HTTP admission and publishes once',async t=>{
   let calls=0;const h=await workflowHarness(()=>{if(++calls<3)throw new AssistantFault('provider-http-503','真实服务暂忙','transient','retry-read');return generated('唯一完整正文');});t.after(h.stop);

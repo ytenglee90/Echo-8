@@ -1,4 +1,4 @@
-import type {AIAutomationCapability} from '../../protocols/ai-skills.ts';
+import type { AIAutomationCapability } from '../../protocols/ai-skills.ts';
 export const AUTOMATION_CHOICES:ReadonlyArray<{id:AIAutomationCapability;group:string;name:string;description:string}>=[
   {
     "id": "read",

@@ -1,20 +1,20 @@
 import {
-  createId,
-  isRecord,
-  type PatchOperation,
-  type PluginContext,
+createId,
+isRecord,
+type PatchOperation,
+type PluginContext,
 } from '../../core/contracts.ts';
 import {
-  DEFAULT_TEXT_DOCUMENT_FORMAT,
-  type SetTextDocumentFormatRequest,
-  type SetTextRangeFormatRequest,
-  type TextAnchor,
-  type TextDocumentFormat,
-  type TextFormatMark,
-  type TextFormatSnapshot,
-  type TextFormattingSnapshot,
+DEFAULT_TEXT_DOCUMENT_FORMAT,
+type SetTextDocumentFormatRequest,
+type SetTextRangeFormatRequest,
+type TextAnchor,
+type TextDocumentFormat,
+type TextFormatMark,
+type TextFormatSnapshot,
+type TextFormattingSnapshot,
 } from '../../protocols/formatting.ts';
-import { transformTextFormatMarks, type TextFormattingEdit } from '../../services/text-format-anchors.ts';
+import { transformTextFormatMarks,type TextFormattingEdit } from '../../services/text-format-anchors.ts';
 import type { TextContentRecord } from './content-storage.ts';
 
 export const FORMAT_NAMESPACE = 'textFormat';

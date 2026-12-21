@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { localActions } from '../src/plugins/workspace-actions/actions.ts';
-import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
+import type { PluginContext } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
+import { compileWorkspaceLanguage } from '../src/plugins/ai-assistant/language/workspace-language.ts';
+import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
 import { createCloudSyncPlugin } from '../src/plugins/cloud-sync/model.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
 import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
 import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { localActions } from '../src/plugins/workspace-actions/actions.ts';
 import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import type { WorkspacePlanStep, WorkspacePlanReceipt } from '../src/protocols/workspace-actions.ts';
-import { prepareCatalogIntent } from '../src/plugins/ai-assistant/workspace-language-runtime.ts';
-import type { PluginContext } from '../src/core/contracts.ts';
+import type { WorkspacePlanReceipt,WorkspacePlanStep } from '../src/protocols/workspace-actions.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 // Acceptance vocabulary is intentionally independent of the parser's aliases and regexes.
 const panels = [
@@ -145,7 +146,7 @@ test('model selection binds only an exact configured unique option to the sendin
     { id: 'two', label: 'Provider · model-two', model: 'model-two', configured: true }];
   const context = {
     queries: { ask: async () => ({ actions: [{ id: 'assistant.provider', status: 'available' }] }) },
-    capabilities: { request: async (key: string) => { assert.equal(key, 'ai.provider.catalog@1'); return { options }; } },
+    capabilities: testCapabilities({ request: async (key: string) => { assert.equal(key, 'ai.provider.catalog@1'); return { options }; } }),
   } as unknown as PluginContext;
   const intent = classifyAITurn('切换模型为model-one').catalogIntent!;
   const bind = () => prepareCatalogIntent(context, intent, 'session', 'sending-window', [], new AbortController().signal);

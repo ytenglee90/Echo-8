@@ -1,4 +1,6 @@
+import { lazy } from 'react';
 import { createWorkspaceActionsPlugin } from './model.ts';
-import { WorkspaceActionsPanel } from './WorkspaceActionsPanel.tsx';
+
+const WorkspaceActionsPanel = lazy(() => import('./WorkspaceActionsPanel.tsx').then(module => ({ default: module.WorkspaceActionsPanel })));
 
 export const workspaceActionsPlugin = createWorkspaceActionsPlugin(WorkspaceActionsPanel);

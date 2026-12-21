@@ -94,7 +94,7 @@ else {
   function bodies(project:Awaited<ReturnType<typeof parseProject>>) {
     return (Object.values(project.document.namespaces.textNode??{}) as TextNodeRecord[]).map(node=>{
       const record=project.document.namespaces.textContent?.[node.contentId] as TextContentRecord;
-      const body=record?.chunkIds?.map(id=>(project.document.namespaces.textContentChunk?.[id] as TextContentChunkRecord)?.text??'').join('')??record?.chunks?.join('')??'';
+      const body=record?.chunkIds?.map(id=>(project.document.namespaces.textContentChunk?.[id] as TextContentChunkRecord)?.text??'').join('')??'';
       return {...node,body};
     });
   }

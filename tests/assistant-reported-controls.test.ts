@@ -1,39 +1,40 @@
-import { semanticModelFixture } from './helpers/semantic-model-fixture.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createPalettePlugin } from '../src/plugins/palette/model.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
-import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { compileLocalInstructions } from '../src/plugins/ai-assistant/local-turn-routing.ts';
-import { parseCanvasControlPlan } from '../src/services/canvas-control-validation.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
 import { cardRestructureTask } from '../src/plugins/ai-assistant/card-restructure.ts';
+import { compileLocalInstructions } from '../src/plugins/ai-assistant/local-turn-routing.ts';
+import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
 import { planWorkspaceWithModel } from '../src/plugins/ai-assistant/workspace-model-planner.ts';
-import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
-import type { GroupRecord } from '../src/protocols/groups.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
-import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
-import type { AIGenerateRequest, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { KnownCapabilityType } from '../src/protocols/messages.ts';
-import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
 import { createAnnotationsPlugin } from '../src/plugins/annotations/model.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { createPalettePlugin } from '../src/plugins/palette/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createShortcutCenterPlugin } from '../src/plugins/shortcut-center/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
+import type { AIGenerateRequest,AIPreparedContext } from '../src/protocols/ai.ts';
+import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
+import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import type { GroupRecord } from '../src/protocols/groups.ts';
+import type { KnownCapabilityType } from '../src/protocols/messages.ts';
+import { parseCanvasControlPlan } from '../src/services/canvas-control-validation.ts';
+import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
+import { semanticModelFixture } from './helpers/semantic-model-fixture.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 async function harness() {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createSelectionPlugin(), createGroupsPlugin(), createConnectionsPlugin(),
     createCanvasControlPlugin(), createPalettePlugin(), createEditorPlugin(), createAnnotationsPlugin(), createShortcutCenterPlugin(), workspaceActionsPlugin]);
   await kernel.start();
   const dispatch = <T = unknown>(key: string, input?: unknown) => kernel.router.dispatch<T>(key, input, 'core.test');
-  const context = { capabilities: { request: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.request(key, input, signal),
-    requestAll: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.requestAll(key, input, signal) },
+  const context = { capabilities: testCapabilities({ request: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.request(key, input, signal),
+    requestAll: (key: string, input?: unknown, signal?: AbortSignal) => kernel.capabilities.requestAll(key, input, signal) }),
   queries: { ask: (key: string, input?: unknown) => kernel.router.ask(key, input, 'core.test') },
   commands: { invoke: dispatch, dispatch }, signals: { emit() {} } } as unknown as PluginContext;
   const nodes = () => kernel.capabilities.request<ContentSummary[]>('content.summaries@1');
@@ -132,14 +133,14 @@ test('model fallback uses current provider metadata and registered actions, requ
   let request: AIGenerateRequest | undefined;
   let output: { steps: Array<{ action: string; arguments: Record<string, unknown> }>; clarification: string } =
     { steps: [{ action: 'editor.immersive.enter', arguments: { target: { title: '空白31' } } }], clarification: '' };
-  const planner = { ...context, capabilities: { ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
+  const planner = { ...context, capabilities: testCapabilities({ ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
     if (key === 'ai.generate@1') { const graph = semanticModelFixture(input as AIGenerateRequest); if (graph) return { text: JSON.stringify(graph), provider: 'fixture', model: 'decomposition', usage: { inputTokens: 0, outputTokens: 0 } }; }
     if (key === 'ai.provider.catalog@1') return { activeId: 'chosen', options: [{ id: 'chosen', configured: true }] };
     if (key === 'ai.generate@1') {
         const graph = semanticModelFixture(input as AIGenerateRequest);
         if (graph) return { provider: 'fixture', model: 'semantic', text: JSON.stringify(graph), usage: { inputTokens: 0, outputTokens: 0 } };  request = input as AIGenerateRequest; return { text: JSON.stringify(output), provider: 'fixture', model: 'chosen', usage: { inputTokens: 42, outputTokens: 12 } }; }
-    return context.capabilities.request(key as KnownCapabilityType, input, signal);
-  } } } as PluginContext;
+    return context.capabilities.requestDynamic(key as KnownCapabilityType, input, signal);
+  } }) } as PluginContext;
   const prepared: AIPreparedContext = { id: 'semantic-turn', sessionId: 'semantic-session', prompt: '请带我进入空白31的沉浸编辑', providerProfileId: 'chosen',
     operation: 'canvas-control', sources: [], totalCharacters: 0, estimatedTokens: 0, createdAt: Date.now(), expiresAt: Date.now() + 60000 };
   const response = await planWorkspaceWithModel(planner, prepared, new AbortController().signal);
@@ -161,12 +162,12 @@ test('model fallback uses current provider metadata and registered actions, requ
   await assert.rejects(dispatch('canvasControl.apply@1', { id: pending.id }), /引用的对象已变化/u);
 
   output = { steps: [{ action: 'editor.immersive.enter', arguments: { target: { title: '更新后的标题' } } }], clarification: '' };
-  const changedWhileParsing = { ...planner, capabilities: { ...planner.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
+  const changedWhileParsing = { ...planner, capabilities: testCapabilities({ ...planner.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
     if (key === 'ai.generate@1') { const graph = semanticModelFixture(input as AIGenerateRequest); if (graph) return { text: JSON.stringify(graph), provider: 'fixture', model: 'decomposition', usage: { inputTokens: 0, outputTokens: 0 } }; }
-    const result = await planner.capabilities.request(key as KnownCapabilityType, input, signal);
+    const result = await planner.capabilities.requestDynamic(key as Parameters<typeof planner.capabilities.request>[0], input, signal);
     if (key === 'ai.generate@1' && !semanticModelFixture(input as AIGenerateRequest)) await dispatch('node.rename', { id: target.id, title: '解析期间改变' });
     return result;
-  } } } as PluginContext;
+  } }) } as PluginContext;
   await assert.rejects(planWorkspaceWithModel(changedWhileParsing, { ...prepared, id: 'changed-during-parse' }, new AbortController().signal), /解析期间文档已变化/u);
 });
 
@@ -174,13 +175,13 @@ test('a model plan stays pending until the document owner preview is actually ap
   const { kernel, dispatch, context, nodes } = await harness();
   await dispatch('node.create', { title: '待确认卡' });
   const node = (await nodes()).find(node => node.title === '待确认卡')!;
-  const planner = { ...context, capabilities: { ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
+  const planner = { ...context, capabilities: testCapabilities({ ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
     if (key === 'ai.generate@1') { const graph = semanticModelFixture(input as AIGenerateRequest); if (graph) return { text: JSON.stringify(graph), provider: 'fixture', model: 'decomposition', usage: { inputTokens: 0, outputTokens: 0 } }; }
     if (key === 'ai.provider.catalog@1') return { activeId: 'chosen', options: [{ id: 'chosen', configured: true }] };
     if (key === 'ai.generate@1') return { text: JSON.stringify({ steps: [{ action: 'node.color', arguments: { target: { id: node.id }, color: '#3568a8' } }], clarification: '' }),
       provider: 'fixture', model: 'chosen', usage: { inputTokens: 30, outputTokens: 10 } };
-    return context.capabilities.request(key as KnownCapabilityType, input, signal);
-  } } } as PluginContext;
+    return context.capabilities.requestDynamic(key as KnownCapabilityType, input, signal);
+  } }) } as PluginContext;
   await planWorkspaceWithModel(planner, { id: 'pending-semantic', sessionId: 'pending-semantic', prompt: '请调整待确认卡的颜色', providerProfileId: 'chosen',
     operation: 'canvas-control', sources: [], totalCharacters: 0, estimatedTokens: 0, createdAt: Date.now(), expiresAt: Date.now() + 60000 }, new AbortController().signal);
   const reviews = async () => (await kernel.router.ask<CanvasControlState>('canvasControl.state@1', undefined, 'core.test')).reviews;
@@ -207,12 +208,12 @@ for (const change of ['conversation', 'target-body', 'target-title', 'group-memb
   const [group] = await kernel.capabilities.request<GroupRecord[]>('groups.list@1');
   const node = members[0]!;
   await dispatch('selection.set', { ids: [node.id], mode: 'replace' });
-  const planner = { ...context, capabilities: { ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
+  const planner = { ...context, capabilities: testCapabilities({ ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
     if (key === 'ai.generate@1') { const graph = semanticModelFixture(input as AIGenerateRequest); if (graph) return { text: JSON.stringify(graph), provider: 'fixture', model: 'decomposition', usage: { inputTokens: 0, outputTokens: 0 } }; }
     if (key === 'ai.provider.catalog@1') return { activeId: 'chosen', options: [{ id: 'chosen', configured: true }] };
     if (key === 'ai.generate@1') return { text: JSON.stringify({ steps: [{ action: 'group.remove', arguments: { groupId: group!.id, nodeIds: [node.id] } }], clarification: '' }), provider: 'fixture', model: 'chosen' };
-    return context.capabilities.request(key as KnownCapabilityType, input, signal);
-  } } } as PluginContext;
+    return context.capabilities.requestDynamic(key as KnownCapabilityType, input, signal);
+  } }) } as PluginContext;
   await planWorkspaceWithModel(planner, { id: 'member-removal', sessionId: 'member-removal', prompt: '空白1踢出群组1', providerProfileId: 'chosen',
     operation: 'general', sources: [], totalCharacters: 0, estimatedTokens: 0, createdAt: Date.now(), expiresAt: Date.now() + 60_000 }, new AbortController().signal);
   const review = (await kernel.router.ask<CanvasControlState>('canvasControl.state@1', undefined, 'core.test')).reviews.at(-1)!;
@@ -292,14 +293,14 @@ test('interface model fallback sends only interface actions without canvas direc
   const { context, dispatch } = await harness();
   await dispatch('node.create', { title: '不应发送的私有标题', body: '不应发送的正文' });
   let recorded: AIGenerateRequest | undefined;
-  const planner = { ...context, capabilities: { ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
+  const planner = { ...context, capabilities: testCapabilities({ ...context.capabilities, request: async (key: string, input: unknown, signal?: AbortSignal) => {
     if (key === 'ai.generate@1') { const graph = semanticModelFixture(input as AIGenerateRequest); if (graph) return { text: JSON.stringify(graph), provider: 'fixture', model: 'decomposition', usage: { inputTokens: 0, outputTokens: 0 } }; }
     if (key === 'ai.provider.catalog@1') return { activeId: 'chosen', options: [{ id: 'chosen', configured: true, contextWindowTokens: 16000 }] };
     if (key === 'ai.generate@1') {
         const graph = semanticModelFixture(input as AIGenerateRequest);
         if (graph) return { provider: 'fixture', model: 'semantic', text: JSON.stringify(graph), usage: { inputTokens: 0, outputTokens: 0 } };  recorded = input as AIGenerateRequest; return { text: JSON.stringify({ steps: [], clarification: '请指定设置页' }), provider: 'fixture', model: 'chosen' }; }
-    return context.capabilities.request(key as KnownCapabilityType, input, signal);
-  } } } as PluginContext;
+    return context.capabilities.requestDynamic(key as KnownCapabilityType, input, signal);
+  } }) } as PluginContext;
   await planWorkspaceWithModel(planner, { id: 'interface', sessionId: 'interface', prompt: '我想打开配置里那个管理页面', providerProfileId: 'chosen',
     operation: 'canvas-control', sources: [], totalCharacters: 0, estimatedTokens: 0, createdAt: 1, expiresAt: Date.now() + 60000 }, new AbortController().signal);
   assert.ok(recorded);

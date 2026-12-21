@@ -1,6 +1,6 @@
 import { createId } from '../../core/contracts.ts';
-import type { CollaborationCard, CollaborationTask, CollaborationSource } from '../../protocols/ai-collaboration.ts';
-import { aggregateLoopVerdicts, isLoopVerdict } from '../../protocols/ai-collaboration-loop.ts';
+import { aggregateLoopVerdicts,isLoopVerdict } from '../../protocols/ai-collaboration-loop.ts';
+import type { CollaborationCard,CollaborationSource,CollaborationTask } from '../../protocols/ai-collaboration.ts';
 
 export function collaborationParentSources(card: CollaborationCard, task: CollaborationTask, parentId: string, sources: CollaborationSource[]): CollaborationSource[] {
   const indexes = card.sequence?.inputs?.find(input => input.upstreamId === parentId)?.outputIndexes[task.sequence?.completed.length ?? 0];

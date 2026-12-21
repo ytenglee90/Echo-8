@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component,Suspense,type ErrorInfo,type ReactNode } from 'react';
 
 interface Props {
   owner: string;
@@ -32,6 +32,6 @@ export class PluginBoundary extends Component<Props, State> {
         </div>
       );
     }
-    return this.props.children;
+    return <Suspense fallback={<span role="status">正在加载</span>}>{this.props.children}</Suspense>;
   }
 }

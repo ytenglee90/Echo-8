@@ -1,5 +1,5 @@
-import {isRecord} from '../core/contracts.ts';
-import type {CollaborationTaskKey} from './ai-collaboration.ts';
+import { isRecord } from '../core/contracts.ts';
+import type { CollaborationTaskKey } from './ai-collaboration.ts';
 
 export const CONTEXT_CATEGORIES=['task','rules','flow','reference','memory','protocol'] as const;
 export type AssistantContextCategory=typeof CONTEXT_CATEGORIES[number];

@@ -1,17 +1,17 @@
 'use client';
 
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { type ReactNode,useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type {
-  AppearancePreview,
-  AppearanceTarget,
-  PalettePanelState,
-  PalettePreferencesPreview,
+AppearancePreview,
+AppearanceTarget,
+PalettePanelState,
+PalettePreferencesPreview,
 } from '../../protocols/appearance.ts';
 import { ColorPickerTrigger } from '../../ui/ColorPickerTrigger.tsx';
 import { IconButton } from '../../ui/Icon.tsx';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
-import { PALETTE_PRESETS, type PalettePreset, type PalettePresetId } from './presets.ts';
+import { PALETTE_PRESETS,type PalettePreset,type PalettePresetId } from './presets.ts';
 
 const EMPTY_STATE: PalettePanelState = {
   open: false,
@@ -59,7 +59,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<PalettePanelState>('palette.state@1').then((next) => {
+    void client.request('palette.state@1').then((next) => {
       if (!current) return;
       setState(next);
       setEditorDraft(next.preferences.editorBackground);
@@ -79,7 +79,7 @@ export function PalettePanel({ client }: { client: ViewClient }) {
     if (!state.open) return () => {
       current = false;
     };
-    void client.request<AppearanceTarget[]>('palette.targets@1').then(
+    void client.request('palette.targets@1').then(
       (targets) => {
         if (!current) return;
         const nextCanvasTarget = targets.find((candidate) => candidate.kind === 'canvas-background');

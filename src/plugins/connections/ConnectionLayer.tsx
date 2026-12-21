@@ -1,71 +1,31 @@
 'use client';
 
-import {
-  Fragment,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { createId, type ViewClient } from '../../core/contracts.ts';
-import { SpatialHashIndex } from '../../services/spatial-index.ts';
-import { appearancePreviewTarget, type AppearancePreview } from '../../protocols/appearance.ts';
-import type {
-  CanvasExternalLassoPointerRequest,
-  CanvasExternalLassoStartRequest,
-  CanvasWheelZoomRequest,
-} from '../../protocols/canvas.ts';
-import {
-  isTitleConnection,
-  MAX_CONNECTION_LABEL_LENGTH,
-  normalizeConnectionLabelSize,
-  type ConnectionAppearanceSnapshot,
-  type ConnectionDraft,
-  type ConnectionRecord,
-  type ConnectionJunction,
-  type ConnectionGraphSnapshot,
-  type ConnectionJunctionPreview,
-  type ConnectionNodeGeometry,
-} from '../../protocols/connections.ts';
-import { connectionGraphPoints, connectionStrokeForEndpoints } from './routing.ts';
-import { createConnectionScenePlanner } from './connection-scene.ts';
+import { Fragment,useCallback,useEffect,useMemo,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent } from 'react';
+import { createId,type ViewClient } from '../../core/contracts.ts';
+import { appearancePreviewTarget,type AppearancePreview } from '../../protocols/appearance.ts';
+import type { CanvasExternalLassoPointerRequest,CanvasExternalLassoStartRequest } from '../../protocols/canvas.ts';
+import { isTitleConnection,MAX_CONNECTION_LABEL_LENGTH,normalizeConnectionLabelSize,type ConnectionAppearanceSnapshot,type ConnectionDraft,type ConnectionJunction,type ConnectionJunctionPreview,type ConnectionNodeGeometry,type ConnectionRecord } from '../../protocols/connections.ts';
 import type { GroupMembershipPreview } from '../../protocols/groups.ts';
-import { ConnectionJunctionMarkers } from './ConnectionJunctionMarkers.tsx';
-import {LoopHeightHandle,useLoopHeightGesture,type LoopHeightPreview} from './LoopHeightHandle.tsx';
-import { overviewNetwork } from './overview-network.ts';
-import { OVERLAP_CLICK_SLOP, OverlapCycle } from './overlap-cycle.ts';
-import { OverlapHint, type OverlapHintState } from './OverlapHint.tsx';
-import { junctionGeometry, logicalConnectionPaths } from './junctions.ts';
 import type { SelectionMode } from '../../protocols/selection.ts';
-import { boundsIntersect, worldViewport } from '../../protocols/viewport.ts';
+import { boundsIntersect,worldViewport } from '../../protocols/viewport.ts';
+import { SpatialHashIndex } from '../../services/spatial-index.ts';
+import { Icon } from '../../ui/Icon.tsx';
+import { canvasContrastColors,canvasContrastVariables,ensureCanvasColorContrast } from '../../ui/canvas-contrast.ts';
+import { canvasDetailWorldScale } from '../../ui/canvas-screen-scale.ts';
+import { entitySelectionMode } from '../../ui/selection-modifiers.ts';
+import { useCanvasLayerEnvironment,useCanvasLayerWheel } from '../../ui/use-canvas-layer-environment.ts';
 import { useConnectionGesture } from '../../ui/use-connection-gesture.ts';
 import { useConnectionTargets } from '../../ui/use-connection-targets.ts';
-import { entitySelectionMode } from '../../ui/selection-modifiers.ts';
-import { useNonPassiveWheel } from '../../ui/use-non-passive-wheel.ts';
-import { useCanvasLayerEnvironment } from '../../ui/use-canvas-layer-environment.ts';
-import { Icon } from '../../ui/Icon.tsx';
-import {
-  canvasContrastColors,
-  canvasContrastVariables,
-  ensureCanvasColorContrast,
-} from '../../ui/canvas-contrast.ts';
-import { canvasDetailWorldScale } from '../../ui/canvas-screen-scale.ts';
-import {
-  connectionCurveBounds,
-  connectionCurveMidpoint,
-  connectionCurvePath,
-  connectionOverviewMode,
-  connectionRenderMode,
-  connectionVisibleForOverview,
-  CONNECTION_LINE_SCREEN_WIDTH,
-  CONNECTION_HIGHLIGHT_SCREEN_WIDTH,
-  distanceToConnectionCurve,
-  orderConnectionsForPaint,
-  type ConnectionRenderPoint,
-} from './rendering.ts';
+import { useWindowEvent } from '../../ui/use-window-event.ts';
+import { ConnectionJunctionMarkers } from './ConnectionJunctionMarkers.tsx';
+import { LoopHeightHandle,useLoopHeightGesture,type LoopHeightPreview } from './LoopHeightHandle.tsx';
+import { OverlapHint,type OverlapHintState } from './OverlapHint.tsx';
+import { createConnectionScenePlanner } from './connection-scene.ts';
+import { junctionGeometry,logicalConnectionPaths } from './junctions.ts';
+import { OVERLAP_CLICK_SLOP,OverlapCycle } from './overlap-cycle.ts';
+import { overviewNetwork } from './overview-network.ts';
+import { CONNECTION_HIGHLIGHT_SCREEN_WIDTH,CONNECTION_LINE_SCREEN_WIDTH,connectionCurveBounds,connectionCurveMidpoint,connectionCurvePath,connectionOverviewMode,connectionRenderMode,connectionVisibleForOverview,distanceToConnectionCurve,orderConnectionsForPaint,type ConnectionRenderPoint } from './rendering.ts';
+import { connectionGraphPoints,connectionStrokeForEndpoints } from './routing.ts';
 
 const CULL_MARGIN = 360;
 const CONNECTION_HOVER_TOLERANCE_PX = 12;
@@ -179,7 +139,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<ConnectionGraphSnapshot>('connections.displayGraph@1').then((graph) => {
+    void client.request('connections.displayGraph@1').then((graph) => {
       if (!current) return;
       setConnections(graph.connections);
       setJunctions(graph.junctions);
@@ -195,7 +155,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
 
   useEffect(
     () => client.subscribeSignal('connections.invalidated', () => {
-      void client.request<ConnectionGraphSnapshot>('connections.displayGraph@1')
+      void client.request('connections.displayGraph@1')
         .then((graph) => {
           setConnections(graph.connections); setJunctions(graph.junctions);
           setDraft(current => current.reconnectId && graph.connections.find(edge => edge.id === current.reconnectId)?.revision !== current.reconnectRevision ? {} : current);
@@ -207,7 +167,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<ConnectionAppearanceSnapshot>('connections.appearance@1')
+    void client.request('connections.appearance@1')
       .then((appearance) => current && setConnectionAppearance(appearance))
       .catch(() => current && setConnectionAppearance({ revision: 0 }));
     return () => {
@@ -217,7 +177,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
 
   useEffect(
     () => client.subscribeSignal('connections.appearance.invalidated', () => {
-      void client.request<ConnectionAppearanceSnapshot>('connections.appearance@1')
+      void client.request('connections.appearance@1')
         .then(setConnectionAppearance)
         .catch(() => setConnectionAppearance({ revision: 0 }));
     }),
@@ -252,15 +212,7 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
     [client],
   );
 
-  useNonPassiveWheel(layerRef, (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    client.emit('canvas.wheel.requested', {
-      clientX: event.clientX,
-      clientY: event.clientY,
-      deltaY: event.deltaY,
-    } satisfies CanvasWheelZoomRequest);
-  });
+  useCanvasLayerWheel(client, layerRef);
 
   useEffect(() => client.subscribeSignal<ConnectionJunctionPreview>('connection.junction.preview', (message) => {
     const payload = message.payload;
@@ -607,16 +559,13 @@ export function ConnectionLayer({ client }: { client: ViewClient }) {
     } satisfies CanvasExternalLassoPointerRequest);
   }, [client]);
 
-  useEffect(() => {
-    const move = (event: PointerEvent) => {
-      // WebKit does not consistently bubble pointer moves from HTML inside an SVG
+  const moveConnectionSelection = useCallback((event: PointerEvent) => {
+      // SVG foreignObject descendants can own the pointer event target.
       // foreignObject. The window capture listener preserves lasso arbitration for
       // connection labels without retargeting ordinary clicks or double clicks.
       movePendingConnectionSelection(event.pointerId, event.clientX, event.clientY);
-    };
-    window.addEventListener('pointermove', move, { capture: true });
-    return () => window.removeEventListener('pointermove', move, { capture: true });
-  }, [movePendingConnectionSelection]);
+    }, [movePendingConnectionSelection]);
+  useWindowEvent('pointermove', moveConnectionSelection, true);
 
   const openLabelEditor = (connection: ConnectionRecord) => {
     selectConnection(connection.id, 'replace', 'label-text');

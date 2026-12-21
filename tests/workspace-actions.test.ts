@@ -1,31 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isRecord,type PluginDefinition } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createEditorPlugin } from '../src/plugins/editor/model.ts';
-import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
-import { createSmartLayoutPlugin } from '../src/plugins/smart-layout/model.ts';
+import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
+import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
+import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
 import { createAnnotationsPlugin } from '../src/plugins/annotations/model.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createEditorPlugin } from '../src/plugins/editor/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject } from '../src/plugins/import-export/codec.ts';
+import { createImportExportPlugin } from '../src/plugins/import-export/model.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createPalettePlugin } from '../src/plugins/palette/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createSmartLayoutPlugin } from '../src/plugins/smart-layout/model.ts';
 import { historyControlsPlugin } from '../src/plugins/system/history-controls.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { workspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
-import type { WorkspaceActionIndex, WorkspaceCoverageReport, WorkspacePlan, WorkspacePlanReceipt } from '../src/protocols/workspace-actions.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
 import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
 import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import { isTitleConnection } from '../src/protocols/connections.ts';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
-import { readWorkspaceSequence } from '../src/plugins/ai-assistant/language/workspace-sequence-intent.ts';
-import { defineManifest } from '../src/plugins/manifest.ts';
-import { isRecord, type PluginDefinition } from '../src/core/contracts.ts';
-import { createImportExportPlugin } from '../src/plugins/import-export/model.ts';
-import { createPalettePlugin } from '../src/plugins/palette/model.ts';
-import { parseProject } from '../src/plugins/import-export/codec.ts';
-import type { FileArtifact, FileSaveTarget, LocalFileTaskResult } from '../src/protocols/files.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import type { FileArtifact,FileSaveTarget,LocalFileTaskResult } from '../src/protocols/files.ts';
+import type { WorkspaceActionIndex,WorkspaceCoverageReport,WorkspacePlan,WorkspacePlanReceipt } from '../src/protocols/workspace-actions.ts';
 
 const source = 'core.test';
 
@@ -215,7 +215,7 @@ test('[X04 X05] a same-title choice resumes only the returned candidate and does
   const resumed = await kernel.router.dispatch<WorkspacePlanReceipt>('workspace.plan.resume@1', { id: result.id,
     choices: { open: { argument: 'target', id: original[1]!.id } } }, source);
   assert.equal(resumed.status, 'completed', JSON.stringify(resumed));
-  assert.deepEqual(await kernel.router.ask('editor.openPanes', undefined, source), [original[1]!.id]);
+  assert.deepEqual(await kernel.router.ask<string[]>('editor.openPanes', undefined, source), [original[1]!.id]);
 });
 
 test('[A08 A19 A20 A27 A43 X07 X10 E03] filtering, counting, coloring and layout share frozen IDs across selection changes', async () => {
@@ -246,9 +246,9 @@ test('[A08 A19 A20 A27 A43 X07 X10 E03] filtering, counting, coloring and layout
   assert.equal(a.titleColor, '#ffee00'); assert.equal(b.titleColor, '#ffee00');
   assert.deepEqual(actual.find(node => node.id === hero.id), hero);
   assert.deepEqual((await kernel.capabilities.request<{ ids: string[] }>('selection.read@1')).ids, [hero.id]);
-  const subset = await kernel.capabilities.request<{ utf16Units: number }>('content.statistics@2', { nodeIds: [hero.id] });
+  const subset = await kernel.capabilities.request<{ utf16Units: number }>('content.statistics@3', { nodeIds: [hero.id] });
   assert.equal(subset.utf16Units, 4);
-  const all = await kernel.capabilities.request<{ nodeCount: number; utf16Units: number }>('content.statistics@1');
+  const all = await kernel.capabilities.request<{ nodeCount: number; utf16Units: number }>('content.statistics@3');
   assert.equal(all.nodeCount, 3); assert.equal(all.utf16Units, 4);
   await kernel.router.dispatch('history.undo', undefined, source);
   assert.deepEqual(await nodes(), original);
@@ -364,7 +364,7 @@ test('[A43 X21 X23 X25] large statistics leave the command queue available and c
   let aborted = false;
   let started!: () => void;
   const running = new Promise<void>(resolve => { started = resolve; });
-  const unregister = kernel.capabilities.register('core.test', { key: 'content.statistics@2', priority: 100,
+  const unregister = kernel.capabilities.register('core.test', { key: 'content.statistics@3', priority: 100,
     invoke: (_input, signal) => new Promise((_resolve, reject) => {
       started();
       signal?.addEventListener('abort', () => { aborted = true; reject(new DOMException('查询已取消', 'AbortError')); }, { once: true });
@@ -498,7 +498,7 @@ test('[X05 X11] duplicate titles leave only dependent steps waiting while unrela
   assert.equal(receipt.status, 'waiting');
   assert.deepEqual(receipt.steps.map(step => step.status), ['waiting', 'skipped', 'completed']);
   assert.equal((receipt.steps[0]?.result as { candidates: unknown[] }).candidates.length, 2);
-  assert.deepEqual(await kernel.router.ask('editor.openPanes', undefined, source), []);
+  assert.deepEqual(await kernel.router.ask<string[]>('editor.openPanes', undefined, source), []);
 });
 
 test('[A65 X19 X22] a workspace document batch waits, applies atomically, and undoes with one history entry', async () => {
@@ -806,7 +806,7 @@ test('local action aliases reject a foreign command and named palette targets su
   assert.equal(index.actions.find(action => action.id === 'registered:local-alias:alias.foreign')?.status, 'inactive');
   await assert.rejects(run('foreign-alias', [{ id: 'bad', action: 'registered:local-alias:alias.foreign',
     arguments: { title: '不可创建' } }]), /本地动作不可用/u);
-  await assert.rejects(kernel.router.dispatch('system.action.invoke@1', { owner: 'local-alias', id: 'alias.foreign',
+  await assert.rejects(kernel.router.dispatch('system.action.invoke@2', { owner: 'local-alias', id: 'alias.foreign',
     arguments: { title: '不可创建' } }, source), /尚未授权/u);
   assert.equal((await nodes()).length, 0);
   const first = await kernel.router.dispatch<{ id: string }>('node.create', { title: '调色目标' }, source);

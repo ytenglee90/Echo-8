@@ -1,4 +1,4 @@
-import type { AIMemoryClaimRecord, AIMemoryIndexDraft } from '../../protocols/ai.ts';
+import type { AIMemoryClaimRecord,AIMemoryIndexDraft } from '../../protocols/ai.ts';
 import type { FileReadWriteTarget } from '../../protocols/files.ts';
 
 export const AI_MEMORY_FILE_ORIGINAL_SUFFIX = '-对话原文.txt';

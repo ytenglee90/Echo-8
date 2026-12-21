@@ -1,14 +1,7 @@
-import type { PluginDefinition, TaskHandle } from '../../core/contracts.ts';
-import type { ContentMetricsSnapshotV2 } from '../../protocols/content.ts';
-import type { SelectionResolution, SelectionSnapshot } from '../../protocols/selection.ts';
-import type {
-  ContentStatistics,
-  SelectedTextStatistics,
-  StatisticsContribution,
-  StatisticsSnapshot,
-} from '../../protocols/statistics.ts';
-import { abortableDelay as cancellableDelay } from '../../services/async-control.ts';
+import type { PluginDefinition,TaskHandle } from '../../core/contracts.ts';
+import type { SelectedTextStatistics,StatisticsSnapshot } from '../../protocols/statistics.ts';
 import { isAbortError } from '../../services/abort.ts';
+import { abortableDelay as cancellableDelay } from '../../services/async-control.ts';
 import { defineManifest } from '../manifest.ts';
 
 const RECOMPUTE_EVENTS = [
@@ -30,14 +23,14 @@ export function createStatisticsPlugin(statusView?: unknown): PluginDefinition {
   return {
     manifest: defineManifest('statistics', '统计', {
       requiresCapabilities: [
-        'content.statistics@1',
+        'content.statistics@3',
         'content.metrics@2',
         'content.metrics@4',
         'selection.read@1',
         'selection.resolve@1',
       ],
       optionalCapabilities: ['statistics.contribute@1'],
-      providesCapabilities: ['statistics.current@1', 'statistics.selected@1', 'statistics.selected@2'],
+      providesCapabilities: ['statistics.current@2', 'statistics.selected@1', 'statistics.selected@2'],
       events: [...RECOMPUTE_EVENTS, 'selection.changed'],
       signals: ['statistics.updated', 'statistics.selection.invalidated'],
       ui: ['statistics.status'],
@@ -62,13 +55,12 @@ export function createStatisticsPlugin(statusView?: unknown): PluginDefinition {
           run: async (signal, report) => {
             if (!immediate) await cancellableDelay(320, signal);
             report(0.05);
-            const content = await context.capabilities.request<ContentStatistics>(
-              'content.statistics@1',
-              undefined,
+            const content = await context.capabilities.request(
+              'content.statistics@3', undefined,
               signal,
             );
             report(0.85);
-            const contributions = await context.capabilities.requestAll<StatisticsContribution>(
+            const contributions = await context.capabilities.requestAll(
               'statistics.contribute@1',
               undefined,
               signal,
@@ -107,16 +99,16 @@ export function createStatisticsPlugin(statusView?: unknown): PluginDefinition {
 
       for (const event of RECOMPUTE_EVENTS) context.events.subscribe(event, () => schedule(false));
       context.events.subscribe('selection.changed', () => context.signals.emit('statistics.selection.invalidated'));
-      context.capabilities.provide({ key: 'statistics.current@1', invoke: () => cached });
+      context.capabilities.provide({ key: 'statistics.current@2', invoke: () => cached });
       context.capabilities.provide<undefined, SelectedTextStatistics>({
         key: 'statistics.selected@1',
         invoke: async (_input, signal) => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
-          const resolution = await context.capabilities.request<SelectionResolution>('selection.resolve@1', {
+          const selection = await context.capabilities.request('selection.read@1');
+          const resolution = await context.capabilities.request('selection.resolve@1', {
             items: selection.items,
             mode: 'replace',
           }, signal);
-          const metrics = await context.capabilities.request<ContentMetricsSnapshotV2>('content.metrics@2', {
+          const metrics = await context.capabilities.request('content.metrics@2', {
             nodeIds: resolution.expandedIds,
           }, signal);
           return {
@@ -130,9 +122,9 @@ export function createStatisticsPlugin(statusView?: unknown): PluginDefinition {
       context.capabilities.provide<undefined, SelectedTextStatistics>({
         key: 'statistics.selected@2',
         invoke: async (_input, signal) => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
-          const resolution = await context.capabilities.request<SelectionResolution>('selection.resolve@1', { items: selection.items, mode: 'replace' }, signal);
-          const metrics = await context.capabilities.request<import('../../protocols/content.ts').ContentMetricsSnapshotV4>('content.metrics@4', { nodeIds: resolution.expandedIds }, signal);
+          const selection = await context.capabilities.request('selection.read@1');
+          const resolution = await context.capabilities.request('selection.resolve@1', { items: selection.items, mode: 'replace' }, signal);
+          const metrics = await context.capabilities.request('content.metrics@4', { nodeIds: resolution.expandedIds }, signal);
           return { nodeCount: metrics.nodeCount, utf16Units: metrics.utf16Units, graphemes: metrics.graphemes, nonWhitespaceGraphemes: metrics.nonWhitespaceGraphemes };
         },
       });
@@ -161,7 +153,6 @@ function emptySnapshot(): StatisticsSnapshot {
     utf16Units: 0,
     graphemes: 0,
     nonWhitespaceGraphemes: 0,
-    words: 0,
     lines: 0,
     revisions: {},
     modules: [],

@@ -5,6 +5,7 @@
  * is the only place that translates those offsets to the temporary rich DOM
  * projection used by the writing surface.
  */
+import { indexedPlainText,textDOMIndex } from './dom-text-index.ts';
 
 export interface DOMTextSelection {
   start: number;
@@ -24,11 +25,13 @@ export interface AssistMenuPosition {
 
 export function readPlainText(root: HTMLDivElement | null): string {
   if (!root) return '';
+  const indexed = indexedPlainText(root);
+  if (indexed !== undefined) return indexed;
   const children = [...root.childNodes];
   if (children.length > 0 && children.every((child) => child.nodeType === Node.ELEMENT_NODE)) {
     // The editor projection owns one top-level block per logical line. `innerText`
-    // inserts layout-dependent newlines and differs between Chromium, Firefox and
-    // WebKit when a block contains styled spans or a trailing BR. `textContent`
+    // inserts layout-dependent newlines around styled spans or a trailing BR.
+    // `textContent`
     // follows the authoritative UTF-16 model and keeps the projection deterministic.
     return children.map((child) => child.textContent ?? '').join('\n');
   }
@@ -40,10 +43,11 @@ export function readSelectionRange(root: HTMLDivElement | null): DOMTextSelectio
   if (!root || !selection || !selection.anchorNode || !selection.focusNode) return undefined;
   if (!root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return undefined;
   const anchor = domPointToTextOffset(root, selection.anchorNode, selection.anchorOffset);
-  const focus = domPointToTextOffset(root, selection.focusNode, selection.focusOffset);
+  const focus = selection.anchorNode === selection.focusNode && selection.anchorOffset === selection.focusOffset
+    ? anchor : domPointToTextOffset(root, selection.focusNode, selection.focusOffset);
   const start = Math.min(anchor, focus);
   const end = Math.max(anchor, focus);
-  return { start, end, text: readPlainText(root).slice(start, end) };
+  return { start, end, text: start === end ? '' : readPlainText(root).slice(start, end) };
 }
 
 export function selectionScreenAnchor(root: HTMLDivElement | null): { x: number; y: number } | undefined {
@@ -60,6 +64,22 @@ export function selectionScreenAnchor(root: HTMLDivElement | null): { x: number;
 }
 
 function domPointToTextOffset(root: HTMLDivElement, target: Node, targetOffset: number): number {
+  const index = textDOMIndex(root);
+  if (index) {
+    if (target === root) {
+      const previous = index.blocks[Math.min(targetOffset, index.blocks.length) - 1];
+      return previous ? previous.start + previous.text.length : 0;
+    }
+    let block: Node | null = target;
+    while (block && block.parentNode !== root) block = block.parentNode;
+    const at = block ? index.positions.get(block) : undefined;
+    if (at !== undefined) {
+      const range = root.ownerDocument.createRange();
+      range.selectNodeContents(block!);
+      range.setEnd(target, targetOffset);
+      return index.blocks[at].start + range.toString().length;
+    }
+  }
   if (target === root) {
     return [...root.childNodes].slice(0, targetOffset)
       .reduce((total, child, index) => total + (child.textContent?.length ?? 0) + (index > 0 ? 1 : 0), 0);
@@ -107,7 +127,7 @@ export function restoreSelectionRange(
   if (!selection) return undefined;
   const bias = start === end ? collapsedBias : 'before';
   const startPoint = textOffsetToDomPoint(root, start, bias);
-  const endPoint = textOffsetToDomPoint(root, end, bias);
+  const endPoint = start === end ? startPoint : textOffsetToDomPoint(root, end, bias);
   if (!startPoint || !endPoint) return undefined;
   const range = root.ownerDocument.createRange();
   range.setStart(startPoint.node, startPoint.offset);
@@ -117,13 +137,38 @@ export function restoreSelectionRange(
   return range;
 }
 
+/** Patch only a plain span; syntax, decorated spans and structural edits use the planner. */
+export function replacePlainDOMText(root: HTMLDivElement, previous: string, start: number, end: number, insert: string): boolean {
+  if (insert.includes('\n') || previous.slice(start, end).includes('\n') || readPlainText(root) !== previous) return false;
+  const from = textOffsetToDomPoint(root, start, 'before');
+  const to = textOffsetToDomPoint(root, end, 'before');
+  if (!from || !to || from.node !== to.node || from.node.nodeType !== 3) return false;
+  const span = from.node.parentElement;
+  if (span?.tagName !== 'SPAN' || span.classList.length || span.parentElement?.parentElement !== root) return false;
+  (from.node as Text).replaceData(from.offset, to.offset - from.offset, insert);
+  return true;
+}
+
 export function textOffsetToDomPoint(
   root: HTMLDivElement,
   requestedOffset: number,
   bias: 'before' | 'after' = 'before',
 ): DOMTextPoint | undefined {
   let offset = Math.max(0, requestedOffset);
-  const blocks = [...root.childNodes];
+  const indexed = textDOMIndex(root);
+  let blocks: ChildNode[];
+  if (indexed?.blocks.length) {
+    let low = 0, high = indexed.blocks.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      const block = indexed.blocks[middle];
+      if (block.start + block.text.length < offset) low = middle + 1;
+      else high = middle;
+    }
+    const block = indexed.blocks[Math.min(low, indexed.blocks.length - 1)];
+    offset -= block.start;
+    blocks = [block.node];
+  } else blocks = [...root.childNodes];
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index];
     const length = block.textContent?.length ?? 0;

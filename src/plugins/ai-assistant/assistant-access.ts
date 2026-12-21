@@ -1,7 +1,8 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIAssistantAccessScope, AIContextAccessContribution, AIMemoryIndexRecord } from '../../protocols/ai.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { CollaborationGraph,CollaborationRun } from '../../protocols/ai-collaboration.ts';
+import type { AIAssistantAccessScope,AIContextAccessContribution,AIMemoryIndexRecord } from '../../protocols/ai.ts';
 import type { AssistantContentOrigin } from '../../protocols/content.ts';
-import type { CollaborationGraph, CollaborationRun } from '../../protocols/ai-collaboration.ts';
+import type { KnownCapabilityType } from '../../protocols/messages.ts';
 import { internalTranscriptSessionId } from './transcript-storage.ts';
 
 /** One request-local facade. No mutable global "current assistant" or cross-document cache. */
@@ -132,7 +133,7 @@ async function loadSourceOrigins(context: PluginContext, sourceIds: readonly str
   for (let offset = 0; offset < ids.length; offset += 100) {
     const batch = ids.slice(offset, offset + 100);
     let contributions: AIContextAccessContribution[][];
-    try { contributions = await binding.base.capabilities.requestAll<AIContextAccessContribution[]>('context.access@1', { sourceIds: batch }, signal); }
+    try { contributions = await binding.base.capabilities.requestAll('context.access@1', { sourceIds: batch }, signal); }
     catch (error) {
       if (!(error instanceof Error) || !/Capability unavailable:|No provider for capability/u.test(error.message)) throw error;
       contributions = [];
@@ -254,13 +255,13 @@ export function scopeAssistantContext(context: PluginContext, options: {
     if (directory && typeof value === 'string') collectDirectory(value); else collect(value);
     await loadSourceOrigins(scoped, [...ids], signal);
   };
-  const scoped: PluginContext = { ...base, capabilities: { ...base.capabilities,
-    async request<T>(key: Parameters<PluginContext['capabilities']['request']>[0], input?: unknown, signal?: AbortSignal): Promise<T> {
+  // All entry points share the same checks, including typed and dynamic calls.
+  const requestScoped = async <T>(key: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<T> => {
       const bounded = await prepareInput(key, input, signal);
       if (emptySearch(key, bounded)) return (key.startsWith('context.semanticSearch@')
         ? { contributions: [], mode: 'local', attempted: [], matched: [], warnings: [] }
         : { provider: 'assistant-access', hits: [], scanned: 0, ready: true }) as T;
-      const result = await base.capabilities.request<T>(key, bounded, signal);
+      const result = await base.capabilities.requestDynamic(key, bounded, signal);
       assertAssistantAccessCurrent(scoped);
       if (key.startsWith('canvasControl.agentQuery@') && isRecord(bounded) && bounded.sessionId === scope.sessionId && isRecord(result) && Array.isArray(result.createdIds)) {
         for (const id of result.createdIds) if (typeof id === 'string') binding.explicit.add(id);
@@ -268,14 +269,19 @@ export function scopeAssistantContext(context: PluginContext, options: {
       if (/^(?:content\.(?:summaries|canvasSummariesById|catalog|search)|context.catalog|canvasControl\.(?:agentQuery|context))/u.test(key)) await loadResultOrigins(result, signal, key.startsWith('canvasControl.context@'));
       if (key.startsWith('canvasControl.context@') && typeof result === 'string') return projectDirectory(scoped, result) as T;
       return (/^(?:content\.(?:summaries|canvasSummariesById|catalog|search)|context\.|canvasControl\.(?:agentQuery|context))/u.test(key) ? projectSearch(result, bounded) : result) as T;
-    },
-    async requestAll<T>(key: Parameters<PluginContext['capabilities']['requestAll']>[0], input?: unknown, signal?: AbortSignal): Promise<T[]> {
+    };
+  const requestAllScoped = async <T>(key: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<T[]> => {
       const bounded = await prepareInput(key, input, signal);
       if (emptySearch(key, bounded)) return [];
-      const result = await base.capabilities.requestAll<T>(key, bounded, signal);
+      const result = await base.capabilities.requestAllDynamic(key, bounded, signal);
       assertAssistantAccessCurrent(scoped);
       return projectSearch(result, bounded) as T[];
-    },
+    };
+  const scoped: PluginContext = { ...base, capabilities: { ...base.capabilities,
+    request: requestScoped,
+    requestAll: requestAllScoped,
+    requestDynamic: requestScoped,
+    requestAllDynamic: requestAllScoped,
   } };
   bindings.set(scoped, binding);
   return scoped;

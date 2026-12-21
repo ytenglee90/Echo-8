@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { MessageEnvelope,PatchOperation,PluginDefinition } from '../src/core/contracts.ts';
+import { HistoryService } from '../src/core/history.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { StateStore } from '../src/core/store.ts';
-import { HistoryService } from '../src/core/history.ts';
 import { TransactionManager } from '../src/core/transaction-manager.ts';
-import type { MessageEnvelope, PatchOperation, PluginDefinition } from '../src/core/contracts.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
-import { serializeProject, parseProject } from '../src/plugins/import-export/codec.ts';
 import { createSearchIndexPlugin } from '../src/plugins/search-index/model.ts';
 import { abortableDelay } from '../src/services/async-control.ts';
 
@@ -97,12 +97,12 @@ test('only unchanged owner-produced capability plans authorize cross-plugin writ
     start(c) {
       c.commands.register({ type: 'audit.spoof', handle: () => ({ transaction: { label: 'spoof', patches: [{ ...patch(42), schemaOwner: 'owner-a' }] } }) });
       c.commands.register({ type: 'audit.plan', handle: async () => {
-        planned = (await c.capabilities.request<{ patches: PatchOperation[] }>('appearance.updatePlan@1')).patches;
+        planned = (await c.capabilities.request('appearance.updatePlan@1', {kind:'node-title',color:'#ffffff',entities:[{id:'owned',revision:1,expectedColor:'#000000'}]})).patches;
         return { transaction: { label: 'plan', patches: planned } };
       } });
       c.commands.register({ type: 'audit.replay', handle: () => ({ transaction: { label: 'replay', patches: planned } }) });
       c.commands.register({ type: 'audit.modified', handle: async () => {
-        const plan = await c.capabilities.request<{ patches: PatchOperation[] }>('appearance.updatePlan@1');
+        const plan = await c.capabilities.request('appearance.updatePlan@1', {kind:'node-title',color:'#ffffff',entities:[{id:'owned',revision:1,expectedColor:'#000000'}]});
         plan.patches[0].value = 99;
         return { transaction: { label: 'modified', patches: plan.patches } };
       } });

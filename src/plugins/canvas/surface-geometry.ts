@@ -1,14 +1,14 @@
-import type { CameraState, LassoPreview, FocusRequest } from '../../protocols/canvas.ts';
+import type { CameraState,FocusRequest,LassoPreview } from '../../protocols/canvas.ts';
 import {
-  connectionEndpointPoint,
-  connectionTargetSide,
-  connectionTextBoxPair,
-  assistantConnectionLineV2,
-  resolveConnectionEndpoints,
-  type ConnectionDraft,
-  type ConnectionEndpoint,
+assistantConnectionLineV2,
+connectionEndpointPoint,
+connectionTargetSide,
+connectionTextBoxPair,
+resolveConnectionEndpoints,
+type ConnectionDraft,
+type ConnectionEndpoint,
 } from '../../protocols/connections.ts';
-import type { ContentSummary, NodePosition } from '../../protocols/content.ts';
+import type { ContentSummary,NodePosition } from '../../protocols/content.ts';
 import type { SelectionMode } from '../../protocols/selection.ts';
 import { endEllipsis } from '../../ui/title-ellipsis.ts';
 

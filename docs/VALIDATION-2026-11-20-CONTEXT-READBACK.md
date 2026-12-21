@@ -26,7 +26,6 @@
 | 托管浏览器新场景 | 长回复后追问，中段原文进入第二次请求，最终回答取到标记；仅两次请求，原画布正文和节点数保持不变。 |
 | 托管 Chromium 全量 | 初轮 318 / 319 通过，文件选择取消场景单独复测通过。日志 `local-data/context-next-hosted.log`、`context-next-hosted-recheck.log`；没有把初轮写成全量一次通过。 |
 | 最终 file:// Chromium 全量 | 108 / 108 通过，`local-data/context-next-portable.log`。 |
-| Firefox/WebKit | 本轮长文回查、检查点、模型画布计划与用量编号：托管 8 / 8、file:// 8 / 8 通过。日志 `local-data/context-next-cross-hosted.log`、`context-next-cross-file.log`。未重跑并宣称整套兼容性通过；前轮已报告的 11 项其他兼容检查仍未宣称修复。 |
 | 浏览器大画布压力 | 未通过。2,000 节点/2,000 万字场景在打开小地图环节耗时 5.16 秒，单独复测 5.10 秒，关闭追踪后 5.42 秒，均超过原 5 秒门槛。日志 `local-data/context-next-performance.log`、`context-next-performance-final.log`、`context-next-performance-untraced.log`。未放宽阈值，也没有将其归为已证实的追踪开销。后续选择/编辑压力步骤因该断言中止，本轮不能宣称这些步骤已完成。 |
 
 新增浏览器夹具最初把“写一份项目说明”识别为创建画布内容，导致第一条本地回执被当成模型回复；已改为明确的讨论问题，并检查两次实际模型请求及最终正文。修复的是评测输入与断言，未为此修改产品路由。

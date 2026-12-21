@@ -1,7 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import { DEFAULT_ASSISTANT_COLOR, PALETTE_PREFERENCES_CHANGED, isAppearanceColor,
-  type PalettePanelState, type PalettePreferencesPreview } from '../../protocols/appearance.ts';
+import { DEFAULT_ASSISTANT_COLOR,PALETTE_PREFERENCES_CHANGED,isAppearanceColor,type PalettePreferencesPreview } from '../../protocols/appearance.ts';
 
 /** Palette metadata supplies the default; document overrides remain owned by AI. */
 export function useAssistantCardColor(client: ViewClient): string {
@@ -12,7 +11,7 @@ export function useAssistantCardColor(client: ViewClient): string {
     let current = true, sequence = 0;
     const refresh = () => {
       const id = ++sequence;
-      void client.request<PalettePanelState>('palette.state@1').catch(() => undefined).then(state => {
+      void client.request('palette.state@1').catch(() => undefined).then(state => {
         if (current && id === sequence) setColor(isAppearanceColor(state?.preferences.assistantBackground)
           ? state.preferences.assistantBackground : DEFAULT_ASSISTANT_COLOR);
       });

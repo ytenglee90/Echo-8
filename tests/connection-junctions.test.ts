@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
-import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
-import { connectionCurvePath, distanceToConnectionCurve } from '../src/plugins/connections/rendering.ts';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
-import { createSmartLayoutPlugin } from '../src/plugins/smart-layout/model.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
 import { splitConnectionsAtJunction } from '../src/plugins/connections/junctions.ts';
-import { isTitleConnection, type ConnectionGraphSnapshot, type ConnectionRecord } from '../src/protocols/connections.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { connectionCurvePath,distanceToConnectionCurve } from '../src/plugins/connections/rendering.ts';
+import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createSmartLayoutPlugin } from '../src/plugins/smart-layout/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { isTitleConnection,type ConnectionGraphSnapshot,type ConnectionRecord } from '../src/protocols/connections.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
-import type { SelectionCatalogContribution } from '../src/protocols/selection.ts';
 import type { SmartSnapResult } from '../src/protocols/layout.ts';
+import type { SelectionCatalogContribution } from '../src/protocols/selection.ts';
 
 const source = 'core.test';
 async function setup(outputs = false) {
@@ -151,13 +151,6 @@ test('junction graphs survive clipboard remapping, file reload and plugin hot-st
   assert.equal(Object.keys(kernel.store.readNamespace('document', 'connectionJunction')).length, 1);
   await kernel.plugins.start('connections');
   assert.equal((await graph()).junctions.length, 1);
-});
-
-test('legacy data version six gains an empty junction namespace without changing existing connections', async () => {
-  const plugin = createConnectionsPlugin();
-  const migrate = plugin.migrations!.find((item) => item.from === 6)!;
-  const original = { connections: { legacy: { id: 'legacy', opaque: 'preserved' } }, connectionAppearance: {} };
-  assert.deepEqual(await migrate.migrate(structuredClone(original)), { ...original, connectionJunction: {} });
 });
 
 test('subdividing an outgoing branch keeps its text adjacent to its real node', () => {

@@ -1,7 +1,7 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
+import type { ConnectionNodeGeometry,ConnectionRecord } from './connections.ts';
 import type { ContentSummary } from './content.ts';
-import type { ConnectionNodeGeometry, ConnectionRecord } from './connections.ts';
 import type { GroupRecord } from './groups.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
 
 export interface ControlNodeFields {
   /** Plan v2 only; offsets are UTF-16 indices into the expected content revision. */

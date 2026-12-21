@@ -1,11 +1,11 @@
 import type { PatchOperation } from '../../core/contracts.ts';
-import type { AIContextMode, AISessionRecord } from '../../protocols/ai.ts';
-import { normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
-import { isAssistantInstanceState, readAssistantView } from './command-payloads.ts';
+import type { AIContextMode,AISessionRecord } from '../../protocols/ai.ts';
+import { normalizeFloatingRect,type FloatingPanelRect } from '../../protocols/floating.ts';
+import { isAssistantInstanceState,readAssistantView } from './command-payloads.ts';
 import {
-  normalizeAIComposerHeight,
-  type AIAssistantInstanceState,
-  type AIAssistantView,
+normalizeAIComposerHeight,
+type AIAssistantInstanceState,
+type AIAssistantView,
 } from './types.ts';
 
 export const AI_UI_NAMESPACE = 'aiAssistantUI';
@@ -25,18 +25,12 @@ export interface AssistantWorkspaceSource {
   sessions: Record<string, AISessionRecord>;
   sessionSettings?: Record<string, AssistantSessionSettings>;
   storedAssistants: unknown;
-  legacyOpen?: boolean;
-  legacySessionId?: string;
-  legacyPanelRect?: unknown;
-  legacyComposerHeight?: unknown;
-  legacyView?: unknown;
 }
 
 export interface CreateAssistantInstanceRequest {
   id: string;
   sessionId: string;
   view?: AIAssistantView;
-  legacyView?: unknown;
   offset?: number;
   inheritLayout?: boolean;
   panelRect?: unknown;
@@ -47,8 +41,7 @@ export interface CreateAssistantInstanceRequest {
 
 /**
  * Rehydrates personal assistant-window state while discarding windows whose
- * durable sessions no longer exist. The legacy fields are read-only migration
- * inputs and never become an alternate source of document data.
+ * durable sessions no longer exist.
  */
 export function readAssistantInstancesFromWorkspace(
   source: AssistantWorkspaceSource,
@@ -77,17 +70,7 @@ export function readAssistantInstancesFromWorkspace(
       });
   }
 
-  const sessionId = source.legacySessionId;
-  if (!source.legacyOpen || !sessionId || !source.sessions[sessionId]) return [];
-  const rect = normalizeFloatingRect(source.legacyPanelRect, DEFAULT_AI_RECT);
-  return [{
-    id: 'ai-assistant-primary',
-    sessionId,
-    rect,
-    composerHeight: normalizeAIComposerHeight(source.legacyComposerHeight, rect.height),
-    view: readAssistantView(source.legacyView),
-    createdAt: source.sessions[sessionId].createdAt,
-  }];
+  return [];
 }
 
 export function selectPrimaryAssistant(
@@ -169,7 +152,7 @@ export function createAssistantInstance(
       inheritLayout ? request.composerHeight : undefined,
       rect.height,
     ),
-    view: request.view ?? (inheritLayout ? readAssistantView(request.legacyView) : 'chat'),
+    view: request.view ?? 'chat',
     minimized: false,
     ...request.settings,
     createdAt: request.createdAt,

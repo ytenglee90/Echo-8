@@ -1,12 +1,12 @@
+import { PRODUCT_NAME,PRODUCT_SLUG } from '../product.ts';
 import {
-  PROJECT_FILE_EXTENSION,
-  PROJECT_MEDIA_TYPE,
-  safeLocalFilename,
-  type FileDirectoryTarget,
-  type FileReadWriteTarget,
-  type FileSaveTarget,
+PROJECT_FILE_EXTENSION,
+PROJECT_MEDIA_TYPE,
+safeLocalFilename,
+type FileDirectoryTarget,
+type FileReadWriteTarget,
+type FileSaveTarget,
 } from '../protocols/files.ts';
-import { PRODUCT_NAME, PRODUCT_SLUG } from '../product.ts';
 
 export interface NativeTextExportChoice {
   destination?: FileSaveTarget;

@@ -1,11 +1,12 @@
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIContextSource } from '../src/protocols/ai.ts';
-import { nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
 import { readConversationReadback } from '../src/plugins/ai-assistant/conversation-readback.ts';
 import { estimateAITokens } from '../src/plugins/ai-assistant/evidence-boundaries.ts';
+import { nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
 import { validateGenerateRequest } from '../src/plugins/ai-provider/provider-transport.ts';
+import type { AIContextSource } from '../src/protocols/ai.ts';
 
 test('64 short messages keep every original body and role under the provider message limit', () => {
   const bodies = Array.from({ length: 64 }, (_, i) => `第${i}条独立内容，标记 E8-${i}-Q。`);
@@ -33,11 +34,11 @@ function reader(text: string) {
   const source: AIContextSource = { sourceId: 'current-transcript', provider: 'test', kind: 'conversation', title: '当前会话', revision: 3, length: text.length };
   const reads: Array<{ sourceId: string; start: number; length: number }> = [];
   let stale = false;
-  const context = { capabilities: { requestAll: async (key: string, input: { sourceId: string; start: number; length: number }) => {
+  const context = { capabilities: testCapabilities({ requestAll: async (key: string, input: { sourceId: string; start: number; length: number }) => {
     assert.equal(key, 'context.read@1'); assert.equal(input.sourceId, source.sourceId); reads.push(input);
     return [{ handled: true, source: { ...source, revision: stale ? 4 : 3 }, start: input.start,
       text: text.slice(input.start, input.start + input.length) }];
-  } } } as unknown as PluginContext;
+  } }) } as unknown as PluginContext;
   return { context, source, reads, makeStale: () => { stale = true; } };
 }
 

@@ -1,24 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import {createSkillBundle,validateSkillLayout} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../src/plugins/ai-assistant/skill-package-format.ts';
-import {adaptImportedSkill,inspectSkillCompatibility} from '../src/plugins/ai-assistant/skill-import-adapter.ts';
-import {skillExportArtifact,readSkillImport} from '../src/plugins/ai-assistant/skill-file-import.ts';
-import {parsePersonalSkillPackages} from '../src/plugins/ai-assistant/skill-package-persistence.ts';
-import {assertSkillContractsCompatible} from '../src/protocols/skill-contract-intersection.ts';
-import {isSkillOutputContract,assertOutputContract,type SkillOutputContract} from '../src/protocols/skill-output-contract.ts';
-import {migrateEngineHardening} from '../src/plugins/ai-assistant/engine/hardening-migration.ts';
-import type {AIGenerateRequest,AIGenerateResult} from '../src/protocols/ai.ts';
-import type {CollaborationPlan,CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {PluginContext} from '../src/core/contracts.ts';
+import type { PluginContext } from '../src/core/contracts.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createSkillBundle,validateSkillLayout } from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { readSkillImport,skillExportArtifact } from '../src/plugins/ai-assistant/skill-file-import.ts';
+import { adaptImportedSkill,inspectSkillCompatibility } from '../src/plugins/ai-assistant/skill-import-adapter.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { parsePersonalSkillPackages } from '../src/plugins/ai-assistant/skill-package-persistence.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CollaborationPlan,CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AIGenerateRequest,AIGenerateResult } from '../src/protocols/ai.ts';
+import { assertSkillContractsCompatible } from '../src/protocols/skill-contract-intersection.ts';
+import { assertOutputContract,isSkillOutputContract,type SkillOutputContract } from '../src/protocols/skill-output-contract.ts';
 
 const result=(text:string):AIGenerateResult=>({text,provider:'fixture',model:'fixture',finishReason:'stop'});
 const task=(ref:string,parents:string[]=[]):CollaborationPlan['tasks'][number]=>({ref,name:ref,instruction:ref,upstreamRefs:parents,inputNodeIds:[],memorySourceIds:[],outputTitles:[ref+'成果'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:['builtin/task-execution']}});
@@ -109,7 +108,7 @@ test('long external rules and nested vendor metadata survive adapter, ZIP, save 
   const h=await fixture(t);const raw='---\nname: external-long\ndescription: Preserve facts.\nmetadata:\n  vendor:\n    nested: true\n---\n'+('Preserve names, dates and quotations.\n'.repeat(1000));
   const bundle=adaptImportedSkill({markdown:raw,files:[]});validateSkillLayout(bundle);const parsed=parseStandardSkill(bundle.markdown);assert.deepEqual((parsed.frontmatter.metadata as Record<string,unknown>).vendor,{nested:true});assert.equal(bundle.files.find(f=>f.path===parsed.metadata!['echo8-original'])!.text,raw);assert.equal(inspectSkillCompatibility(bundle).status,'adapted');
   const saved=await h.dispatch<{id:string;revision:number}>('ai.skills.saveBundle@1',{version:1,...bundle});const exported=await h.dispatch<import('../src/protocols/ai-skills.ts').AISkillExport>('ai.skills.export@1',{version:1,id:saved.id,expectedRevision:saved.revision});const archive=skillExportArtifact([exported]);const imported=await readSkillImport([new File([archive.blob],archive.filename)],false);assert.equal(imported.files.find(f=>f.path===parsed.metadata!['echo8-original'])!.text,raw);
-  const records=h.kernel.store.snapshot().workspace.namespaces.aiSkillPackages!;const restored=parsePersonalSkillPackages(JSON.stringify({version:6,records}));assert.deepEqual((restored[saved.id] as {frontmatter:unknown}).frontmatter,parsed.frontmatter);
+  const records=h.kernel.store.snapshot().workspace.namespaces.aiSkillPackages!;const restored=parsePersonalSkillPackages(JSON.stringify({version:9,records}));assert.deepEqual((restored[saved.id] as {frontmatter:unknown}).frontmatter,parsed.frontmatter);
 });
 
 test('missing references and host scripts are preserved but cannot claim executable compatibility',async t=>{
@@ -156,14 +155,6 @@ test('unknown tools require a bound executor receipt, reconcile once and retain 
 test('generic prepared commands yield the serial lane and reject stale registrations',async()=>{
   const kernel=new ApplicationKernel([]);let release!:(value:unknown)=>void;const gate=new Promise<unknown>(resolve=>{release=resolve;});let committed=false;
   const stop=kernel.router.registerCommand('core.fixture',{type:'prepare-test',prepare:{version:1,run:()=>gate},handle:()=>{committed=true;return {result:1};}});kernel.router.registerCommand('core.fixture',{type:'ordinary-test',handle:()=>({result:2})});const start=kernel.router.dispatch('prepare-test',undefined,'core.test');const rejected=assert.rejects(start,/owner changed/u);await kernel.router.dispatch('ordinary-test',undefined,'core.test');stop();release('prepared');await rejected;assert.equal(committed,false);
-});
-
-test('20 to 21 preserves unsupported old projections, candidates and unknown data without replay',()=>{
-  const old={version:1,scopeId:'old-book',storageMode:'journal',graphRevision:1,cards:[{cardId:'card',skills:[{id:'skill',revision:1}],sources:[],groups:[],outputIds:[],outputContracts:[{version:1,kind:'json',schema:{type:'array',minItems:2001}}]}]};
-  const before={aiCollaboration:{'run:old':{version:1,state:'running',engine:old,opaque:{keep:true}},'candidate:old':'候选原文'},unrelated:{keep:'外来数据'}};
-  const after=migrateEngineHardening(before),run=after.aiCollaboration!['run:old'] as {paused:boolean;engine?:unknown;legacyEngine:unknown;opaque:unknown};assert.equal(run.paused,true);assert.equal(run.engine,undefined);assert.deepEqual(run.legacyEngine,old);assert.deepEqual(run.opaque,{keep:true});assert.equal(after.aiCollaboration!['candidate:old'],'候选原文');assert.deepEqual(after.unrelated,before.unrelated);assert.deepEqual(migrateEngineHardening(after),after);assert.equal(before.aiCollaboration['run:old'].engine,old);
-  const conflict={...old,cards:[{...old.cards[0]!,outputContracts:[objectContract('string'),objectContract('number')]}]};
-  const migrated=migrateEngineHardening({aiCollaboration:{'run:conflict':{version:1,state:'running',engine:conflict}}}).aiCollaboration!['run:conflict'] as {engine?:unknown;legacyEngine:unknown};assert.equal(migrated.engine,undefined);assert.deepEqual(migrated.legacyEngine,conflict);
 });
 
 test('prepared command ownership is checked again when the commit reaches the serial lane',async()=>{

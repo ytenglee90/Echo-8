@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import { OPERATION_LOG_CHANGED, OPERATION_LOG_QUERY_V2, type OperationDetail, type OperationLogEntryV2 as OperationLogEntry, type OperationLogSnapshotV2 as OperationLogSnapshot, type OperationStatus } from '../../protocols/operation-log.ts';
+import { OPERATION_LOG_CHANGED,OPERATION_LOG_QUERY_V2,type OperationDetail,type OperationLogEntryV2 as OperationLogEntry,type OperationLogSnapshotV2 as OperationLogSnapshot,type OperationStatus } from '../../protocols/operation-log.ts';
 import { ProcessingLabel } from '../../ui/ProcessingIndicator.tsx';
 
 const STATUS: Record<OperationStatus, string> = {
@@ -88,7 +88,7 @@ export function OperationLogPanel({ client }: { client: ViewClient }) {
   const [actionLabels, setActionLabels] = useState<Record<string, string>>({});
   useEffect(() => {
     let active = true;
-    void client.ask<import('../../protocols/workspace-actions.ts').WorkspaceActionIndex>('workspace.actions@1').then(index => {
+    void client.ask('workspace.actions@1').then(index => {
       if (active) setActionLabels(Object.fromEntries(index.actions.map(action => [action.id, action.label])));
     }).catch(() => undefined);
     return () => { active = false; };
@@ -99,7 +99,7 @@ export function OperationLogPanel({ client }: { client: ViewClient }) {
     let request = 0;
     const refresh = () => {
       const sequence = ++request;
-      void client.ask<OperationLogSnapshot>(OPERATION_LOG_QUERY_V2).then(
+      void client.ask(OPERATION_LOG_QUERY_V2).then(
         next => {
           if (!active || request !== sequence) return;
           setSnapshot(next);

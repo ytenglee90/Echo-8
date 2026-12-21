@@ -1,12 +1,12 @@
+import { isRecord } from '../../core/contracts.ts';
+import type { AIResponseCitation,AIResponseDetail } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIContextSource,
-  AIPreparedContext,
-  AIPreparedSource,
+AIContextSource,
+AIPreparedContext,
+AIPreparedSource,
 } from '../../protocols/ai.ts';
-import type { AIResponseCitation, AIResponseDetail } from './types.ts';
 import { withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
-import { isRecord } from '../../core/contracts.ts';
 
 export interface AITranscriptMessageView {
   key: string;

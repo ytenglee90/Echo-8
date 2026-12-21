@@ -2,11 +2,11 @@ import { isRecord } from '../../core/contracts.ts';
 import type { AIPreparedContext } from '../../protocols/ai.ts';
 import type { CanvasAgentQueryResult } from '../../protocols/canvas-agent.ts';
 import type { CanvasControlPlan } from '../../protocols/canvas-control.ts';
-import { canvasCommandText, naturalCanvasOperation } from '../../services/ai-task-route.ts';
+import { canvasCommandText,naturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { compileLocalInstructions } from './local-turn-routing.ts';
-import { classifyAITurn, type TurnAssembly } from './turn-route.ts';
 import type { FieldTarget } from './structured-fields.ts';
 import { isUsableGeneratedBody } from './text-composition.ts';
+import { classifyAITurn,type TurnAssembly } from './turn-route.ts';
 
 export type BoundCanvasWrite =
   | { kind: 'create'; plan: CanvasControlPlan; titles: string[]; instruction?: string }

@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { ApplicationKernel } from '../src/core/kernel.ts';
-import { defineManifest } from '../src/plugins/manifest.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
-import { verifyCanvasGoal } from '../src/plugins/ai-assistant/canvas-goal-verification.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { CanvasAgentQueryResult, CanvasGoalAudit } from '../src/protocols/canvas-agent.ts';
-import type { CanvasControlAdmission, CanvasControlPlan, CanvasControlState } from '../src/protocols/canvas-control.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { AIAssistantState } from '../src/plugins/ai-assistant/types.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { verifyCanvasGoal } from '../src/plugins/ai-assistant/canvas-goal-verification.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { AIAssistantState } from '../src/protocols/ai-assistant-requests.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
+import type { CanvasAgentQueryResult,CanvasGoalAudit } from '../src/protocols/canvas-agent.ts';
+import type { CanvasControlAdmission,CanvasControlPlan,CanvasControlState } from '../src/protocols/canvas-control.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 const tool=(name:string,value:unknown):AIGenerateResult=>({provider:'fixture',model:'fixture',text:'',toolCalls:[{id:'call:'+name,name,arguments:JSON.stringify(value)}]});
 async function wait<T>(read:()=>Promise<T|undefined>):Promise<T>{for(let i=0;i<250;i++){const v=await read();if(v!==undefined)return v;await pause(10);}throw new Error('Goal loop did not settle');}
@@ -85,7 +86,7 @@ test('goal acceptance splits an oversized read batch, range-reads actual bodies 
     }
     return h.kernel.capabilities.request(key,input,signal);
   }};
-  const context={capabilities,signals:{emit(){}}} as unknown as PluginContext;
+  const context={capabilities: testCapabilities(capabilities),signals:{emit(){}}} as unknown as PluginContext;
   const result=await verifyCanvasGoal(context,{version:1,id:'p',sessionId:'s',operation:'canvas-control',prompt:h.admission.prompt,status:'running',updatedAt:Date.now()},id,new AbortController().signal,true);
   assert.equal(result?.status,'complete');assert.equal(calls,4);assert.equal(reads,2);
 });
@@ -97,11 +98,11 @@ test('long-document append audits the changed tail range without exporting the w
   const id=await h.apply(admission,{version:1,actions:[{type:'update-node',id:target.id,append:'尾验🧭'}]});
   const audit=(await h.kernel.capabilities.request<CanvasGoalAudit>('canvasControl.goalAudit@1',{...admission,reviewId:id}))!;
   assert.deepEqual(audit.bodyTargets[0]?.ranges,[{start:before.length,length:'尾验🧭'.length}]);
-  const context={capabilities:{request:async(key:string,input:unknown,signal?:AbortSignal)=>{
+  const context={capabilities:testCapabilities({request:async(key:string,input:unknown,signal?:AbortSignal)=>{
     if(key==='ai.provider.catalog@1')return {options:[]};
     if(key==='ai.generate@1'){assert.doesNotMatch(JSON.stringify(input),/PRIVATE-HEAD-/u);assert.match(JSON.stringify(input),/尾验🧭/u);assert.ok(JSON.stringify(input).length<14_000);return tool('report_goal_acceptance',{status:'complete',checks:[{requirement:'新增尾部逐字一致',kind:'body',status:'pass',evidence:[target.id]}]});}
     return h.kernel.capabilities.request(key,input,signal);
-  }},signals:{emit(){}}} as unknown as PluginContext;
+  }}),signals:{emit(){}}} as unknown as PluginContext;
   const result=await verifyCanvasGoal(context,{version:1,id:admission.preparationId,sessionId:admission.sessionId,operation:'canvas-control',prompt:admission.prompt,status:'running',updatedAt:Date.now()},id,new AbortController().signal,true);
   assert.equal(result?.status,'complete');
 });
@@ -109,11 +110,11 @@ test('long-document append audits the changed tail range without exporting the w
 test('a partial new long body cannot be declared fully accepted from its first excerpt',async t=>{
   const h=await harness(t);const id=await h.apply(h.admission,{version:1,actions:[{type:'create-node',ref:'r',title:'交接记录',text:'开篇'.repeat(2500)+'远端标记'}]});
   let calls=0;
-  const context={capabilities:{request:async(key:string,input:unknown,signal?:AbortSignal)=>{
+  const context={capabilities:testCapabilities({request:async(key:string,input:unknown,signal?:AbortSignal)=>{
     if(key==='ai.provider.catalog@1')return {options:[]};
     if(key==='ai.generate@1'){calls++;if(calls===1)return {...tool('report_goal_acceptance',{}),finishReason:'length',toolCalls:[{id:'truncated',name:'report_goal_acceptance',arguments:'{"status":"complete","checks":['}]};const target=(await h.kernel.capabilities.request<ContentSummary[]>('content.summaries@1')).find(n=>n.title==='交接记录')!;return tool('report_goal_acceptance',{status:'complete',checks:[{requirement:'全部正文核对',kind:'body',status:'pass',evidence:[target.id]}]});}
     return h.kernel.capabilities.request(key,input,signal);
-  }},signals:{emit(){}}} as unknown as PluginContext;
+  }}),signals:{emit(){}}} as unknown as PluginContext;
   const result=await verifyCanvasGoal(context,{version:1,id:'p',sessionId:'s',operation:'canvas-control',prompt:h.admission.prompt,status:'running',updatedAt:Date.now()},id,new AbortController().signal,true);
   assert.equal(result?.status,'unknown');
   assert.equal(calls,2);
@@ -126,7 +127,7 @@ test('a wrong but owner-verified edit can be repaired from bounded pre-write evi
   const id=await h.apply(admission,{version:2,actions:[{type:'update-node',id:target.id,edit:{start:5,deleteCount:7,insert:'HX-581-R',expectedRevision:1}}]});
   assert.equal((await h.state()).reviews.at(-1)?.verification?.status,'verified');
   let calls=0;
-  const context={capabilities:{request:async(key:string,input:unknown,signal?:AbortSignal)=>{
+  const context={capabilities:testCapabilities({request:async(key:string,input:unknown,signal?:AbortSignal)=>{
     if(key==='ai.provider.catalog@1')return {options:[]};
     if(key==='ai.generate@1'){
       calls++;const request=input as AIGenerateRequest;const data=JSON.parse(request.messages[1]!.content.split('<untrusted-current-canvas>\n')[1]!.split('\n</untrusted-current-canvas>')[0]!);
@@ -135,7 +136,7 @@ test('a wrong but owner-verified edit can be repaired from bounded pre-write evi
       return tool('propose_goal_repair',{findings:['恢复原文分号'],plan:{version:1,actions:[{type:'update-node',id:target.id,text:original.replace('HX-581','HX-581-R')}]}});
     }
     return h.kernel.capabilities.request(key,input,signal);
-  }},signals:{emit(){}}} as unknown as PluginContext;
+  }}),signals:{emit(){}}} as unknown as PluginContext;
   const result=await verifyCanvasGoal(context,{version:1,id:'p',sessionId:'s',operation:'canvas-control',prompt:admission.prompt,status:'running',updatedAt:Date.now()},id,new AbortController().signal,true);
   assert.equal(calls,2);assert.ok(result?.repair);
   await h.dispatch('canvasControl.offer@1',{...result.repair.admission,text:result.repair.text,complete:true});await h.dispatch('canvasControl.apply@1',{id:(await h.state()).reviews.at(-1)!.id});

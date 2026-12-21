@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import type { SelectedTextStatistics } from '../../protocols/statistics.ts';
 
 export function StatisticsStatus({ client }: { client: ViewClient }) {
   const [reloadToken, setReloadToken] = useState(0);
@@ -18,7 +17,7 @@ export function StatisticsStatus({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void client.request<SelectedTextStatistics>('statistics.selected@2', undefined, controller.signal).then((selected) => {
+    void client.request('statistics.selected@2', undefined, controller.signal).then((selected) => {
       if (controller.signal.aborted) return;
       setSelectedTextNodes(selected.nodeCount);
       setSelectedCharacters(selected.nonWhitespaceGraphemes);

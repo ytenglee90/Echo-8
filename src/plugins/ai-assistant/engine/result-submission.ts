@@ -1,9 +1,9 @@
-import {isRecord} from '../../../core/contracts.ts';
-import type {AIToolDefinition} from '../../../protocols/ai.ts';
-import type {CollaborationCard} from '../../../protocols/ai-collaboration.ts';
-import {isLoopVerdict} from '../../../protocols/ai-collaboration-loop.ts';
-import {parseCollaborationJSON} from '../collaboration-format.ts';
-import {invalidAssistantArgument} from '../../../protocols/assistant-fault.ts';
+import { isRecord } from '../../../core/contracts.ts';
+import { isLoopVerdict } from '../../../protocols/ai-collaboration-loop.ts';
+import type { CollaborationCard } from '../../../protocols/ai-collaboration.ts';
+import type { AIToolDefinition } from '../../../protocols/ai.ts';
+import { invalidAssistantArgument } from '../../../protocols/assistant-fault.ts';
+import { parseCollaborationJSON } from '../collaboration-format.ts';
 
 export const CARD_RESULT_TOOL='submit_assistant_result';
 /** Transport only. Skill checks and the durable output owner still run after submission. */

@@ -1,7 +1,7 @@
-import {isRecord} from '../core/contracts.ts';
-import {isSkillAcceptanceContract,type SkillAcceptanceContract} from './skill-acceptance.ts';
-import {measureText,TEXT_METRICS,type TextMetric} from './text-measurements.ts';
-import {invalidAssistantArgument} from './assistant-fault.ts';
+import { isRecord } from '../core/contracts.ts';
+import { invalidAssistantArgument } from './assistant-fault.ts';
+import { isSkillAcceptanceContract,type SkillAcceptanceContract } from './skill-acceptance.ts';
+import { measureText,TEXT_METRICS,type TextMetric } from './text-measurements.ts';
 
 /** Bounded, deliberately small structural schema. No executable predicates or references. */
 export interface OutputSchema {

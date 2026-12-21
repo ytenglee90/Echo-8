@@ -1,4 +1,4 @@
-import type { InteractionMode, InteractionSnapshot } from '../protocols/interactions.ts';
+import type { InteractionMode,InteractionSnapshot } from '../protocols/interactions.ts';
 
 const transitions: Record<InteractionMode, InteractionMode[]> = {
   idle: [

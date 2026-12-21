@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { PluginDefinition,RegisteredAction,RegisteredShortcut } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import type { PluginDefinition, RegisteredAction, RegisteredShortcut } from '../src/core/contracts.ts';
 import { defineManifest } from '../src/plugins/manifest.ts';
 import { createRetrievalSettingsPlugin } from '../src/plugins/retrieval-settings/model.ts';
 import { buildOperationRows } from '../src/plugins/shortcut-center/operation-rows.ts';
@@ -60,10 +60,10 @@ test('an action requiring arguments fails before queue acknowledgement; an unava
   await assert.rejects(kernel.router.dispatch('system.action.execute', target, 'core.test'), /requires parameters/u);
   await assert.rejects(kernel.router.dispatch('system.action.execute', { ...target, arguments: {} }, 'core.test'), /Invalid command payload/u);
   assert.equal(calls, 0);
-  await kernel.router.dispatch('system.action.invoke@1', { ...target, arguments: { amount: 2 } }, 'core.test');
+  await kernel.router.dispatch('system.action.invoke@2', { ...target, arguments: { amount: 2 } }, 'core.test');
   assert.equal(calls, 1);
   await kernel.plugins.stop('argument-action');
-  await assert.rejects(kernel.router.dispatch('system.action.invoke@1', { ...target, arguments: { amount: 2 } }, 'core.test'));
+  await assert.rejects(kernel.router.dispatch('system.action.invoke@2', { ...target, arguments: { amount: 2 } }, 'core.test'));
   assert.equal(calls, 1);
 });
 

@@ -1,8 +1,8 @@
 import {
-  contrastRatioForChannels,
-  parseColor,
-  toHex,
-  type RGB,
+contrastRatioForChannels,
+parseColor,
+toHex,
+type RGB,
 } from './color-math.ts';
 
 export interface CanvasContrastColors {

@@ -1,10 +1,9 @@
-import {isRecord,type PatchOperation,type PluginContext} from '../../../core/contracts.ts';
-import {AI_COLLABORATION_NAMESPACE as NS,type CollaborationRun,type CollaborationSource} from '../../../protocols/ai-collaboration.ts';
-import {isAssistantContextReport} from '../../../protocols/assistant-context.ts';
-import {isWorkflowSourceArchive,isWorkflowSourceArchiveInput,SOURCE_VERSION_CHUNK,type WorkflowSourceArchive,type WorkflowSourceArchiveInput} from '../../../protocols/workflow-source-versions.ts';
-import type {DocumentRevisionSnapshot} from '../../../protocols/files.ts';
-import {scopeAssistantContext,assertAssistantSourceReads,assertAssistantAccessCurrent} from '../assistant-access.ts';
-import {assertCollaborationSources,readCollaborationSource} from '../collaboration-sources.ts';
+import { isRecord,type PatchOperation,type PluginContext } from '../../../core/contracts.ts';
+import { AI_COLLABORATION_NAMESPACE as NS,type CollaborationRun,type CollaborationSource } from '../../../protocols/ai-collaboration.ts';
+import { isAssistantContextReport } from '../../../protocols/assistant-context.ts';
+import { isWorkflowSourceArchive,isWorkflowSourceArchiveInput,SOURCE_VERSION_CHUNK,type WorkflowSourceArchive,type WorkflowSourceArchiveInput } from '../../../protocols/workflow-source-versions.ts';
+import { assertAssistantAccessCurrent,assertAssistantSourceReads,scopeAssistantContext } from '../assistant-access.ts';
+import { assertCollaborationSources,readCollaborationSource } from '../collaboration-sources.ts';
 
 export const sourceArchiveKey=(runId:string,attempt:string)=>`source-version:${runId}:${attempt}`;
 const chunkKey=(runId:string,digest:string)=>`source-version-chunk:${runId}:${digest}`;
@@ -28,7 +27,7 @@ export function registerSourceVersions(context:PluginContext,options:{current():
   prepare:{version:1,run:async(value):Promise<PreparedArchive>=>{
    const controller=new AbortController(),signal=controller.signal,cancelTimeout=context.resources.timeout(()=>controller.abort(Error('资料版本准备超时')),30000);preparing.add(controller);
    try{
-   const input=value as WorkflowSourceArchiveInput,{run,task,card,report}=state(input),identity=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+   const input=value as WorkflowSourceArchiveInput,{run,task,card,report}=state(input),identity=await context.queries.ask('system.document.revision');
    const scope=scopeAssistantContext(context,{sessionId:card.sessionId,memorySourceIds:card.memorySourceIds,explicitSourceIds:task.inputs.filter(s=>s.kind==='text').map(s=>s.id)});
    const items=report.items.filter(i=>['flow','reference','memory'].includes(i.category)&&['included','excerpt'].includes(i.status));
    if(items.length!==input.evidence.length||input.evidence.some(e=>!items.some(i=>i.id===e.id&&i.revision===e.revision&&i.includedCharacters===e.text.length)))throw Error('历史资料与实际采用范围不一致');
@@ -49,7 +48,7 @@ export function registerSourceVersions(context:PluginContext,options:{current():
    }finally{cancelTimeout();preparing.delete(controller);}
   }},
   handle:async(input,_envelope,prepared)=>{
-   const ready=prepared as PreparedArchive,{run,report}=state(input),identity=await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+   const ready=prepared as PreparedArchive,{run,report}=state(input),identity=await context.queries.ask('system.document.revision');
    if(identity.identity?.version!==1||identity.identity.epoch!==ready.epoch||JSON.stringify(report)!==ready.report)throw Error('准备资料版本期间书籍或装配已变化');
    assertAssistantAccessCurrent(ready.scope);await assertAssistantSourceReads(ready.scope,ready.sources.map(s=>s.id));await assertCollaborationSources(ready.scope,ready.sources);
    const key=sourceArchiveKey(run.id,input.attempt),existing=context.store.readValue<unknown>(NS,key);

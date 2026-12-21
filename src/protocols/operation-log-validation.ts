@@ -1,11 +1,11 @@
 import {
-  OPERATION_PHASES,
-  type CommandOperationLogV1,
-  type OperationDetail,
-  type OperationPhase,
-  type OperationStagePolicyV1,
-  type OperationStageUpdateV2,
-  type OperationStatus,
+OPERATION_PHASES,
+type CommandOperationLogV1,
+type OperationDetail,
+type OperationPhase,
+type OperationStagePolicyV1,
+type OperationStageUpdateV2,
+type OperationStatus,
 } from './operation-log.ts';
 
 const STAGE_STATES = new Set(['waiting', 'running', 'pending', 'completed', 'applied', 'failed', 'timed-out', 'cancelled', 'dismissed', 'expired']);

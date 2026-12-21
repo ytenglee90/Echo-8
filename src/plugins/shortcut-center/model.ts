@@ -1,13 +1,7 @@
-import {
-  isRecord,
-  type PluginDefinition,
-  type RegisteredShortcut,
-  type ShortcutOverride,
-} from '../../core/contracts.ts';
+import { isRecord,type PluginDefinition,type ShortcutOverride } from '../../core/contracts.ts';
+import type { ShortcutCenterState } from '../../protocols/shortcut-center-requests.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { defineManifest } from '../manifest.ts';
-import type { ShortcutCenterState } from './types.ts';
-import type {} from '../../protocols/shortcut-sync.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
 import { normalizeShortcutPreferences } from './shortcut-preferences.ts';
 
 export const SHORTCUT_CENTER_NAMESPACE = 'shortcutCenter';
@@ -33,7 +27,7 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
       dispatches: ['shortcuts.restorePreferences', 'system.preferences.set'],
       events: ['shortcuts.changed'],
       queries: ['shortcuts.state'],
-      asks: ['shortcuts.state', 'system.shortcuts', 'system.actions', 'system.preferences.get', 'system.plugins'],
+      asks: ['shortcuts.state', 'system.shortcuts', 'system.actions', 'system.preferences.read@1', 'system.plugins'],
       ui: ['shortcut-center.panel'],
       actions: ['shortcut-center.open-action'],
       shortcuts: ['shortcut-center.open-shortcut'],
@@ -107,7 +101,7 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
         type: 'shortcuts.setOverride',
         validate: isEnabledShortcutOverride,
         handle: async (payload) => {
-          const available = await context.queries.ask<RegisteredShortcut[]>('system.shortcuts');
+          const available = await context.queries.ask('system.shortcuts');
           if (!available.some((item) => item.owner === payload.targetOwner && item.id === payload.targetId)) {
             throw new Error('目标快捷键当前不可用');
           }
@@ -123,7 +117,7 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
         type: 'shortcuts.clearOverride',
         validate: isShortcutTarget,
         handle: async (payload) => {
-          const available = await context.queries.ask<RegisteredShortcut[]>('system.shortcuts');
+          const available = await context.queries.ask('system.shortcuts');
           if (!available.some((item) => item.owner === payload.targetOwner && item.id === payload.targetId)) {
             throw new Error('目标快捷键当前不可用');
           }
@@ -203,9 +197,9 @@ export function createShortcutCenterPlugin(panel?: unknown): PluginDefinition {
       });
 
       try {
-        const stored = await context.queries.ask<unknown>('system.preferences.get', {
+        const stored = await context.queries.ask('system.preferences.read@1', {
           key: SHORTCUT_PREFERENCE_KEY,
-        });
+        }).then(receipt => receipt.value);
         if (stored !== undefined) {
           await context.commands.dispatch('shortcuts.restorePreferences', {
             overrides: normalizeStoredOverrides(stored),

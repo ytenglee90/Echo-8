@@ -1,42 +1,13 @@
-import { createId, isRecord, type PluginContext, type PluginDefinition } from '../../core/contracts.ts';
-import {
-  isAppearanceEntityUpdateRequest,
-  type AppearanceColorContribution,
-  type AppearanceColorReadRequest,
-  type AppearanceReadContribution,
-  type AppearanceReadRequest,
-  type AppearanceUpdatePlan,
-  type AppearanceUpdateRequest,
-} from '../../protocols/appearance.ts';
-import {
-  type AnnotationCreateRequest,
-  type AnnotationMarkerAnchorsPreview,
-  type AnnotationOpenRequest,
-  type AnnotationOpenState,
-  type AnnotationRecord,
-  type AnnotationTarget,
-  type AnnotationUpdateRequest,
-  type ContentAnnotationCloneRequest,
-  type ContentAnchorMoveRequest,
-  type ContentAnchorTransformPlan,
-  type ContentAnchorTransformRequest,
-  MAX_ANNOTATION_BODY_LENGTH,
-  MAX_ANNOTATION_CLIPBOARD_BODY,
-  MAX_ANNOTATION_CLIPBOARD_ITEMS,
-} from '../../protocols/annotations.ts';
-import type {
-  EntityDeletePlan,
-  SelectionCatalogContribution,
-  SelectionSnapshot,
-} from '../../protocols/selection.ts';
-import type { EditorSelectionSnapshot, EditorContextSnapshot } from '../../protocols/editor.ts';
-import type { CameraState, CanvasViewportSize } from '../../protocols/canvas.ts';
+import { createId,isRecord,type PluginContext,type PluginDefinition } from '../../core/contracts.ts';
+import { MAX_ANNOTATION_BODY_LENGTH,MAX_ANNOTATION_CLIPBOARD_BODY,MAX_ANNOTATION_CLIPBOARD_ITEMS,type AnnotationCreateRequest,type AnnotationMarkerAnchorsPreview,type AnnotationOpenRequest,type AnnotationOpenState,type AnnotationRecord,type AnnotationTarget,type AnnotationUpdateRequest,type ContentAnchorMoveRequest,type ContentAnchorTransformPlan,type ContentAnchorTransformRequest,type ContentAnnotationCloneRequest } from '../../protocols/annotations.ts';
+import { isAppearanceEntityUpdateRequest,type AppearanceColorContribution,type AppearanceColorReadRequest,type AppearanceReadContribution,type AppearanceReadRequest,type AppearanceUpdatePlan,type AppearanceUpdateRequest } from '../../protocols/appearance.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import type { GroupRecord } from '../../protocols/groups.ts';
-import { normalizeFloatingRect, type FloatingPanelRect } from '../../protocols/floating.ts';
+import type { EditorContextSnapshot,EditorSelectionSnapshot } from '../../protocols/editor.ts';
+import { normalizeFloatingRect,type FloatingPanelRect } from '../../protocols/floating.ts';
+import type { EntityDeletePlan,SelectionCatalogContribution } from '../../protocols/selection.ts';
 import { moveTextAnchor } from '../../services/text-anchor-movement.ts';
-import { defineManifest } from '../manifest.ts';
 import { defineOperations } from '../../ui/operation-contributions.ts';
+import { defineManifest } from '../manifest.ts';
 
 const additionalOperations = defineOperations([
   { id: 'annotations.focus-shortcut', command: 'annotation.focus', label: '聚焦当前注释', category: '文本编辑' },
@@ -131,12 +102,6 @@ export function createAnnotationsPlugin(
       ],
     }),
 
-    migrations: [{
-      from: 1,
-      to: 2,
-      migrate: (data) => data,
-    }],
-
     start(context) {
       markerAnchorSources = new Map();
       markerAnchorSequence = 0;
@@ -187,10 +152,10 @@ export function createAnnotationsPlugin(
       context.commands.register<undefined, { id: string }>({
         type: 'annotation.createAtContext',
         handle: async () => {
-          const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+          const selection = await context.capabilities.request('selection.read@1');
           let editorSelection: EditorSelectionSnapshot | undefined;
           try {
-            editorSelection = await context.capabilities.request<EditorSelectionSnapshot | undefined>('editor.selection@1');
+            editorSelection = await context.capabilities.request('editor.selection@1');
           } catch {
             // The editor is optional; canvas selection remains available.
           }
@@ -216,7 +181,7 @@ export function createAnnotationsPlugin(
           if (!record) throw new Error('注释已经不存在');
           let editorContext: EditorContextSnapshot | undefined;
           try {
-            editorContext = await context.capabilities.request<EditorContextSnapshot>('editor.context@1');
+            editorContext = await context.capabilities.request('editor.context@1');
           } catch {
             // The editor is optional; ordinary canvas annotations stay floating.
           }
@@ -680,16 +645,16 @@ async function resolveCanvasTargetAnchor(
 ): Promise<{ x: number; y: number } | undefined> {
   try {
     const [camera, viewport, nodes] = await Promise.all([
-      context.capabilities.request<CameraState>('canvas.camera@1'),
-      context.capabilities.request<CanvasViewportSize>('canvas.viewport@1'),
-      context.capabilities.request<ContentSummary[]>('content.summaries@1'),
+      context.capabilities.request('canvas.camera@1'),
+      context.capabilities.request('canvas.viewport@1'),
+      context.capabilities.request('content.summaries@1', undefined),
     ]);
     let worldPoint: { x: number; y: number } | undefined;
     if (kind === 'text-node') {
       const node = nodes.find((candidate) => candidate.id === targetId);
       if (node) worldPoint = { x: node.x + 16, y: node.y + 21 };
     } else {
-      const groups = await context.capabilities.request<GroupRecord[]>('groups.list@1');
+      const groups = await context.capabilities.request('groups.list@1');
       const group = groups.find((candidate) => candidate.id === targetId);
       const members = group?.memberIds
         .map((id) => nodes.find((candidate) => candidate.id === id))

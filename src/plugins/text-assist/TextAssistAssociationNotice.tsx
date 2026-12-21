@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback,useEffect,useRef,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import {
-  TEXT_ASSIST_RULE_FILE_REQUESTED_SIGNAL,
-  TEXT_ASSIST_RULE_FILE_CANCELLED_SIGNAL,
-  type TextAssistResourceStatus,
+TEXT_ASSIST_RULE_FILE_CANCELLED_SIGNAL,
+TEXT_ASSIST_RULE_FILE_REQUESTED_SIGNAL,
+type TextAssistResourceStatus,
 } from '../../protocols/text-assist.ts';
-import { Icon, IconButton } from '../../ui/Icon.tsx';
+import { Icon,IconButton } from '../../ui/Icon.tsx';
 import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
 
 const MAX_RULE_FILE_BYTES = 16 * 1024 * 1024;
@@ -30,7 +30,7 @@ export function TextAssistAssociationNotice({ client }: { client: ViewClient }) 
   }, [client]);
 
   const refresh = useCallback(() => {
-    void client.request<TextAssistResourceStatus>('text.assist.resources@3')
+    void client.request('text.assist.resources@3')
       .then(setStatus)
       .catch(() => setStatus(undefined));
   }, [client]);

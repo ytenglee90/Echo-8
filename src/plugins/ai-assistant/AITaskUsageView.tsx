@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import { AI_USAGE_CHANGED, type AITaskUsageSnapshot } from '../../protocols/ai-usage.ts';
+import { AI_USAGE_CHANGED,type AITaskUsageSnapshot } from '../../protocols/ai-usage.ts';
 
 const categories = { baseRules: '基础规则', operationProtocol: '操作协议', history: '历史对话', references: '引用正文', objectDirectory: '对象目录', tools: '工具定义与往返', userRequest: '用户要求', taskState: '任务状态' };
 const purposes = { answer: '回答', plan: '操作计划', 'tool-roundtrip': '工具往返', 'format-correction': '格式纠正', continuation: '自动续写', 'memory-extraction': '记忆提炼', 'context-compaction': '会话压缩', 'goal-verification': '结果核验', 'compatibility-retry': '兼容重试', retry: '重试', repeat: '重新回答' };
@@ -13,7 +13,7 @@ export function AITaskUsageView({ client, sessionId }: { client: ViewClient; ses
     let current = true, sequence = 0;
     const refresh = () => {
       const request = ++sequence;
-      void client.ask<AITaskUsageSnapshot | undefined>('ai.task.usage@1', { sessionId, ...(selected ? { taskId: selected } : {}) })
+      void client.ask('ai.task.usage@1', { sessionId, ...(selected ? { taskId: selected } : {}) })
         .then(value => { if (current && request === sequence) setSnapshot(value); }).catch(() => undefined);
     };
     refresh();

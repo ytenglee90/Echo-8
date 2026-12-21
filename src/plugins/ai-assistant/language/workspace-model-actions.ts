@@ -1,5 +1,5 @@
-import type { WorkspaceActionDescriptor } from '../../../protocols/workspace-actions.ts';
 import { isRecord } from '../../../core/contracts.ts';
+import type { WorkspaceActionDescriptor } from '../../../protocols/workspace-actions.ts';
 
 /** File authorizations and remote account mutations retain their dedicated user flows. */
 export function isWorkspaceModelAction(action: WorkspaceActionDescriptor): boolean {
@@ -19,7 +19,7 @@ export function isWorkspaceInterfaceRequest(prompt: string): boolean {
 export function isWorkspaceInterfaceAction(action: WorkspaceActionDescriptor): boolean {
   return action.effect === 'workspace' &&
     (/^settings\.|^diagnostics\.(?:open|close|log)$|^file\.panel(?:\.close)?$|^(?:commands|canvasControl)\.(?:open|close)$|^connection\.properties\.close$|^group\.management\.|^minimap\.|^search\.(?:open|close)$|^palette\.(?:open|close)$|^viewport\.tool$|^layout\.(?:guides|snap)\.toggle$|^(?:correction|completion)\.toggle$|^editor\.(?:closeActive|closeAll|next|previous|immersive\.(?:current|toggle|exit))$|^assistant\.(?:view|open|close|closeCurrent|context|web|autoMemory|provider)$/u.test(action.id) ||
-      action.id === 'registered:ai-assistant:ai.open-provider-settings-action');
+      action.id === 'registered:ai-provider:ai-provider.open-action');
 }
 
 export function workspaceActionNeedsObjects(action: WorkspaceActionDescriptor): boolean {

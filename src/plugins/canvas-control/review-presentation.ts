@@ -1,6 +1,6 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type { CanvasControlReviewV2 } from '../../protocols/canvas-control.ts';
-import { readControlReviewStatus, type StoredControlReview } from './task-state.ts';
+import { readControlReviewStatus,type StoredControlReview } from './task-state.ts';
 
 /** Bounded metadata projection for the existing review surface; never reads original bodies. */
 export async function controlReviewPresentation(context: PluginContext, draft: StoredControlReview, applying: boolean): Promise<CanvasControlReviewV2> {

@@ -68,7 +68,16 @@ export function registerAssistantControlScenarios(entry: string) {
     await picker.press('Escape');
     await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await palette.getByRole('button', { name: '助手卡底色颜色', exact: true }).click();
-    await setColor(); await picker.getByRole('spinbutton', { name: 'B 通道数值' }).press('Enter');
+    // Input and confirmation can arrive before React has rendered the preview.
+    await picker.evaluate(element => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      for (const [channel, value] of [['R', '18'], ['G', '52'], ['B', '86']]) {
+        const input = element.querySelector<HTMLInputElement>(`input[aria-label="${channel} 通道数值"]`)!;
+        setValue.call(input, value!);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
     await expect(picker).toBeHidden();
     await expect(card).toHaveCSS('background-color', 'rgb(18, 52, 86)');
     await palette.getByRole('button', { name: '关闭全局颜色设置', exact: true }).click();

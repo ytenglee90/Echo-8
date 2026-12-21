@@ -1,7 +1,7 @@
 import type {
-  CloudInstallationSummary,
-  CloudProjectSummary,
-  CloudSyncState,
+CloudInstallationSummary,
+CloudProjectSummary,
+CloudSyncState,
 } from '../cloud/contracts.ts';
 
 declare module './commands.ts' {
@@ -52,4 +52,4 @@ declare module './commands.ts' {
   }
 }
 
-export {};
+export { };

@@ -1,9 +1,9 @@
-import {isSkillOutputContract,type SkillOutputContract} from './skill-output-contract.ts';
-import {assertSkillContractsCompatible} from './skill-contract-intersection.ts';
-import {isAssistantContextPolicy,type AssistantContextPolicy} from './assistant-context.ts';
-import {isRecord} from '../core/contracts.ts';
-import type {CollaborationSource} from './ai-collaboration.ts';
-import {isSkillAcceptanceContract,type SkillAcceptanceContract} from './skill-acceptance.ts';
+import { isRecord } from '../core/contracts.ts';
+import type { CollaborationSource } from './ai-collaboration.ts';
+import { isAssistantContextPolicy,type AssistantContextPolicy } from './assistant-context.ts';
+import { isSkillAcceptanceContract,type SkillAcceptanceContract } from './skill-acceptance.ts';
+import { assertSkillContractsCompatible } from './skill-contract-intersection.ts';
+import { isSkillOutputContract,type SkillOutputContract } from './skill-output-contract.ts';
 
 /** Immutable execution projection. Editable relationships remain owned by the canvas. */
 export interface AssistantEnginePlan {

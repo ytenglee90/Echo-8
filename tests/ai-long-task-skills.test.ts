@@ -1,28 +1,29 @@
+import { updateCurrentSkill } from './helpers/current-skill-writes.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
-import { AIAgentContext, switchAgentToJSON } from '../src/plugins/ai-assistant/agent-context.ts';
-import { parseStandardSkill, validateSkillFiles } from '../src/plugins/ai-assistant/skill-package-format.ts';
-import { prepareAgentSkills, executeLoadSkill, executeReadSkillResource } from '../src/plugins/ai-assistant/agent-skills.ts';
-import { readAISkillCatalog } from '../src/plugins/ai-assistant/skills-runtime.ts';
-import { runCanvasAgentLoop, CANVAS_AGENT_TOOLS } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
-import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../src/protocols/ai.ts';
-import type { AISkillDescriptor } from '../src/protocols/ai-skills.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
-import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
-import type { ProjectSource } from '../src/protocols/files.ts';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { AIAgentContext,switchAgentToJSON } from '../src/plugins/ai-assistant/agent-context.ts';
 import { agentToolFailure } from '../src/plugins/ai-assistant/agent-failures.ts';
+import { executeLoadSkill,executeReadSkillResource,prepareAgentSkills } from '../src/plugins/ai-assistant/agent-skills.ts';
+import { CANVAS_AGENT_TOOLS,runCanvasAgentLoop } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { parseStandardSkill,validateSkillFiles } from '../src/plugins/ai-assistant/skill-package-format.ts';
 import { parsePersonalSkillPackages } from '../src/plugins/ai-assistant/skill-package-persistence.ts';
+import { readAISkillCatalog } from '../src/plugins/ai-assistant/skills-runtime.ts';
+import { classifyAITurn,turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { AISkillDescriptor } from '../src/protocols/ai-skills.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../src/protocols/ai.ts';
+import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
 
 const result=(text=''):AIGenerateResult=>({text,provider:'fixture',model:'fixture'});
 const call=(name:string,args:unknown,id=name)=>({id,name,arguments:JSON.stringify(args)});
@@ -52,7 +53,7 @@ async function harness(t:{after(fn:()=>Promise<void>):void}) {
   const kernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),createGroupsPlugin(),createConnectionsPlugin(),createCanvasControlPlugin(),createAIAssistantPlugin()],{persistenceLaunchPolicy:'memory-only'});
   await kernel.start();t.after(async()=>{for(const p of kernel.plugins.list().reverse())if(p.status==='active')await kernel.plugins.stop(p.id);});
   const dispatch=<T=unknown>(type:string,payload?:unknown)=>kernel.router.dispatch<T>(type,payload,'core.test');
-  const context={capabilities:kernel.capabilities,signals:{emit(){}},diagnostics:{warn(){}},commands:{dispatch},queries:{ask:(type:string,payload:unknown)=>kernel.router.ask(type,payload,'core.test')}} as unknown as PluginContext;
+  const context={capabilities:testCapabilities(kernel.capabilities),signals:{emit(){}},diagnostics:{warn(){}},commands:{dispatch},queries:{ask:(type:string,payload:unknown)=>kernel.router.ask(type,payload,'core.test')}} as unknown as PluginContext;
   return {kernel,context,dispatch};
 }
 
@@ -136,7 +137,7 @@ test('compacted historical evidence cannot bypass a current canvas revision or s
 
 test('standard packages disclose metadata, instructions and revision-bound resources separately through owner capabilities',async t=>{
   const h=await harness(t);const before=h.kernel.store.snapshot().document;const undo=h.kernel.history.getState().undoCount;
-  const installed=await h.dispatch<AISkillDescriptor>('ai.skills.import@2',{version:2,markdown,files:[{path:'references/check.md',text:'规则 CZ-871：逐字核对😀。'},{path:'scripts/example.py',text:'raise RuntimeError("仅供阅读，不执行")'}]});
+  const installed=await h.dispatch<AISkillDescriptor>('ai.skills.import@3',{version:3,markdown,files:[{path:'references/check.md',text:'规则 CZ-871：逐字核对😀。'},{path:'scripts/example.py',text:'raise RuntimeError("仅供阅读，不执行")'}]});
   assert.equal(installed.installed,true);assert.doesNotMatch(JSON.stringify(await readAISkillCatalog(h.context)),/CZ-871|raise RuntimeError/u);
   const p=prepared();const initial=await prepareAgentSkills(h.context,p,request,true,new AbortController().signal);
   assert.doesNotMatch(JSON.stringify(initial),/CZ-871/u);
@@ -145,59 +146,58 @@ test('standard packages disclose metadata, instructions and revision-bound resou
   assert.match(loaded.content,/references\/check.md/u);assert.doesNotMatch(loaded.content,/CZ-871/u);
   const read=await executeReadSkillResource(h.context,p,call('read_skill_resource',{id:installed.id,path:'references/check.md',start:3,length:12}),new AbortController().signal);
   assert.equal(JSON.parse(read.content).text,'规则 CZ-871：逐字核对😀。'.slice(3,15));
-  const changed=await h.dispatch<AISkillDescriptor>('ai.skills.import@2',{version:2,markdown,expectedRevision:installed.revision,files:[{path:'references/check.md',text:'新版规则。'}]});
+  const changed=await h.dispatch<AISkillDescriptor>('ai.skills.import@3',{version:3,markdown,expectedRevision:installed.revision,files:[{path:'references/check.md',text:'新版规则。'}]});
   assert.equal(changed.revision,installed.revision+1);
   await assert.rejects(()=>executeReadSkillResource(h.context,p,call('read_skill_resource',{id:installed.id,path:'references/check.md'}),new AbortController().signal),/修订已变化/u);
-  await assert.rejects(()=>h.dispatch('ai.skills.import@2',{version:2,markdown,expectedRevision:installed.revision,files:[]}),/修订/u);
+  await assert.rejects(()=>h.dispatch('ai.skills.import@3',{version:3,markdown,expectedRevision:installed.revision,files:[]}),/修订/u);
   await h.kernel.plugins.stop('ai-assistant');await h.kernel.plugins.start('ai-assistant');
   assert.ok((await readAISkillCatalog(h.context)).some(s=>s.id===installed.id&&s.revision===changed.revision));
-  await h.dispatch('ai.skills.remove@1',{version:1,id:changed.id,expectedRevision:changed.revision});
+  await h.dispatch('ai.skills.remove@2',{version:1,id:changed.id,expectedRevision:changed.revision});
   assert.ok(!(await readAISkillCatalog(h.context)).some(s=>s.id===changed.id));
   assert.deepEqual(h.kernel.store.snapshot().document,before);assert.equal(h.kernel.history.getState().undoCount,undo);
 });
 
 test('a skill changed during the same task can be explicitly reloaded without expanding the admitted directory',async t=>{
-  const h=await harness(t);const installed=await h.dispatch<AISkillDescriptor>('ai.skills.import@2',{version:2,markdown,files:[{path:'references/check.md',text:'OLD-731'}]});
+  const h=await harness(t);const installed=await h.dispatch<AISkillDescriptor>('ai.skills.import@3',{version:3,markdown,files:[{path:'references/check.md',text:'OLD-731'}]});
   const p=prepared();await prepareAgentSkills(h.context,p,request,true,new AbortController().signal);
   await executeLoadSkill(h.context,p,call('load_skill',{id:installed.id}),new AbortController().signal);
-  await h.dispatch('ai.skills.import@2',{version:2,markdown,expectedRevision:installed.revision,files:[{path:'references/check.md',text:'NEW-582'}]});
+  await h.dispatch('ai.skills.import@3',{version:3,markdown,expectedRevision:installed.revision,files:[{path:'references/check.md',text:'NEW-582'}]});
   let stale:unknown;try{await executeReadSkillResource(h.context,p,call('read_skill_resource',{id:installed.id,path:'references/check.md'}),new AbortController().signal);}catch(error){stale=error;}
   assert.equal(agentToolFailure(stale,'read_skill_resource').failure.recovery,'reobserve');
   const reloaded=await executeLoadSkill(h.context,p,call('load_skill',{id:installed.id}),new AbortController().signal);assert.equal(JSON.parse(reloaded.content).revision,2);
   const read=await executeReadSkillResource(h.context,p,call('read_skill_resource',{id:installed.id,path:'references/check.md'}),new AbortController().signal);assert.equal(JSON.parse(read.content).text,'NEW-582');
-  await h.dispatch('ai.skills.import@2',{version:2,markdown:markdown.replace('source-audit','new-after-admission'),files:[]});
+  await h.dispatch('ai.skills.import@3',{version:3,markdown:markdown.replace('source-audit','new-after-admission'),files:[]});
   await assert.rejects(()=>executeLoadSkill(h.context,p,call('load_skill',{id:'new-after-admission'}),new AbortController().signal),/准入/u);
 });
 
 test('personal skill assets restore into a fresh workspace and survive formal hot restart, including removal revisions',async t=>{
-  const h=await harness(t);const skill=await h.dispatch<AISkillDescriptor>('ai.skills.import@2',{version:2,markdown,files:[{path:'references/check.md',text:'PERSIST-693'}]});
+  const h=await harness(t);const skill=await h.dispatch<AISkillDescriptor>('ai.skills.import@3',{version:3,markdown,files:[{path:'references/check.md',text:'PERSIST-693'}]});
   await h.dispatch('ai.skills.persistPersonal@1');
   const key='ai-assistant:installed-skill-packages@1';const asset=(await h.kernel.persistence.readPersonalTextAsset(key))!;assert.match(asset.text,/PERSIST-693/u);
   assert.equal(Object.values(parsePersonalSkillPackages(asset.text)).length,1);
   const legacy=JSON.parse(asset.text);legacy.version=1;for(const item of Object.values(legacy.records) as Array<Record<string,unknown>>)delete item.frontmatter;
-  const oldRecords=parsePersonalSkillPackages(JSON.stringify(legacy)),newRecords=parsePersonalSkillPackages(asset.text);for(const records of [oldRecords,newRecords])for(const item of Object.values(records) as Array<Record<string,unknown>>)delete item.frontmatter;
-  assert.deepEqual(newRecords,oldRecords);
+  assert.throws(()=>parsePersonalSkillPackages(JSON.stringify(legacy)),/版本未知/u);
   const fresh=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),createGroupsPlugin(),createConnectionsPlugin(),createCanvasControlPlugin(),createAIAssistantPlugin()],{persistenceLaunchPolicy:'memory-only'});
   await fresh.persistence.writePersonalTextAsset(key,asset);await fresh.start();t.after(async()=>{for(const plugin of fresh.plugins.list().reverse())if(plugin.status==='active')await fresh.plugins.stop(plugin.id);});
   await fresh.router.dispatch('ai.skills.persistPersonal@1',undefined,'core.test');
-  const catalog=await fresh.capabilities.requestAll<{skills:AISkillDescriptor[]}>('ai.skills.catalog@1');assert.ok(catalog.flatMap(item=>item.skills).some(item=>item.id===skill.id&&item.revision===skill.revision));
+  const catalog=await fresh.capabilities.requestAll<{skills:AISkillDescriptor[]}>('ai.skills.catalog@2');assert.ok(catalog.flatMap(item=>item.skills).some(item=>item.id===skill.id&&item.revision===skill.revision));
   const read=await fresh.capabilities.request<{text:string}>('ai.skills.resourceRead@1',{version:1,id:skill.id,path:'references/check.md',expectedRevision:skill.revision});assert.equal(read.text,'PERSIST-693');
   const before=fresh.store.snapshot().document;const undo=fresh.history.getState().undoCount;
   await fresh.router.dispatch('plugin.stop',{id:'ai-assistant'},'core.test');await fresh.router.dispatch('plugin.start',{id:'ai-assistant'},'core.test');await fresh.router.dispatch('ai.skills.persistPersonal@1',undefined,'core.test');
   assert.deepEqual(fresh.store.snapshot().document,before);assert.equal(fresh.history.getState().undoCount,undo);
-  await fresh.router.dispatch('ai.skills.remove@1',{version:1,id:skill.id,expectedRevision:skill.revision},'core.test');await fresh.router.dispatch('ai.skills.persistPersonal@1',undefined,'core.test');
+  await fresh.router.dispatch('ai.skills.remove@2',{version:1,id:skill.id,expectedRevision:skill.revision},'core.test');await fresh.router.dispatch('ai.skills.persistPersonal@1',undefined,'core.test');
   const removed=await fresh.persistence.readPersonalTextAsset(key);assert.equal((parsePersonalSkillPackages(removed!.text)[skill.id] as {removed:boolean}).removed,true);
-  assert.throws(()=>parsePersonalSkillPackages(JSON.stringify({version:99,records:{}})),/格式未知/u);
+  assert.throws(()=>parsePersonalSkillPackages(JSON.stringify({version:99,records:{}})),/版本未知/u);
   assert.throws(()=>parsePersonalSkillPackages(asset.text.replaceAll('references/check.md','../secret')),/目录/u);
 });
 
 test('editing imported skill rules preserves bundled files and metadata through personal persistence',async t=>{
-  const h=await harness(t),skill=await h.dispatch<AISkillDescriptor>('ai.skills.import@2',{version:2,markdown,files:[{path:'references/check.md',text:'KEEP-RESOURCE-482'}]});
-  const changed=await h.dispatch<AISkillDescriptor>('ai.skills.update@1',{version:1,id:skill.id,expectedRevision:skill.revision,name:'编辑后的查证',description:skill.description,instructions:'修改后的规则：始终核对原文。'});
+  const h=await harness(t),skill=await h.dispatch<AISkillDescriptor>('ai.skills.import@3',{version:3,markdown,files:[{path:'references/check.md',text:'KEEP-RESOURCE-482'}]});
+  const changed=await updateCurrentSkill(h,{id:skill.id,expectedRevision:skill.revision,name:'编辑后的查证',description:skill.description,instructions:'修改后的规则：始终核对原文。'});
   const read=await h.kernel.capabilities.request<{text:string}>('ai.skills.resourceRead@1',{version:1,id:skill.id,path:'references/check.md',expectedRevision:changed.revision});assert.equal(read.text,'KEEP-RESOURCE-482');
   await h.dispatch('ai.skills.persistPersonal@1');const asset=(await h.kernel.persistence.readPersonalTextAsset('ai-assistant:installed-skill-packages@1'))!;
   const saved=parsePersonalSkillPackages(asset.text)[skill.id] as {instructions:string;files:Array<{text:string}>;packageVersion?:string};
-  assert(saved.files.some(file=>file.text==='修改后的规则：始终核对原文。'));assert.equal(saved.files[0]!.text,'KEEP-RESOURCE-482');assert.equal(saved.packageVersion,skill.packageVersion);
+  assert(saved.instructions.includes('修改后的规则：始终核对原文。'));assert.equal(saved.files[0]!.text,'KEEP-RESOURCE-482');assert.equal(saved.packageVersion,skill.packageVersion);
 });
 
 test('a rejected group submission gets concrete field feedback and the corrected plan creates one reversible group',async t=>{
@@ -222,8 +222,8 @@ test('a rejected group submission gets concrete field feedback and the corrected
 
 test('relevant skill metadata survives a tight catalog budget and active instructions survive repeated tool compaction',async t=>{
   const h=await harness(t);
-  for(let i=0;i<18;i++)await h.dispatch('ai.skills.import@2',{version:2,markdown:`---\nname: sample-${i}\ndescription: 菜谱烹饪和食材说明${'。'.repeat(150)}\n---\n不要加载无关资料。`,files:[]});
-  await h.dispatch('ai.skills.import@2',{version:2,markdown:'---\nname: zz-inspection\ndescription: 桥梁验收编号核验与桥梁检查记录。\n---\n检查记录编号必须保留前缀QA，资料只按需要读取。',files:[{path:'references/code.md',text:'PRIVATE-RESOURCE-NOT-PRELOADED'}]});
+  for(let i=0;i<18;i++)await h.dispatch('ai.skills.import@3',{version:3,markdown:`---\nname: sample-${i}\ndescription: 菜谱烹饪和食材说明${'。'.repeat(150)}\n---\n不要加载无关资料。`,files:[]});
+  await h.dispatch('ai.skills.import@3',{version:3,markdown:'---\nname: zz-inspection\ndescription: 桥梁验收编号核验与桥梁检查记录。\n---\n检查记录编号必须保留前缀QA，资料只按需要读取。',files:[{path:'references/code.md',text:'PRIVATE-RESOURCE-NOT-PRELOADED'}]});
   const p=prepared('请按桥梁验收流程核验桥梁检查记录。');p.contextBudget!.modelContextWindowTokens=6000;
   const built=await prepareAgentSkills(h.context,p,{...request,maxOutputTokens:128},true,new AbortController().signal);
   assert.match(JSON.stringify(built),/zz-inspection/u);assert.doesNotMatch(JSON.stringify(built),/PRIVATE-RESOURCE-NOT-PRELOADED/u);

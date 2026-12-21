@@ -1,5 +1,5 @@
-import type { WorkspaceActionDescriptor, WorkspaceActionIndex } from '../../protocols/workspace-actions.ts';
 import type { AssistantInstruction } from '../../protocols/assistant-preferences.ts';
+import type { WorkspaceActionDescriptor,WorkspaceActionIndex } from '../../protocols/workspace-actions.ts';
 import { isWorkspaceModelAction } from './language/workspace-model-actions.ts';
 
 type Definition = Pick<AssistantInstruction, 'id' | 'action' | 'label' | 'category' | 'example' | 'requirement' | 'gap'>;

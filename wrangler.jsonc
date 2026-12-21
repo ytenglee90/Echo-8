@@ -7,8 +7,8 @@
   "d1_databases": [
     {
       "binding": "CONTROL_DB",
-      "database_name": "echo8-control",
-      "database_id": "e727e311-5a8a-4555-8d59-0954dc76b42d"
+      "database_name": "echo8-control-current",
+      "database_id": "84e6baeb-3ed3-46ce-90f4-608e13e5fea0"
     }
   ],
   "vars": {

@@ -40,8 +40,6 @@
 | 托管浏览器场景 | 全量 386 项通过，1 项多设备偏好场景超时；该项单独复测通过，合计覆盖 387 项 |
 | build:portable | 已重新生成，3493605 字节 |
 | test:portable，独立输出目录 | 176 项通过，实际 file:// |
-| WebKit 定向 | 托管 7 项、file:// 7 项，通过技能编辑导出、上下文预检与工具取消/保存恢复 |
-| Firefox | 本机在 browserContext.newPage 处报 `_page` 未定义，未进入应用；不记为产品通过 |
 | 真实模型书籍再次打开/导出 | 四卡、任务与正文完整，零 HTTP、零页面错误 |
 
 首次并行浏览器套件共用输出目录，导致 trace 文件互相清理；最终使用独立目录重跑。没有用忽略断言或扩大产品预算制造通过。
@@ -55,4 +53,4 @@
 - `artifacts/skill-depth-acceptance/`：真实模型输出、失败、总报告、完成的技术验收示例及浏览器报告。
 - HTML SHA256：`cb2ce75763b245a416db9fc199911fb6d974a751ca4acd81d2de021a6acb147f`。
 
-复现：`scripts/evaluate-skill-depth-live.ts --live --profile=1`（凭据只从忽略的本地备份读入内存）；`scripts/verify-skill-depth-browser.ts`；`scripts/generate-professional-skills.mts`；`scripts/package-skill-depth.ts`。真实测试会调用实际模型，不是离线单元测试。
+复现：`scripts/evaluate-skill-depth-live.ts --live --profile=1`（凭据只从忽略的本地备份读入内存）；`scripts/verify-skill-depth-browser.ts`；`scripts/generate-professional-skills.mts`。真实测试会调用实际模型，不是离线单元测试。

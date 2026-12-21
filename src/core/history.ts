@@ -1,7 +1,7 @@
+import { assertNotAborted,yieldToMainThread } from '../services/async-control.ts';
 import type { PatchOperation } from './contracts.ts';
-import { assertNotAborted, yieldToMainThread } from '../services/async-control.ts';
-import { canMergePatchEntries, composePatchPairs } from './patch-composition.ts';
-import {cloneHistoryValue,isPlainHistoryValue} from './history-values.ts';
+import { cloneHistoryValue,isPlainHistoryValue } from './history-values.ts';
+import { canMergePatchEntries,composePatchPairs } from './patch-composition.ts';
 
 export interface HistoryEntry {
   id: string;

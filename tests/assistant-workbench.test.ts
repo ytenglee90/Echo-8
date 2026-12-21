@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ApplicationKernel} from '../src/core/kernel.ts';
-import {defineManifest} from '../src/plugins/manifest.ts';
-import {createTextNodePlugin} from '../src/plugins/text-node/plugin.ts';
-import {createSelectionPlugin} from '../src/plugins/selection/model.ts';
-import {createConnectionsPlugin} from '../src/plugins/connections/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
-import {AIRequestTraceBuffer} from '../src/plugins/ai-provider/request-trace.ts';
-import type {AIGenerateRequest} from '../src/protocols/ai.ts';
-import type {CollaborationPlan,CollaborationState} from '../src/protocols/ai-collaboration.ts';
-import type {WorkflowTemplate,WorkflowArtifactPage,WorkflowWorkbenchState} from '../src/protocols/assistant-workbench.ts';
-import type {ProjectSource} from '../src/protocols/files.ts';
-import {parseProject,serializeProject} from '../src/plugins/import-export/codec.ts';
-import {createSkillBundle} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../src/plugins/ai-assistant/skill-package-format.ts';
-import {estimateAITokens} from '../src/plugins/ai-assistant/evidence-boundaries.ts';
-import type {AssistantContextView} from '../src/protocols/assistant-context.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { estimateAITokens } from '../src/plugins/ai-assistant/evidence-boundaries.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createSkillBundle } from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { AIRequestTraceBuffer } from '../src/plugins/ai-provider/request-trace.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CollaborationPlan,CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AIGenerateRequest } from '../src/protocols/ai.ts';
+import type { AssistantContextView } from '../src/protocols/assistant-context.ts';
+import type { WorkflowArtifactPage,WorkflowTemplate,WorkflowWorkbenchState } from '../src/protocols/assistant-workbench.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
 const role=(ref:string,parents:string[]=[]):CollaborationPlan['tasks'][number]=>({ref,name:ref,instruction:'Task '+ref,upstreamRefs:parents,inputNodeIds:[],memorySourceIds:[],outputTitles:[ref+' result'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:['builtin/task-execution']}});
 async function fixture(t:{after(fn:()=>Promise<void>):void},result?:string|((request:AIGenerateRequest,index:number)=>string),nativeSchema=false){
  const requests:AIGenerateRequest[]=[];let release:()=>void=()=>undefined,hold=false;
@@ -179,11 +179,6 @@ for(const textbox of [false,true])test(`a looping reviewer may rewrite its own p
 test('an unknown previous-output context version is retained through reopen and refuses execution',async t=>{
  const h=await fixture(t);await h.plan([role('A')]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed'),source=await h.ask<ProjectSource>('system.project.source'),saved=await parseProject(await serializeProject(source)),run=saved.document.namespaces.aiCollaboration!['run:'+done.run!.id] as NonNullable<CollaborationState['run']>,card=done.graph.cards[0]!;
  run.state='running';run.paused=true;const unknown={version:9,sources:[],future:{retain:'lossless'}};Object.assign(run.tasks[card.id]!,{previousOutputs:unknown});await h.dispatch('system.document.replace',saved);await assert.rejects(h.dispatch('ai.collaboration.control@1',{runId:run.id,action:'resume'}),/上轮成果参考版本/);const roundtrip=await parseProject(await serializeProject(await h.ask<ProjectSource>('system.project.source')));assert.deepEqual((roundtrip.document.namespaces.aiCollaboration!['run:'+run.id] as typeof run).tasks[card.id]!.previousOutputs,unknown);assert.equal(h.requests.length,1);
-});
-
-test('AI data 22 books migrate losslessly to 23 and a running migration requires explicit continuation',async t=>{
- const h=await fixture(t);await h.plan([role('A')]);await h.dispatch('ai.collaboration.start@1');await h.wait(s=>s.run?.state==='completed');const source=await h.ask<ProjectSource>('system.project.source');source.plugins=source.plugins.map(p=>p.id==='ai-assistant'?{...p,dataVersion:22}:p);await h.dispatch('system.document.replace',await parseProject(await serializeProject(source)));assert.equal((await h.state()).run!.state,'completed');assert.equal(h.requests.length,1);
- const plugin=createAIAssistantPlugin(),migration=plugin.migrations!.find(m=>m.from===22&&m.to===23)!;assert(migration);const old={aiCollaboration:{'run:old':{version:1,state:'running',paused:false,opaque:{keep:true}}},foreign:{value:'keep'}};const migrated=await migration.migrate(old);assert.equal((migrated.aiCollaboration!['run:old'] as {paused:boolean}).paused,true);assert.equal(old.aiCollaboration['run:old'].paused,false);assert.deepEqual(migrated.foreign,old.foreign);assert.deepEqual((migrated.aiCollaboration!['run:old'] as {opaque:unknown}).opaque,old.aiCollaboration['run:old'].opaque);
 });
 
 test('editing the retained previous-cycle draft after failure and reopen is used by the explicit retry',async t=>{

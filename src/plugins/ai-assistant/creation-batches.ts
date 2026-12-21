@@ -1,5 +1,5 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { CanvasControlAdmission, CanvasControlReceipt } from '../../protocols/canvas-control.ts';
+import type { CanvasControlAdmission,CanvasControlReceipt } from '../../protocols/canvas-control.ts';
 import { naturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
 import { normalizeCanvasTitle } from '../../services/canvas-titles.ts';
@@ -16,7 +16,7 @@ export async function runCreationBatches(context: PluginContext, input: CanvasCo
   const previousBatches = new Map<number, CanvasControlReceipt>();
   const titles = new Set<string>();
   for (let offset = 0; offset < instructions.length; offset += CREATION_BATCH_SIZE) {
-    const previous = await context.capabilities.request<CanvasControlReceipt | undefined>('canvasControl.receipt@1',
+    const previous = await context.capabilities.request('canvasControl.receipt@1',
       { sessionId: input.sessionId, preparationId: `${input.preparationId}:batch-${offset / CREATION_BATCH_SIZE + 1}` }, signal);
     if (previous) {
       if (!['applied', 'pending'].includes(previous.status)) throw new Error('此前批次已撤销、变化或取消，请作为新任务重新发送。');
@@ -45,7 +45,7 @@ export async function runCreationBatches(context: PluginContext, input: CanvasCo
         progress(completed, instructions.length, batchCount);
         continue;
       }
-      const local = await context.capabilities.request<{ handled: boolean; text?: string }>('canvasControl.localPlan@2',
+      const local = await context.capabilities.request('canvasControl.localPlan@2',
         { ...admission, instructions: batch }, signal);
       if (!local.handled || !local.text) throw new Error('新建操作能力不可用。');
       const plan = parseCanvasControlPlan(local.text);
@@ -55,7 +55,7 @@ export async function runCreationBatches(context: PluginContext, input: CanvasCo
       if (offered.directPlanId) {
         signal.throwIfAborted();
         await context.commands.dispatch('canvasControl.generate@1', { id: offered.directPlanId });
-        const receipt = await context.capabilities.request<CanvasControlReceipt | undefined>('canvasControl.receipt@1',
+        const receipt = await context.capabilities.request('canvasControl.receipt@1',
           { sessionId: input.sessionId, preparationId: admission.preparationId }, signal);
         if (receipt?.status !== 'applied') throw new Error('本批未完成提交，请查看画布操作记录。');
         completed += batch.length;

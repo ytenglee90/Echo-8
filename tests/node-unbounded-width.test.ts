@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
 import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
 

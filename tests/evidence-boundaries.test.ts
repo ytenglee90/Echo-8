@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  enclosingChatExchange,
-  enclosingChatTurn,
-  enclosingCodeBlock,
-  enclosingMarkdownList,
-  enclosingMarkdownTable,
-  estimateAITokens,
-  evidenceFromLocalRange,
-  fitRangeEndToTokenBudget,
+enclosingChatExchange,
+enclosingChatTurn,
+enclosingCodeBlock,
+enclosingMarkdownList,
+enclosingMarkdownTable,
+estimateAITokens,
+evidenceFromLocalRange,
+fitRangeEndToTokenBudget,
 } from '../src/plugins/ai-assistant/evidence-boundaries.ts';
 
 test('AI evidence boundaries preserve complete Markdown and conversation structures', () => {

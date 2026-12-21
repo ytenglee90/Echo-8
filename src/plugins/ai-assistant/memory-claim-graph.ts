@@ -1,4 +1,4 @@
-import type { AIMemoryClaimRecord, AIMemoryIndexRecord } from '../../protocols/ai.ts';
+import type { AIMemoryClaimRecord,AIMemoryIndexRecord } from '../../protocols/ai.ts';
 import { memoryTermOccurrences } from './memory-terms.ts';
 
 /**

@@ -22,8 +22,6 @@
 - 最终 Chromium 托管完整回归 278 项通过（9.1 分钟）。
 - 最终单 HTML 的 Chromium 真实 `file://` 完整回归 68 项通过。
 - 两千万字、2,000 节点及密集连线浏览器压力测试通过。
-- WebKit 托管新增场景 3 项通过；最终单 HTML 新增场景 2 项通过。
-- Firefox 托管 3 项及 `file://` 2 项均在 `browserContext.newPage` 报 `_page` 未定义，尚未进入应用，属于运行环境故障，不能记为产品通过。
 - 首页及助手截图已更新并视觉检查，窄屏及暗色设置表单沿用既有回归。
 - 单 HTML 从源码重建，`SHA256SUMS.txt` 与实际文件一致。当前 HTML SHA-256：`a137e899b4affd204f22be50b1ee1c1721f1242c6a9d9be798ae0b8c1dff3d18`。
 

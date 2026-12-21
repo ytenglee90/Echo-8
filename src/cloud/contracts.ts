@@ -1,17 +1,12 @@
-import type { ProjectPluginDescriptor } from '../protocols/files.ts';
-import type { DomainSnapshot, TransactionCommitRecord } from '../protocols/state.ts';
-
 export const CLOUD_API_VERSION = 1 as const;
 /**
  * Deployment/schema release of the user-owned data Worker. Increment this
  * only when existing installations must republish that Worker or apply D1
  * migrations. It is intentionally separate from the browser wire protocol.
  */
-export const CLOUD_DATA_WORKER_VERSION = 9 as const;
-export const CLOUD_STORAGE_USAGE_WORKER_VERSION = 4 as const;
+export const CLOUD_DATA_WORKER_VERSION = 11 as const;
 /** Conservative per-database ceiling used by the D1-first free installation. */
 export const CLOUD_D1_FREE_DATABASE_CAPACITY_BYTES = 500_000_000 as const;
-export const CLOUD_CONTENT_CHUNK_NAMESPACE = 'textContentChunk';
 
 export function cloudDataWorkerUpgradeAvailable(installedVersion: number): boolean {
   return Number.isSafeInteger(installedVersion) && installedVersion > 0 &&
@@ -72,7 +67,7 @@ export interface CloudProjectSummary {
 }
 
 export interface CloudStorageUsage {
-  storageMode: 'd1' | 'r2';
+  storageMode: 'd1';
   /** Physical D1 database size reported by the binding after a read. */
   usedBytes: number;
   /** Present only when Echo-8 can state a meaningful storage ceiling. */
@@ -87,32 +82,6 @@ export interface CloudProjectDeleteConfirmation {
   projectId: string;
   name: string;
   active: boolean;
-}
-
-/**
- * Shared books intentionally omit undo/redo history. Large immutable text
- * chunks are uploaded separately and stitched back in during bootstrap.
- */
-export interface CloudCheckpoint {
-  formatVersion: typeof CLOUD_API_VERSION;
-  savedAt: number;
-  document: DomainSnapshot;
-  plugins: ProjectPluginDescriptor[];
-  contentChunkIds: string[];
-}
-
-export interface CloudOperation {
-  revision: number;
-  commit: TransactionCommitRecord;
-}
-
-export interface CloudBootstrap {
-  project: CloudProjectSummary;
-  checkpointRevision: number;
-  checkpoint?: CloudCheckpoint;
-  chunks: Array<{ id: string; value: unknown }>;
-  operations: CloudOperation[];
-  lease?: CloudLease;
 }
 
 export interface CloudLease {

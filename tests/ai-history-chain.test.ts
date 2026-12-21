@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type { AIContextSource, AIContextReadRequest, AISessionRecord, AIMemoryIndexRecord } from '../src/protocols/ai.ts';
 import { prepareAIContext } from '../src/plugins/ai-assistant/context-preparation.ts';
-import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
-import { buildMemoryIndexDraft } from '../src/plugins/ai-assistant/memory-indexing.ts';
-import { readTopicHistory } from '../src/plugins/ai-assistant/topic-history.ts';
-import { conversationTopicRequest } from '../src/plugins/ai-assistant/conversation-recall.ts';
-import { executeMemorySearchToolCalls } from '../src/plugins/ai-assistant/memory-search-tool.ts';
-import { buildGenerateRequest } from '../src/plugins/ai-assistant/generation-request.ts';
-import { countConversationMentions } from '../src/plugins/ai-assistant/conversation-mentions.ts';
-import { conversationMentionRequest } from '../src/plugins/ai-assistant/conversation-mention-query.ts';
-import { extractTerms } from '../src/plugins/ai-assistant/memory-terms.ts';
 import { revalidatePreparedSources } from '../src/plugins/ai-assistant/context-source-reader.ts';
+import { conversationMentionRequest } from '../src/plugins/ai-assistant/conversation-mention-query.ts';
+import { countConversationMentions } from '../src/plugins/ai-assistant/conversation-mentions.ts';
+import { conversationTopicRequest } from '../src/plugins/ai-assistant/conversation-recall.ts';
+import { buildGenerateRequest } from '../src/plugins/ai-assistant/generation-request.ts';
+import { buildMemoryIndexDraft } from '../src/plugins/ai-assistant/memory-indexing.ts';
+import { executeMemorySearchToolCalls } from '../src/plugins/ai-assistant/memory-search-tool.ts';
+import { extractTerms } from '../src/plugins/ai-assistant/memory-terms.ts';
+import { readTopicHistory } from '../src/plugins/ai-assistant/topic-history.ts';
+import { turnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import type { AIContextReadRequest,AIContextSource,AIMemoryIndexRecord,AISessionRecord } from '../src/protocols/ai.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 const signal = () => new AbortController().signal;
 const session: AISessionRecord = { id: 's', title: '当前对话', transcriptSourceId: 'live', revision: 1, turns: 300, createdAt: 1, updatedAt: 1 };
@@ -21,7 +22,7 @@ function fixture(texts: Record<string, string>) {
   const sources: AIContextSource[] = Object.entries(texts).map(([sourceId, text]) => ({ sourceId, title: sourceId, provider: 'test',
     kind: 'conversation', revision: 1, length: text.length }));
   const reads: AIContextReadRequest[] = [];
-  const context = { capabilities: {
+  const context = { capabilities: testCapabilities({
     request: async (key: string) => { if (key === 'language.embed@1') return { ready: false, reason: 'unavailable' };
       if (key === 'canvasControl.taskState@1') return { version: 1, plans: [] };
       throw new Error('Capability unavailable: ' + key); },
@@ -32,7 +33,7 @@ function fixture(texts: Record<string, string>) {
       if (key.startsWith('context.') || key === 'ai.promptPolicy@1') return [];
       throw new Error('Capability unavailable: ' + key);
     },
-  }, diagnostics: { warn() {} }, signals: { emit() {} } } as unknown as PluginContext;
+  }), diagnostics: { warn() {} }, signals: { emit() {} } } as unknown as PluginContext;
   const indexes: Record<string, AIMemoryIndexRecord> = Object.fromEntries(sources.filter(source => source.sourceId !== 'live').map(source => [source.sourceId,
     { sessionId: session.id, sourceId: source.sourceId, title: source.title, schemaVersion: 2, sourceRevision: 1,
       sourceLength: source.length, summary: '', keywords: [], anchors: [], createdAt: 1 }]));
@@ -152,9 +153,9 @@ test('selected-memory scope and explicit no-history stay authoritative', async (
 test('a soft historical question retains the read-only recall tool even when lexical branches appeared covered', async () => {
   const f = fixture({ live: entry('用户', '@确认 航船动力：蒸汽', '10:00:00') });
   const original = f.context.capabilities.request.bind(f.context.capabilities);
-  f.context.capabilities.request = async (key, input, activeSignal) => key === 'ai.provider.catalog@1'
-    ? { activeId: 'model', options: [{ id: 'model', configured: true, toolCallingSupported: true }] } as never
-    : original(key, input, activeSignal);
+  f.context.capabilities.request = new Proxy(original, { apply(target, receiver, args) {
+    return args[0] === 'ai.provider.catalog@1' ? Promise.resolve({ activeId: 'model', options: [{ id: 'model', configured: true, toolCallingSupported: true }] }) : Reflect.apply(target, receiver, args);
+  } });
   const prepared = await f.prepare('那种推进方式后来是怎么定下来的？');
   prepared.contextIntent = 'analysis';
   prepared.memoryRetrieval = { mode: 'batched-index-coverage', batchSize: 10, batchesScanned: 1, candidateLimit: 50, candidatesMatched: 1,

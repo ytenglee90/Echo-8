@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createClipboardPlugin } from '../src/plugins/clipboard/model.ts';
-import { connectionHorizontalSides, isConnectionTitleOrigin, type ConnectionGraphSnapshot, type ConnectionRecord } from '../src/protocols/connections.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { connectionHorizontalSides,isConnectionTitleOrigin,type ConnectionGraphSnapshot,type ConnectionRecord } from '../src/protocols/connections.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
 import type { SelectionCatalogContribution } from '../src/protocols/selection.ts';
 
@@ -56,18 +56,14 @@ test('title origin survives create, reconnect undo, file migration and clipboard
   await kernel.transactions.undo(); assert.deepEqual((await graph()).connections[0], initial);
   const project = await kernel.router.ask<ProjectSource>('system.project.source', undefined, 'core.test');
   assert.equal(project.plugins.find(p => p.id === 'connections')?.dataVersion, 19);
-  const oldProject = { ...project, plugins: project.plugins.map(p => p.id === 'connections' ? { ...p, dataVersion: 9 } : p) };
   const reopened = new ApplicationKernel(definitions()); await reopened.start();
-  await reopened.router.dispatch('system.document.replace', await parseProject(await serializeProject(oldProject)), 'core.test');
+  await reopened.router.dispatch('system.document.replace', await parseProject(await serializeProject(project)), 'core.test');
   assert.deepEqual((await reopened.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1')).connections[0], initial);
   await kernel.router.dispatch('selection.set', { ids: ids.slice(0, 2) }, 'core.test');
   await kernel.router.dispatch('clipboard.copy', undefined, 'core.test'); await kernel.router.dispatch('clipboard.paste', undefined, 'core.test');
   assert.equal((await graph()).connections.length, 2);
   const copied = (await graph()).connections.find(edge => edge.id !== initial.id)!;
   assert.deepEqual(copied.titleOrigin, { ...savedOrigin, sourceCenterX: savedOrigin.sourceCenterX! + 36, targetCenterX: savedOrigin.targetCenterX! + 36 });
-  const migration = createConnectionsPlugin().migrations!.find(m => m.from === 9)!;
-  const unknown = { connections: { legacy: { future: { kept: true } } } };
-  assert.deepEqual(await migration.migrate(unknown), unknown);
 });
 
 test('a text-box title connection stores its operation side in the existing origin field', async () => {

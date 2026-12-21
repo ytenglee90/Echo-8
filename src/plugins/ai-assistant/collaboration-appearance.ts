@@ -1,11 +1,11 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import { DEFAULT_ASSISTANT_COLOR, isAppearanceColor, isAppearanceEntityUpdateRequest, type PalettePanelState, type AppearanceReadRequest, type AppearanceReadContribution, type AppearanceUpdateRequest, type AppearanceUpdatePlan, type AppearanceColorReadRequest, type AppearanceColorContribution } from '../../protocols/appearance.ts';
-import { AI_COLLABORATION_NAMESPACE, type CollaborationGraph } from '../../protocols/ai-collaboration.ts';
+import { AI_COLLABORATION_NAMESPACE,type CollaborationGraph } from '../../protocols/ai-collaboration.ts';
+import { DEFAULT_ASSISTANT_COLOR,isAppearanceColor,isAppearanceEntityUpdateRequest,type AppearanceColorContribution,type AppearanceColorReadRequest,type AppearanceReadContribution,type AppearanceReadRequest,type AppearanceUpdatePlan,type AppearanceUpdateRequest } from '../../protocols/appearance.ts';
 
 export { DEFAULT_ASSISTANT_COLOR };
 
 export async function readAssistantDefault(context: Pick<PluginContext, 'capabilities'>): Promise<string> {
-  const state = await context.capabilities.request<PalettePanelState>('palette.state@1').catch(() => undefined);
+  const state = await context.capabilities.request('palette.state@1').catch(() => undefined);
   return isAppearanceColor(state?.preferences.assistantBackground) ? state.preferences.assistantBackground : DEFAULT_ASSISTANT_COLOR;
 }
 /** The palette composes owner plans into its ordinary atomic color transaction. */

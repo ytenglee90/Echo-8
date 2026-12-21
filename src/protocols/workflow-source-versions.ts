@@ -1,6 +1,6 @@
-import {isRecord} from '../core/contracts.ts';
-import type {CollaborationTaskKey} from './ai-collaboration.ts';
-import type {AcceptanceSource} from './skill-acceptance.ts';
+import { isRecord } from '../core/contracts.ts';
+import type { CollaborationTaskKey } from './ai-collaboration.ts';
+import type { AcceptanceSource } from './skill-acceptance.ts';
 
 export const SOURCE_VERSION_CHUNK=8192;
 export const SOURCE_VERSION_LIMIT=48000;

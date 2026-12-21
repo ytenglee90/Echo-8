@@ -8,14 +8,14 @@ import {createCanvasControlPlugin} from '../../src/plugins/canvas-control/model.
 import {createAIAssistantPlugin} from '../../src/plugins/ai-assistant/model.ts';
 import {createSkillBundle} from '../../src/plugins/ai-assistant/skill-bundle-layout.ts';
 import {parseStandardSkill,serializeStandardSkill} from '../../src/plugins/ai-assistant/skill-package-format.ts';
-import {serializeProject} from '../../src/plugins/import-export/codec.ts';
+import {parseProject,serializeProject} from '../../src/plugins/import-export/codec.ts';
 import type {ProjectSource} from '../../src/protocols/files.ts';
 import type {CollaborationGraph} from '../../src/protocols/ai-collaboration.ts';
 import {waitForCanvasCommands} from './canvas-ready.ts';
 import {openModelSettings} from './model-settings.ts';
 import {skillExportArtifact} from '../../src/plugins/ai-assistant/skill-file-import.ts';
 
-async function fixture(kind:'structured'|'legacy'|'lease'|'text'|'multi'|'recovery'){
+async function fixture(kind:'structured'|'lease'|'text'|'multi'|'recovery'){
   const kernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),createConnectionsPlugin(),createGroupsPlugin(),createCanvasControlPlugin(),createAIAssistantPlugin()]);
   await kernel.start();
   try{
@@ -32,10 +32,6 @@ async function fixture(kind:'structured'|'legacy'|'lease'|'text'|'multi'|'recove
     }
     const graph=await dispatch<CollaborationGraph>('ai.collaboration.plan@1',{version:1,expectedRevision:0,concurrency:2,tasks:[{ref:'extract',name:'事实提取',instruction:'按所选技能提取新闻事实。',upstreamRefs:[],inputNodeIds:sourceId?[sourceId]:[],memorySourceIds:[],outputTitles:kind==='multi'?['事实成果','核对成果']:['事实成果'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:[selected]}},...kind==='structured'?[{ref:'script',name:'脚本整理',instruction:'把上游已确定事实整理成简短脚本。',upstreamRefs:['extract'],inputNodeIds:[],memorySourceIds:[],outputTitles:['脚本成果'],autoPublish:true,agentOptions:{version:1,mode:'auto' as const,skillIds:['builtin/task-execution']}}]:[]]});
     const source=await kernel.router.ask<ProjectSource>('system.project.source',undefined,'core.test');
-    if(kind==='legacy'){
-      source.plugins=source.plugins.map(p=>p.id==='ai-assistant'?{...p,dataVersion:19}:p);
-      (source.document.namespaces.aiCollaboration!.graph as CollaborationGraph).cards[0]!.qualityGate={version:1,criteria:'LEGACY_RULE_627：逐项引用原文证据。',maxRepairs:2};
-    }
     return {book:Buffer.from(await(await serializeProject(source)).arrayBuffer()),skillArchive,sourceId,cardId:graph.cards[0]!.id};
   }finally{for(const p of kernel.plugins.list().reverse())if(p.status==='active')await kernel.plugins.stop(p.id);}
 }
@@ -50,6 +46,17 @@ async function configure(page:Page,contextWindow?:number){
   await page.getByRole('button',{name:'关闭 AI 模型连接',exact:true}).click();await page.getByRole('region',{name:'AI 助手',exact:true}).getByRole('button',{name:'关闭AI 助手',exact:true}).click();
 }
 export function assistantEngineScenarios(url:string){
+  test('a retired assistant data version is rejected without replacing the current cards or making a model request',async({page})=>{
+    const {book}=await fixture('lease');await open(page,url,book);
+    const cards=page.getByTestId('ai-collaboration-card');await expect(cards).toHaveCount(1);const before=await cards.innerText();
+    const project=await parseProject(new Blob([book]));project.manifest.plugins.find(plugin=>plugin.id==='ai-assistant')!.dataVersion=19;
+    const invalid=Buffer.from(await(await serializeProject({document:project.document,plugins:project.manifest.plugins})).arrayBuffer());
+    const requests:string[]=[];page.on('request',request=>{if(/chat\/completions|generateContent|\/responses/u.test(request.url()))requests.push(request.url());});
+    await page.getByRole('button',{name:'返回首页',exact:true}).click();
+    const library=page.getByRole('region',{name:'Echo-8 书库'});
+    await library.locator('input[type=file]').setInputFiles({name:'unsupported-version.e8',mimeType:'application/octet-stream',buffer:invalid});
+    await expect(library.getByRole('alert')).toContainText('只支持当前数据版本');await expect(cards).toHaveCount(1);await expect(cards).toHaveText(before,{useInnerText:true});expect(requests).toEqual([]);
+  });
   test('a skill structural contract blocks invalid news facts and an explicit retry releases the script card',async({page})=>{
     const {book,skillArchive}=await fixture('structured');let calls=0;const requests:string[]=[];
     await page.route('https://assistant-engine.test/**',async route=>{
@@ -66,15 +73,6 @@ export function assistantEngineScenarios(url:string){
     await producer.getByRole('button',{name:'重试事实提取',exact:true}).click();await expect(producer.getByRole('status')).toContainText('已完成');await expect(consumer.getByRole('status')).toContainText('已完成');expect(calls).toBe(4);
     expect(requests[0]).toContain('NEWS_FACTS_627');expect(requests[3]).toContain('FACT_RESULT_627');expect(requests[3]).not.toContain('NEWS_FACTS_627');
     await expect(page.getByRole('article',{name:'文本节点：脚本成果',exact:true})).toContainText('FACT_RESULT_627');
-  });
-  test('an imported old check becomes an editable ordinary skill without retaining a hidden checker',async({page})=>{
-    const {book}=await fixture('legacy');await open(page,url,book);await page.getByTestId('ai-collaboration-card').locator('.ai-collaboration-card-name').dblclick();
-    const panel=page.getByRole('region',{name:'AI 助手',exact:true});await panel.getByRole('button',{name:'助手设置',exact:true}).click();const settings=page.getByRole('dialog',{name:'助手设置',exact:true});
-    await expect(settings).toContainText('旧交接检查已归档');await expect(settings.getByRole('checkbox',{name:/交接检查/u})).toHaveCount(0);
-    await settings.getByText('更多设置',{exact:true}).click();await settings.getByRole('button',{name:'转换旧检查为技能草稿',exact:true}).click();const editor=page.getByRole('dialog',{name:'编辑技能',exact:true});
-    await editor.getByRole('button',{name:'references/workflow.md',exact:true}).click();await expect(editor.getByRole('textbox',{name:'文件内容',exact:true})).toContainText('LEGACY_RULE_627');
-    await editor.getByRole('button',{name:'保存技能规则',exact:true}).click();await expect(settings.getByRole('checkbox',{name:'事实提取检查',exact:true})).toBeChecked();await settings.getByRole('button',{name:'保存助手设置',exact:true}).click();
-    await panel.getByRole('button',{name:'助手设置',exact:true}).click();await expect(settings.getByText('旧交接检查已归档',{exact:false})).toHaveCount(0);await expect(settings.getByRole('button',{name:'修改 事实提取检查',exact:true})).toBeVisible();
   });
   test('two windows cannot execute the same book until its current execution owner finishes',async({page,context})=>{
     const {book}=await fixture('lease');let calls=0,release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve;});

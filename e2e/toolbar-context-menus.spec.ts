@@ -1,3 +1,4 @@
+import { CONNECTION_DATA_VERSION } from "../src/protocols/connections.ts";
 import { expect, test, type Page } from '@playwright/test';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
 import { createContentStorage } from '../src/plugins/text-node/content-storage.ts';
@@ -25,7 +26,7 @@ async function openFixture(page: Page, grouped = false, lines?: 'parallel' | 'mi
   const blob = await serializeProject({ document: { revision: 1, namespaces }, plugins: [
     { id: 'text-node', version: '0.1.0', dataVersion: 2, namespaces: ['textNode', 'textContent', 'textContentChunk'], available: true },
     { id: 'groups', version: '0.1.0', dataVersion: 2, namespaces: ['groups'], available: true },
-    { id: 'connections', version: '0.1.0', dataVersion: 14, namespaces: ['connections', 'connectionJunction'], available: true },
+    { id: 'connections', version: '0.1.0', dataVersion: CONNECTION_DATA_VERSION, namespaces: ['connections', 'connectionJunction'], available: true },
   ] });
   await page.goto('/');
   const library = page.getByRole('region', { name: 'Echo-8 书库' });

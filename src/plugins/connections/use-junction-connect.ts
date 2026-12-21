@@ -1,9 +1,9 @@
 'use client';
+import type { PointerEvent } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { CameraState } from '../../protocols/canvas.ts';
-import type { ConnectionJunction, ConnectionNodeGeometry } from '../../protocols/connections.ts';
+import type { ConnectionJunction,ConnectionNodeGeometry } from '../../protocols/connections.ts';
 import { useConnectionGesture } from '../../ui/use-connection-gesture.ts';
-import type { PointerEvent } from 'react';
 
 export function useJunctionConnect(client: ViewClient, camera: CameraState, nodes: ReadonlyMap<string, ConnectionNodeGeometry>) {
   const gesture = useConnectionGesture(client, camera, nodes);

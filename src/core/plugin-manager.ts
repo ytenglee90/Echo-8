@@ -1,48 +1,39 @@
-import {
-  createId,
-  type ActionContribution,
-  type CapabilityProvider,
-  type CommandRegistration,
-  type PluginContext,
-  type PluginDefinition,
-  type PluginManifest,
-  type PluginSnapshot,
-  type PluginStatus,
-  type ShortcutContribution,
-  type ShortcutOverride,
-  type TaskOptions,
-  type UIContribution,
-} from './contracts.ts';
+import type { ProjectOpenPayload,ProjectPluginDescriptor } from '../protocols/files.ts';
+import { isOperationStagePolicy } from '../protocols/operation-log-validation.ts';
+import { OPERATION_LOG_STAGE,OPERATION_LOG_STAGE_V2 } from '../protocols/operation-log.ts';
 import { CapabilityRegistry } from './capability-registry.ts';
-import { DiagnosticsService } from './diagnostics.ts';
-import { MessageRouter } from './message-router.ts';
 import {
-  assertCapabilityPermission,
-  assertCommandPermission,
-  assertKnownPermissions,
-  assertPermission,
-  assertSlotPermission,
-  hasCommandPermission,
-  hasPermission,
+type PluginContext,
+type PluginDefinition,
+type PluginManifest,
+type PluginSnapshot,
+type PluginStatus
+} from './contracts.ts';
+import { DiagnosticsService } from './diagnostics.ts';
+import { LocalBufferService } from './local-buffers.ts';
+import { MessageRouter } from './message-router.ts';
+import { NetworkAccessService } from './network-access.ts';
+import {
+assertCommandPermission,
+assertKnownPermissions,
+assertPermission,
+hasCommandPermission,
+hasPermission
 } from './permissions.ts';
+import { createPluginContext } from './plugin-context.ts';
+import { prepareProjectData } from './project-data.ts';
 import { ResourceRegistry } from './resource-registry.ts';
 import { StateStore } from './store.ts';
 import { TaskScheduler } from './task-scheduler.ts';
 import { UIRuntime } from './ui-runtime.ts';
 import { WorkerService } from './worker-service.ts';
-import { NetworkAccessService } from './network-access.ts';
-import {
-  migrateProjectPluginData,
-  validateStaticPluginMigrations,
-} from './plugin-migrations.ts';
-import type { ProjectOpenPayload, ProjectPluginDescriptor } from '../protocols/files.ts';
-import { isOperationStagePolicy } from '../protocols/operation-log-validation.ts';
-import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2 } from '../protocols/operation-log.ts';
 
 interface PluginRecord {
   definition: PluginDefinition;
   status: PluginStatus;
   installed: boolean;
+  activation: number;
+  startPromise?: Promise<void>;
   context: PluginContext;
   error?: string;
 }
@@ -59,6 +50,7 @@ export class PluginManager {
   private readonly workers: WorkerService;
   private readonly network: NetworkAccessService;
   private readonly diagnostics: DiagnosticsService;
+  private readonly localBuffers: LocalBufferService;
   private readonly listeners = new Set<() => void>();
 
   constructor(services: {
@@ -71,6 +63,7 @@ export class PluginManager {
     workers?: WorkerService;
     network?: NetworkAccessService;
     diagnostics: DiagnosticsService;
+    localBuffers?: LocalBufferService;
   }) {
     this.resources = services.resources;
     this.router = services.router;
@@ -82,6 +75,7 @@ export class PluginManager {
     this.workers = services.workers ?? new WorkerService();
     this.network = services.network ?? new NetworkAccessService();
     this.diagnostics = services.diagnostics;
+    this.localBuffers = services.localBuffers ?? new LocalBufferService(() => undefined);
   }
 
   subscribe(listener: () => void): () => void {
@@ -91,7 +85,6 @@ export class PluginManager {
 
   register(definition: PluginDefinition): void {
     validateManifest(definition.manifest);
-    validateStaticPluginMigrations(definition);
     if (this.plugins.has(definition.manifest.id)) throw new Error(`Duplicate plugin: ${definition.manifest.id}`);
     for (const namespace of definition.manifest.namespaces) {
       const domain = definition.manifest.namespaceDomains[namespace] ?? 'document';
@@ -104,8 +97,8 @@ export class PluginManager {
       const domain = definition.manifest.namespaceDomains[namespace] ?? 'document';
       this.namespaceOwners.set(`${domain}:${namespace}`, definition.manifest.id);
     }
-    const context = this.createContext(definition.manifest);
-    const record: PluginRecord = { definition, status: 'validated', installed: false, context };
+    const context = this.contextForActivation(definition.manifest, 0);
+    const record: PluginRecord = { definition, status: 'validated', installed: false, activation: 0, context };
     this.plugins.set(definition.manifest.id, record);
     const cycle = findExplicitDependencyCycle(
       [...this.plugins.values()].map((candidate) => candidate.definition.manifest),
@@ -136,7 +129,18 @@ export class PluginManager {
 
   async start(id: string): Promise<void> {
     const record = this.require(id);
-    if (record.status === 'active' || record.status === 'starting') return;
+    if (record.status === 'active') return;
+    if (record.startPromise) return record.startPromise;
+    if (!['validated', 'paused', 'stopped', 'faulted', 'removed'].includes(record.status)) {
+      throw new Error(`Plugin ${id} cannot start from ${record.status}`);
+    }
+    const work = Promise.resolve().then(() => this.activate(id));
+    record.startPromise = work;
+    try { await work; } finally { if (record.startPromise === work) record.startPromise = undefined; }
+  }
+
+  private async activate(id: string): Promise<void> {
+    const record = this.require(id);
     for (const dependency of record.definition.manifest.dependencies) {
       if (!this.isActive(dependency)) throw new Error(`${id} requires active plugin ${dependency}`);
     }
@@ -150,6 +154,8 @@ export class PluginManager {
         }`);
       }
     }
+    record.activation++;
+    record.context = this.contextForActivation(record.definition.manifest, record.activation);
     this.setStatus(record, 'starting');
     this.capabilities.resumeOwner(id);
     try {
@@ -181,6 +187,7 @@ export class PluginManager {
 
   async pause(id: string): Promise<void> {
     const record = this.require(id);
+    if (record.startPromise) throw new Error(`Plugin ${id} is still starting`);
     if (record.status === 'paused' || record.status === 'pausing') return;
     if (record.status !== 'active') throw new Error(`Plugin ${id} cannot pause from ${record.status}`);
     const blockers = this.stopBlockers(id, record.definition.manifest);
@@ -212,6 +219,7 @@ export class PluginManager {
 
   async stop(id: string): Promise<void> {
     const record = this.require(id);
+    if (record.startPromise) throw new Error(`Plugin ${id} is still starting`);
     if (record.status === 'stopped' || record.status === 'stopping' || record.status === 'removed') return;
     if (record.status === 'paused') {
       this.setStatus(record, 'stopped');
@@ -251,6 +259,7 @@ export class PluginManager {
 
   async uninstall(id: string): Promise<void> {
     const record = this.require(id);
+    if (record.startPromise) throw new Error(`Plugin ${id} is still starting`);
     if (record.status === 'removed' || record.status === 'uninstalling') return;
     if (record.status === 'active' || record.status === 'starting' || record.status === 'pausing' ||
       record.status === 'stopping') {
@@ -291,6 +300,10 @@ export class PluginManager {
 
   isActive(id: string): boolean {
     return this.plugins.get(id)?.status === 'active';
+  }
+
+  activationGeneration(id: string): number {
+    return this.plugins.get(id)?.activation ?? 0;
   }
 
   canRequestCapability(id: string, key: string): boolean {
@@ -373,382 +386,25 @@ export class PluginManager {
     }));
   }
 
-  async migrateProject(payload: ProjectOpenPayload): Promise<ProjectOpenPayload> {
-    const result = await migrateProjectPluginData(
+  prepareProject(payload: ProjectOpenPayload): ProjectOpenPayload {
+    return prepareProjectData(
       payload,
       new Map([...this.plugins].map(([id, record]) => [id, record.definition])),
     );
-    if (result.migratedPlugins.length > 0) {
-      this.diagnostics.record('info', 'core.plugins', '书籍插件数据迁移完成', {
-        plugins: result.migratedPlugins,
-      });
-    }
-    return result.payload;
   }
 
-  private createContext(manifest: PluginManifest): PluginContext {
-    const owner = manifest.id;
-    let activeMessage: Parameters<MessageRouter['dispatch']>[3];
-    let shortcutOverridesTracked = false;
-    let networkLeaseActive = false;
-    const assertDeclared = (collection: string[], value: string, kind: string) => {
-      if (!collection.includes(value)) throw new Error(`${owner} did not declare ${kind} ${value}`);
-    };
-    const track = (kind: Parameters<ResourceRegistry['track']>[1], dispose: () => void | Promise<void>) => {
-      this.resources.track(owner, kind, dispose);
-    };
-    const trackedLease = (
-      kind: 'timer' | 'listener' | 'file' | 'other',
-      dispose: () => void | Promise<void>,
-    ) => {
-      let active = true;
-      const untrack = this.resources.track(owner, kind, async () => {
-        if (!active) return;
-        active = false;
-        await dispose();
-      });
-      return () => {
-        if (!active) return;
-        active = false;
-        untrack();
-        void Promise.resolve(dispose()).catch((error) => {
-          this.diagnostics.record('error', owner, `Failed to release ${kind} resource`, error);
-        });
-      };
-    };
-
-    return {
-      pluginId: owner,
-      commands: {
-        register: ((registration: CommandRegistration) => {
-          assertDeclared(manifest.commands, registration.type, 'command');
-          track('command', this.router.registerCommand(owner, {
-            ...registration,
-            // An omitted validator means a deliberately payload-free message,
-            // never "accept arbitrary input".
-            validate: registration.validate ?? ((payload: unknown): payload is undefined => payload === undefined),
-            prepare:registration.prepare?{version:1,run:(payload,envelope)=>{let work!:Promise<unknown>;withActiveMessage(envelope,()=>{work=registration.prepare!.run(payload,envelope);});return work;}}:undefined,
-            handle: (payload, envelope,prepared) => withActiveMessage(envelope, () =>
-              registration.handle(payload as never, envelope as never,prepared)),
-          }));
-        }) as PluginContext['commands']['register'],
-        dispatch: ((type: string, payload?: unknown) => {
-          if (!this.canDispatch(owner, type)) throw new Error(`${owner} did not declare dispatched command ${type}`);
-          return this.router.dispatch(type, payload, owner, activeMessage);
-        }) as PluginContext['commands']['dispatch'],
-        invoke: ((type: string, payload?: unknown) => {
-          if (!this.canDispatch(owner, type)) throw new Error(`${owner} did not declare invoked command ${type}`);
-          return this.router.invoke(type, payload, owner, activeMessage);
-        }) as PluginContext['commands']['invoke'],
-        defer: ((type: string, payload?: unknown) => {
-          if (!this.canDispatch(owner, type)) throw new Error(`${owner} did not declare deferred command ${type}`);
-          this.router.defer(type, payload, owner, activeMessage);
-        }) as PluginContext['commands']['defer'],
-      },
-      events: {
-        subscribe: (type, listener) => {
-          assertDeclared(manifest.events, type, 'event subscription');
-          track('event', this.router.subscribeEvent(owner, type, (envelope) =>
-            withActiveMessage(envelope, () => listener(envelope as never))));
-        },
-      },
-      queries: {
-        register: (registration) => {
-          assertDeclared(manifest.queries, registration.type, 'query');
-          track('query', this.router.registerQuery(owner, {
-            ...registration,
-            validate: registration.validate ?? ((payload: unknown): payload is never => payload === undefined),
-          }));
-        },
-        ask: (type, payload) => {
-          if (!this.canAsk(owner, type)) throw new Error(`${owner} did not declare consumed query ${type}`);
-          return this.router.ask(type, payload, owner);
-        },
-      },
-      signals: {
-        emit: (type, payload, parent) => {
-          assertDeclared(manifest.signals, type, 'signal');
-          this.router.emitSignal(type, payload, owner, parent ?? activeMessage);
-        },
-        subscribe: (type, listener) => {
-          assertDeclared(manifest.signals, type, 'signal subscription');
-          track('signal', this.router.subscribeSignal(owner, type, (envelope) =>
-            withActiveMessage(envelope, () => listener(envelope as never))));
-        },
-      },
-      capabilities: {
-        provide: <TInput, TResult>(provider: CapabilityProvider<TInput, TResult>) => {
-          assertDeclared(manifest.providesCapabilities, provider.key, 'capability');
-          track('capability', this.capabilities.register(owner, provider));
-        },
-        request: (key, input, signal) => {
-          if (!this.canRequestCapability(owner, key)) throw new Error(`${owner} did not declare capability ${key}`);
-          assertCapabilityPermission(manifest, key);
-          return this.capabilities.request(key, input, signal);
-        },
-        requestAll: (key, input, signal) => {
-          if (!this.canRequestCapability(owner, key)) throw new Error(`${owner} did not declare capability ${key}`);
-          assertCapabilityPermission(manifest, key);
-          return this.capabilities.requestAll(key, input, signal);
-        },
-      },
-      resources: {
-        track: trackedLease,
-        timeout: (callback, delayMs) => {
-          let active = true;
-          let untrack: () => void = () => undefined;
-          const handle = setTimeout(() => {
-            if (!active) return;
-            active = false;
-            untrack();
-            callback();
-          }, Math.max(0, delayMs));
-          untrack = this.resources.track(owner, 'timer', () => {
-            if (!active) return;
-            active = false;
-            clearTimeout(handle);
-          });
-          return () => {
-            if (!active) return;
-            active = false;
-            clearTimeout(handle);
-            untrack();
-          };
-        },
-        interval: (callback, delayMs) => {
-          let active = true;
-          const handle = setInterval(() => {
-            if (active) callback();
-          }, Math.max(1, delayMs));
-          const untrack = this.resources.track(owner, 'timer', () => {
-            if (!active) return;
-            active = false;
-            clearInterval(handle);
-          });
-          return () => {
-            if (!active) return;
-            active = false;
-            clearInterval(handle);
-            untrack();
-          };
-        },
-      },
-      store: {
-        readNamespace: (namespace) => {
-          assertPermission(manifest, 'store.own.read', `read namespace ${namespace}`);
-          assertDeclared(manifest.namespaces, namespace, 'namespace');
-          return this.store.readNamespace(manifest.namespaceDomains[namespace] ?? 'document', namespace);
-        },
-        readPrefix: (namespace, prefix) => {
-          assertPermission(manifest, 'store.own.read', `read namespace prefix ${namespace}`);
-          assertDeclared(manifest.namespaces, namespace, 'namespace');
-          return this.store.readNamespacePrefix(
-            manifest.namespaceDomains[namespace] ?? 'document',
-            namespace,
-            prefix,
-          );
-        },
-        readKeyRange: (namespace, startInclusive, endExclusive, includePrevious = false) => {
-          assertPermission(manifest, 'store.own.read', `read namespace key range ${namespace}`);
-          assertDeclared(manifest.namespaces, namespace, 'namespace');
-          return this.store.readNamespaceKeyRange(
-            manifest.namespaceDomains[namespace] ?? 'document',
-            namespace,
-            startInclusive,
-            endExclusive,
-            includePrevious,
-          );
-        },
-        readValue: (namespace, key) => {
-          assertPermission(manifest, 'store.own.read', `read ${namespace}.${key}`);
-          assertDeclared(manifest.namespaces, namespace, 'namespace');
-          return this.store.readValue(manifest.namespaceDomains[namespace] ?? 'document', namespace, key);
-        },
-        count: (namespace) => {
-          assertPermission(manifest, 'store.own.read', `count namespace ${namespace}`);
-          assertDeclared(manifest.namespaces, namespace, 'namespace');
-          return this.store.countNamespace(manifest.namespaceDomains[namespace] ?? 'document', namespace);
-        },
-        revision: (namespace) => {
-          assertPermission(manifest, 'store.own.read', `read namespace revision ${namespace}`);
-          assertDeclared(manifest.namespaces, namespace, 'namespace');
-          return this.store.getNamespaceRevision(manifest.namespaceDomains[namespace] ?? 'document', namespace);
-        },
-        changes: (namespace, sinceRevision) => {
-          assertPermission(manifest, 'store.own.read', `read namespace changes ${namespace}`);
-          assertDeclared(manifest.namespaces, namespace, 'namespace');
-          return this.store.getNamespaceChanges(
-            manifest.namespaceDomains[namespace] ?? 'document',
-            namespace,
-            sinceRevision,
-          );
-        },
-      },
-      ui: {
-        contribute: (contribution: UIContribution) => {
-          assertDeclared(manifest.ui, contribution.id, 'UI contribution');
-          assertSlotPermission(manifest, contribution.slot);
-          if (contribution.command && !this.canDispatch(owner, contribution.command)) {
-            throw new Error(`${owner} did not declare UI command ${contribution.command}`);
-          }
-          if (contribution.settings) {
-            assertDeclared(manifest.commands, contribution.settings.openCommand, 'settings open command');
-          }
-          track('ui', this.ui.contribute(owner, contribution));
-        },
-        action: (contribution: ActionContribution) => {
-          assertDeclared(manifest.actions, contribution.id, 'action contribution');
-          assertPermission(manifest, 'ui.action.register', `register action ${contribution.id}`);
-          if (!this.canDispatch(owner, contribution.command)) {
-            throw new Error(`${owner} did not declare action command ${contribution.command}`);
-          }
-          if (contribution.localTool?.version === 2) {
-            assertDeclared(manifest.commands, contribution.localTool.command, 'local action command');
-          }
-          track('action', this.ui.registerAction(owner, contribution));
-        },
-        shortcut: (shortcut: ShortcutContribution) => {
-          assertDeclared(manifest.shortcuts, shortcut.id, 'shortcut');
-          assertPermission(manifest, 'ui.shortcut.register', `register shortcut ${shortcut.id}`);
-          if (shortcut.command && !this.canDispatch(owner, shortcut.command)) {
-            throw new Error(`${owner} did not declare shortcut command ${shortcut.command}`);
-          }
-          track('shortcut', this.ui.registerShortcut(owner, shortcut));
-        },
-        validateShortcutOverrides: (overrides: ShortcutOverride[]) =>
-          (assertPermission(manifest, 'ui.shortcut.override', 'validate shortcut overrides'),
-          this.ui.validateShortcutOverrides(owner, overrides)),
-        shortcutOverrides: (overrides: ShortcutOverride[]) => {
-          assertPermission(manifest, 'ui.shortcut.override', 'set shortcut overrides');
-          if (!shortcutOverridesTracked) {
-            shortcutOverridesTracked = true;
-            track('shortcut', () => {
-              this.ui.clearShortcutOverrides(owner);
-              shortcutOverridesTracked = false;
-            });
-          }
-          this.ui.setShortcutOverrides(owner, overrides);
-        },
-        theme: (definition) => {
-          assertDeclared(manifest.themes, definition.id, 'theme');
-          assertPermission(manifest, 'ui.theme.manage', `register theme ${definition.id}`);
-          track('ui', this.ui.registerTheme(owner, definition));
-        },
-        activateTheme: (id, overrides) => {
-          assertDeclared(manifest.themes, id, 'theme');
-          assertPermission(manifest, 'ui.theme.manage', `activate theme ${id}`);
-          this.ui.activateTheme(owner, id, overrides);
-        },
-        activateSurface: (slot, contributionId, closeCommand, yieldCommand) => {
-          assertDeclared(manifest.ui, contributionId, 'UI contribution');
-          assertSlotPermission(manifest, slot);
-          if (closeCommand && !this.canDispatch(owner, closeCommand)) {
-            throw new Error(`${owner} did not declare close command ${closeCommand}`);
-          }
-          if (yieldCommand && !this.canDispatch(owner, yieldCommand)) {
-            throw new Error(`${owner} did not declare yield command ${yieldCommand}`);
-          }
-          this.ui.activateSurface(owner, slot, contributionId, closeCommand, yieldCommand);
-        },
-        deactivateSurface: (slot, contributionId) => {
-          assertDeclared(manifest.ui, contributionId, 'UI contribution');
-          assertSlotPermission(manifest, slot);
-          this.ui.deactivateSurface(owner, slot, contributionId);
-        },
-      },
-      tasks: {
-        schedule: <TResult>(options: TaskOptions<TResult>) => {
-          assertPermission(manifest, 'tasks.schedule', `schedule task ${options.category}`);
-          const taskId=options.id??createId('task'),parent={id:taskId,correlationId:activeMessage?.correlationId??taskId,depth:(activeMessage?.depth??-1)+1};
-          const handle = this.tasks.schedule(owner, {...options,id:taskId,run:(signal,report,control)=>options.run(signal,report,{
-            ...control,commands:{version:2,dispatch:((type:string,payload?:unknown)=>{
-              signal.throwIfAborted();if(!this.canDispatch(owner,type))throw new Error(`${owner} did not declare dispatched command ${type}`);
-              return this.router.dispatch(type,payload,owner,{...parent,depth:0});
-            }) as PluginContext['commands']['dispatch']},dispatch:((type:string,payload?:unknown)=>{
-              signal.throwIfAborted();
-              if(!this.canDispatch(owner,type))throw new Error(`${owner} did not declare dispatched command ${type}`);
-              return this.router.dispatch(type,payload,owner,parent);
-            }) as PluginContext['commands']['dispatch'],
-          })});
-          const release = this.resources.track(owner, 'task', () => handle.cancel());
-          void handle.result.then(release, release);
-          return handle;
-        },
-      },
-      workers: {
-        available: () => this.workers.isAvailable(),
-        run: <TResult>(type: string, payload?: unknown, signal?: AbortSignal, transfer?: Transferable[]) => {
-          assertPermission(manifest, 'workers.run', `run background job ${type}`);
-          assertDeclared(manifest.workerJobs, type, 'worker job');
-          const controller = new AbortController();
-          const relayAbort = () => controller.abort(signal?.reason);
-          signal?.addEventListener('abort', relayAbort, { once: true });
-          if (signal?.aborted) relayAbort();
-          const release = this.resources.track(owner, 'worker', () => controller.abort());
-          return this.workers.run<TResult>(owner, type, payload, controller.signal, transfer).finally(() => {
-            signal?.removeEventListener('abort', relayAbort);
-            release();
-          });
-        },
-      },
-      network: {
-        admission:()=>{assertPermission(manifest,'network.ai.generate','inspect own network admission');return this.network.admission(owner);},
-        configureOrigins: (endpoints) => {
-          assertPermission(manifest, 'network.origin.manage', 'configure approved AI network origins');
-          const origins = this.network.configureOrigins(owner, endpoints);
-          if (!networkLeaseActive) {
-            networkLeaseActive = true;
-            this.resources.track(owner, 'network', () => {
-              networkLeaseActive = false;
-              this.network.clearOwner(owner);
-            });
-          }
-          return origins;
-        },
-        fetch: (input, init,guard) => {
-          assertPermission(manifest, 'network.ai.generate', 'perform AI network request');
-          return this.network.request(owner, 'generate', input, init,guard);
-        },
-        embed: (input, init) => {
-          assertPermission(manifest, 'network.ai.embed', 'perform remote embedding request');
-          return this.network.request(owner, 'embed', input, init);
-        },
-        sync: (input, init) => {
-          assertPermission(manifest, 'network.cloud.sync', 'perform cloud synchronization request');
-          return this.network.request(owner, 'sync', input, init);
-        },
-        downloadLocalModelAsset: (asset, signal) => {
-          assertPermission(manifest, 'network.ai.model', 'download an approved local AI model asset');
-          return this.network.downloadLocalModelAsset(owner, asset, signal);
-        },
-      },
-      diagnostics: {
-        info: (message, detail) => this.diagnostics.record('info', owner, message, detail),
-        warn: (message, detail) => this.diagnostics.record('warn', owner, message, detail),
-        error: (message, detail) => this.diagnostics.record('error', owner, message, detail),
-      },
-    };
-
-    function withActiveMessage<TResult>(
-      envelope: Parameters<MessageRouter['dispatch']>[3],
-      invoke: () => TResult,
-    ): TResult {
-      const previous = activeMessage;
-      activeMessage = envelope;
-      try {
-        const result = invoke();
-        if (result && typeof (result as unknown as PromiseLike<unknown>).then === 'function') {
-          return Promise.resolve(result).finally(() => {
-            activeMessage = previous;
-          }) as TResult;
-        }
-        activeMessage = previous;
-        return result;
-      } catch (error) {
-        activeMessage = previous;
-        throw error;
-      }
-    }
+  private contextForActivation(manifest: PluginManifest, activation: number): PluginContext {
+    const isCurrent = (owner: string) => this.plugins.has(owner) && this.activationGeneration(owner) === activation;
+    return createPluginContext(manifest, {
+      resources: this.resources, router: this.router, capabilities: this.capabilities,
+      store: this.store, ui: this.ui, tasks: this.tasks, workers: this.workers,
+      network: this.network, diagnostics: this.diagnostics, localBuffers: this.localBuffers,
+      isCurrent,
+      isAdmitted: owner => isCurrent(owner) && this.isAdmitted(owner),
+      canRequestCapability: (owner, key) => isCurrent(owner) && this.canRequestCapability(owner, key),
+      canDispatch: (owner, command) => isCurrent(owner) && this.canDispatch(owner, command),
+      canAsk: (owner, query) => isCurrent(owner) && this.canAsk(owner, query),
+    });
   }
 
   private require(id: string): PluginRecord {

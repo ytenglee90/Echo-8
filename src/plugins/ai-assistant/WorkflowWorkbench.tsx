@@ -1,15 +1,15 @@
 'use client';
-import {useEffect,useState} from 'react';
-import type {ViewClient} from '../../core/contracts.ts';
-import type {WorkflowArtifactPage,WorkflowWorkbenchState} from '../../protocols/assistant-workbench.ts';
-import type {AIWorkflowTracePage} from '../../protocols/ai-request-inspection.ts';
-import type {WorkflowImpact} from '../../protocols/assistant-diagnostics.ts';
-import {WorkflowImpactView,WorkflowRouteView,WorkflowVersionsView,WorkflowRecoveryView} from './WorkflowDiagnosticsView.tsx';
-import {useCollaborationState} from './AICollaborationLayer.tsx';
+import { useEffect,useState } from 'react';
+import type { ViewClient } from '../../core/contracts.ts';
+import type { AIWorkflowTracePage } from '../../protocols/ai-request-inspection.ts';
+import type { WorkflowImpact } from '../../protocols/assistant-diagnostics.ts';
+import type { WorkflowArtifactPage,WorkflowWorkbenchState } from '../../protocols/assistant-workbench.ts';
+import { useCollaborationState } from './AICollaborationLayer.tsx';
+import { WorkflowImpactView,WorkflowRecoveryView,WorkflowRouteView,WorkflowVersionsView } from './WorkflowDiagnosticsView.tsx';
 const message=(error:unknown)=>error instanceof Error?error.message:String(error);
 export function WorkflowWorkbench({client,cardId,compact=false,onInspect}:{client:ViewClient;cardId:string;compact?:boolean;onInspect?:()=>void}){
  const state=useCollaborationState(client),run=state.run,card=state.graph.cards.find(c=>c.id===cardId),[view,setView]=useState<WorkflowWorkbenchState>(),[impact,setImpact]=useState<WorkflowImpact>(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[target,setTarget]=useState(''),[epoch,setEpoch]=useState(0);
- useEffect(()=>{let active=true,sequence=0;const refresh=()=>{const n=++sequence;void Promise.all([client.ask<WorkflowWorkbenchState>('ai.workflow.workbench@1',{cardId}),client.ask<WorkflowImpact|undefined>('ai.workflow.impact@1',{cardId})]).then(([v,p])=>{if(active&&n===sequence){setView(v);setImpact(p);setError('');}}).catch(e=>{if(active)setError(message(e));});};refresh();const stops=['ai.collaboration.changed@1','ai.collaboration.telemetry@1','ai.state.invalidated'].map(type=>client.subscribeSignal(type,refresh));return()=>{active=false;stops.forEach(stop=>stop());};},[client,cardId,epoch]);
+ useEffect(()=>{let active=true,sequence=0;const refresh=()=>{const n=++sequence;void Promise.all([client.ask('ai.workflow.workbench@1',{cardId}),client.ask('ai.workflow.impact@1',{cardId})]).then(([v,p])=>{if(active&&n===sequence){setView(v);setImpact(p);setError('');}}).catch(e=>{if(active)setError(message(e));});};refresh();const stops=['ai.collaboration.changed@1','ai.collaboration.telemetry@1','ai.state.invalidated'].map(type=>client.subscribeSignal(type,refresh));return()=>{active=false;stops.forEach(stop=>stop());};},[client,cardId,epoch]);
  if(!card||!view)return null;
  const execute=(work:()=>Promise<unknown>)=>{setBusy(true);setError('');void work().then(()=>setEpoch(n=>n+1)).catch(e=>setError(message(e))).finally(()=>setBusy(false));};
  const selected=target||view.takeover?.targetId||view.targets[0]?.id,takeover=view.takeover;
@@ -44,8 +44,8 @@ export function WorkflowDiagnostics({client,cardId}:{client:ViewClient;cardId:st
 function WorkflowRequests({client,runId,cardId,attempt}:{client:ViewClient;runId:string;cardId:string;attempt?:string}){
  const [page,setPage]=useState<AIWorkflowTracePage>(),[cursor,setCursor]=useState(0),[id,setId]=useState<string>(),[start,setStart]=useState(0),[selectedAttempt,setAttempt]=useState(''),[error,setError]=useState(''),[versions,setVersions]=useState<WorkflowArtifactPage>();
  const selected=selectedAttempt||attempt;
- useEffect(()=>{let active=true;void client.ask<WorkflowArtifactPage>('ai.workflow.artifacts@1',{runId,cardId}).then(v=>{if(active)setVersions(v);}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,attempt]);
- useEffect(()=>{let active=true;if(!selected)return;void client.ask<AIWorkflowTracePage>('ai.workflow.requests@1',{runId,cardId,attempt:selected,cursor,requestId:id,start,length:8192}).then(v=>{if(active){setPage(v);setError('');}}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,selected,cursor,id,start]);
+ useEffect(()=>{let active=true;void client.ask('ai.workflow.artifacts@1',{runId,cardId}).then(v=>{if(active)setVersions(v);}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,attempt]);
+ useEffect(()=>{let active=true;if(!selected)return;void client.ask('ai.workflow.requests@1',{runId,cardId,attempt:selected,cursor,requestId:id,start,length:8192}).then(v=>{if(active){setPage(v);setError('');}}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,selected,cursor,id,start]);
  return <div><p className="ai-field-help">按执行尝试显示实际发出的请求。密钥与平台续轮状态已隐藏，正文仅在当前打开期间保留，不随书籍导出。</p><label className="ai-field"><span>查看哪次执行</span><select aria-label="查看请求的执行尝试" value={selectedAttempt} onChange={e=>{setAttempt(e.target.value);setCursor(0);setId(undefined);setStart(0);}}><option value="">当前尝试</option>{versions?.items.filter(item=>item.attempt!==attempt).map(item=><option key={item.sequence} value={item.attempt}>成果 {item.sequence} · {item.kind==='adopted'?'人工修订':'模型生成'} · {new Date(item.at).toLocaleString('zh-CN')}</option>)}</select></label>
  {!page?.requests.length&&<p>没有保留该尝试的请求，可能尚未发送、已清理或来自重新打开前。</p>}
  <ul>{page?.requests.map((request,i)=><li key={request.id}><button type="button" onClick={()=>{setId(request.id);setStart(0);}}>{new Date(request.timestamp).toLocaleTimeString('zh-CN')} · 请求 {cursor+i+1} · {request.bodyLength.toLocaleString()} 字符</button>{request.omitted&&<small>超过单条缓存上限，正文未保留</small>}</li>)}</ul>
@@ -55,8 +55,8 @@ function WorkflowRequests({client,runId,cardId,attempt}:{client:ViewClient;runId
 }
 function WorkflowArtifacts({client,runId,cardId,epoch}:{client:ViewClient;runId:string;cardId:string;epoch:number}){
  const [page,setPage]=useState<WorkflowArtifactPage>(),[cursor,setCursor]=useState<number>(),[selected,setSelected]=useState<number>(),[start,setStart]=useState(0),[body,setBody]=useState<{text:string;total:number}>(),[error,setError]=useState('');
- useEffect(()=>{let active=true;void client.ask<WorkflowArtifactPage>('ai.workflow.artifacts@1',{runId,cardId,cursor}).then(v=>{if(active)setPage(v);}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,cursor,epoch]);
- useEffect(()=>{let active=true;if(selected===undefined)return;void client.ask<{text:string;total:number}>('ai.workflow.artifactText@1',{runId,sequence:selected,start,length:8192}).then(v=>{if(active){setBody(v);setError('');}}).catch(e=>{if(active){setBody(undefined);setError(message(e));}});return()=>{active=false;};},[client,runId,selected,start]);
+ useEffect(()=>{let active=true;void client.ask('ai.workflow.artifacts@1',{runId,cardId,cursor}).then(v=>{if(active)setPage(v);}).catch(e=>{if(active)setError(message(e));});return()=>{active=false;};},[client,runId,cardId,cursor,epoch]);
+ useEffect(()=>{let active=true;if(selected===undefined)return;void client.ask('ai.workflow.artifactText@1',{runId,sequence:selected,start,length:8192}).then(v=>{if(active){setBody(v);setError('');}}).catch(e=>{if(active){setBody(undefined);setError(message(e));}});return()=>{active=false;};},[client,runId,selected,start]);
  return <div>{!page?.items.length&&<p>暂无此卡的成果修订记录。旧运行可在原对话中查看。</p>}<ol>{page?.items.map(item=><li key={item.sequence}><strong>{item.kind==='adopted'?'采用人工修订':'生成成果'} · {new Date(item.at).toLocaleString('zh-CN')}</strong><small>尝试 {item.attempt}</small><ul>{item.outputs.map((output,i)=><li key={output.id+':'+i}>{output.title} · 修订 {output.revision} · {item.states[i]==='current'?'当前版本':item.states[i]==='missing'?'节点已删除':'已有后续修订'}</li>)}</ul>{item.transcript&&<button type="button" onClick={()=>{setSelected(item.sequence);setStart(0);}}>查看当时原文</button>}</li>)}</ol>{page?.nextCursor!==undefined&&<button type="button" onClick={()=>setCursor(page.nextCursor)}>更早的成果</button>}{cursor!==undefined&&<button type="button" onClick={()=>setCursor(undefined)}>最新成果</button>}
  {body&&<><pre aria-label="历史成果原文片段">{body.text}</pre><small>字符 {start}–{start+body.text.length} / {body.total}</small>{start>0&&<button type="button" onClick={()=>setStart(Math.max(0,start-8192))}>上一段成果</button>}{start+body.text.length<body.total&&<button type="button" onClick={()=>setStart(start+8192)}>下一段成果</button>}</>}{error&&<p role="alert">{error}</p>}</div>;
 }

@@ -46,6 +46,5 @@
 - `pnpm run test:e2e --workers=4`：336 项通过，0 失败。测试独立使用 3002 端口，没有使用或停止用户既有的 3000 服务。
 - `pnpm run build:portable`：通过，重新生成 `artifacts/Echo-8.html`，2975823 字节；没有手改成品。
 - `pnpm run test:portable --workers=4`：124 项通过，0 失败；直接通过 `file://` 打开本次生成的 HTML。
-- WebKit 四阶段场景：网页入口 1 项、单 HTML 入口 1 项均通过。Firefox 本次未重测，不纳入本次通过结果；既有启动环境限制见 [上次验证记录](VALIDATION-2026-11-23-ASSISTANT-CANVAS-UI.md)。
 - `pnpm run test:performance-browser --workers=1`：1 项通过，2000 节点、1600 连线、2000 万字符场景约 17.0 秒，原有打开、编辑、选择等预算均通过。
 - `git diff --check`：通过。

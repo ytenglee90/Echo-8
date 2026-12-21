@@ -1,4 +1,4 @@
-import {isRecord} from '../core/contracts.ts';
+import { isRecord } from '../core/contracts.ts';
 export type AssistantFailureCategory='invalid-arguments'|'stale-evidence'|'scope-denied'|'missing-target'|'unavailable'|'transient'|'budget'|'unknown';
 export type AssistantRecovery='correct-arguments'|'reobserve'|'locate-or-clarify'|'retry-read'|'stop';
 export interface AssistantFailure {version:1;code:string;category:AssistantFailureCategory;recovery:AssistantRecovery;writeConfirmed:false}

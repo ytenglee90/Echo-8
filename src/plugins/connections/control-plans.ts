@@ -1,6 +1,6 @@
-import { createId, type PluginContext } from '../../core/contracts.ts';
-import { isConnectionLoopControl,normalizeConnectionLabelSize, DEFAULT_CONNECTION_LABEL_HEIGHT, DEFAULT_CONNECTION_LABEL_WIDTH, isTitleConnection, resolveConnectionEndpoints, normalizeAssistantConnectionV2, type ConnectionRecord } from '../../protocols/connections.ts';
-import type { CanvasControlConnectionRequest, CanvasControlPatchPlan } from '../../protocols/canvas-control.ts';
+import { createId,type PluginContext } from '../../core/contracts.ts';
+import type { CanvasControlConnectionRequest,CanvasControlPatchPlan } from '../../protocols/canvas-control.ts';
+import { DEFAULT_CONNECTION_LABEL_HEIGHT,DEFAULT_CONNECTION_LABEL_WIDTH,isConnectionLoopControl,isTitleConnection,normalizeAssistantConnectionV2,normalizeConnectionLabelSize,resolveConnectionEndpoints,type ConnectionRecord } from '../../protocols/connections.ts';
 import { validateCanvasControlActions } from '../../services/canvas-control-validation.ts';
 import { assertJunctionChanges,logicalConnectionPaths } from './junctions.ts';
 
@@ -52,7 +52,7 @@ export function registerConnectionControlPlans(context: PluginContext, readConne
       }
       assertJunctionChanges(originals, changed);
       const before=logicalConnectionPaths(originals).map(item=>item.record),after=logicalConnectionPaths([...connections.values()]).map(item=>item.record);
-      const parts=await context.capabilities.requestAll<import('../../protocols/selection.ts').EntityDeletePlan>('connections.bindingChangesPlan@1',{changes:changed.map(edge=>({before:before.find(item=>item.id===edge.id),after:after.find(item=>item.id===edge.id)}))});
+      const parts=await context.capabilities.requestAll('connections.bindingChangesPlan@1',{changes:changed.map(edge=>({before:before.find(item=>item.id===edge.id),after:after.find(item=>item.id===edge.id)}))});
       return {
         created,
         patches: [...changed.map(edge => ({ op: 'set' as const, domain: 'document' as const, namespace: 'connections', key: edge.id, value: edge, schemaOwner: 'connections' })),...parts.flatMap(part=>part.patches)],

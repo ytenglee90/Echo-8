@@ -1,5 +1,5 @@
-import type { EventDeclaration, PatchOperation } from './state.ts';
 import type { CanvasSnapGuide } from './canvas.ts';
+import type { EventDeclaration,PatchOperation } from './state.ts';
 import type { WorldBounds } from './viewport.ts';
 
 export interface SmartSnapRequest {
@@ -32,8 +32,6 @@ export interface SmartResizeSnapResult {
 export interface GridArrangePlanRequest {
   nodeIds: string[];
   mode?: ArrangeMode;
-  /** Legacy request field retained for older command payloads. */
-  direction?: 'horizontal' | 'vertical';
 }
 
 export type ArrangeMode = 'grid' | 'horizontal' | 'vertical';

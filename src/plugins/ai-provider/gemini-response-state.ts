@@ -1,6 +1,6 @@
-import {isRecord} from '../../core/contracts.ts';
-import {AssistantFault} from '../../protocols/assistant-fault.ts';
-import type {AITokenUsage} from '../../protocols/ai.ts';
+import { isRecord } from '../../core/contracts.ts';
+import type { AITokenUsage } from '../../protocols/ai.ts';
+import { AssistantFault } from '../../protocols/assistant-fault.ts';
 
 const FINISH_REASONS=['STOP','MAX_TOKENS','SAFETY','RECITATION','LANGUAGE','OTHER','BLOCKLIST','PROHIBITED_CONTENT','SPII','MALFORMED_FUNCTION_CALL','IMAGE_SAFETY','IMAGE_PROHIBITED_CONTENT','IMAGE_OTHER','NO_IMAGE','IMAGE_RECITATION','UNEXPECTED_TOOL_CALL','TOO_MANY_TOOL_CALLS','MISSING_THOUGHT_SIGNATURE','MALFORMED_RESPONSE','ESCALATION','PUP_LIMITED_DISABLED','CONTINUATION'] as const;
 const BLOCK_REASONS=['SAFETY','OTHER','BLOCKLIST','PROHIBITED_CONTENT','IMAGE_SAFETY'] as const;

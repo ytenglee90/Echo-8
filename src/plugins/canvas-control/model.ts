@@ -1,46 +1,31 @@
-import {registerCanvasOperation} from './operation-runtime.ts';
-import { createId, isRecord, type PluginDefinition } from '../../core/contracts.ts';
-import {
-  CANVAS_CONTROL_RESUME,
-  CANVAS_CONTROL_RESULT,
-  type CanvasControlAdmission,
-  type CanvasControlNativeRequest,
-  type CanvasControlOffer,
-  type CanvasControlReceipt,
-  type CanvasControlReview,
-  type CanvasControlState,
-  type CanvasControlStateV2,
-  type CanvasCompoundRequest,
-  type CanvasCompoundTarget,
-  type CanvasControlPlan,
-  type WorkspaceCanvasPreview,
-} from '../../protocols/canvas-control.ts';
-import { PALETTE_PRESET_LABELS, type AppearanceEntityRef, type AppearanceReadContribution, type AppearanceUpdatePlan } from '../../protocols/appearance.ts';
-import { resolveNaturalBatch } from './natural-batch.ts';
-import type { ContentReplacePlan } from '../../protocols/search.ts';
-import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2, type OperationStatus, type OperationStageUpdate, type OperationStageUpdateV2 } from '../../protocols/operation-log.ts';
-import { asksForCanvasContinuation, canvasCommandText, canvasRequestDisposition, canvasRequestsAllNodes, naturalCanvasOperation, needsCanvasSearchInterpretation, type NaturalCanvasOperation } from '../../services/ai-task-route.ts';
+import { createId,isRecord,type PluginDefinition } from '../../core/contracts.ts';
 import { validateAIContextSearchRequest } from '../../protocols/ai.ts';
+import { PALETTE_PRESET_LABELS,type AppearanceEntityRef } from '../../protocols/appearance.ts';
+import type { CanvasAgentQuery,CanvasAgentSubmissionV2 } from '../../protocols/canvas-agent.ts';
+import { CANVAS_CONTROL_RESULT,CANVAS_CONTROL_RESUME,type CanvasCompoundRequest,type CanvasCompoundTarget,type CanvasControlAdmission,type CanvasControlNativeRequest,type CanvasControlOffer,type CanvasControlPlan,type CanvasControlReceipt,type CanvasControlReview,type CanvasControlState,type CanvasControlStateV2,type WorkspaceCanvasPreview } from '../../protocols/canvas-control.ts';
+import { OPERATION_LOG_STAGE,OPERATION_LOG_STAGE_V2,type OperationStageUpdate,type OperationStageUpdateV2,type OperationStatus } from '../../protocols/operation-log.ts';
+import { asksForCanvasContinuation,canvasCommandText,canvasRequestDisposition,canvasRequestsAllNodes,naturalCanvasOperation,needsCanvasSearchInterpretation,type NaturalCanvasOperation } from '../../services/ai-task-route.ts';
 import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
-import { defineManifest } from '../manifest.ts';
-import { defineOperations } from '../../ui/operation-contributions.ts';
-import { captureControlSnapshot, controlInstruction, controlContextV2, deletionImpact, readControlOwners, type ControlSnapshot } from './context.ts';
-import { controlTaskState, readControlReviewStatus, readTaskMarkers, taskMarkerChanges, type StoredControlReview } from './task-state.ts';
-import { lineStyleFollowup, localLinePlan, localOperation, localPlan } from './local-operations.ts';
-import { discoverControlTargets } from './target-discovery.ts';
-import { arrangeControlNodes, resolveNaturalOperation, shadeColor, updateArrangement, type NaturalControlResult, type NaturalControlState } from './natural-operations.ts';
-import { planControlApplication, validateControlScope } from './planning.ts';
-import { actionCounts, controlFailureReason, localOperationDetail } from './operation-details.ts';
-import type { CanvasAgentQuery, CanvasAgentSubmissionV2 } from '../../protocols/canvas-agent.ts';
-import { grantAgentSnapshot, newAgentDiscovery, queryAgentCanvas, readAgentCanvas, type AgentDiscoverySession } from './agent-discovery.ts';
-import { prepareAgentPlan } from './agent-planning.ts';
-import { verifyControlApplication } from './verification.ts';
 import { nativeCanvasIntent } from '../../services/native-canvas-intent.ts';
 import { naturalTargetFilter } from '../../services/natural-canvas-rules.ts';
-import { prepareNativeCanvasAction } from './native-actions.ts';
+import { defineOperations } from '../../ui/operation-contributions.ts';
+import { defineManifest } from '../manifest.ts';
+import { grantAgentSnapshot,newAgentDiscovery,queryAgentCanvas,readAgentCanvas,type AgentDiscoverySession } from './agent-discovery.ts';
+import { prepareAgentPlan } from './agent-planning.ts';
+import { captureControlSnapshot,controlContextV2,controlInstruction,deletionImpact,readControlOwners,type ControlSnapshot } from './context.ts';
 import { positionControlCreations } from './creation-layout.ts';
+import { captureGoalBeforeRanges,registerGoalAudits } from './goal-audit.ts';
+import { lineStyleFollowup,localLinePlan,localOperation,localPlan } from './local-operations.ts';
+import { prepareNativeCanvasAction } from './native-actions.ts';
+import { resolveNaturalBatch } from './natural-batch.ts';
+import { arrangeControlNodes,resolveNaturalOperation,shadeColor,updateArrangement,type NaturalControlResult,type NaturalControlState } from './natural-operations.ts';
+import { actionCounts,controlFailureReason,localOperationDetail } from './operation-details.ts';
+import { registerCanvasOperation } from './operation-runtime.ts';
+import { planControlApplication,validateControlScope } from './planning.ts';
 import { controlReviewPresentation } from './review-presentation.ts';
-import { registerGoalAudits, captureGoalBeforeRanges } from './goal-audit.ts';
+import { discoverControlTargets } from './target-discovery.ts';
+import { controlTaskState,readControlReviewStatus,readTaskMarkers,taskMarkerChanges,type StoredControlReview } from './task-state.ts';
+import { verifyControlApplication } from './verification.ts';
 
 const CONTROL_UI_NAMESPACE = 'canvasControlUI';
 const additionalOperations = defineOperations([
@@ -321,7 +306,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           throw new Error('本地画布指令参数无效');
         }
         if (input.expectedSelectionCount !== undefined) {
-          const selected = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+          const selected = await context.capabilities.request('selection.read@1', undefined, signal);
           if (selected.ids.length !== input.expectedSelectionCount) throw new Error(
             `你指定了 ${input.expectedSelectionCount} 个对象，当前选中 ${selected.ids.length} 个。请先明确范围，画布尚未修改。`,
           );
@@ -356,7 +341,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           input.steps.length < 2 || input.steps.length > 16) throw new Error('组合画布请求无效');
         const markers: string[] = [];
         const targets: CanvasCompoundTarget[] = [];
-        const selected = input.selectedIds ?? (await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal)).ids;
+        const selected = input.selectedIds ?? (await context.capabilities.request('selection.read@1', undefined, signal)).ids;
         const steps = input.steps.map<NaturalCanvasOperation>(step => {
           if ('instruction' in step && typeof step.instruction === 'string' && step.instruction.length <= 600) {
             const operation = naturalCanvasOperation(step.instruction);
@@ -374,7 +359,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           const bound = await resolveNaturalOperation(context, input, { kind: 'find', names: step.names }, previous, new Map(), signal);
           const id = bound.focus?.length === 1 ? bound.focus[0] : undefined;
           if (bound.choice || !id) return { plan: { version: 2, actions: [], answer: `请明确「${step.names[0]}」对应的正文节点。` } };
-          const node = (await context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.summariesById@1', { nodeIds: [id] }, signal))[0];
+          const node = (await context.capabilities.request('content.summariesById@1', { nodeIds: [id] }, signal))[0];
           const marker = markers[targets.length]!;
           targets.push({ title: node?.title ?? step.names[0]!, ...(step.replaceBody && node ? { sourceId: id, sourceLength: node.length } : {}),
             replace: step.replaceBody === true });
@@ -565,7 +550,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
       context.commands.register({ type: 'canvasControl.background.apply@1', operationLog: { version: 1, running: true }, handle: async () => {
         if (!background) throw new Error('没有待应用的背景颜色');
         const current = background;
-        const updates = await context.capabilities.requestAll<AppearanceUpdatePlan>('appearance.updatePlan@1', { kind: 'canvas-background', color: current.color, entities: [current.entity] });
+        const updates = await context.capabilities.requestAll('appearance.updatePlan@1', { kind: 'canvas-background', color: current.color, entities: [current.entity] });
         const patches = updates.flatMap(update => update.patches);
         if (!patches.length) throw new Error('画布背景更新不可用，请重新准备预览');
         return { transaction: { label: 'AI 修改画布背景', patches, events: [
@@ -581,10 +566,10 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         handle: async input => {
           const plan = structuredClone(input.plan);
           const capturedRevision = plan.constraints?.documentRevision;
-          if (capturedRevision !== undefined && (await context.queries.ask<{ revision: number }>('system.document.revision')).revision !== capturedRevision) {
+          if (capturedRevision !== undefined && (await context.queries.ask('system.document.revision')).revision !== capturedRevision) {
             throw new Error('模型解析期间文档已变化，请重新解析计划');
           }
-          const validation = await context.queries.ask<import('../../protocols/workspace-actions.ts').WorkspacePlanValidation>('workspace.plan.validate@1', plan);
+          const validation = await context.queries.ask('workspace.plan.validate@1', plan);
           const id = createId('model-workspace-plan');
           const selectedIds = [...input.selectedIds];
           const sourceIds = [...input.sourceIds ?? []];
@@ -596,13 +581,13 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           const native = { label: `模型解析的 ${validation.steps.length} 项操作`, ids: sourceIds, review: true,
             pendingResult: () => receipt?.status === 'waiting', apply: async () => {
             if (!receipt) {
-              const current = await context.capabilities.request<{ ids: string[] }>('selection.read@1');
+              const current = await context.capabilities.request('selection.read@1');
               if (current.ids.length !== selectedIds.length || current.ids.some((value, index) => value !== selectedIds[index])) throw new Error('发送后选区已变化，请重新解析计划');
               const live = await readTaskMarkers(context, sourceIds, undefined, markerScope);
               const changed = sourceIds.find(id => live.markers[id] !== expected.markers[id]);
               if (changed) throw new Error(`计划引用的对象已变化：${live.labels[changed] ?? expected.labels[changed] ?? '指定对象'}（${taskMarkerChanges(expected.markers[changed]!, live.markers[changed]!)}），请重新解析`);
             }
-            const { revision } = await context.queries.ask<{ revision: number }>('system.document.revision');
+            const { revision } = await context.queries.ask('system.document.revision');
             const result = receipt?.status === 'waiting' ? await context.commands.invoke('workspace.plan.resume@1', { id: plan.id, apply: [] })
               : await context.commands.invoke('workspace.plan.run@1', { ...plan, constraints: { ...plan.constraints, documentRevision: revision } });
             receipt = result;
@@ -659,7 +644,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
           (input.sourceIds === undefined || Array.isArray(input.sourceIds) && input.sourceIds.length <= 80 &&
             input.sourceIds.every(id => typeof id === 'string' && id.length > 0 && id.length <= 200)),
         handle: async ({ plan: rawPlan, expectedRevision, sourceIds = [] }) => {
-          const revision = await context.queries.ask<{ revision: number }>('system.document.revision');
+          const revision = await context.queries.ask('system.document.revision');
           if (revision.revision !== expectedRevision) throw new Error('工作区操作计划引用的书籍修订已过期');
           const plan = parseCanvasControlPlan(JSON.stringify(rawPlan));
           if (!plan.actions.length) throw new Error('工作区操作计划没有文档修改');
@@ -672,7 +657,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
             if ('from' in action && action.from && !refs.has(action.from)) targetIds.add(action.from);
             if ('to' in action && action.to && !refs.has(action.to)) targetIds.add(action.to);
           }
-          const catalogs = await context.capabilities.requestAll<{ entities: Array<{ id: string }> }>('selection.entities@1');
+          const catalogs = await context.capabilities.requestAll('selection.entities@1');
           const visibleIds = new Set(catalogs.flatMap(catalog => catalog.entities.map(entity => entity.id)));
           if ([...targetIds].some(id => !visibleIds.has(id))) throw new Error('工作区计划只能引用公开画布对象');
           const input = {
@@ -709,7 +694,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         let plan = parseCanvasControlPlan(input.text);
         validateControlScope(plan, snapshot);
         if (plan.actions.some(action => action.type === 'create-node' && (action.x === undefined || action.y === undefined))) {
-          const catalogs = await context.capabilities.requestAll<{ entities: Array<{ bounds?: { x: number; y: number; width: number; height: number } }> }>('selection.entities@1');
+          const catalogs = await context.capabilities.requestAll('selection.entities@1');
           plan = parseCanvasControlPlan(JSON.stringify(positionControlCreations(plan, snapshot.origin, catalogs.flatMap(catalog => catalog.entities.flatMap(entity => entity.bounds ? [entity.bounds] : [])))));
         }
         snapshots.delete(input.preparationId);
@@ -731,7 +716,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
             return { result: rememberReceipt(input, `已切换为${local.setting.theme === 'dark' ? '深色' : '浅色'}主题。`, 'applied') };
           }
           if (local.setting?.kind === 'background') {
-            const targets = await context.capabilities.requestAll<AppearanceReadContribution>('appearance.read@1', { mode: 'global', selectedIds: [] });
+            const targets = await context.capabilities.requestAll('appearance.read@1', { mode: 'global', selectedIds: [] });
             const target = targets.flatMap(item => item.targets).find(item => item.kind === 'canvas-background');
             if (!target?.entities[0]) throw new Error('当前画布背景不可用');
             if (target.color === local.setting.color) return { result: { message: '画布已使用这个背景颜色。' } };
@@ -961,7 +946,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         const reserved = reservedCreationTitles(draft.snapshot.preparationId);
         const titles = new Map<number, string>();
         for (const [index, action] of draft.review.actions.entries()) if (action.type === 'create-node') {
-          const plan = await context.capabilities.request<{ resolvedTitle: string }>('content.createPlan@1', { title: action.title, reservedTitles: reserved });
+          const plan = await context.capabilities.request('content.createPlan@1', { title: action.title, reservedTitles: reserved });
           titles.set(index, plan.resolvedTitle);
           reserved.push(plan.resolvedTitle);
         }
@@ -1012,7 +997,7 @@ export function createCanvasControlPlugin(panel?: unknown): PluginDefinition {
         const { draft } = active;
         if (draft.replacement) {
           if (draft.replacement.hits.some(hit => !draft.snapshot.writable.has(hit.nodeId))) throw new Error('替换目标超出操作范围');
-          const replacement = await context.capabilities.request<ContentReplacePlan>('content.replacePlan@2', draft.replacement);
+          const replacement = await context.capabilities.request('content.replacePlan@2', draft.replacement);
           if (!reviews.has(input.id) || !replacement.patches.length) throw new Error('正文替换计划已失效');
           return { result: { createdIds: [] }, transaction: { label: `替换 ${replacement.replaced} 处正文`, patches: replacement.patches, events: replacement.events } };
         }

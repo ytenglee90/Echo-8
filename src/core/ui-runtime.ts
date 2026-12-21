@@ -1,14 +1,14 @@
+import type { ActiveTheme,ThemeDefinition,ThemeTokenOverrides } from '../protocols/theme.ts';
 import {
-  isRecord,
-  type ActionContribution,
-  type RegisteredAction,
-  type RegisteredShortcut,
-  type ShortcutContribution,
-  type ShortcutOverride,
-  type UIContribution,
-  type UISlot,
+isRecord,
+type ActionContribution,
+type RegisteredAction,
+type RegisteredShortcut,
+type ShortcutContribution,
+type ShortcutOverride,
+type UIContribution,
+type UISlot,
 } from './contracts.ts';
-import type { ActiveTheme, ThemeDefinition, ThemeTokenOverrides } from '../protocols/theme.ts';
 
 const allowedSlots = new Set<UISlot>([
   'application.welcome',

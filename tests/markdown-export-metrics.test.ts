@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import { createEditorPlugin } from '../src/plugins/editor/model.ts';
 import { createImportExportPlugin } from '../src/plugins/import-export/model.ts';
-import type { ContentMetricsSnapshotV3, ContentMetricsSnapshotV4 } from '../src/protocols/content.ts';
-import { countNonWhitespaceGraphemes } from '../src/services/text-metrics.ts';
 import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createStatisticsPlugin } from '../src/plugins/statistics/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { ContentMetricsSnapshotV3,ContentMetricsSnapshotV4 } from '../src/protocols/content.ts';
 import type { SelectedTextStatistics } from '../src/protocols/statistics.ts';
+import { countNonWhitespaceGraphemes } from '../src/services/text-metrics.ts';
 
 test('versioned Markdown counts and text exports ignore source markup while raw metrics and saved content stay compatible', { timeout: 15000 }, async () => {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createEditorPlugin(), createImportExportPlugin(), createSelectionPlugin(), createStatisticsPlugin()], { persistenceLaunchPolicy: 'memory-only' });

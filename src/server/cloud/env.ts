@@ -1,4 +1,6 @@
 import { env as workerEnv } from 'cloudflare:workers';
+import { CloudConfigurationError } from './configuration-error.ts';
+export { CloudConfigurationError } from './configuration-error.ts';
 
 export interface CloudControlEnv {
   CONTROL_DB?: D1Database;
@@ -37,6 +39,3 @@ export function requireCloudControlEnv(): Required<CloudControlEnv> {
   }
   return env as Required<CloudControlEnv>;
 }
-
-export class CloudConfigurationError extends Error {}
-

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  canvasDetailScreenScale,
-  canvasDetailWorldScale,
-  worldPointToCanvasScreen,
+canvasDetailScreenScale,
+canvasDetailWorldScale,
+worldPointToCanvasScreen,
 } from '../src/ui/canvas-screen-scale.ts';
 
 test('canvas detail compensation stays legible without dominating a zoomed-out overview', () => {

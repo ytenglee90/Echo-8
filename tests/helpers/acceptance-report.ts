@@ -1,4 +1,4 @@
-import type {AIGenerateRequest} from '../../src/protocols/ai.ts';
+import type { AIGenerateRequest } from '../../src/protocols/ai.ts';
 export function acceptanceFixture(request:AIGenerateRequest,status:'pass'|'fail'|'undetermined',finding:string,change=''){
  const message=request.messages.find(m=>m.content.startsWith('所选技能资料与验收契约'))?.content;
  const checks=message?JSON.parse(message.split('\n本卡报告的完整检查项：')[1]!.split('\n资料用途由绑定方式确定：')[0]!) as Array<{id:string}>:[];

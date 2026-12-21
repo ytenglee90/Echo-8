@@ -1,5 +1,5 @@
+import { AssistantFault,type AssistantFailureCategory } from '../../protocols/assistant-fault.ts';
 import { isCanvasRevisionConflict } from './runtime-errors.ts';
-import {AssistantFault,type AssistantFailureCategory} from '../../protocols/assistant-fault.ts';
 
 export type AgentFailureCategory = AssistantFailureCategory;
 const READ_TOOLS = new Set(['query_canvas','read_canvas','load_skill','read_skill_resource','search_memory','read_tool_result']);

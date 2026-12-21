@@ -1,199 +1,2472 @@
 {
   "capabilities": [
-    {"id": "ai-assistant:ai.skills.automation:v1", "provider": "ai-assistant", "version": "1", "contract": "ai.skills.automation@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-assistant:ai.skills.automation:v2", "provider": "ai-assistant", "version": "2", "contract": "ai.skills.automation@2", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-assistant:ai.skills.catalog:v1", "provider": "ai-assistant", "version": "1", "contract": "ai.skills.catalog@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-assistant:ai.skills.catalog:v2", "provider": "ai-assistant", "version": "2", "contract": "ai.skills.catalog@2", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-assistant:ai.skills.read:v1", "provider": "ai-assistant", "version": "1", "contract": "ai.skills.read@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-assistant:ai.skills.resourceRead:v1", "provider": "ai-assistant", "version": "1", "contract": "ai.skills.resourceRead@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-assistant:appearance.colors:v1", "provider": "ai-assistant", "version": "1", "contract": "appearance.colors@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "ai-assistant:appearance.read:v1", "provider": "ai-assistant", "version": "1", "contract": "appearance.read@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "ai-assistant:appearance.resetPlan:v1", "provider": "ai-assistant", "version": "1", "contract": "appearance.resetPlan@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "ai-assistant:appearance.updatePlan:v1", "provider": "ai-assistant", "version": "1", "contract": "appearance.updatePlan@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "ai-assistant:canvas.overview:v2", "provider": "ai-assistant", "version": "2", "contract": "canvas.overview@2", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["canvas", "minimap"], "status": "implemented"},
-    {"id": "ai-assistant:canvasControl.operationParticipant:v1", "provider": "ai-assistant", "version": "1", "contract": "canvasControl.operationParticipant@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "ai-assistant:connections.bindingChangesPlan:v1", "provider": "ai-assistant", "version": "1", "contract": "connections.bindingChangesPlan@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["connections"], "status": "implemented"},
-    {"id": "ai-assistant:connections.creationControl:v1", "provider": "ai-assistant", "version": "1", "contract": "connections.creationControl@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["connections"], "status": "implemented"},
-    {"id": "ai-assistant:connections.targets:v2", "provider": "ai-assistant", "version": "2", "contract": "connections.targets@2", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["ai-assistant", "canvas", "connections", "groups"], "status": "implemented"},
-    {"id": "ai-assistant:entity.deletePlan:v1", "provider": "ai-assistant", "version": "1", "contract": "entity.deletePlan@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": ["canvas-control", "clipboard", "selection"], "status": "implemented"},
-    {"id": "ai-assistant:entity.movePlan:v1", "provider": "ai-assistant", "version": "1", "contract": "entity.movePlan@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": [], "optional_for": ["selection"], "status": "implemented"},
-    {"id": "ai-assistant:selection.entities:v1", "provider": "ai-assistant", "version": "1", "contract": "selection.entities@1", "evidence": "src/plugins/ai-assistant/model.ts", "required_by": ["canvas-control", "smart-layout"], "optional_for": ["canvas", "clipboard", "palette", "selection", "workspace-actions"], "status": "implemented"},
-    {"id": "ai-provider:ai.generate.stream:v1", "provider": "ai-provider", "version": "1", "contract": "ai.generate.stream@1", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-provider:ai.generate:v1", "provider": "ai-provider", "version": "1", "contract": "ai.generate@1", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-provider:ai.provider.admission:v1", "provider": "ai-provider", "version": "1", "contract": "ai.provider.admission@1", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-provider:ai.provider.catalog:v1", "provider": "ai-provider", "version": "1", "contract": "ai.provider.catalog@1", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-provider:ai.provider.info:v1", "provider": "ai-provider", "version": "1", "contract": "ai.provider.info@1", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-provider:ai.provider.requestTrace:v1", "provider": "ai-provider", "version": "1", "contract": "ai.provider.requestTrace@1", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-provider:ai.provider.requestTrace:v2", "provider": "ai-provider", "version": "2", "contract": "ai.provider.requestTrace@2", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "ai-provider:ai.provider.taskUsage:v1", "provider": "ai-provider", "version": "1", "contract": "ai.provider.taskUsage@1", "evidence": "src/plugins/ai-provider/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "annotations:annotations.forTarget:v1", "provider": "annotations", "version": "1", "contract": "annotations.forTarget@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["editor"], "status": "implemented"},
-    {"id": "annotations:annotations.list:v1", "provider": "annotations", "version": "1", "contract": "annotations.list@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["ai-assistant", "canvas-control", "workspace-actions"], "status": "implemented"},
-    {"id": "annotations:annotations.state:v1", "provider": "annotations", "version": "1", "contract": "annotations.state@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "annotations:appearance.colors:v1", "provider": "annotations", "version": "1", "contract": "appearance.colors@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "annotations:appearance.read:v1", "provider": "annotations", "version": "1", "contract": "appearance.read@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "annotations:appearance.resetPlan:v1", "provider": "annotations", "version": "1", "contract": "appearance.resetPlan@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "annotations:appearance.updatePlan:v1", "provider": "annotations", "version": "1", "contract": "appearance.updatePlan@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "annotations:content.anchorMovePlan:v1", "provider": "annotations", "version": "1", "contract": "content.anchorMovePlan@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["text-node"], "status": "implemented"},
-    {"id": "annotations:content.anchorTransformPlan:v1", "provider": "annotations", "version": "1", "contract": "content.anchorTransformPlan@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["text-node"], "status": "implemented"},
-    {"id": "annotations:content.annotationClonePlan:v1", "provider": "annotations", "version": "1", "contract": "content.annotationClonePlan@1", "evidence": "src/plugins/annotations/model.ts", "required_by": [], "optional_for": ["text-node"], "status": "implemented"},
-    {"id": "annotations:entity.deletePlan:v1", "provider": "annotations", "version": "1", "contract": "entity.deletePlan@1", "evidence": "src/plugins/annotations/model.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": ["canvas-control", "clipboard", "selection"], "status": "implemented"},
-    {"id": "annotations:selection.entities:v1", "provider": "annotations", "version": "1", "contract": "selection.entities@1", "evidence": "src/plugins/annotations/model.ts", "required_by": ["canvas-control", "smart-layout"], "optional_for": ["canvas", "clipboard", "palette", "selection", "workspace-actions"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.agentPlan:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.agentPlan@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.agentPlan:v2", "provider": "canvas-control", "version": "2", "contract": "canvasControl.agentPlan@2", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.agentQuery:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.agentQuery@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.agentQuery:v2", "provider": "canvas-control", "version": "2", "contract": "canvasControl.agentQuery@2", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.agentRead:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.agentRead@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.agentRead:v2", "provider": "canvas-control", "version": "2", "contract": "canvasControl.agentRead@2", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.bindContent:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.bindContent@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.completeCompound:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.completeCompound@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.context:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.context@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.context:v2", "provider": "canvas-control", "version": "2", "contract": "canvasControl.context@2", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.context:v3", "provider": "canvas-control", "version": "3", "contract": "canvasControl.context@3", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.goalAudit:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.goalAudit@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.localCreationPlan:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.localCreationPlan@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.localPlan:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.localPlan@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.localPlan:v2", "provider": "canvas-control", "version": "2", "contract": "canvasControl.localPlan@2", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.prepareCompound:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.prepareCompound@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.receipt:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.receipt@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.searchPlan:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.searchPlan@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas-control:canvasControl.taskState:v1", "provider": "canvas-control", "version": "1", "contract": "canvasControl.taskState@1", "evidence": "src/plugins/canvas-control/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "canvas:appearance.colors:v1", "provider": "canvas", "version": "1", "contract": "appearance.colors@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "canvas:appearance.read:v1", "provider": "canvas", "version": "1", "contract": "appearance.read@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "canvas:appearance.resetPlan:v1", "provider": "canvas", "version": "1", "contract": "appearance.resetPlan@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "canvas:appearance.updatePlan:v1", "provider": "canvas", "version": "1", "contract": "appearance.updatePlan@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "canvas:canvas.appearance:v1", "provider": "canvas", "version": "1", "contract": "canvas.appearance@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": ["connections", "groups", "minimap"], "status": "implemented"},
-    {"id": "canvas:canvas.camera:v1", "provider": "canvas", "version": "1", "contract": "canvas.camera@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": ["minimap"], "optional_for": ["ai-assistant", "annotations", "connections", "groups", "palette", "workspace-actions"], "status": "implemented"},
-    {"id": "canvas:canvas.pointer:v1", "provider": "canvas", "version": "1", "contract": "canvas.pointer@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": ["connections", "selection"], "status": "implemented"},
-    {"id": "canvas:canvas.tool:v1", "provider": "canvas", "version": "1", "contract": "canvas.tool@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "canvas:canvas.viewport:v1", "provider": "canvas", "version": "1", "contract": "canvas.viewport@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": ["minimap"], "optional_for": ["ai-assistant", "annotations", "connections", "groups", "palette", "workspace-actions"], "status": "implemented"},
-    {"id": "canvas:canvas.viewportCenter:v1", "provider": "canvas", "version": "1", "contract": "canvas.viewportCenter@1", "evidence": "src/plugins/canvas/plugin.ts", "required_by": [], "optional_for": ["canvas-control", "text-node"], "status": "implemented"},
-    {"id": "clipboard:clipboard.sources:v1", "provider": "clipboard", "version": "1", "contract": "clipboard.sources@1", "evidence": "src/plugins/clipboard/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "clipboard:clipboard.state:v1", "provider": "clipboard", "version": "1", "contract": "clipboard.state@1", "evidence": "src/plugins/clipboard/model.ts", "required_by": [], "optional_for": ["canvas-control", "workspace-actions"], "status": "implemented"},
-    {"id": "cloud-sync:account.assistantPreferences:v1", "provider": "cloud-sync", "version": "1", "contract": "account.assistantPreferences@1", "evidence": "src/plugins/cloud-sync/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "cloud-sync:account.assistantPreferences:v2", "provider": "cloud-sync", "version": "2", "contract": "account.assistantPreferences@2", "evidence": "src/plugins/cloud-sync/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "connections:appearance.colors:v1", "provider": "connections", "version": "1", "contract": "appearance.colors@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "connections:appearance.read:v1", "provider": "connections", "version": "1", "contract": "appearance.read@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "connections:appearance.resetPlan:v1", "provider": "connections", "version": "1", "contract": "appearance.resetPlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "connections:appearance.updatePlan:v1", "provider": "connections", "version": "1", "contract": "appearance.updatePlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "connections:canvasControl.connectionsPlan:v1", "provider": "connections", "version": "1", "contract": "canvasControl.connectionsPlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "connections:canvasControl.connectionsPlan:v2", "provider": "connections", "version": "2", "contract": "canvasControl.connectionsPlan@2", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "connections:canvasControl.connectionsPlan:v3", "provider": "connections", "version": "3", "contract": "canvasControl.connectionsPlan@3", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "connections:clipboard.instantiate:v1", "provider": "connections", "version": "1", "contract": "clipboard.instantiate@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["clipboard"], "status": "implemented"},
-    {"id": "connections:clipboard.serialize:v1", "provider": "connections", "version": "1", "contract": "clipboard.serialize@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["clipboard"], "status": "implemented"},
-    {"id": "connections:connections.appearance:v1", "provider": "connections", "version": "1", "contract": "connections.appearance@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "connections:connections.available:v1", "provider": "connections", "version": "1", "contract": "connections.available@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["canvas"], "status": "implemented"},
-    {"id": "connections:connections.createPlan:v1", "provider": "connections", "version": "1", "contract": "connections.createPlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "connections:connections.deletePlan:v1", "provider": "connections", "version": "1", "contract": "connections.deletePlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "connections:connections.detachPlan:v1", "provider": "connections", "version": "1", "contract": "connections.detachPlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["groups"], "status": "implemented"},
-    {"id": "connections:connections.displayGraph:v1", "provider": "connections", "version": "1", "contract": "connections.displayGraph@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "connections:connections.graph:v1", "provider": "connections", "version": "1", "contract": "connections.graph@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["ai-assistant", "canvas", "canvas-control", "clipboard", "groups", "workspace-actions"], "status": "implemented"},
-    {"id": "connections:connections.list:v1", "provider": "connections", "version": "1", "contract": "connections.list@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "connections:connections.logicalGraph:v1", "provider": "connections", "version": "1", "contract": "connections.logicalGraph@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "connections:connections.path:v1", "provider": "connections", "version": "1", "contract": "connections.path@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "connections:connections.targetAt:v1", "provider": "connections", "version": "1", "contract": "connections.targetAt@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["canvas"], "status": "implemented"},
-    {"id": "connections:entity.deletePlan:v1", "provider": "connections", "version": "1", "contract": "entity.deletePlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": ["canvas-control", "clipboard", "selection"], "status": "implemented"},
-    {"id": "connections:entity.movePlan:v1", "provider": "connections", "version": "1", "contract": "entity.movePlan@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["selection"], "status": "implemented"},
-    {"id": "connections:selection.entities:v1", "provider": "connections", "version": "1", "contract": "selection.entities@1", "evidence": "src/plugins/connections/model.ts", "required_by": ["canvas-control", "smart-layout"], "optional_for": ["canvas", "clipboard", "palette", "selection", "workspace-actions"], "status": "implemented"},
-    {"id": "connections:statistics.contribute:v1", "provider": "connections", "version": "1", "contract": "statistics.contribute@1", "evidence": "src/plugins/connections/model.ts", "required_by": [], "optional_for": ["statistics"], "status": "implemented"},
-    {"id": "core:assets.readText:v1", "provider": "core", "version": "1", "contract": "assets.readText@1", "evidence": "src/core/kernel.ts#core.assets", "required_by": ["text-assist"], "optional_for": [], "status": "implemented"},
-    {"id": "core:execution.capacity:v1", "provider": "core", "version": "1", "contract": "execution.capacity@1", "evidence": "src/core/kernel.ts#core.execution", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "core:execution.lease:v1", "provider": "core", "version": "1", "contract": "execution.lease@1", "evidence": "src/core/kernel.ts#core.execution", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "core:persistence.barrier:v1", "provider": "core", "version": "1", "contract": "persistence.barrier@1", "evidence": "src/core/kernel.ts#core.persistence", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "editor:editor.activeNode:v1", "provider": "editor", "version": "1", "contract": "editor.activeNode@1", "evidence": "src/plugins/editor/model.ts", "required_by": [], "optional_for": ["import-export", "palette", "search-replace"], "status": "implemented"},
-    {"id": "editor:editor.context:v1", "provider": "editor", "version": "1", "contract": "editor.context@1", "evidence": "src/plugins/editor/model.ts", "required_by": [], "optional_for": ["annotations", "search-replace", "workspace-actions"], "status": "implemented"},
-    {"id": "editor:editor.metrics:v1", "provider": "editor", "version": "1", "contract": "editor.metrics@1", "evidence": "src/plugins/editor/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "editor:editor.selection:v1", "provider": "editor", "version": "1", "contract": "editor.selection@1", "evidence": "src/plugins/editor/model.ts", "required_by": [], "optional_for": ["ai-assistant", "annotations", "search-replace"], "status": "implemented"},
-    {"id": "groups:appearance.colors:v1", "provider": "groups", "version": "1", "contract": "appearance.colors@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "groups:appearance.read:v1", "provider": "groups", "version": "1", "contract": "appearance.read@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "groups:appearance.resetPlan:v1", "provider": "groups", "version": "1", "contract": "appearance.resetPlan@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "groups:appearance.updatePlan:v1", "provider": "groups", "version": "1", "contract": "appearance.updatePlan@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "groups:canvas.overview:v1", "provider": "groups", "version": "1", "contract": "canvas.overview@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["canvas", "minimap"], "status": "implemented"},
-    {"id": "groups:canvasControl.groupsPlan:v1", "provider": "groups", "version": "1", "contract": "canvasControl.groupsPlan@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "groups:canvasControl.groupsPlan:v2", "provider": "groups", "version": "2", "contract": "canvasControl.groupsPlan@2", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "groups:clipboard.instantiate:v1", "provider": "groups", "version": "1", "contract": "clipboard.instantiate@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["clipboard"], "status": "implemented"},
-    {"id": "groups:clipboard.serialize:v1", "provider": "groups", "version": "1", "contract": "clipboard.serialize@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["clipboard"], "status": "implemented"},
-    {"id": "groups:connections.targets:v1", "provider": "groups", "version": "1", "contract": "connections.targets@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["ai-assistant", "canvas", "canvas-control", "connections", "groups"], "status": "implemented"},
-    {"id": "groups:entity.deletePlan:v1", "provider": "groups", "version": "1", "contract": "entity.deletePlan@1", "evidence": "src/plugins/groups/model.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": ["canvas-control", "clipboard", "selection"], "status": "implemented"},
-    {"id": "groups:group.dropTarget:v1", "provider": "groups", "version": "1", "contract": "group.dropTarget@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["canvas"], "status": "implemented"},
-    {"id": "groups:group.membership.state:v1", "provider": "groups", "version": "1", "contract": "group.membership.state@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "groups:groups.list:v1", "provider": "groups", "version": "1", "contract": "groups.list@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["ai-assistant", "annotations", "canvas-control", "workspace-actions"], "status": "implemented"},
-    {"id": "groups:selection.entities:v1", "provider": "groups", "version": "1", "contract": "selection.entities@1", "evidence": "src/plugins/groups/model.ts", "required_by": ["canvas-control", "smart-layout"], "optional_for": ["canvas", "clipboard", "palette", "selection", "workspace-actions"], "status": "implemented"},
-    {"id": "groups:selection.scopeAt:v1", "provider": "groups", "version": "1", "contract": "selection.scopeAt@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["selection"], "status": "implemented"},
-    {"id": "groups:statistics.contribute:v1", "provider": "groups", "version": "1", "contract": "statistics.contribute@1", "evidence": "src/plugins/groups/model.ts", "required_by": [], "optional_for": ["statistics"], "status": "implemented"},
-    {"id": "import-export:file.chooseDirectoryNearProject:v1", "provider": "import-export", "version": "1", "contract": "file.chooseDirectoryNearProject@1", "evidence": "src/plugins/import-export/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "import-export:file.operationResult:v1", "provider": "import-export", "version": "1", "contract": "file.operationResult@1", "evidence": "src/plugins/import-export/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "import-export:file.state:v1", "provider": "import-export", "version": "1", "contract": "file.state@1", "evidence": "src/plugins/import-export/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "import-export:file.textExportState:v1", "provider": "import-export", "version": "1", "contract": "file.textExportState@1", "evidence": "src/plugins/import-export/model.ts", "required_by": [], "optional_for": ["editor"], "status": "implemented"},
-    {"id": "local-semantic-provider:context.localSemanticSearch:v1", "provider": "local-semantic-provider", "version": "1", "contract": "context.localSemanticSearch@1", "evidence": "src/plugins/local-semantic-provider/manifest.ts", "required_by": [], "optional_for": ["ai-assistant", "retrieval-settings"], "status": "implemented"},
-    {"id": "local-semantic-provider:context.localSemanticSearch:v2", "provider": "local-semantic-provider", "version": "2", "contract": "context.localSemanticSearch@2", "evidence": "src/plugins/local-semantic-provider/manifest.ts", "required_by": [], "optional_for": ["retrieval-settings"], "status": "implemented"},
-    {"id": "local-semantic-provider:context.semanticSearch:v1", "provider": "local-semantic-provider", "version": "1", "contract": "context.semanticSearch@1", "evidence": "src/plugins/local-semantic-provider/manifest.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "local-semantic-provider:language.embed:v1", "provider": "local-semantic-provider", "version": "1", "contract": "language.embed@1", "evidence": "src/plugins/local-semantic-provider/manifest.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "minimap:minimap.state:v1", "provider": "minimap", "version": "1", "contract": "minimap.state@1", "evidence": "src/plugins/minimap/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "palette:palette.state:v1", "provider": "palette", "version": "1", "contract": "palette.state@1", "evidence": "src/plugins/palette/model.ts", "required_by": [], "optional_for": ["ai-assistant", "workspace-actions"], "status": "implemented"},
-    {"id": "palette:palette.targets:v1", "provider": "palette", "version": "1", "contract": "palette.targets@1", "evidence": "src/plugins/palette/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "palette:palette.titleColors:v1", "provider": "palette", "version": "1", "contract": "palette.titleColors@1", "evidence": "src/plugins/palette/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "retrieval-settings:context.semanticSearch:v2", "provider": "retrieval-settings", "version": "2", "contract": "context.semanticSearch@2", "evidence": "src/plugins/retrieval-settings/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "retrieval-settings:context.semanticSearch:v3", "provider": "retrieval-settings", "version": "3", "contract": "context.semanticSearch@3", "evidence": "src/plugins/retrieval-settings/model.ts", "required_by": [], "optional_for": ["ai-assistant", "canvas-control"], "status": "implemented"},
-    {"id": "search-index:context.search:v2", "provider": "search-index", "version": "2", "contract": "context.search@2", "evidence": "src/plugins/search-index/model.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "search-index:context.search:v3", "provider": "search-index", "version": "3", "contract": "context.search@3", "evidence": "src/plugins/search-index/model.ts", "required_by": [], "optional_for": ["ai-assistant", "canvas-control"], "status": "implemented"},
-    {"id": "search-index:search.index.status:v1", "provider": "search-index", "version": "1", "contract": "search.index.status@1", "evidence": "src/plugins/search-index/model.ts", "required_by": [], "optional_for": ["diagnostic-center"], "status": "implemented"},
-    {"id": "search-replace:search.state:v1", "provider": "search-replace", "version": "1", "contract": "search.state@1", "evidence": "src/plugins/search-replace/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "selection:selection.read:v1", "provider": "selection", "version": "1", "contract": "selection.read@1", "evidence": "src/plugins/selection/model.ts", "required_by": ["annotations", "canvas-control", "clipboard", "connections", "groups", "smart-layout", "statistics"], "optional_for": ["ai-assistant", "canvas", "editor", "import-export", "palette", "search-replace", "text-node", "workspace-actions"], "status": "implemented"},
-    {"id": "selection:selection.resolve:v1", "provider": "selection", "version": "1", "contract": "selection.resolve@1", "evidence": "src/plugins/selection/model.ts", "required_by": ["canvas-control", "clipboard", "groups", "statistics"], "optional_for": ["canvas", "connections", "palette", "workspace-actions"], "status": "implemented"},
-    {"id": "semantic-provider:context.remoteSemanticSearch:v1", "provider": "semantic-provider", "version": "1", "contract": "context.remoteSemanticSearch@1", "evidence": "src/plugins/semantic-provider/manifest.ts", "required_by": [], "optional_for": ["retrieval-settings"], "status": "implemented"},
-    {"id": "semantic-provider:context.remoteSemanticSearch:v2", "provider": "semantic-provider", "version": "2", "contract": "context.remoteSemanticSearch@2", "evidence": "src/plugins/semantic-provider/manifest.ts", "required_by": [], "optional_for": ["retrieval-settings"], "status": "implemented"},
-    {"id": "semantic-provider:context.semanticSearch:v1", "provider": "semantic-provider", "version": "1", "contract": "context.semanticSearch@1", "evidence": "src/plugins/semantic-provider/manifest.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "smart-layout:layout.resizeSnap:v1", "provider": "smart-layout", "version": "1", "contract": "layout.resizeSnap@1", "evidence": "src/plugins/smart-layout/model.ts", "required_by": [], "optional_for": ["canvas"], "status": "implemented"},
-    {"id": "smart-layout:layout.settings:v1", "provider": "smart-layout", "version": "1", "contract": "layout.settings@1", "evidence": "src/plugins/smart-layout/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "smart-layout:layout.snap:v1", "provider": "smart-layout", "version": "1", "contract": "layout.snap@1", "evidence": "src/plugins/smart-layout/model.ts", "required_by": [], "optional_for": ["canvas", "connections", "groups"], "status": "implemented"},
-    {"id": "statistics:statistics.current:v1", "provider": "statistics", "version": "1", "contract": "statistics.current@1", "evidence": "src/plugins/statistics/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "statistics:statistics.selected:v1", "provider": "statistics", "version": "1", "contract": "statistics.selected@1", "evidence": "src/plugins/statistics/model.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "statistics:statistics.selected:v2", "provider": "statistics", "version": "2", "contract": "statistics.selected@2", "evidence": "src/plugins/statistics/model.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-assist:text.assist.analyze:v2", "provider": "text-assist", "version": "2", "contract": "text.assist.analyze@2", "evidence": "src/plugins/text-assist/plugin.ts", "required_by": [], "optional_for": ["editor"], "status": "implemented"},
-    {"id": "text-assist:text.assist.resources:v2", "provider": "text-assist", "version": "2", "contract": "text.assist.resources@2", "evidence": "src/plugins/text-assist/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-assist:text.assist.resources:v3", "provider": "text-assist", "version": "3", "contract": "text.assist.resources@3", "evidence": "src/plugins/text-assist/plugin.ts", "required_by": [], "optional_for": ["editor"], "status": "implemented"},
-    {"id": "text-assist:text.assist.settings:v1", "provider": "text-assist", "version": "1", "contract": "text.assist.settings@1", "evidence": "src/plugins/text-assist/plugin.ts", "required_by": [], "optional_for": ["editor", "workspace-actions"], "status": "implemented"},
-    {"id": "text-node:appearance.colors:v1", "provider": "text-node", "version": "1", "contract": "appearance.colors@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "text-node:appearance.read:v1", "provider": "text-node", "version": "1", "contract": "appearance.read@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "text-node:appearance.resetPlan:v1", "provider": "text-node", "version": "1", "contract": "appearance.resetPlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["palette"], "status": "implemented"},
-    {"id": "text-node:appearance.updatePlan:v1", "provider": "text-node", "version": "1", "contract": "appearance.updatePlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["canvas-control", "palette"], "status": "implemented"},
-    {"id": "text-node:canvasControl.nodesPlan:v1", "provider": "text-node", "version": "1", "contract": "canvasControl.nodesPlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["canvas-control"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:canvasControl.nodesPlan:v2", "provider": "text-node", "version": "2", "contract": "canvasControl.nodesPlan@2", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "text-node:canvasControl.nodesPlan:v3", "provider": "text-node", "version": "3", "contract": "canvasControl.nodesPlan@3", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "text-node:canvasControl.nodesPlan:v4", "provider": "text-node", "version": "4", "contract": "canvasControl.nodesPlan@4", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "text-node:clipboard.instantiate:v1", "provider": "text-node", "version": "1", "contract": "clipboard.instantiate@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["clipboard"], "status": "implemented"},
-    {"id": "text-node:clipboard.serialize:v1", "provider": "text-node", "version": "1", "contract": "clipboard.serialize@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["clipboard"], "status": "implemented"},
-    {"id": "text-node:content.appendPlan:v1", "provider": "text-node", "version": "1", "contract": "content.appendPlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.canvasSummariesById:v1", "provider": "text-node", "version": "1", "contract": "content.canvasSummariesById@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant"], "optional_for": ["canvas", "workspace-actions"], "status": "implemented"},
-    {"id": "text-node:content.catalog:v2", "provider": "text-node", "version": "2", "contract": "content.catalog@2", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["canvas", "connections", "groups", "minimap", "text-assist"], "optional_for": ["annotations"], "status": "implemented"},
-    {"id": "text-node:content.clonePlan:v1", "provider": "text-node", "version": "1", "contract": "content.clonePlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.createPlan:v1", "provider": "text-node", "version": "1", "contract": "content.createPlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": ["canvas-control", "import-export"], "status": "implemented"},
-    {"id": "text-node:content.deltaPlan:v1", "provider": "text-node", "version": "1", "contract": "content.deltaPlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.formatting:v1", "provider": "text-node", "version": "1", "contract": "content.formatting@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.formatting:v2", "provider": "text-node", "version": "2", "contract": "content.formatting@2", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "editor"], "optional_for": ["import-export", "workspace-actions"], "status": "implemented"},
-    {"id": "text-node:content.metrics:v1", "provider": "text-node", "version": "1", "contract": "content.metrics@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.metrics:v2", "provider": "text-node", "version": "2", "contract": "content.metrics@2", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["statistics"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.metrics:v3", "provider": "text-node", "version": "3", "contract": "content.metrics@3", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.metrics:v4", "provider": "text-node", "version": "4", "contract": "content.metrics@4", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["canvas", "editor", "statistics"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.movePlan:v1", "provider": "text-node", "version": "1", "contract": "content.movePlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["groups"], "optional_for": ["selection"], "status": "implemented"},
-    {"id": "text-node:content.placementPlan:v1", "provider": "text-node", "version": "1", "contract": "content.placementPlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.read:v1", "provider": "text-node", "version": "1", "contract": "content.read@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "editor", "text-assist"], "optional_for": ["import-export", "workspace-actions"], "status": "implemented"},
-    {"id": "text-node:content.renamePlan:v1", "provider": "text-node", "version": "1", "contract": "content.renamePlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.replacePlan:v1", "provider": "text-node", "version": "1", "contract": "content.replacePlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.replacePlan:v2", "provider": "text-node", "version": "2", "contract": "content.replacePlan@2", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["search-replace"], "optional_for": ["canvas-control"], "status": "implemented"},
-    {"id": "text-node:content.search:v1", "provider": "text-node", "version": "1", "contract": "content.search@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.search:v2", "provider": "text-node", "version": "2", "contract": "content.search@2", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["search-replace"], "optional_for": ["ai-assistant", "canvas-control", "workspace-actions"], "status": "implemented"},
-    {"id": "text-node:content.statistics:v1", "provider": "text-node", "version": "1", "contract": "content.statistics@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["statistics"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.statistics:v2", "provider": "text-node", "version": "2", "contract": "content.statistics@2", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["workspace-actions"], "status": "implemented"},
-    {"id": "text-node:content.storageInfo:v1", "provider": "text-node", "version": "1", "contract": "content.storageInfo@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:content.summaries:v1", "provider": "text-node", "version": "1", "contract": "content.summaries@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "canvas", "canvas-control", "connections", "editor", "groups", "selection"], "optional_for": ["annotations", "import-export", "palette", "workspace-actions"], "status": "implemented"},
-    {"id": "text-node:content.summariesById:v1", "provider": "text-node", "version": "1", "contract": "content.summariesById@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "canvas-control", "connections", "editor", "groups", "text-assist"], "optional_for": ["canvas"], "status": "implemented"},
-    {"id": "text-node:context.access:v1", "provider": "text-node", "version": "1", "contract": "context.access@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["ai-assistant"], "status": "implemented"},
-    {"id": "text-node:context.catalog:v1", "provider": "text-node", "version": "1", "contract": "context.catalog@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "search-index"], "optional_for": ["canvas-control", "local-semantic-provider", "semantic-provider"], "status": "implemented"},
-    {"id": "text-node:context.read:v1", "provider": "text-node", "version": "1", "contract": "context.read@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "search-index"], "optional_for": ["canvas-control", "local-semantic-provider", "semantic-provider"], "status": "implemented"},
-    {"id": "text-node:context.search:v1", "provider": "text-node", "version": "1", "contract": "context.search@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": [], "optional_for": ["ai-assistant", "canvas-control"], "status": "implemented"},
-    {"id": "text-node:entity.deletePlan:v1", "provider": "text-node", "version": "1", "contract": "entity.deletePlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["ai-assistant", "text-assist"], "optional_for": ["canvas-control", "clipboard", "selection"], "status": "implemented"},
-    {"id": "text-node:layout.gridPlan:v1", "provider": "text-node", "version": "1", "contract": "layout.gridPlan@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["smart-layout"], "optional_for": [], "status": "implemented"},
-    {"id": "text-node:selection.entities:v1", "provider": "text-node", "version": "1", "contract": "selection.entities@1", "evidence": "src/plugins/text-node/plugin.ts", "required_by": ["canvas-control", "smart-layout"], "optional_for": ["canvas", "clipboard", "palette", "selection", "workspace-actions"], "status": "implemented"}
+    {
+      "id": "ai-assistant:ai.skills.automation:v2",
+      "provider": "ai-assistant",
+      "version": "2",
+      "contract": "ai.skills.automation@2",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:ai.skills.catalog:v2",
+      "provider": "ai-assistant",
+      "version": "2",
+      "contract": "ai.skills.catalog@2",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:ai.skills.read:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "ai.skills.read@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:ai.skills.resourceRead:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "ai.skills.resourceRead@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:appearance.colors:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "appearance.colors@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:appearance.read:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "appearance.read@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:appearance.resetPlan:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "appearance.resetPlan@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:appearance.updatePlan:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "appearance.updatePlan@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:canvas.overview:v2",
+      "provider": "ai-assistant",
+      "version": "2",
+      "contract": "canvas.overview@2",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas",
+        "minimap"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:canvasControl.operationParticipant:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "canvasControl.operationParticipant@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:connections.bindingChangesPlan:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "connections.bindingChangesPlan@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "connections"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:connections.creationControl:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "connections.creationControl@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "connections"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:connections.targets:v2",
+      "provider": "ai-assistant",
+      "version": "2",
+      "contract": "connections.targets@2",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "canvas",
+        "connections",
+        "groups"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:entity.deletePlan:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "entity.deletePlan@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "clipboard",
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:entity.movePlan:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "entity.movePlan@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-assistant:selection.entities:v1",
+      "provider": "ai-assistant",
+      "version": "1",
+      "contract": "selection.entities@1",
+      "evidence": "src/plugins/ai-assistant/manifest.ts",
+      "required_by": [
+        "canvas-control",
+        "smart-layout"
+      ],
+      "optional_for": [
+        "canvas",
+        "clipboard",
+        "palette",
+        "selection",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.generate.stream:v1",
+      "provider": "ai-provider",
+      "version": "1",
+      "contract": "ai.generate.stream@1",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.generate:v1",
+      "provider": "ai-provider",
+      "version": "1",
+      "contract": "ai.generate@1",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.provider.admission:v1",
+      "provider": "ai-provider",
+      "version": "1",
+      "contract": "ai.provider.admission@1",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.provider.catalog:v1",
+      "provider": "ai-provider",
+      "version": "1",
+      "contract": "ai.provider.catalog@1",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.provider.info:v1",
+      "provider": "ai-provider",
+      "version": "1",
+      "contract": "ai.provider.info@1",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.provider.requestTrace:v1",
+      "provider": "ai-provider",
+      "version": "1",
+      "contract": "ai.provider.requestTrace@1",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.provider.requestTrace:v2",
+      "provider": "ai-provider",
+      "version": "2",
+      "contract": "ai.provider.requestTrace@2",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "ai-provider:ai.provider.taskUsage:v1",
+      "provider": "ai-provider",
+      "version": "1",
+      "contract": "ai.provider.taskUsage@1",
+      "evidence": "src/plugins/ai-provider/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:annotations.forTarget:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "annotations.forTarget@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "editor"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:annotations.list:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "annotations.list@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "canvas-control",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:annotations.state:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "annotations.state@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:appearance.colors:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "appearance.colors@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:appearance.read:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "appearance.read@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:appearance.resetPlan:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "appearance.resetPlan@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:appearance.updatePlan:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "appearance.updatePlan@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:content.anchorMovePlan:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "content.anchorMovePlan@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "text-node"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:content.anchorTransformPlan:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "content.anchorTransformPlan@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "text-node"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:content.annotationClonePlan:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "content.annotationClonePlan@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "text-node"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:entity.deletePlan:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "entity.deletePlan@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "clipboard",
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "annotations:selection.entities:v1",
+      "provider": "annotations",
+      "version": "1",
+      "contract": "selection.entities@1",
+      "evidence": "src/plugins/annotations/model.ts",
+      "required_by": [
+        "canvas-control",
+        "smart-layout"
+      ],
+      "optional_for": [
+        "canvas",
+        "clipboard",
+        "palette",
+        "selection",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.agentPlan:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.agentPlan@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.agentPlan:v2",
+      "provider": "canvas-control",
+      "version": "2",
+      "contract": "canvasControl.agentPlan@2",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.agentQuery:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.agentQuery@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.agentQuery:v2",
+      "provider": "canvas-control",
+      "version": "2",
+      "contract": "canvasControl.agentQuery@2",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.agentRead:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.agentRead@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.agentRead:v2",
+      "provider": "canvas-control",
+      "version": "2",
+      "contract": "canvasControl.agentRead@2",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.bindContent:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.bindContent@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.completeCompound:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.completeCompound@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.context:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.context@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.context:v2",
+      "provider": "canvas-control",
+      "version": "2",
+      "contract": "canvasControl.context@2",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.context:v3",
+      "provider": "canvas-control",
+      "version": "3",
+      "contract": "canvasControl.context@3",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.goalAudit:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.goalAudit@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.localCreationPlan:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.localCreationPlan@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.localPlan:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.localPlan@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.localPlan:v2",
+      "provider": "canvas-control",
+      "version": "2",
+      "contract": "canvasControl.localPlan@2",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.prepareCompound:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.prepareCompound@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.receipt:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.receipt@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.searchPlan:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.searchPlan@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas-control:canvasControl.taskState:v1",
+      "provider": "canvas-control",
+      "version": "1",
+      "contract": "canvasControl.taskState@1",
+      "evidence": "src/plugins/canvas-control/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:appearance.colors:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "appearance.colors@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:appearance.read:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "appearance.read@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:appearance.resetPlan:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "appearance.resetPlan@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:appearance.updatePlan:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "appearance.updatePlan@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:canvas.appearance:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "canvas.appearance@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "connections",
+        "groups",
+        "minimap"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:canvas.camera:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "canvas.camera@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [
+        "minimap"
+      ],
+      "optional_for": [
+        "ai-assistant",
+        "annotations",
+        "connections",
+        "groups",
+        "palette",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:canvas.pointer:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "canvas.pointer@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "connections",
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:canvas.tool:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "canvas.tool@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:canvas.viewport:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "canvas.viewport@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [
+        "minimap"
+      ],
+      "optional_for": [
+        "ai-assistant",
+        "annotations",
+        "connections",
+        "groups",
+        "palette",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "canvas:canvas.viewportCenter:v1",
+      "provider": "canvas",
+      "version": "1",
+      "contract": "canvas.viewportCenter@1",
+      "evidence": "src/plugins/canvas/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "text-node"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "clipboard:clipboard.sources:v1",
+      "provider": "clipboard",
+      "version": "1",
+      "contract": "clipboard.sources@1",
+      "evidence": "src/plugins/clipboard/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "clipboard:clipboard.state:v1",
+      "provider": "clipboard",
+      "version": "1",
+      "contract": "clipboard.state@1",
+      "evidence": "src/plugins/clipboard/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "cloud-sync:account.assistantPreferences:v2",
+      "provider": "cloud-sync",
+      "version": "2",
+      "contract": "account.assistantPreferences@2",
+      "evidence": "src/plugins/cloud-sync/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:appearance.colors:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "appearance.colors@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:appearance.read:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "appearance.read@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:appearance.resetPlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "appearance.resetPlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:appearance.updatePlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "appearance.updatePlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:canvasControl.connectionsPlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "canvasControl.connectionsPlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:canvasControl.connectionsPlan:v2",
+      "provider": "connections",
+      "version": "2",
+      "contract": "canvasControl.connectionsPlan@2",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:canvasControl.connectionsPlan:v3",
+      "provider": "connections",
+      "version": "3",
+      "contract": "canvasControl.connectionsPlan@3",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:clipboard.instantiate:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "clipboard.instantiate@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "clipboard"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:clipboard.serialize:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "clipboard.serialize@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "clipboard"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.appearance:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.appearance@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.available:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.available@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.createPlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.createPlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.deletePlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.deletePlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.detachPlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.detachPlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "groups"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.displayGraph:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.displayGraph@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.graph:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.graph@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "canvas",
+        "canvas-control",
+        "clipboard",
+        "groups",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.list:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.list@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.logicalGraph:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.logicalGraph@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.path:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.path@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:connections.targetAt:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "connections.targetAt@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:entity.deletePlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "entity.deletePlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "clipboard",
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:entity.movePlan:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "entity.movePlan@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:selection.entities:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "selection.entities@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [
+        "canvas-control",
+        "smart-layout"
+      ],
+      "optional_for": [
+        "canvas",
+        "clipboard",
+        "palette",
+        "selection",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "connections:statistics.contribute:v1",
+      "provider": "connections",
+      "version": "1",
+      "contract": "statistics.contribute@1",
+      "evidence": "src/plugins/connections/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "statistics"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "core:assets.readText:v1",
+      "provider": "core",
+      "version": "1",
+      "contract": "assets.readText@1",
+      "evidence": "src/core/kernel.ts#core.assets",
+      "required_by": [
+        "text-assist"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "core:execution.capacity:v1",
+      "provider": "core",
+      "version": "1",
+      "contract": "execution.capacity@1",
+      "evidence": "src/core/kernel.ts#core.execution",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "core:execution.lease:v1",
+      "provider": "core",
+      "version": "1",
+      "contract": "execution.lease@1",
+      "evidence": "src/core/kernel.ts#core.execution",
+      "required_by": [
+        "editor"
+      ],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "core:persistence.barrier:v1",
+      "provider": "core",
+      "version": "1",
+      "contract": "persistence.barrier@1",
+      "evidence": "src/core/kernel.ts#core.persistence",
+      "required_by": [
+        "editor"
+      ],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "editor:document.replaceGuard:v1",
+      "provider": "editor",
+      "version": "1",
+      "contract": "document.replaceGuard@1",
+      "evidence": "src/plugins/editor/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "editor:editor.activeNode:v1",
+      "provider": "editor",
+      "version": "1",
+      "contract": "editor.activeNode@1",
+      "evidence": "src/plugins/editor/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "import-export",
+        "palette",
+        "search-replace"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "editor:editor.context:v1",
+      "provider": "editor",
+      "version": "1",
+      "contract": "editor.context@1",
+      "evidence": "src/plugins/editor/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "annotations",
+        "search-replace",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "editor:editor.metrics:v1",
+      "provider": "editor",
+      "version": "1",
+      "contract": "editor.metrics@1",
+      "evidence": "src/plugins/editor/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "editor:editor.selection:v1",
+      "provider": "editor",
+      "version": "1",
+      "contract": "editor.selection@1",
+      "evidence": "src/plugins/editor/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "annotations",
+        "search-replace"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:appearance.colors:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "appearance.colors@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:appearance.read:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "appearance.read@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:appearance.resetPlan:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "appearance.resetPlan@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:appearance.updatePlan:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "appearance.updatePlan@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:canvas.overview:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "canvas.overview@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas",
+        "minimap"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:canvasControl.groupsPlan:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "canvasControl.groupsPlan@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:canvasControl.groupsPlan:v2",
+      "provider": "groups",
+      "version": "2",
+      "contract": "canvasControl.groupsPlan@2",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:clipboard.instantiate:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "clipboard.instantiate@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "clipboard"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:clipboard.serialize:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "clipboard.serialize@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "clipboard"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:connections.targets:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "connections.targets@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "canvas",
+        "canvas-control",
+        "connections",
+        "groups"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:entity.deletePlan:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "entity.deletePlan@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "clipboard",
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:group.dropTarget:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "group.dropTarget@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:group.membership.state:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "group.membership.state@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:groups.list:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "groups.list@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "annotations",
+        "canvas-control",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:selection.entities:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "selection.entities@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [
+        "canvas-control",
+        "smart-layout"
+      ],
+      "optional_for": [
+        "canvas",
+        "clipboard",
+        "palette",
+        "selection",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:selection.scopeAt:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "selection.scopeAt@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "groups:statistics.contribute:v1",
+      "provider": "groups",
+      "version": "1",
+      "contract": "statistics.contribute@1",
+      "evidence": "src/plugins/groups/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "statistics"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "import-export:file.chooseDirectoryNearProject:v1",
+      "provider": "import-export",
+      "version": "1",
+      "contract": "file.chooseDirectoryNearProject@1",
+      "evidence": "src/plugins/import-export/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "import-export:file.operationResult:v1",
+      "provider": "import-export",
+      "version": "1",
+      "contract": "file.operationResult@1",
+      "evidence": "src/plugins/import-export/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "import-export:file.state:v1",
+      "provider": "import-export",
+      "version": "1",
+      "contract": "file.state@1",
+      "evidence": "src/plugins/import-export/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "import-export:file.textExportState:v1",
+      "provider": "import-export",
+      "version": "1",
+      "contract": "file.textExportState@1",
+      "evidence": "src/plugins/import-export/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "editor"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "local-semantic-provider:context.localSemanticSearch:v1",
+      "provider": "local-semantic-provider",
+      "version": "1",
+      "contract": "context.localSemanticSearch@1",
+      "evidence": "src/plugins/local-semantic-provider/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "retrieval-settings"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "local-semantic-provider:context.localSemanticSearch:v2",
+      "provider": "local-semantic-provider",
+      "version": "2",
+      "contract": "context.localSemanticSearch@2",
+      "evidence": "src/plugins/local-semantic-provider/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "retrieval-settings"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "local-semantic-provider:context.semanticSearch:v1",
+      "provider": "local-semantic-provider",
+      "version": "1",
+      "contract": "context.semanticSearch@1",
+      "evidence": "src/plugins/local-semantic-provider/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "local-semantic-provider:language.embed:v1",
+      "provider": "local-semantic-provider",
+      "version": "1",
+      "contract": "language.embed@1",
+      "evidence": "src/plugins/local-semantic-provider/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "minimap:minimap.state:v1",
+      "provider": "minimap",
+      "version": "1",
+      "contract": "minimap.state@1",
+      "evidence": "src/plugins/minimap/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "palette:palette.state:v1",
+      "provider": "palette",
+      "version": "1",
+      "contract": "palette.state@1",
+      "evidence": "src/plugins/palette/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "palette:palette.targets:v1",
+      "provider": "palette",
+      "version": "1",
+      "contract": "palette.targets@1",
+      "evidence": "src/plugins/palette/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "retrieval-settings:context.semanticSearch:v2",
+      "provider": "retrieval-settings",
+      "version": "2",
+      "contract": "context.semanticSearch@2",
+      "evidence": "src/plugins/retrieval-settings/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "retrieval-settings:context.semanticSearch:v3",
+      "provider": "retrieval-settings",
+      "version": "3",
+      "contract": "context.semanticSearch@3",
+      "evidence": "src/plugins/retrieval-settings/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "search-index:context.search:v2",
+      "provider": "search-index",
+      "version": "2",
+      "contract": "context.search@2",
+      "evidence": "src/plugins/search-index/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "search-index:context.search:v3",
+      "provider": "search-index",
+      "version": "3",
+      "contract": "context.search@3",
+      "evidence": "src/plugins/search-index/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "search-index:search.index.status:v1",
+      "provider": "search-index",
+      "version": "1",
+      "contract": "search.index.status@1",
+      "evidence": "src/plugins/search-index/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "diagnostic-center"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "search-replace:search.state:v1",
+      "provider": "search-replace",
+      "version": "1",
+      "contract": "search.state@1",
+      "evidence": "src/plugins/search-replace/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "selection:selection.read:v1",
+      "provider": "selection",
+      "version": "1",
+      "contract": "selection.read@1",
+      "evidence": "src/plugins/selection/model.ts",
+      "required_by": [
+        "annotations",
+        "canvas-control",
+        "clipboard",
+        "connections",
+        "groups",
+        "smart-layout",
+        "statistics"
+      ],
+      "optional_for": [
+        "ai-assistant",
+        "canvas",
+        "editor",
+        "import-export",
+        "palette",
+        "search-replace",
+        "text-node",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "selection:selection.resolve:v1",
+      "provider": "selection",
+      "version": "1",
+      "contract": "selection.resolve@1",
+      "evidence": "src/plugins/selection/model.ts",
+      "required_by": [
+        "canvas-control",
+        "clipboard",
+        "groups",
+        "statistics"
+      ],
+      "optional_for": [
+        "canvas",
+        "connections",
+        "palette",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "semantic-provider:context.remoteSemanticSearch:v1",
+      "provider": "semantic-provider",
+      "version": "1",
+      "contract": "context.remoteSemanticSearch@1",
+      "evidence": "src/plugins/semantic-provider/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "retrieval-settings"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "semantic-provider:context.remoteSemanticSearch:v2",
+      "provider": "semantic-provider",
+      "version": "2",
+      "contract": "context.remoteSemanticSearch@2",
+      "evidence": "src/plugins/semantic-provider/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "retrieval-settings"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "semantic-provider:context.semanticSearch:v1",
+      "provider": "semantic-provider",
+      "version": "1",
+      "contract": "context.semanticSearch@1",
+      "evidence": "src/plugins/semantic-provider/manifest.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "smart-layout:layout.resizeSnap:v1",
+      "provider": "smart-layout",
+      "version": "1",
+      "contract": "layout.resizeSnap@1",
+      "evidence": "src/plugins/smart-layout/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "smart-layout:layout.settings:v1",
+      "provider": "smart-layout",
+      "version": "1",
+      "contract": "layout.settings@1",
+      "evidence": "src/plugins/smart-layout/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "smart-layout:layout.snap:v1",
+      "provider": "smart-layout",
+      "version": "1",
+      "contract": "layout.snap@1",
+      "evidence": "src/plugins/smart-layout/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas",
+        "connections",
+        "groups"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "statistics:statistics.selected:v1",
+      "provider": "statistics",
+      "version": "1",
+      "contract": "statistics.selected@1",
+      "evidence": "src/plugins/statistics/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "statistics:statistics.selected:v2",
+      "provider": "statistics",
+      "version": "2",
+      "contract": "statistics.selected@2",
+      "evidence": "src/plugins/statistics/model.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-assist:text.assist.analyze:v2",
+      "provider": "text-assist",
+      "version": "2",
+      "contract": "text.assist.analyze@2",
+      "evidence": "src/plugins/text-assist/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "editor"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-assist:text.assist.resources:v2",
+      "provider": "text-assist",
+      "version": "2",
+      "contract": "text.assist.resources@2",
+      "evidence": "src/plugins/text-assist/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-assist:text.assist.resources:v3",
+      "provider": "text-assist",
+      "version": "3",
+      "contract": "text.assist.resources@3",
+      "evidence": "src/plugins/text-assist/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "editor"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-assist:text.assist.settings:v1",
+      "provider": "text-assist",
+      "version": "1",
+      "contract": "text.assist.settings@1",
+      "evidence": "src/plugins/text-assist/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "editor",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:appearance.colors:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "appearance.colors@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:appearance.read:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "appearance.read@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:appearance.resetPlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "appearance.resetPlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:appearance.updatePlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "appearance.updatePlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control",
+        "palette"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:canvasControl.nodesPlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "canvasControl.nodesPlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "canvas-control"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:canvasControl.nodesPlan:v2",
+      "provider": "text-node",
+      "version": "2",
+      "contract": "canvasControl.nodesPlan@2",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:canvasControl.nodesPlan:v3",
+      "provider": "text-node",
+      "version": "3",
+      "contract": "canvasControl.nodesPlan@3",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:canvasControl.nodesPlan:v4",
+      "provider": "text-node",
+      "version": "4",
+      "contract": "canvasControl.nodesPlan@4",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:clipboard.instantiate:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "clipboard.instantiate@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "clipboard"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:clipboard.serialize:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "clipboard.serialize@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "clipboard"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.appendPlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.appendPlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.canvasSummariesById:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.canvasSummariesById@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [
+        "canvas",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.catalog:v2",
+      "provider": "text-node",
+      "version": "2",
+      "contract": "content.catalog@2",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "canvas",
+        "connections",
+        "groups",
+        "minimap",
+        "text-assist"
+      ],
+      "optional_for": [
+        "annotations"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.clonePlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.clonePlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.createPlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.createPlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "editor",
+        "text-assist"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "import-export"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.deltaPlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.deltaPlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "editor",
+        "text-assist"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.formatting:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.formatting@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.formatting:v2",
+      "provider": "text-node",
+      "version": "2",
+      "contract": "content.formatting@2",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "editor"
+      ],
+      "optional_for": [
+        "import-export",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.metrics:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.metrics@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.metrics:v2",
+      "provider": "text-node",
+      "version": "2",
+      "contract": "content.metrics@2",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "statistics"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.metrics:v3",
+      "provider": "text-node",
+      "version": "3",
+      "contract": "content.metrics@3",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.metrics:v4",
+      "provider": "text-node",
+      "version": "4",
+      "contract": "content.metrics@4",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "canvas",
+        "editor",
+        "statistics"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.movePlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.movePlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "groups"
+      ],
+      "optional_for": [
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.placementPlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.placementPlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "text-assist"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.read:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.read@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "editor",
+        "text-assist"
+      ],
+      "optional_for": [
+        "import-export",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.renamePlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.renamePlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.replacePlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.replacePlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.replacePlan:v2",
+      "provider": "text-node",
+      "version": "2",
+      "contract": "content.replacePlan@2",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "search-replace"
+      ],
+      "optional_for": [
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.search:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.search@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.search:v2",
+      "provider": "text-node",
+      "version": "2",
+      "contract": "content.search@2",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "search-replace"
+      ],
+      "optional_for": [
+        "ai-assistant",
+        "canvas-control",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.storageInfo:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.storageInfo@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.summaries:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.summaries@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "canvas",
+        "canvas-control",
+        "connections",
+        "editor",
+        "groups",
+        "selection"
+      ],
+      "optional_for": [
+        "annotations",
+        "import-export",
+        "palette",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.summariesById:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "content.summariesById@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "canvas-control",
+        "connections",
+        "editor",
+        "groups",
+        "text-assist"
+      ],
+      "optional_for": [
+        "canvas"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:context.access:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "context.access@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:context.catalog:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "context.catalog@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "search-index"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "local-semantic-provider",
+        "semantic-provider"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:context.read:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "context.read@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant",
+        "search-index"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "local-semantic-provider",
+        "semantic-provider"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:context.search:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "context.search@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [],
+      "optional_for": [
+        "ai-assistant",
+        "canvas-control"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:entity.deletePlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "entity.deletePlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "ai-assistant"
+      ],
+      "optional_for": [
+        "canvas-control",
+        "clipboard",
+        "selection"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:layout.gridPlan:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "layout.gridPlan@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "smart-layout"
+      ],
+      "optional_for": [],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:selection.entities:v1",
+      "provider": "text-node",
+      "version": "1",
+      "contract": "selection.entities@1",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "canvas-control",
+        "smart-layout"
+      ],
+      "optional_for": [
+        "canvas",
+        "clipboard",
+        "palette",
+        "selection",
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "statistics:statistics.current:v2",
+      "provider": "statistics",
+      "version": "2",
+      "contract": "statistics.current@2",
+      "evidence": "src/plugins/statistics/model.ts",
+      "required_by": [],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    },
+    {
+      "id": "text-node:content.statistics:v3",
+      "provider": "text-node",
+      "version": "3",
+      "contract": "content.statistics@3",
+      "evidence": "src/plugins/text-node/plugin.ts",
+      "required_by": [
+        "statistics"
+      ],
+      "optional_for": [
+        "workspace-actions"
+      ],
+      "status": "implemented"
+    }
   ]
 }

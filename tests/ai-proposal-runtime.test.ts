@@ -1,13 +1,14 @@
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import type {
-  AIContextReadRequest,
-  AIContextSource,
-  AIPreparedContext,
-} from '../src/protocols/ai.ts';
 import { resolveProposalTarget } from '../src/plugins/ai-assistant/proposal-runtime.ts';
 import { formatAITranscriptEntry } from '../src/plugins/ai-assistant/transcript-storage.ts';
+import type {
+AIContextReadRequest,
+AIContextSource,
+AIPreparedContext,
+} from '../src/protocols/ai.ts';
 
 function prepared(operation: AIPreparedContext['operation'], sourceIds = ['node:1']): AIPreparedContext {
   return {
@@ -35,13 +36,13 @@ function prepared(operation: AIPreparedContext['operation'], sourceIds = ['node:
 
 function contextFor(current: AIContextSource): PluginContext {
   return {
-    capabilities: {
+    capabilities: testCapabilities({
       requestAll: async (key: string, request: AIContextReadRequest) => {
         assert.equal(key, 'context.read@1');
         assert.equal(request.sourceId, current.sourceId);
         return [{ handled: true, source: current, start: request.start, text: '' }];
       },
-    },
+    }),
   } as unknown as PluginContext;
 }
 

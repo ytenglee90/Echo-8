@@ -1,7 +1,7 @@
 import type { ViewClient } from '../../core/contracts.ts';
 import {
-  PROJECT_RELATED_DIRECTORY_CAPABILITY,
-  type FileDirectoryTarget,
+PROJECT_RELATED_DIRECTORY_CAPABILITY,
+type FileDirectoryTarget,
 } from '../../protocols/files.ts';
 import { chooseNativeAIMemoryDirectory } from '../../services/native-save.ts';
 
@@ -13,7 +13,7 @@ export async function chooseAIMemoryDirectory(
   client: ViewClient,
 ): Promise<FileDirectoryTarget | undefined> {
   try {
-    return await client.request<FileDirectoryTarget | undefined>(PROJECT_RELATED_DIRECTORY_CAPABILITY);
+    return await client.request(PROJECT_RELATED_DIRECTORY_CAPABILITY);
   } catch (error) {
     if (!isUnavailableCapability(error)) throw error;
     return chooseNativeAIMemoryDirectory();

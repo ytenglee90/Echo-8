@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {assertCollaborationGraph,type CollaborationGraph,type CollaborationCard,type CollaborationRun} from '../src/protocols/ai-collaboration.ts';
-import {assertCollaborationExecutionOrder,assertCollaborationExecutionScope,collaborationExecutionScope,collaborationTaskReady,collaborationLoopReady,collaborationStallReason} from '../src/protocols/ai-collaboration-scheduling.ts';
-import {collaborationLoopGroups} from '../src/protocols/ai-collaboration-loop.ts';
-import {createAIAssistantPlugin} from '../src/plugins/ai-assistant/model.ts';
+import { collaborationLoopGroups } from '../src/protocols/ai-collaboration-loop.ts';
+import { assertCollaborationExecutionOrder,assertCollaborationExecutionScope,collaborationExecutionScope,collaborationLoopReady,collaborationStallReason,collaborationTaskReady } from '../src/protocols/ai-collaboration-scheduling.ts';
+import { assertCollaborationGraph,type CollaborationCard,type CollaborationGraph,type CollaborationRun } from '../src/protocols/ai-collaboration.ts';
 
 const card=(id:string,upstreamIds:string[]=[]):CollaborationCard=>({id,sessionId:id,name:id,x:0,y:0,instruction:id,upstreamIds,inputNodeIds:[],memorySourceIds:[],outputTitles:['报告'],autoPublish:true,agentOptions:{version:1,mode:'auto',skillIds:[]}});
 const loop=(entryId:string)=>({version:2 as const,entryId,criteriaSource:'skills' as const,maxRounds:3});
@@ -46,9 +45,4 @@ test('exhaustive four-task configurations agree with production scheduling and a
   }
   assert.ok(accepted>100);assert.ok(rejected>0);assert.equal(partials,accepted*4);
   t.diagnostic(JSON.stringify({accepted,rejected,partials}));
-});
-
-test('AI data 16 migration preserves old unsafe graphs and opaque history for readable repair',async()=>{
-  const migrate=createAIAssistantPlugin().migrations!.find(m=>m.from===15&&m.to===16)!.migrate;
-  const graph={version:1,cards:[{id:'a'},{id:'b',loop:{version:99,opaque:'保留'}}]};const data={aiCollaboration:{graph,'run:old':{version:1,graph,opaque:'保留'},candidate:'原始成果',future:{version:99,raw:'保留'}},foreign:{raw:'保留'}};assert.deepEqual(await migrate(data),data);
 });

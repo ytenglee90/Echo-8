@@ -1,27 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
-import {
-  externalizeContentChunks,
-  validateChunkExternalizedApplication,
-  validateExternalizedCheckpoint,
-} from '../src/core/checkpoint-preparation.ts';
 import { CheckpointPerformanceMonitor } from '../src/core/checkpoint-performance.ts';
-import {
-  RetiredDataRegistry,
-} from '../src/core/retired-data-registry.ts';
-import { TEXT_NODE_RETIRED_DATA } from '../src/plugins/text-node/plugin.ts';
-import {
-  prepareCheckpointWorkerRequest,
-} from '../src/core/persistence-worker-jobs.ts';
-import {
-  hydrateExternalizedContentChunks,
-  type PersistedApplication,
-} from '../src/core/persistence.ts';
+import { checkpointRecordKey,externalizeCheckpointRecords,validateExternalizedApplication,validateExternalizedCheckpoint } from '../src/core/checkpoint-preparation.ts';
 import { HistoryService } from '../src/core/history.ts';
+import { prepareCheckpointWorkerRequest } from '../src/core/persistence-worker-jobs.ts';
+import { hydrateCheckpointRecords,type PersistedApplication } from '../src/core/persistence.ts';
 import { StateStore } from '../src/core/store.ts';
-
-const retiredData = new RetiredDataRegistry([TEXT_NODE_RETIRED_DATA]);
 
 function application(): PersistedApplication {
   return {
@@ -59,25 +43,39 @@ function application(): PersistedApplication {
 }
 
 test('checkpoint worker preparation externalizes active and historical chunks without changing recovery', () => {
-  const externalized = externalizeContentChunks(application());
+  const externalized = externalizeCheckpointRecords(application(), [{version:1, namespace:'textContentChunk'}]);
   const stored = prepareCheckpointWorkerRequest(externalized.stored);
-  validateChunkExternalizedApplication(stored);
+  validateExternalizedApplication(stored);
   const prepared = { stored, chunks: externalized.chunks };
   validateExternalizedCheckpoint(prepared);
-  assert.deepEqual([...prepared.chunks.keys()].sort(), ['chunk:a', 'chunk:b', 'chunk:old']);
-  assert.deepEqual(prepared.stored.activeContentChunkIds.sort(), ['chunk:a', 'chunk:b']);
-  const restored = hydrateExternalizedContentChunks(prepared.stored, prepared.chunks);
+  assert.deepEqual([...prepared.chunks.keys()].sort(), ['["textContentChunk","chunk:a"]', '["textContentChunk","chunk:b"]', '["textContentChunk","chunk:old"]']);
+  assert.deepEqual(prepared.stored.recordGroups[0].activeRecordIds.sort(), ['chunk:a', 'chunk:b']);
+  const restored = hydrateCheckpointRecords(prepared.stored, prepared.chunks);
   assert.deepEqual(restored, application());
 });
 
 test('checkpoint validation rejects an injected partial worker result before it can replace the good snapshot', () => {
-  const stable = externalizeContentChunks(application());
+  const stable = externalizeCheckpointRecords(application(), [{version:1, namespace:'textContentChunk'}]);
   const injected = structuredClone(stable);
-  injected.chunks.delete('chunk:b');
-  assert.throws(() => validateExternalizedCheckpoint(injected), /omitted content chunk chunk:b/);
+  injected.chunks.delete('["textContentChunk","chunk:b"]');
+  assert.throws(() => validateExternalizedCheckpoint(injected), /omitted record.*chunk:b/);
   validateExternalizedCheckpoint(stable);
-  assert.equal(hydrateExternalizedContentChunks(stable.stored, stable.chunks).store.document.revision, 2);
+  assert.equal(hydrateCheckpointRecords(stable.stored, stable.chunks).store.document.revision, 2);
   assert.throws(() => prepareCheckpointWorkerRequest({ formatVersion: 1 }), /structure is invalid/);
+});
+
+test('generic checkpoint records support unrelated owners and survive missing plugins without key collisions', () => {
+  const original = application();
+  original.store.document.namespaces.otherRecords = { 'chunk:a': { bytes: [1, 2, 3] } };
+  const checkpoint = externalizeCheckpointRecords(original, [
+    { version: 1, namespace: 'textContentChunk' }, { version: 1, namespace: 'otherRecords' },
+  ]);
+  assert.equal(checkpoint.chunks.has(checkpointRecordKey('otherRecords', 'chunk:a')), true);
+  assert.equal(checkpoint.chunks.has(checkpointRecordKey('textContentChunk', 'chunk:a')), true);
+  assert.deepEqual(hydrateCheckpointRecords(checkpoint.stored, checkpoint.chunks), original);
+  const invalid = structuredClone(checkpoint.stored);
+  invalid.recordGroups.push(invalid.recordGroups[0]);
+  assert.throws(() => hydrateCheckpointRecords(invalid, checkpoint.chunks), /record group/u);
 });
 
 test('checkpoint performance monitor reports injected long tasks and worker use', () => {
@@ -105,35 +103,6 @@ test('checkpoint performance monitor reports injected long tasks and worker use'
     usedWorker: true,
   });
   assert.equal(disconnected, true);
-});
-
-test('checkpoint scrubbing reuses an isolated snapshot without cloning unchanged large records again', () => {
-  const snapshot = application().store;
-  const activeChunk = snapshot.document.namespaces.textContentChunk['chunk:a'];
-  const original = structuredClone(snapshot);
-  original.document.namespaces.textNode.node = { id: 'node', private: true };
-  const publicResult = retiredData.scrubStore(original);
-  assert.equal(Object.prototype.hasOwnProperty.call(
-    original.document.namespaces.textNode.node as object,
-    'private',
-  ), true);
-  assert.equal(Object.prototype.hasOwnProperty.call(
-    publicResult.value.document.namespaces.textNode.node as object,
-    'private',
-  ), false);
-
-  snapshot.document.namespaces.textNode.node = { id: 'node', private: true };
-  assert.equal(retiredData.scrubStoreInPlace(snapshot), true);
-  assert.equal(snapshot.document.namespaces.textContentChunk['chunk:a'], activeChunk);
-  assert.equal(Object.prototype.hasOwnProperty.call(
-    snapshot.document.namespaces.textNode.node as object,
-    'private',
-  ), false);
-
-  const history = application().history;
-  const unchangedPatchValue = history.undo[0].forward[0].value;
-  assert.equal(retiredData.scrubHistoryInPlace(history), false);
-  assert.equal(history.undo[0].forward[0].value, unchangedPatchValue);
 });
 
 test('persistence snapshots preserve only explicitly declared immutable chunk values', async () => {

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import { applyAIStreamingDeltaBatch } from '../src/plugins/ai-assistant/streaming-delta-batch.ts';
 
 test('streaming AI deltas are coalesced once per visual frame without losing channel order', () => {

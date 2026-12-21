@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type {
-  AIGenerateRequest,
-  AIGenerateStream,
-  AIGenerateStreamEvent,
-} from '../src/protocols/ai.ts';
-import {
-  consumeAIGenerationStream,
-  continuationRequest,
-  inferLengthTermination,
-  mergeContinuedGeneration,
-} from '../src/plugins/ai-assistant/generation-runtime.ts';
 import { defaultOutputTokenBudget } from '../src/plugins/ai-assistant/generation-request.ts';
+import {
+consumeAIGenerationStream,
+continuationRequest,
+inferLengthTermination,
+mergeContinuedGeneration,
+} from '../src/plugins/ai-assistant/generation-runtime.ts';
 import { operationCreatesWriteback } from '../src/plugins/ai-assistant/operations.ts';
 import { EmbeddedReasoningStream } from '../src/plugins/ai-provider/reasoning-stream.ts';
+import type {
+AIGenerateRequest,
+AIGenerateStream,
+AIGenerateStreamEvent,
+} from '../src/protocols/ai.ts';
 
 function stream(events: AIGenerateStreamEvent[]): AIGenerateStream {
   return {

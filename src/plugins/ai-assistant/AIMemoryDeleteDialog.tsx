@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect,useState } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import { Icon, IconButton } from '../../ui/Icon.tsx';
+import { Icon,IconButton } from '../../ui/Icon.tsx';
 import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
 
 interface PendingMemoryDeletion {
@@ -19,7 +19,7 @@ export function AIMemoryDeleteDialog({ client }: { client: ViewClient }) {
   useEffect(() => {
     let current = true;
     const refresh = () => {
-      void client.ask<PendingMemoryDeletion | undefined>('ai.memory.deleteConfirmation').then(
+      void client.ask('ai.memory.deleteConfirmation').then(
         (next) => {
           if (!current) return;
           setPending(next);
@@ -43,7 +43,7 @@ export function AIMemoryDeleteDialog({ client }: { client: ViewClient }) {
 
   const cancel = () => {
     if (deleting) return;
-    void client.dispatch('ai.memory.delete.cancel', { sourceId: pending.sourceId })
+    void client.dispatch('ai.memory.delete.cancel')
       .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)));
   };
   const confirm = () => {

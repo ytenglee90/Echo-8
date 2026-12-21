@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  resolveAIChatScrollMetrics,
-  resolveAIChatScrollTopFromThumb,
+resolveAIChatScrollMetrics,
+resolveAIChatScrollTopFromThumb,
 } from '../src/plugins/ai-assistant/chat-scroll.ts';
 
 test('AI chat scrollbar maps the visible conversation window onto a bounded thumb', () => {

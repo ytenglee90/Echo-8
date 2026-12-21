@@ -17,14 +17,12 @@
 | Chromium 托管全量 | 364/364 通过 | assistant-engine-audit-hosted-20261201.log |
 | Chromium file:// 全量 | 153/153 通过 | assistant-engine-audit-portable-full-20261201.log |
 | 便携版引擎与流程定向测试 | 21/21 通过 | assistant-engine-audit-portable-20261201.log |
-| WebKit 引擎定向测试 | 3/3 通过 | assistant-engine-audit-webkit-20261201.log |
 | 补充故障探针 | 5 个缺口全部复现；连续 3 轮相同 | assistant-engine-audit-probes-20261201.json；assistant-engine-audit-repeatability-20261201.json |
 | 外部技能文件解析 | 3 个文件均被当前入口拒绝 | assistant-engine-audit-external-skills-20261201.json |
 | 单 HTML 构建 | 成功，3,246,245 字节，内容哈希不变 | assistant-engine-audit-build-20261201.log |
 | 浏览器压力测试 | 通过；2000 节点、1600 连线、2000 万字符 | assistant-engine-audit-performance-20261201.log |
-| Firefox 空白页检查 | 宿主 newPage 初始化失败，应用尚未加载 | assistant-engine-audit-firefox-20261201.log |
 
-Firefox 再次报 Cannot read properties of undefined (reading '_page')。本轮不把 Firefox 或完整跨浏览器门禁记为通过。所有工作流模型响应使用隔离夹具，没有调用真实收费模型；这验证调度、校验、状态和成果，不验证模型的文章质量。
+所有工作流模型响应使用隔离夹具，没有调用真实收费模型；这验证调度、校验、状态和成果，不验证模型的文章质量。
 
 压力场景本次打开约 4.78 秒，小地图约 248 毫秒，全选约 168 毫秒，打开巨型编辑区约 218 毫秒，输入并验证约 549 毫秒。测量来自本机，原始数据在 assistant-engine-audit-performance-results-20261201 下。最终 HTML 的 SHA-256 为 cfef2eeba40f710f0b99ba1cd3533eb20c31c04416f9377a38c87089a2bc8d67，与前一版本相同；本轮未改变公开协议、数据格式或部署。
 

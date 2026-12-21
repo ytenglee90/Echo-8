@@ -16,11 +16,11 @@ UI 窗口意图为 `DetachedWindowIntentV1`，带 `version: 1` 和 float、pin�
 
 浏览器拦截弹窗时保留原编辑区并提示允许弹窗。不支持 Document Picture-in-Picture 的浏览器保留普通浮窗并禁用置顶。API 拒绝时继续在普通浮窗编辑。异步置顶完成前若父窗口关闭或视图卸载，按代次丢弃并关闭迟到窗口。浏览器每个页面仅允许一个文档画中画，开启另一置顶窗口时旧窗口关闭并返回普通浮窗。应用不强制屏幕坐标。主页面关闭后浮窗结束。
 
-浏览器依据为 [Chrome 文档](https://developer.chrome.com/docs/web-platform/document-picture-in-picture)和 [MDN requestWindow](https://developer.mozilla.org/en-US/docs/Web/API/DocumentPictureInPicture/requestWindow)，核对日期为 2026-12-15。浏览器管理屏幕位置和尺寸限制，置顶需要安全上下文及直接用户手势。
+浏览器管理屏幕位置和尺寸限制，置顶需要安全上下文及直接用户手势。
 
 验收覆盖普通浮窗、先浮窗后置顶、取消置顶、原生关闭恢复、输入、选区、格式和撤销、弹窗拦截与置顶拒绝。托管及真实 file:// 共用 `e2e/helpers/editor-window-scenario.ts`。真实操作系统跨软件遮挡及原生中文候选窗口另列实测限制，自动化通过不能代替该项确认。实际结果追加至项目验证记录。
 
-Firefox 本机探针在自动化原生关闭中观察到 beforeunload 已发送而 pagehide 尚未到达。窗口适配器同时订阅这两个通知，并在释放前移除监听以保持幂等。普通浮窗及置顶恢复使用默认浏览器沙箱复验，未降低浏览器沙箱等级。
+窗口适配器同时订阅这两个通知，并在释放前移除监听以保持幂等。普通浮窗及置顶恢复使用默认浏览器沙箱复验，未降低浏览器沙箱等级。
 
 ## 2026-12-15 窄窗、桌面置顶与精简写作修订
 

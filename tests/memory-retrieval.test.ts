@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AIMemoryClaimRecord, AIMemoryIndexRecord } from '../src/protocols/ai.ts';
-import {
-  detectMemoryConflicts,
-  matchConversationMemories,
-  memoryQueryBranches,
-} from '../src/plugins/ai-assistant/memory-retrieval.ts';
 import { expandMemoryClaimRelations } from '../src/plugins/ai-assistant/memory-claim-graph.ts';
+import {
+detectMemoryConflicts,
+matchConversationMemories,
+memoryQueryBranches,
+} from '../src/plugins/ai-assistant/memory-retrieval.ts';
+import type { AIMemoryClaimRecord,AIMemoryIndexRecord } from '../src/protocols/ai.ts';
 
 function memory(
   sourceId: string,

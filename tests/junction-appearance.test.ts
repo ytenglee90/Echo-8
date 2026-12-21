@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createPalettePlugin, LIGHT_THEME, DARK_THEME } from '../src/plugins/palette/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createPalettePlugin,DARK_THEME,LIGHT_THEME } from '../src/plugins/palette/model.ts';
 import { PALETTE_PRESETS } from '../src/plugins/palette/presets.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import type { AppearanceTarget } from '../src/protocols/appearance.ts';
 import type { ConnectionAppearanceSnapshot } from '../src/protocols/connections.ts';
-import { colorContrastRatio, ensureCanvasColorContrast } from '../src/ui/canvas-contrast.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
+import { colorContrastRatio,ensureCanvasColorContrast } from '../src/ui/canvas-contrast.ts';
 const source = 'core.test', definitions = () => [textNodePlugin, createSelectionPlugin(), createConnectionsPlugin(), createPalettePlugin()];
 
 test('global junction color has independent revision checks, undo, file round-trip and reset', async () => {

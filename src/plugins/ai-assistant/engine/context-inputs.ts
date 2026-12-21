@@ -1,13 +1,12 @@
-import type {PluginContext} from '../../../core/contracts.ts';
-import type {CollaborationCard,CollaborationRun,CollaborationTask,CollaborationSource} from '../../../protocols/ai-collaboration.ts';
-import type {AssistantContextIssue,AssistantContextItem} from '../../../protocols/assistant-context.ts';
-import type {ContentSummary} from '../../../protocols/content.ts';
-import type {GroupRecord} from '../../../protocols/groups.ts';
-import {collaborationMemorySources,collaborationTextSnapshot,assertCollaborationSources} from '../collaboration-sources.ts';
-import {collaborationParentSources,collaborationWorkCard} from '../collaboration-sequence.ts';
-import {loopFeedbackInputs,loopWorkCard} from '../collaboration-loops.ts';
-import {loopParentOutputs,loopBlocksDependency} from '../../../protocols/ai-collaboration-loop.ts';
-import {collaborationSourceRelation} from '../collaboration-relations.ts';
+import type { PluginContext } from '../../../core/contracts.ts';
+import { loopBlocksDependency,loopParentOutputs } from '../../../protocols/ai-collaboration-loop.ts';
+import type { CollaborationCard,CollaborationRun,CollaborationSource,CollaborationTask } from '../../../protocols/ai-collaboration.ts';
+import type { AssistantContextIssue,AssistantContextItem } from '../../../protocols/assistant-context.ts';
+import type { ContentSummary } from '../../../protocols/content.ts';
+import { loopFeedbackInputs,loopWorkCard } from '../collaboration-loops.ts';
+import { collaborationSourceRelation } from '../collaboration-relations.ts';
+import { collaborationParentSources,collaborationWorkCard } from '../collaboration-sequence.ts';
+import { assertCollaborationSources,collaborationMemorySources,collaborationTextSnapshot } from '../collaboration-sources.ts';
 
 export const contextGraphSignature=(graph:CollaborationRun['graph'])=>JSON.stringify({...graph,revision:0,cards:graph.cards.map(({x:_x,y:_y,name:_name,...card})=>{void _x;void _y;void _name;return card;})});
 /** Metadata projection shared by preview and claim; no bodies, leases, tasks or durable writes. */
@@ -15,7 +14,7 @@ export async function resolveAssistantContextInputs(context:PluginContext,run:Co
   const task=structuredClone(original),issues:AssistantContextIssue[]=[],items:AssistantContextItem[]=[];
   const missing=(id:string,title:string,reason:string,category:'reference'|'memory'='reference')=>{if(issues.length<128)issues.push({code:'input-missing',severity:'error',message:reason,ids:[id]});if(!items.some(i=>i.key==='missing:'+id))items.push({key:'missing:'+id,category,id,title:title.slice(0,500),characters:0,includedCharacters:0,estimatedTokens:0,required:true,status:'missing',reason,ranges:[]});};
   const text=async(ids:string[])=>{
-    const summaries:ContentSummary[]=[];for(let i=0;i<ids.length;i+=100){signal?.throwIfAborted();summaries.push(...await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:ids.slice(i,i+100)},signal));}
+    const summaries:ContentSummary[]=[];for(let i=0;i<ids.length;i+=100){signal?.throwIfAborted();summaries.push(...await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:ids.slice(i,i+100)},signal));}
     const map=new Map(summaries.map(s=>[s.id,s]));return ids.flatMap(id=>{const s=map.get(id);if(s)return [collaborationTextSnapshot(s)];missing(id,id,'已连接的文字对象不存在或不在当前画布：'+id);return [];});
   };
   const inherited:CollaborationSource[]=[];
@@ -24,7 +23,7 @@ export async function resolveAssistantContextInputs(context:PluginContext,run:Co
     else{const title=run.graph.cards.find(c=>c.id===id)?.name??id,gated=parent?.status==='published'&&!parent.stale;issues.push({code:'upstream-waiting',severity:'waiting',message:gated?`等待上游 ${title} 的循环验收放行，未采用尚未放行的成果`:`等待上游 ${title} 发布真实成果，未读取其草稿`,ids:[id]});items.push({key:'upstream:'+id,category:'flow',id,title,characters:0,includedCharacters:0,estimatedTokens:0,required:true,status:'waiting',reason:'上游尚未放行，长度和Token尚不能确定',ranges:[]});}
   }
   const prior=task.previousOutputs?.sources??[],index=task.sequence?.completed.length??0,rework=card.sequence?prior.slice(index,index+1):prior,previous=[...task.sequence?.completed.at(-1)?.outputs??task.outputs,...rework];
-  const groups=card.objectBindings?await context.capabilities.request<GroupRecord[]>('groups.list@1',undefined,signal):[];
+  const groups=card.objectBindings?await context.capabilities.request('groups.list@1',undefined,signal):[];
   const groupIds=[...new Set([...card.objectBindings?.inputGroupIds??[],...card.objectBindings?.outputGroupId?[card.objectBindings.outputGroupId]:[]])];
   task.groups=groupIds.flatMap(id=>{const group=groups.find(g=>g.id===id);if(!group){missing(id,id,'绑定的群组已经不存在：'+id);return [];}return [{id,revision:group.revision,memberIds:[...group.memberIds]}];});
   const groupMembers=task.groups.filter(g=>card.objectBindings?.inputGroupIds.includes(g.id)).flatMap(g=>g.memberIds);

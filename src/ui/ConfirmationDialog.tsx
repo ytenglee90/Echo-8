@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Icon, IconButton } from './Icon.tsx';
+import { Icon,IconButton } from './Icon.tsx';
 import { ProcessingIndicator } from './ProcessingIndicator.tsx';
 
 export interface ConfirmationDialogProps {

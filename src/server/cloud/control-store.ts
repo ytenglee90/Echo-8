@@ -1,15 +1,12 @@
-import type { CloudAccountSummary, CloudInstallationSummary } from '../../cloud/contracts.ts';
+import { CONTROL_SCHEMA_STATEMENTS, CONTROL_SCHEMA_VERSION } from '../../../cloud/control/schema.js';
+import type { CloudAccountSummary,CloudInstallationSummary } from '../../cloud/contracts.ts';
 
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT, name TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS oauth_grants (user_id TEXT PRIMARY KEY, token_encrypted TEXT NOT NULL, accounts_json TEXT NOT NULL, expires_at INTEGER, updated_at INTEGER NOT NULL, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
-  `CREATE TABLE IF NOT EXISTS installations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, account_id TEXT NOT NULL, account_name TEXT NOT NULL, worker_name TEXT NOT NULL, worker_url TEXT, d1_database_id TEXT, r2_bucket_name TEXT, worker_version INTEGER NOT NULL DEFAULT 1, signing_secret_encrypted TEXT NOT NULL, status TEXT NOT NULL, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(user_id, account_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)`,
-  `CREATE INDEX IF NOT EXISTS installations_user ON installations(user_id, updated_at DESC)`,
-  `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)`,
-  `INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (1, unixepoch() * 1000)`,
-];
 
 const initialized = new WeakSet<D1Database>();
+const initializing = new WeakMap<D1Database, Promise<void>>();
+const INSTALLATION_LEASE_MS = 10 * 60_000;
+
+export class InstallationConflictError extends Error {}
 
 export interface StoredOAuthGrant {
   userId: string;
@@ -22,20 +19,27 @@ export interface StoredInstallation extends Omit<CloudInstallationSummary, 'late
   userId: string;
   workerName: string;
   d1DatabaseId?: string;
-  r2BucketName?: string;
   signingSecretEncrypted: string;
+  /** Deployment ownership; never exposed in public installation summaries. */
+  provisionToken?: string;
 }
 
 export async function ensureControlSchema(db: D1Database): Promise<void> {
   if (initialized.has(db)) return;
-  await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
-  const columns = await db.prepare('PRAGMA table_info(installations)').all<{ name: string }>();
-  if (!(columns.results ?? []).some((column) => column.name === 'worker_version')) {
-    await db.prepare('ALTER TABLE installations ADD COLUMN worker_version INTEGER NOT NULL DEFAULT 1').run();
+  const pending = initializing.get(db);
+  if (pending) return pending;
+  const operation = initializeControlSchema(db);
+  initializing.set(db, operation);
+  try { await operation; } finally { initializing.delete(db); }
+}
+
+async function initializeControlSchema(db:D1Database):Promise<void> {
+  const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").first<{name:string}>();
+  if(table){
+    const current=await db.prepare('SELECT MAX(version) AS version FROM schema_migrations').first<{version:number}>();
+    if(current?.version!==CONTROL_SCHEMA_VERSION)throw new Error('控制库不是当前架构版本，未执行兼容迁移');
   }
-  await db.prepare(
-    'INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, unixepoch() * 1000)',
-  ).run();
+  await db.batch(CONTROL_SCHEMA_STATEMENTS.map(sql=>db.prepare(sql)));
   initialized.add(db);
 }
 
@@ -86,7 +90,7 @@ export async function listInstallations(db: D1Database, userId: string): Promise
   await ensureControlSchema(db);
   const result = await db.prepare(
     `SELECT id, user_id, account_id, account_name, worker_name, worker_url, d1_database_id,
-      r2_bucket_name, worker_version, signing_secret_encrypted, status, error
+      worker_version, signing_secret_encrypted, status, error
      FROM installations WHERE user_id = ? ORDER BY updated_at DESC`,
   ).bind(userId).all<Record<string, string | number | null>>();
   return (result.results ?? []).map(installationFromRow);
@@ -96,7 +100,7 @@ export async function readInstallation(db: D1Database, userId: string, id: strin
   await ensureControlSchema(db);
   const row = await db.prepare(
     `SELECT id, user_id, account_id, account_name, worker_name, worker_url, d1_database_id,
-      r2_bucket_name, worker_version, signing_secret_encrypted, status, error
+      worker_version, signing_secret_encrypted, status, error
      FROM installations WHERE user_id = ? AND id = ?`,
   ).bind(userId, id).first<Record<string, string | number | null>>();
   return row ? installationFromRow(row) : undefined;
@@ -105,20 +109,55 @@ export async function readInstallation(db: D1Database, userId: string, id: strin
 export async function writeInstallation(db: D1Database, value: StoredInstallation): Promise<void> {
   await ensureControlSchema(db);
   const now = Date.now();
-  await db.prepare(
+  const result = await db.prepare(
     `INSERT INTO installations(id, user_id, account_id, account_name, worker_name, worker_url, d1_database_id,
-      r2_bucket_name, worker_version, signing_secret_encrypted, status, error, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      worker_version, signing_secret_encrypted, status, error, created_at, updated_at,
+      provision_token, provision_expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, account_id) DO UPDATE SET worker_name=excluded.worker_name,
        worker_url=excluded.worker_url, d1_database_id=excluded.d1_database_id,
-       r2_bucket_name=excluded.r2_bucket_name, worker_version=excluded.worker_version,
+       worker_version=excluded.worker_version,
        signing_secret_encrypted=excluded.signing_secret_encrypted,
-       status=excluded.status, error=excluded.error, updated_at=excluded.updated_at`,
+       status=excluded.status, error=excluded.error, updated_at=excluded.updated_at,
+       provision_token=CASE WHEN excluded.status='provisioning' THEN excluded.provision_token ELSE NULL END,
+       provision_expires_at=CASE WHEN excluded.status='provisioning' THEN excluded.provision_expires_at ELSE NULL END
+     WHERE installations.id=excluded.id AND
+       ((installations.provision_token IS NULL AND excluded.provision_token IS NULL) OR
+        (installations.provision_token=excluded.provision_token AND installations.provision_expires_at > ?))`,
   ).bind(
     value.id, value.userId, value.accountId, value.accountName, value.workerName,
-    value.workerUrl || null, value.d1DatabaseId ?? null, value.r2BucketName ?? null,
-    value.workerVersion, value.signingSecretEncrypted, value.status, value.error ?? null, now, now,
+    value.workerUrl || null, value.d1DatabaseId ?? null, value.workerVersion, value.signingSecretEncrypted, value.status, value.error ?? null, now, now,
+    value.provisionToken ?? null, value.provisionToken ? now + INSTALLATION_LEASE_MS : null, now,
   ).run();
+  if (result.meta.changes !== 1) throw new InstallationConflictError('安装所有权已变化，请刷新后重试');
+}
+
+/** Atomic across isolates; an account's installation identity never changes. */
+export async function claimInstallation(
+  db: D1Database,
+  value: StoredInstallation,
+  upgrade = false,
+  now = Date.now(),
+): Promise<StoredInstallation | undefined> {
+  await ensureControlSchema(db);
+  const provisionToken = crypto.randomUUID();
+  const row = await db.prepare(
+    `INSERT INTO installations(id, user_id, account_id, account_name, worker_name, worker_url, d1_database_id,
+      worker_version, signing_secret_encrypted, status, created_at, updated_at,
+      provision_token, provision_expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'provisioning', ?, ?, ?, ?)
+     ON CONFLICT(user_id, account_id) DO UPDATE SET status='provisioning', error=NULL,
+       provision_token=excluded.provision_token, provision_expires_at=excluded.provision_expires_at,
+       updated_at=excluded.updated_at
+     WHERE installations.id=excluded.id AND installations.worker_version=excluded.worker_version
+       AND (installations.provision_token IS NULL OR installations.provision_expires_at <= ?)
+       AND (?=1 OR installations.status != 'ready')
+     RETURNING id, user_id, account_id, account_name, worker_name, worker_url, d1_database_id,
+       worker_version, signing_secret_encrypted, status, error`,
+  ).bind(value.id, value.userId, value.accountId, value.accountName, value.workerName, value.workerUrl || null,
+    value.d1DatabaseId ?? null, value.workerVersion, value.signingSecretEncrypted,
+    now, now, provisionToken, now + INSTALLATION_LEASE_MS, now, upgrade ? 1 : 0).first<Record<string, string | number | null>>();
+  return row ? { ...installationFromRow(row), provisionToken } : undefined;
 }
 
 function installationFromRow(row: Record<string, string | number | null>): StoredInstallation {
@@ -130,8 +169,7 @@ function installationFromRow(row: Record<string, string | number | null>): Store
     workerName: String(row.worker_name),
     workerUrl: String(row.worker_url ?? ''),
     d1DatabaseId: optionalText(row.d1_database_id),
-    r2BucketName: optionalText(row.r2_bucket_name),
-    workerVersion: positiveInteger(row.worker_version, 1),
+    workerVersion: nonNegativeInteger(row.worker_version, 1),
     signingSecretEncrypted: String(row.signing_secret_encrypted),
     status: String(row.status) as StoredInstallation['status'],
     error: optionalText(row.error),
@@ -142,7 +180,7 @@ function optionalText(value: unknown): string | undefined {
   return value === null || value === undefined ? undefined : String(value);
 }
 
-function positiveInteger(value: unknown, fallback: number): number {
+function nonNegativeInteger(value: unknown, fallback: number): number {
   const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : fallback;
 }

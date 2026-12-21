@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback,useEffect } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { ContentReferenceDropZone } from '../../protocols/content.ts';
 import type { FloatingPanelRect } from '../../protocols/floating.ts';

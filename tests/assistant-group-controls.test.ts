@@ -1,16 +1,17 @@
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
 import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
 import { referencedGroup } from '../src/plugins/canvas-control/group-references.ts';
-import type { CanvasControlPlan, CanvasControlState } from '../src/protocols/canvas-control.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CanvasControlPlan,CanvasControlState } from '../src/protocols/canvas-control.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 import type { GroupRecord } from '../src/protocols/groups.ts';
 
@@ -46,12 +47,12 @@ async function harness(t: { after(callback: () => Promise<void>): void }) {
 
 test('reported focus-center phrases dispatch the actual canvas center without changing selection or requesting a model', async () => {
   const invoked: Array<{ command: string; input: unknown }> = [];
-  const context = { capabilities: { requestAll: async (key: string) => {
+  const context = { capabilities: testCapabilities({ requestAll: async (key: string) => {
     assert.equal(key, 'selection.entities@1');
     return [{ entities: [{ id: 'a', kind: 'text-node', bounds: { x: -200, y: 30, width: 400, height: 100 } },
       { id: 'b', kind: 'text-node', bounds: { x: 800, y: 300, width: 200, height: 500 } },
       { id: 'g', kind: 'group', bounds: { x: -10000, y: -10000, width: 20000, height: 20000 } }] }];
-  } }, commands: { invoke: async (command: string, input: unknown) => { invoked.push({ command, input }); } } } as unknown as PluginContext;
+  } }), commands: { invoke: async (command: string, input: unknown) => { invoked.push({ command, input }); } } } as unknown as PluginContext;
   for (const prompt of ['聚焦到所有节点中间', '聚焦到节点中间']) {
     const intent = classifyAITurn(prompt).native;
     assert.deepEqual(intent, { kind: 'view', action: 'focus-all' });

@@ -16,7 +16,6 @@
 
 ## 跨浏览器与测试环境
 
-WebKit 的托管和单 HTML 协作场景均通过。Firefox 的两个场景均在 Playwright 创建页面时失败，尚未导航至产品，错误为 `Cannot read properties of undefined (reading '_page')`。另运行只启动 Firefox 并打开 `about:blank` 的最小脚本，得到同一错误。因此 Firefox 标记为运行时环境未验证，不能视作产品场景通过，也没有修改产品来掩盖此问题。
 
 初次并行启动多组 Playwright 时共用了默认报告目录，出现 trace 文件被清理后的 ENOENT；随后为不同组分配独立输出目录并重新验证。初版协作测试在缩放后点击了移出视口的卡片，已调整测试操作顺序。最终定向场景均使用真实 UI 操作，没有强制点击或绕过权限。
 

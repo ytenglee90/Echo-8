@@ -1,11 +1,11 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { gzipSync, gunzipSync } from 'node:zlib';
-import { planBook, inspectBook, restoreBook, encodeBlock, decodeBlock } from '../cloud/data-worker/book-format.js';
+import test from 'node:test';
+import { gunzipSync,gzipSync } from 'node:zlib';
+import { decodeBlock,encodeBlock,inspectBook,planBook,restoreBook } from '../cloud/data-worker/book-format.js';
 import { packedBucket } from '../cloud/data-worker/book-packing.js';
-import { SQLiteD1 } from './helpers/d1.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
+import { SQLiteD1 } from './helpers/d1.ts';
 
 test('cloud byte streams read existing gzip blocks and remain readable by an independent gzip decoder', async () => {
   const bytes = new TextEncoder().encode('原有云块😀，保持换行\n'.repeat(200));
@@ -39,19 +39,13 @@ function footprint(plan: Plan) {
   db.sqlite.close(); return bytes;
 }
 
-test('packed cloud books reduce block and SQLite overhead while restoring old and new formats exactly', async context => {
-  const input = source(), classic = await planBook(input, undefined, undefined, undefined, 2), packed = await planBook(input);
-  assert.equal(classic.root.formatVersion, 2); assert.equal(packed.root.formatVersion, 3);
-  for (const plan of [classic, packed]) {
-    const get = async (hash: string) => plan.blocks.get(hash)!;
-    const restored = await restoreBook(await inspectBook(plan.rootHash, get, new Set(plan.hashes)), get);
-    assert.deepEqual(JSON.parse(JSON.stringify(restored)), input);
-  }
-  const metrics = { oldBlocks: classic.hashes.length, packedBlocks: packed.hashes.length, oldPhysicalBytes: footprint(classic), packedPhysicalBytes: footprint(packed) };
-  context.diagnostic(JSON.stringify(metrics));
-  assert.ok(metrics.packedBlocks < metrics.oldBlocks * .25);
-  assert.ok(metrics.packedPhysicalBytes < metrics.oldPhysicalBytes * .65);
-  assert.ok([...packed.entries.values()].every(entry => !('pendingText' in entry)), 'retained plans contain references rather than duplicate body text');
+test('current packed books stay within fixed block and SQLite budgets and restore every record exactly',async context=>{
+  const input=source(),packed=await planBook(input);assert.equal(packed.root.formatVersion,3);
+  const get=async(hash:string)=>packed.blocks.get(hash)!;
+  assert.deepEqual(JSON.parse(JSON.stringify(await restoreBook(await inspectBook(packed.rootHash,get,new Set(packed.hashes)),get))),input);
+  const metrics={packedBlocks:packed.hashes.length,packedPhysicalBytes:footprint(packed)};context.diagnostic(JSON.stringify(metrics));
+  assert(metrics.packedBlocks<=80);assert(metrics.packedPhysicalBytes<=384*1024);
+  assert([...packed.entries.values()].every(entry=>!('pendingText' in entry)),'retained plans contain references rather than duplicate body text');
 });
 
 test('a one-record edit loads only its old small group, reuses large text, and matches a fresh full encoding', async context => {
@@ -74,17 +68,6 @@ test('a one-record edit loads only its old small group, reuses large text, and m
   for (const [hash, block] of next.blocks) available.set(hash, block);
   const restored = await restoreBook(await inspectBook(next.rootHash, async (hash: string) => available.get(hash)!), async (hash: string) => available.get(hash)!);
   assert.deepEqual(JSON.parse(JSON.stringify(restored)), expected);
-});
-
-test('format-2 compaction reads only eligible small records and preserves large content hashes', async () => {
-  const input = source(), classic = await planBook(input, undefined, undefined, undefined, 2);
-  const previous = await inspectBook(classic.rootHash, async (hash: string) => classic.blocks.get(hash)!);
-  const large = new Set(previous.entries.get(JSON.stringify(['textContentChunk', 'large']))!.segments);
-  const next = await planBook({ document: { revision: 1, namespaces: {} }, plugins: input.plugins }, previous, [], async (hash: string) => {
-    assert.ok(!large.has(hash)); return classic.blocks.get(hash)!;
-  });
-  assert.equal(next.rootHash, (await planBook(input)).rootHash);
-  assert.deepEqual(next.entries.get(JSON.stringify(['textContentChunk', 'large']))!.segments, [...large]);
 });
 
 test('packed byte ranges reject out-of-bounds, oversized, wrong-version and broken UTF-8 record slices', async () => {

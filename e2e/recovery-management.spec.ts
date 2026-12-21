@@ -20,7 +20,7 @@ async function seedCopies(page: Page, count: number) {
   // Legacy schema fixture: no new retention preference and no backup marker.
   await page.evaluate(async (amount) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('infinite-canvas-framework', 5);
+      const request = indexedDB.open('infinite-canvas-framework', 6);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -125,7 +125,7 @@ test('deletion releases recovery-only chunks while preserving shared content and
   await start(page);
   const sharedChunkIds = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open('infinite-canvas-framework', 5);
+      const request = indexedDB.open('infinite-canvas-framework', 6);
       request.onsuccess = () => resolve(request.result);
     });
     const shared = await new Promise<string[]>((resolve, reject) => {
@@ -135,12 +135,14 @@ test('deletion releases recovery-only chunks while preserving shared content and
       let chunkIds: string[] = [];
       request.onsuccess = () => {
         const original = request.result!.value;
-        chunkIds = original.snapshot.contentChunkIds;
+        const groups = original.snapshot.recordGroups as Array<{namespace: string; recordIds: string[]; activeRecordIds: string[]}>;
+        chunkIds = groups.flatMap(group => group.recordIds.map(key => JSON.stringify([group.namespace, key])));
         const createdAt = original.summary.createdAt - 1000;
         const id = `recovery:${createdAt}:isolated`;
         store.put({ ...original, summary: { ...original.summary, id, createdAt, label: '只用于旧版本的正文' },
-          snapshot: { ...original.snapshot, contentChunkIds: [...chunkIds, 'fixture-old-only'] } }, id);
-        tx.objectStore('contentChunks').put({ text: '旧版本专用正文' }, 'fixture-old-only');
+          snapshot: { ...original.snapshot, recordGroups: groups.map((group, index) => index === 0
+            ? { ...group, recordIds: [...group.recordIds, 'fixture-old-only'] } : group) } }, id);
+        tx.objectStore('contentChunks').put({ text: '旧版本专用正文' }, JSON.stringify([groups[0].namespace, 'fixture-old-only']));
         tx.objectStore('meta').put('personal-setting-kept', 'fixture-setting');
         tx.objectStore('personalAssets').put({ text: 'pending-upload-kept' }, 'fixture-pending');
       };
@@ -161,13 +163,13 @@ test('deletion releases recovery-only chunks while preserving shared content and
   await expect(manager.locator('.recovery-row')).toHaveCount(1);
   const retained = await page.evaluate(async (ids) => {
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open('infinite-canvas-framework', 5);
+      const request = indexedDB.open('infinite-canvas-framework', 6);
       request.onsuccess = () => resolve(request.result);
     });
     const result = await new Promise<{ oldMissing: boolean; sharedCount: number; setting: string; pending: string }>((resolve) => {
       const tx = db.transaction(['contentChunks', 'meta', 'personalAssets'], 'readonly');
       const chunks = tx.objectStore('contentChunks');
-      const old = chunks.get('fixture-old-only');
+      const old = chunks.get(JSON.stringify([JSON.parse(ids[0])[0], 'fixture-old-only']));
       const shared = ids.map((id) => chunks.get(id));
       const setting = tx.objectStore('meta').get('fixture-setting');
       const pending = tx.objectStore('personalAssets').get('fixture-pending');

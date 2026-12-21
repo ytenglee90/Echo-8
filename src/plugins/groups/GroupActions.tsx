@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
@@ -16,7 +16,7 @@ export function GroupActions({ client }: { client: ViewClient }) {
   useEffect(() => client.subscribeSignal('groups.invalidated', () => setVersion(value => value + 1)), [client]);
   useEffect(() => {
     let current = true;
-    void Promise.all([client.request<GroupRecord[]>('groups.list@1'), client.request<SelectionSnapshot>('selection.read@1')]).then(([nextGroups, nextSelection]) => {
+    void Promise.all([client.request('groups.list@1'), client.request('selection.read@1')]).then(([nextGroups, nextSelection]) => {
       if (current) { setGroups(nextGroups); setSelection(nextSelection); }
     }).catch(() => undefined);
     return () => { current = false; };

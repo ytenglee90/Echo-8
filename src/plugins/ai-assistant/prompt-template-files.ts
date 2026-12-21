@@ -1,5 +1,5 @@
 import { isRecord } from '../../core/contracts.ts';
-import type { AIPromptTemplateCatalog, AIPromptTemplateRecord } from '../../protocols/ai.ts';
+import type { AIPromptTemplateCatalog,AIPromptTemplateRecord } from '../../protocols/ai.ts';
 
 const MAX_PROMPT_TEMPLATES = 24;
 const MAX_TEMPLATE_ID_LENGTH = 160;

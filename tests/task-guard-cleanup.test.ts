@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import test from 'node:test';
+import { MAX_TASK_TIMEOUT_MS } from '../src/core/contracts.ts';
 import { TaskScheduler } from '../src/core/task-scheduler.ts';
-import {MAX_TASK_TIMEOUT_MS} from '../src/core/contracts.ts';
-import {isAssistantAttemptLimits} from '../src/protocols/assistant-execution-limits.ts';
+import { isAssistantAttemptLimits } from '../src/protocols/assistant-execution-limits.ts';
 import { waitForPromise } from '../src/services/async-control.ts';
 
 test('assistant duration boundaries are actually admitted by the shared scheduler',async()=>{

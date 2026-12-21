@@ -1,7 +1,7 @@
 import { isRecord } from '../core/contracts.ts';
+import type { CollaborationCard,CollaborationState } from './ai-collaboration.ts';
 import type { AISkillDescriptor } from './ai-skills.ts';
-import type { CollaborationCard, CollaborationState } from './ai-collaboration.ts';
-import type {AssistantConnectionContractV1} from './assistant-connection-contract.ts';
+import type { AssistantConnectionContractV1 } from './assistant-connection-contract.ts';
 
 export const AI_AGENT_MODES = ['auto', 'fast', 'standard', 'deep'] as const;
 export type AIAgentMode = typeof AI_AGENT_MODES[number];
@@ -16,7 +16,7 @@ export interface AIAssistantCanvasObject {id:string;kind:'text'|'text-box'|'assi
 export interface AIAssistantObjectPage {objects:AIAssistantCanvasObject[];selected:AIAssistantCanvasObject[];total:number;nextOffset?:number}
 export interface AIAssistantConnectionItem extends AIAssistantCanvasObject {relation:'flow'|'insert'}
 export interface AIAssistantConnectionPage {items:AIAssistantConnectionItem[];total:number}
-export interface AIAssistantConnections {version:1;inputs:AIAssistantConnectionPage;outputs:AIAssistantConnectionPage;primaryTotal?:number;referenceTotal?:number;displayTotal?:number;downstreamTotal?:number;legacyMixedRouting?:boolean;contract?:AssistantConnectionContractV1;returnTo?:{version:1;id:string;title:string;maxRounds:number;criteriaSource:'skills';roundSource?:{version:1;nodeId:string}}}
+export interface AIAssistantConnections {version:1;inputs:AIAssistantConnectionPage;outputs:AIAssistantConnectionPage;primaryTotal?:number;referenceTotal?:number;displayTotal?:number;downstreamTotal?:number;contract?:AssistantConnectionContractV1;returnTo?:{version:1;id:string;title:string;maxRounds:number;criteriaSource:'skills';roundSource?:{version:1;nodeId:string}}}
 export function isAIAgentMode(value: unknown): value is AIAgentMode { return AI_AGENT_MODES.includes(value as AIAgentMode); }
 export function isAIAgentOptions(value: unknown): value is AIAgentOptions {
   return isRecord(value) && value.version === 1 && isAIAgentMode(value.mode) && Array.isArray(value.skillIds) && value.skillIds.length <= 3 &&

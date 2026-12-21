@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { EditorMarkdownAction } from '../../protocols/editor.ts';
 import {
-  DEFAULT_TEXT_ASSIST_SETTINGS,
-  type TextAssistResourceStatus,
-  type TextAssistSettings,
+DEFAULT_TEXT_ASSIST_SETTINGS,
+type TextAssistResourceStatus,
+type TextAssistSettings,
 } from '../../protocols/text-assist.ts';
 import { scrollHorizontalOverflow } from '../../ui/horizontal-overflow.ts';
 import { IconButton } from '../../ui/Icon.tsx';
@@ -114,8 +114,8 @@ export function useTextAssistRuntime(client: ViewClient): TextAssistRuntime {
   useEffect(() => {
     const controller = new AbortController();
     void Promise.all([
-      client.request<TextAssistSettings>('text.assist.settings@1', undefined, controller.signal),
-      client.request<TextAssistResourceStatus>('text.assist.resources@3', undefined, controller.signal),
+      client.request('text.assist.settings@1', undefined, controller.signal),
+      client.request('text.assist.resources@3', undefined, controller.signal),
     ]).then(
       ([settings, resources]) => {
         if (!controller.signal.aborted) setRuntime({ available: true, settings, resources });

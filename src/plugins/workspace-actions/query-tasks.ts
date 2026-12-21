@@ -1,4 +1,4 @@
-import { createId, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
+import { createId,type PluginContext,type TaskHandle } from '../../core/contracts.ts';
 import type { WorkspaceQueryTaskReceipt } from '../../protocols/workspace-actions.ts';
 
 interface Entry { key: string; owner: string; receipt: WorkspaceQueryTaskReceipt; task: TaskHandle<unknown>; validate?: () => Promise<void> }

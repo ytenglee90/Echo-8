@@ -1,9 +1,9 @@
-import type { AISessionRecord, AIPreparedContext } from '../../protocols/ai.ts';
-import type { AIConversationState, AIConversationCheckpoint, AIToolReceipt, AIConversationTask } from '../../protocols/ai-conversation.ts';
 import { isRecord } from '../../core/contracts.ts';
+import { isAIAgentOptions } from '../../protocols/ai-agent.ts';
+import type { AIConversationCheckpoint,AIConversationState,AIConversationTask,AIToolReceipt } from '../../protocols/ai-conversation.ts';
+import type { AIPreparedContext,AISessionRecord } from '../../protocols/ai.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
 import { isAIOperation } from './operations.ts';
-import { isAIAgentOptions } from '../../protocols/ai-agent.ts';
 
 export function readGoalAudit(value: unknown): AIConversationTask['goalAudit'] {
   if(!isRecord(value)||value.version!==1||!Number.isInteger(value.round)||Number(value.round)<0||Number(value.round)>2||

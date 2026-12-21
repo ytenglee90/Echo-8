@@ -1,17 +1,16 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type {
-  AIContextSearchContribution,
-  AIMemoryCatalogSnapshot,
-  AIMemoryClaimRecord,
-  AIMemoryConflict,
-  AIMemoryIndexRecord,
-  AIMemoryRetrievalReport,
+AIContextSearchContribution,
+AIMemoryCatalogSnapshot,
+AIMemoryClaimRecord,
+AIMemoryConflict,
+AIMemoryIndexRecord,
+AIMemoryRetrievalReport,
 } from '../../protocols/ai.ts';
-import type { ContentSummary } from '../../protocols/content.ts';
 import { stripOperationCommands } from './command-parser.ts';
-import { expandMemoryClaimRelations, relationWeight } from './memory-claim-graph.ts';
-import { MEMORY_STOP_TERMS, memoryTermOccurrences } from './memory-terms.ts';
 import { conversationMentionRequest } from './conversation-mention-query.ts';
+import { expandMemoryClaimRelations,relationWeight } from './memory-claim-graph.ts';
+import { MEMORY_STOP_TERMS,memoryTermOccurrences } from './memory-terms.ts';
 
 const MEMORY_RETRIEVAL_BATCH_SIZE = 10;
 const MAX_MEMORY_INDEX_CANDIDATES = 50;
@@ -321,7 +320,7 @@ export async function buildMemoryCatalog(
   const nodeIds = Object.values(indexes)
     .flatMap((memory) => [memory.sourceId, memory.indexNodeId].filter(Boolean) as string[]);
   const summaries = nodeIds.length > 0
-    ? await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds })
+    ? await context.capabilities.request('content.summariesById@1', { nodeIds })
     : [];
   const byId = new Map(summaries.map((summary) => [summary.id, summary]));
   const entries = Object.values(indexes)

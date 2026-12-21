@@ -1,10 +1,10 @@
-import { MANAGER_AUTOMATION, MANAGER_ROLE, roleInstructions } from './role-definitions.ts';
-import {createSkillBundle,updateSkillBody} from './skill-bundle-layout.ts';
-import {parseStandardSkill} from './skill-package-format.ts';
-import {PROFESSIONAL_SKILLS} from './skill-library/index.ts';
-import {coreExam} from './skill-library/core-exams.ts';
-import {MANAGER_SKILL_FILES,MANAGER_SKILL_ENTRY} from './skill-library/collaboration-manager.ts';
-import {NOVEL_CHAPTER_LENGTH_SKILL} from './skill-library/novel-chapter-length.ts';
+import { MANAGER_AUTOMATION,MANAGER_ROLE,roleInstructions } from './role-definitions.ts';
+import { createSkillBundle,updateSkillBody } from './skill-bundle-layout.ts';
+import { MANAGER_SKILL_ENTRY,MANAGER_SKILL_FILES } from './skill-library/collaboration-manager.ts';
+import { coreExam } from './skill-library/core-exams.ts';
+import { PROFESSIONAL_SKILLS } from './skill-library/index.ts';
+import { NOVEL_CHAPTER_LENGTH_SKILL } from './skill-library/novel-chapter-length.ts';
+import { parseStandardSkill } from './skill-package-format.ts';
 /** Shared built-in catalog; instructions load only when their skill is selected. */
 const ROLE_SKILLS = [
   {id:'builtin/task-execution',name:'通用任务',description:'按照明确任务与输入资料处理文字或结构化数据。',instructions:'明确任务和输出范围，读取实际输入，按用户要求完成文字、提取、分析或结构化成果。需要检查时按任务明确标准核对，缺少依据则说明缺项。只宣称有真实回执的操作。输出只包含本次要求的成果，不自行启动其他助手或改动流程。'},

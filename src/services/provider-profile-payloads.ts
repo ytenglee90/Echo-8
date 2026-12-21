@@ -1,12 +1,10 @@
+
 import { isRecord } from '../core/contracts.ts';
+import type { PersonalConnectionsPayload,ProfileIdPayload,SessionKeyPayload } from '../protocols/shared-requests.ts';
 
-export interface ProfileIdPayload {
-  profileId?: string;
-}
 
-export interface SessionKeyPayload extends ProfileIdPayload {
-  apiKey: string;
-}
+
+
 
 export function isRequiredProfileIdPayload(value: unknown): value is { profileId: string } {
   return isRecord(value) && typeof value.profileId === 'string' && value.profileId.length > 0;
@@ -23,10 +21,7 @@ export function isSessionKeyPayload(value: unknown): value is SessionKeyPayload 
 }
 
 /** Each provider normalizes the configuration with its own profile schema after admission. */
-export interface PersonalConnectionsPayload {
-  configuration: Record<string, unknown>;
-  apiKeys: Record<string, string>;
-}
+
 
 export function isPersonalConnections(value: unknown): value is PersonalConnectionsPayload {
   return isRecord(value) && isRecord(value.configuration) && isRecord(value.apiKeys) &&

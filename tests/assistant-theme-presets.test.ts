@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
+import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createPalettePlugin } from '../src/plugins/palette/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { PALETTE_PRESETS } from '../src/plugins/palette/presets.ts';
-import { prepareNativeCanvasAction } from '../src/plugins/canvas-control/native-actions.ts';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
-import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
-import { workspaceCatalogIntent } from '../src/plugins/ai-assistant/language/workspace-catalog-intent.ts';
-import type { PalettePanelState, PalettePresetId } from '../src/protocols/appearance.ts';
-import type { ConnectionAppearanceSnapshot } from '../src/protocols/connections.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { PalettePanelState,PalettePresetId } from '../src/protocols/appearance.ts';
 import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
+import type { ConnectionAppearanceSnapshot } from '../src/protocols/connections.ts';
+import { nativeCanvasIntent } from '../src/services/native-canvas-intent.ts';
 
 const variants: Array<[PalettePresetId, string[]]> = [
   ['bright', ['切换到明调主题', '恢复明调', '主题改成明调', '请把主题设置为明调', '换成明亮配色', '切换到浅色主题', '我想要明调主题']],

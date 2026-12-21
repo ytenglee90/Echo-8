@@ -1,9 +1,8 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIPreparedContext, AIProposalRecord } from '../../protocols/ai.ts';
-import type { EditorSelectionSnapshot } from '../../protocols/editor.ts';
+import type { AIContextSource,AIPreparedContext,AIProposalRecord } from '../../protocols/ai.ts';
+import { naturalName } from '../../services/natural-canvas-rules.ts';
 import { readContextSource } from './context-source-reader.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
-import { naturalName } from '../../services/natural-canvas-rules.ts';
 
 export function naturalWritebackIntent(prompt: string) {
   const text = prompt.trim().replace(/^请\s*/u, '');
@@ -31,7 +30,7 @@ export function writebackTaskInstructions(prompt: string, previous: readonly str
 }
 
 export async function bindNaturalWriteback(context: PluginContext, intent: NonNullable<ReturnType<typeof naturalWritebackIntent>>, catalog: AIContextSource[], explicit: string[], previous: AIProposalRecord | undefined, signal: AbortSignal): Promise<AIPreparedContext['writebackTarget']> {
-  const selection = await context.capabilities.request<EditorSelectionSnapshot | undefined>('editor.selection@1', undefined, signal).catch(() => undefined);
+  const selection = await context.capabilities.request('editor.selection@1', undefined, signal).catch(() => undefined);
   if (signal.aborted) throw new DOMException('已取消', 'AbortError');
   const ref = explicit.length === 1 ? catalog.find(source => source.sourceId === explicit[0] || source.title === explicit[0]) : undefined;
   const requestedName = 'name' in intent ? intent.name : undefined;
@@ -65,7 +64,7 @@ export async function bindNaturalWriteback(context: PluginContext, intent: NonNu
     return { nodeId: source.sourceId, expectedRevision: source.revision, start: Math.min(selection.start, selection.end), end: Math.max(selection.start, selection.end), mode: 'replace' };
   }
   const active = named ?? ref ?? (selection && catalog.find(source => source.sourceId === selection.id));
-  const canvasSelection = !active ? await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal).catch(() => undefined) : undefined;
+  const canvasSelection = !active ? await context.capabilities.request('selection.read@1', undefined, signal).catch(() => undefined) : undefined;
   const scope = active ? [active] : canvasSelection?.ids.length === 1 ? catalog.filter(source => source.sourceId === canvasSelection.ids[0]) : [];
   if (!scope.length) throw new Error('请先选中一个正文节点，或用 @ 指定要改写的节点。');
   const source = scope[0]!;

@@ -1,32 +1,35 @@
 import {
-  CLOUD_DATA_WORKER_VERSION,
-  cloudDataWorkerUpgradeAvailable,
-  type CloudControlStatus,
-  type CloudInstallationSummary,
+CLOUD_DATA_WORKER_VERSION,
+cloudDataWorkerUpgradeAvailable,
+type CloudControlStatus,
+type CloudInstallationSummary,
 } from '../../cloud/contracts.ts';
-import { decryptJson, encryptJson, randomSecret, signCompactJson, signDataToken, verifyCompactJson } from './crypto.ts';
-import { CloudConfigurationError, requireCloudControlEnv, type CloudControlEnv } from './env.ts';
-import { HttpError, OAUTH_STATE_COOKIE, SESSION_COOKIE, apiError, expiredCookie, json, readBody, readCookie, secureCookie } from './http.ts';
-import { createSession, readSession } from './session.ts';
 import {
-  authorizationUrl,
-  exchangeAuthorizationCode,
-  fetchAccounts,
-  fetchIdentity,
-  refreshTokenSet,
-  type OAuthTokenSet,
-} from './oauth.ts';
-import {
-  listInstallations,
-  readInstallation,
-  readOAuthGrant,
-  readUser,
-  upsertUser,
-  writeInstallation,
-  writeOAuthGrant,
-  type StoredInstallation,
+claimInstallation,
+InstallationConflictError,
+listInstallations,
+readInstallation,
+readOAuthGrant,
+readUser,
+upsertUser,
+writeInstallation,
+writeOAuthGrant,
+type StoredInstallation,
 } from './control-store.ts';
+import { decryptJson,encryptJson,randomSecret,signCompactJson,signDataToken,verifyCompactJson } from './crypto.ts';
+import { CloudConfigurationError,requireCloudControlEnv,type CloudControlEnv } from './env.ts';
+import { apiError,expiredCookie,HttpError,json,OAUTH_STATE_COOKIE,readBody,readCookie,secureCookie,SESSION_COOKIE } from './http.ts';
+import {
+authorizationUrl,
+exchangeAuthorizationCode,
+fetchAccounts,
+fetchIdentity,
+refreshTokenSet,
+type OAuthTokenSet,
+} from './oauth.ts';
 import { provisionInstallation } from './provision.ts';
+import { safeReturnTo } from './return-to.ts';
+import { createSession,readSession } from './session.ts';
 
 interface OAuthState {
   nonce: string;
@@ -71,7 +74,7 @@ export async function oauthStartRoute(request: Request): Promise<Response> {
   try {
     const env = requireCloudControlEnv();
     const requestUrl = new URL(request.url);
-    const returnTo = safeReturnTo(requestUrl.searchParams.get('returnTo'));
+    const returnTo = safeReturnTo(requestUrl.searchParams.get('returnTo'), env.PUBLIC_APP_ORIGIN);
     const stateValue: OAuthState = { nonce: crypto.randomUUID(), exp: Date.now() + 10 * 60_000, returnTo };
     const state = await signCompactJson(stateValue, env.SESSION_SECRET);
     const headers = new Headers({ location: authorizationUrl(env, state) });
@@ -107,7 +110,7 @@ export async function oauthCallbackRoute(request: Request): Promise<Response> {
       expiresAt: tokenSet.expiresAt,
     });
     const session = await createSession(identity.id, env);
-    const redirect = new URL(claims.returnTo || '/', env.PUBLIC_APP_ORIGIN);
+    const redirect = new URL(safeReturnTo(claims.returnTo, env.PUBLIC_APP_ORIGIN), env.PUBLIC_APP_ORIGIN);
     redirect.searchParams.set('cloud', 'connected');
     const headers = new Headers({ location: redirect.toString() });
     headers.append('set-cookie', secureCookie(SESSION_COOKIE, session, 30 * 24 * 60 * 60));
@@ -126,6 +129,7 @@ export async function logoutRoute(): Promise<Response> {
 
 export async function installRoute(request: Request): Promise<Response> {
   let pending: StoredInstallation | undefined;
+  let claimed = false;
   try {
     const env = requireCloudControlEnv();
     const userId = await requireUserId(request, env);
@@ -148,12 +152,14 @@ export async function installRoute(request: Request): Promise<Response> {
       workerName: existing?.workerName ?? resourceName('echo8-data', id),
       workerUrl: existing?.workerUrl ?? '',
       d1DatabaseId: existing?.d1DatabaseId,
-      r2BucketName: existing?.r2BucketName,
       workerVersion: existing?.workerVersion ?? 0,
       signingSecretEncrypted: existing?.signingSecretEncrypted ?? await encryptJson(signingSecret, env.TOKEN_ENCRYPTION_KEY),
       status: 'provisioning',
     };
-    await writeInstallation(env.CONTROL_DB, pending);
+    const claim = await claimInstallation(env.CONTROL_DB, pending);
+    if (!claim) throw new HttpError(409, '该账户的云存储正在安装，请稍后重试');
+    pending = claim;
+    claimed = true;
     const ready = await provisionInstallation({
       installation: pending,
       accessToken: tokenSet.accessToken,
@@ -167,7 +173,7 @@ export async function installRoute(request: Request): Promise<Response> {
     await writeInstallation(env.CONTROL_DB, ready);
     return json({ installation: publicInstallation(ready) }, 201);
   } catch (error) {
-    if (pending) {
+    if (pending && claimed) {
       try {
         const env = requireCloudControlEnv();
         await writeInstallation(env.CONTROL_DB, {
@@ -177,11 +183,12 @@ export async function installRoute(request: Request): Promise<Response> {
         });
       } catch { /* retain original provisioning error */ }
     }
-    return apiError(error);
+    return apiError(error instanceof InstallationConflictError ? new HttpError(409, error.message) : error);
   }
 }
 
 export async function upgradeRoute(request: Request): Promise<Response> {
+  let claimed: StoredInstallation | undefined;
   try {
     const env = requireCloudControlEnv();
     const userId = await requireUserId(request, env);
@@ -202,16 +209,28 @@ export async function upgradeRoute(request: Request): Promise<Response> {
       installation.signingSecretEncrypted,
       env.TOKEN_ENCRYPTION_KEY,
     );
+    claimed = await claimInstallation(env.CONTROL_DB, installation, true);
+    if (!claimed) throw new HttpError(409, '云存储正在安装或升级，请稍后重试');
     const upgraded = await provisionInstallation({
-      installation,
+      installation: claimed,
       accessToken: tokenSet.accessToken,
       dataSigningSecret: signingSecret,
       allowedOrigin: env.PUBLIC_APP_ORIGIN,
+      onProgress: async (progress) => {
+        claimed = progress;
+        await writeInstallation(env.CONTROL_DB, progress);
+      },
     });
     await writeInstallation(env.CONTROL_DB, upgraded);
     return json({ installation: publicInstallation(upgraded) });
   } catch (error) {
-    return apiError(error);
+    if (claimed) {
+      try {
+        const env = requireCloudControlEnv();
+        await writeInstallation(env.CONTROL_DB, { ...claimed, status: 'error', error: '云存储升级未完成，请重试' });
+      } catch { /* A replacement lease owns further recovery. */ }
+    }
+    return apiError(error instanceof InstallationConflictError ? new HttpError(409, error.message) : error);
   }
 }
 
@@ -282,10 +301,6 @@ function publicInstallation(value: StoredInstallation): CloudInstallationSummary
 
 function emptyStatus(configured: boolean): CloudControlStatus {
   return { configured, authenticated: false, accounts: [], installations: [] };
-}
-
-function safeReturnTo(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
 }
 
 function resourceName(prefix: string, id: string): string {

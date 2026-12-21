@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+import test,{ type TestContext } from 'node:test';
+import { isRecord,type PluginDefinition } from '../src/core/contracts.ts';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { isRecord, type PluginDefinition } from '../src/core/contracts.ts';
-import { defineManifest } from '../src/plugins/manifest.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
 import { createAnnotationsPlugin } from '../src/plugins/annotations/model.ts';
-import { createPalettePlugin } from '../src/plugins/palette/model.ts';
-import { createSearchReplacePlugin } from '../src/plugins/search-replace/model.ts';
-import { createRetrievalSettingsPlugin } from '../src/plugins/retrieval-settings/model.ts';
-import { createWorkspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
 import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { indexWorkspaceActions } from '../src/services/workspace-action-index.ts';
-import type { WorkspaceActionIndex, WorkspacePlanStep, WorkspacePlanReceipt } from '../src/protocols/workspace-actions.ts';
-import type { SearchOperationReceipt, SearchOperationReference } from '../src/protocols/search.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createPalettePlugin } from '../src/plugins/palette/model.ts';
+import { createRetrievalSettingsPlugin } from '../src/plugins/retrieval-settings/model.ts';
+import { createSearchReplacePlugin } from '../src/plugins/search-replace/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { createWorkspaceActionsPlugin } from '../src/plugins/workspace-actions/model.ts';
+import type { AppearanceReadContribution } from '../src/protocols/appearance.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
 import type { TextFormattingSnapshot } from '../src/protocols/formatting.ts';
 import { DEFAULT_TEXT_DOCUMENT_FORMAT } from '../src/protocols/formatting.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
-import type { AppearanceReadContribution } from '../src/protocols/appearance.ts';
+import type { SearchOperationReceipt,SearchOperationReference } from '../src/protocols/search.ts';
+import type { WorkspaceActionIndex,WorkspacePlanReceipt,WorkspacePlanStep } from '../src/protocols/workspace-actions.ts';
+import { indexWorkspaceActions } from '../src/services/workspace-action-index.ts';
 
 const caller = 'core.operation-tests';
 async function setup(t: TestContext, extra: PluginDefinition[] = [], omit: string[] = []) {
@@ -51,21 +51,22 @@ async function eventually<T>(read: () => Promise<T | undefined>): Promise<T> {
   throw new Error('Expected owner result did not arrive');
 }
 
-test('payload-free aliases share one catalog row and retain their old execution name', async t => {
+test('payload-free owner commands expose one canonical action and reject retired execution names', async t => {
   const { kernel, run, index } = await setup(t, [createCanvasControlPlugin()]);
   const actions = (await index()).actions;
   const canonical = actions.find(action => action.id === 'canvasControl.open')!;
   const alias = 'registered:canvas-control:canvas-control.open-action';
-  assert.ok(canonical.aliases?.includes(alias));
+  assert.equal(Object.hasOwn(canonical, 'aliases'), false);
   assert.equal(actions.some(action => action.id === alias), false);
-  assert.equal(indexWorkspaceActions(actions).get(alias), canonical);
-  const receipt = await run('old-alias', [{ id: 'open', action: alias }]);
+  assert.equal(indexWorkspaceActions(actions).get(alias), undefined);
+  await assert.rejects(run('retired-alias', [{ id: 'open', action: alias }]), /不可用|未知/u);
+  const receipt = await run('current-name', [{ id: 'open', action: canonical.id }]);
   assert.equal(receipt.status, 'completed');
-  assert.equal(receipt.steps[0]?.action, alias);
+  assert.equal(receipt.steps[0]?.action, canonical.id);
   await kernel.plugins.stop('canvas-control');
   assert.equal((await index()).actions.find(action => action.id === 'canvasControl.open')?.status, 'inactive');
-  await assert.rejects(run('stopped-alias', [{ id: 'open', action: alias }]), /不可用/u);
-  assert.throws(() => indexWorkspaceActions([{ id: 'first', aliases: ['same'] }, { id: 'same' }]), /重复/u);
+  await assert.rejects(run('stopped-current', [{ id: 'open', action: canonical.id }]), /不可用/u);
+  assert.throws(() => indexWorkspaceActions([{ id: 'same' }, { id: 'same' }]), /重复/u);
 });
 
 test('direct adapter preflight calls the actual owner validator before earlier workspace side effects', async t => {

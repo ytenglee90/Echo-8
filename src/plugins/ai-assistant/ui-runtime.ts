@@ -54,15 +54,6 @@ export function registerAIAssistantUI(
     priority: 10,
   });
   context.ui.action({
-    id: 'ai.open-provider-settings-action',
-    localTool: { version: 1, effect: 'workspace', resultMode: 'returned', inputSchema: { type: 'null' } },
-    label: '配置 AI 模型连接与密钥',
-    command: 'ai.openProviderSettings',
-    category: '设置',
-    keywords: ['模型', '平台', '接口', '密钥', 'KEY', 'endpoint', 'API'],
-    priority: 70,
-  });
-  context.ui.action({
     id: 'ai.save-session-action',
     label: '保存或更新当前 AI 对话存档',
     command: 'ai.session.save',
@@ -75,12 +66,6 @@ export function registerAIAssistantUI(
     chord: 'mod+shift+a',
     command: 'ai.open',
     label: '打开 AI 助手',
-  });
-  context.ui.shortcut({
-    id: 'ai.open-provider-settings-shortcut',
-    chord: 'mod+alt+m',
-    command: 'ai.openProviderSettings',
-    label: '配置 AI 模型连接与密钥',
   });
   context.ui.shortcut({
     id: 'ai.save-session-shortcut',

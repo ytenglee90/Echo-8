@@ -101,7 +101,7 @@ export function canvasControlScenarios(url: string): void {
     await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
   });
   test('reported connection labels and new title links keep the original line and use zero model calls',async({page})=>{
-    // Three reviewed plans, selection and undo share one integration test; slow file:// WebKit hosts need the full sequence budget.
+    // Three reviewed plans, selection and undo share one integration test and its full sequence budget.
     test.setTimeout(60_000);
     let calls=0;
     await page.route('https://canvas-control.test/**',route=>{if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}});calls++;return route.fulfill({status:500});});
@@ -2660,6 +2660,9 @@ export function canvasControlScenarios(url: string): void {
     const library = page.getByRole('region', { name: 'Echo-8 书库' });
     await library.locator('input[type=file]').setInputFiles({ name: '分组与背景.e8', mimeType: 'text/plain', buffer: Buffer.from(body) });
     await expect(library).toHaveCount(0);
+    for (const name of ['林渊', '旧枪', '记者']) {
+      await expect(page.locator('.text-node-card header strong').filter({ hasText: name })).toHaveCount(1);
+    }
     const titles = await page.locator('.text-node-card header strong').allTextContents();
     const first = titles.find(title => title.includes('林渊'))!, second = titles.find(title => title.includes('旧枪'))!, third = titles.find(title => title.includes('记者'))!;
     expect([first, second, third].every(Boolean)).toBe(true);
@@ -2779,6 +2782,9 @@ export function canvasControlScenarios(url: string): void {
     const library = page.getByRole('region', { name: 'Echo-8 书库' });
     await library.locator('input[type=file]').setInputFiles({ name: '自然语言操作.e8', mimeType: 'text/plain', buffer: Buffer.from(body) });
     await expect(library).toHaveCount(0);
+    for (const name of ['林渊', '旧枪']) {
+      await expect(page.locator('.text-node-card header strong').filter({ hasText: name })).toHaveCount(1);
+    }
     const nodeTitles = await page.locator('.text-node-card header strong').allTextContents();
     const hero = nodeTitles.find(title => title.includes('林渊'))!;
     const weapon = nodeTitles.find(title => title.includes('旧枪'))!;

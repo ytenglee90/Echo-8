@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseGeminiCompletion,readCompletionEvents} from '../src/plugins/ai-provider/provider-transport.ts';
-import type {AIGenerateStreamEvent} from '../src/protocols/ai.ts';
+import { parseGeminiCompletion,readCompletionEvents } from '../src/plugins/ai-provider/provider-transport.ts';
+import type { AIGenerateStreamEvent } from '../src/protocols/ai.ts';
 
 const candidate=(parts:unknown[],finishReason?:string)=>({candidates:[{content:{parts},...finishReason?{finishReason}:{}}],usageMetadata:{promptTokenCount:41,candidatesTokenCount:11}});
 const response=(values:unknown[],sse:boolean)=>new Response(sse?values.map(value=>'data: '+JSON.stringify(value)+'\n\n').join(''):JSON.stringify(values[0]),{headers:{'content-type':sse?'text/event-stream':'application/json'}});

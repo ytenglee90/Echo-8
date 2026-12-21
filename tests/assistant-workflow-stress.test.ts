@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createStressFixture,StressOracle,stressKernel,dispatch,state,waitState,stop,bookBytes,openBook,verifyStressCompletion,refOf} from '../scripts/lib/assistant-workflow-stress.ts';
-import type {CollaborationPolicyView} from '../src/protocols/ai-collaboration-execution.ts';
+import { bookBytes,createStressFixture,dispatch,openBook,refOf,state,stop,stressKernel,StressOracle,verifyStressCompletion,waitState } from '../scripts/lib/assistant-workflow-stress.ts';
+import type { CollaborationPolicyView } from '../src/protocols/ai-collaboration-execution.ts';
 
 const fixturePromise=createStressFixture({lanes:1,backgroundNodes:100,ordinaryLinks:100,largeCharacters:10000});
 

@@ -19,7 +19,7 @@
 
 .editor-pane.active { border-color: var(--border-strong); box-shadow: 0 8px 24px rgba(24, 24, 27, 0.07); }
 
-.editor-title-row { gap: 6px; padding: 8px 8px 7px 11px; border-bottom: 1px solid var(--border); }
+.editor-title-row { display: flex; align-items: center; gap: 6px; padding: 8px 8px 7px 11px; border-bottom: 1px solid var(--border); }
 
 .editor-title-field {
   position: relative;

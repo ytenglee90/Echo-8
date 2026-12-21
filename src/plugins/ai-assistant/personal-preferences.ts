@@ -1,16 +1,11 @@
-import { createId, isRecord, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
-import {
-  isAssistantPreferences, preferencePhrase, type AssistantPreferenceAccount, type AssistantPreferenceAction,
-  type AssistantPreferenceEntry, type AssistantPreferenceSnapshot, type AssistantPreferenceState, type AssistantPreferences, type AssistantInstruction,
-} from '../../protocols/assistant-preferences.ts';
-import type { WorkspaceActionIndex } from '../../protocols/workspace-actions.ts';
-import { assistantInstructionCatalog, preferenceActionLabel, preferenceInstruction } from './assistant-instructions.ts';
-import type { CanvasControlTaskState } from '../../protocols/canvas-control.ts';
-import { canvasRequestDisposition, naturalCanvasOperation } from '../../services/ai-task-route.ts';
+import { createId,isRecord,type PluginContext,type TaskHandle } from '../../core/contracts.ts';
+import { isAssistantPreferences,preferencePhrase,type AssistantInstruction,type AssistantPreferenceAccount,type AssistantPreferenceAction,type AssistantPreferenceEntry,type AssistantPreferenceSnapshot,type AssistantPreferenceState,type AssistantPreferences } from '../../protocols/assistant-preferences.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
+import { canvasRequestDisposition,naturalCanvasOperation } from '../../services/ai-task-route.ts';
+import { assistantInstructionCatalog,preferenceActionLabel,preferenceInstruction } from './assistant-instructions.ts';
+import { AI_UI_NAMESPACE } from './assistant-workspace.ts';
 import { isLocalDiscussion } from './local-instruction-parser.ts';
 import { isAbortError } from './runtime-errors.ts';
-import { AI_UI_NAMESPACE } from './assistant-workspace.ts';
 
 export const PERSONAL_PREFERENCES_CHANGED = 'ai.personal.changed@1';
 const PANEL = 'ai.personal.settings';
@@ -36,7 +31,7 @@ export function registerPersonalPreferences(context: PluginContext, panel?: unkn
   let stopped = false;
   let instructionCatalog: AssistantInstruction[] | undefined;
   const readInstructions = async () => {
-    const index = await context.queries.ask<WorkspaceActionIndex>('workspace.actions@1');
+    const index = await context.queries.ask('workspace.actions@1');
     const instructions = assistantInstructionCatalog(index);
     if (!stopped) instructionCatalog = instructions;
     return { version: 1 as const, instructions };
@@ -45,7 +40,7 @@ export function registerPersonalPreferences(context: PluginContext, panel?: unkn
   const observed = new Set<string>();
   const show = () => context.signals.emit(PERSONAL_PREFERENCES_CHANGED, state);
   const sameAccount = (a?: AssistantPreferenceAccount, b?: AssistantPreferenceAccount) =>
-    a?.userId === b?.userId && a?.installationId === b?.installationId && a?.available === b?.available && a?.extended === b?.extended;
+    a?.userId === b?.userId && a?.installationId === b?.installationId && a?.available === b?.available;
 
   function schedule(account: AssistantPreferenceAccount, write?: { expectedRevision: number; preferences: AssistantPreferences }) {
     task?.cancel();
@@ -53,7 +48,7 @@ export function registerPersonalPreferences(context: PluginContext, panel?: unkn
     const current = context.tasks.schedule<AssistantPreferenceSnapshot>({
       category: 'ai-account-preferences', label: write ? '保存 AI 个人偏好' : '读取 AI 个人偏好',
       priority: 12, timeoutMs: 20_000, estimatedCost: 1,
-      run: signal => context.capabilities.request<AssistantPreferenceSnapshot>(account.extended ? 'account.assistantPreferences@2' : 'account.assistantPreferences@1', { account, write }, signal),
+      run: signal => context.capabilities.request('account.assistantPreferences@2', { account, write }, signal),
     });
     task = current;
     show();
@@ -72,7 +67,7 @@ export function registerPersonalPreferences(context: PluginContext, panel?: unkn
 
   async function refresh(force = false) {
     const request = ++scopeRequest;
-    const account = await context.queries.ask<AssistantPreferenceAccount | undefined>('account.assistantPreferenceScope@1')
+    const account = await context.queries.ask('account.assistantPreferenceScope@1')
       .catch(() => undefined);
     if (request !== scopeRequest || stopped) return;
     if (!sameAccount(account, state.account)) {
@@ -147,7 +142,7 @@ export function registerPersonalPreferences(context: PluginContext, panel?: unkn
       if (operation?.kind !== 'arrange' || operation.layout !== 'horizontal' || operation.gap === undefined ||
         !Number.isInteger(operation.gap) || operation.gap < 0 || operation.gap > 2_000) return;
       if (reviewId) {
-        const taskState = await context.capabilities.request<CanvasControlTaskState>('canvasControl.taskState@1', { sessionId });
+        const taskState = await context.capabilities.request('canvasControl.taskState@1', { sessionId });
         if (!taskState.plans.some(plan => plan.id === reviewId && plan.status === 'applied' &&
           plan.verification?.status === 'verified' && plan.actionCount >= 2)) return;
       }

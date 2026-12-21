@@ -1,27 +1,16 @@
-import { isRecord, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
-import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
-import {
-  type FileArtifact,
-  type FileDirectoryTarget,
-  type FileOperationStatus,
-  type FileSaveTarget,
-  type ProjectSource,
-  type LocalFileTaskResult,
-  safeLocalFilename,
-} from '../../protocols/files.ts';
-import type { SelectionSnapshot } from '../../protocols/selection.ts';
+import { isRecord,type PluginContext,type TaskHandle } from '../../core/contracts.ts';
+import type { ContentReadRequest,ContentReadResult,ContentSummary } from '../../protocols/content.ts';
+import { type FileArtifact,type FileDirectoryTarget,type FileOperationStatus,type FileSaveTarget,type LocalFileTaskResult,type ProjectSource,safeLocalFilename } from '../../protocols/files.ts';
 import { DEFAULT_TEXT_DOCUMENT_FORMAT } from '../../protocols/formatting.ts';
+import type { CommitImportedDocumentsPayload,ExportTextPayload,ExportWordPayload,ImportDocumentsPayload } from '../../protocols/import-export-requests.ts';
 import { isAbortError } from '../../services/abort.ts';
-import {
-  assertNotAborted,
-  yieldToMainThread as nextTaskTurn,
-} from '../../services/async-control.ts';
+import { assertNotAborted,yieldToMainThread as nextTaskTurn } from '../../services/async-control.ts';
 import { isSupportedDocumentFile } from '../../services/document-files.ts';
-import { writeProjectToWritable } from './codec.ts';
-import { createDocx } from './docx.ts';
-import { readDocxPlainText } from './docx-import.ts';
-import { FileWriteCoordinator } from './file-write-coordinator.ts';
 import { MarkdownTextProjector } from '../../services/markdown-text.ts';
+import { writeProjectToWritable } from './codec.ts';
+import { readDocxPlainText } from './docx-import.ts';
+import { createDocx } from './docx.ts';
+import { FileWriteCoordinator } from './file-write-coordinator.ts';
 
 const READ_WINDOW = 256 * 1024;
 const localTaskResults = new WeakMap<PluginContext, Map<string, LocalFileTaskResult>>();
@@ -71,59 +60,6 @@ export interface TextExportBinding {
   renameRequired: boolean;
   /** Old directory entries whose deletion can be retried after a successful replacement write. */
   obsoleteFilenames?: string[];
-}
-
-export interface SaveProjectPayload {
-  destination?: FileSaveTarget;
-  /** A copy is exported locally without replacing the current cloud/local save target. */
-  mode?: 'current' | 'copy';
-}
-
-export interface SaveAndOpenPendingPayload {
-  destination?: FileSaveTarget;
-}
-
-export interface OpenProjectPayload {
-  file: Blob & { name?: string };
-  /** Native handles are retained so automatic saves can overwrite an opened book. */
-  destination?: FileSaveTarget;
-  authorizationId?: string;
-}
-
-export interface ExportCurrentTextPayload {
-  scope: 'current';
-  nodeId?: string;
-  destination?: FileSaveTarget;
-}
-
-export interface ExportCanvasTextPayload {
-  scope: 'canvas';
-  directory?: FileDirectoryTarget;
-}
-
-export type ExportTextPayload = ExportCurrentTextPayload | ExportCanvasTextPayload;
-
-export interface ExportWordPayload {
-  scope: 'current';
-  nodeId?: string;
-  destination?: FileSaveTarget;
-}
-
-export interface ImportDocumentsPayload {
-  files: Array<Blob & { name?: string }>;
-  x: number;
-  y: number;
-}
-
-export interface ImportedDocumentInput {
-  title: string;
-  body: string;
-  x: number;
-  y: number;
-}
-
-export interface CommitImportedDocumentsPayload {
-  documents: ImportedDocumentInput[];
 }
 
 const MAX_IMPORT_FILES = 20;
@@ -196,7 +132,7 @@ export async function exportCurrentText(
   report: (progress: number) => void,
   requestedNodeId?: string,
 ): Promise<{ artifact: FileArtifact; node: ContentSummary }> {
-  const summaries = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal);
+  const summaries = await context.capabilities.request('content.summaries@1', undefined, signal);
   const node = await resolveCurrentNode(context, summaries, requestedNodeId);
   if (!node) throw new Error('当前没有可以导出的文本节点');
   let processed = 0;
@@ -215,7 +151,7 @@ export async function exportCanvasTextFiles(
   fileWrites: FileWriteCoordinator,
   existingBindings: ReadonlyMap<string, TextExportBinding>,
 ): Promise<{ count: number; totalBytes: number; bindings: Map<string, TextExportBinding> }> {
-  const summaries = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal);
+  const summaries = await context.capabilities.request('content.summaries@1', undefined, signal);
   const nodes = [...summaries]
     .sort((left, right) => left.y - right.y || left.x - right.x || left.id.localeCompare(right.id));
   if (nodes.length === 0) throw new Error('画布上没有可以导出的文本节点');
@@ -306,7 +242,7 @@ async function buildTextArtifact(
   const projector = new MarkdownTextProjector();
   for (let start = 0; start < node.length; start += READ_WINDOW) {
     assertNotAborted(signal);
-    const result = await context.capabilities.request<ContentReadResult>('content.read@1', {
+    const result = await context.capabilities.request('content.read@1', {
       nodeId: node.id,
       start,
       length: Math.min(READ_WINDOW, node.length - start),
@@ -329,14 +265,14 @@ async function resolveCurrentNode(
   let id = requestedNodeId;
   if (!id) {
     try {
-      id = await context.capabilities.request<string | undefined>('editor.activeNode@1');
+      id = await context.capabilities.request('editor.activeNode@1');
     } catch {
       // The editor is optional.
     }
   }
   if (!id) {
     try {
-      const selection = await context.capabilities.request<SelectionSnapshot>('selection.read@1');
+      const selection = await context.capabilities.request('selection.read@1');
       if (selection.ids.length === 1) id = selection.ids[0];
     } catch {
       // Selection is optional when an editor is active.
@@ -354,27 +290,26 @@ export async function exportWord(
   report: (progress: number) => void,
   requestedNodeId?: string,
 ): Promise<{ artifact: FileArtifact; node: ContentSummary }> {
-  const summaries = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal);
+  const summaries = await context.capabilities.request('content.summaries@1', undefined, signal);
   const node = await resolveCurrentNode(context, summaries, requestedNodeId);
   if (!node) throw new Error('当前没有可以导出的文本节点');
-  const parts: BlobPart[] = [];
-  const projector = new MarkdownTextProjector();
-  let processed = 0;
-  for (let start = 0; start < node.length; start += READ_WINDOW) {
-    assertNotAborted(signal);
-    const result = await context.capabilities.request<ContentReadResult>('content.read@1', {
-      nodeId: node.id,
-      start,
-      length: Math.min(READ_WINDOW, node.length - start),
-    } satisfies ContentReadRequest, signal);
-    if (result.revision !== node.revision) throw new Error('正文在导出期间发生变化，请重新导出');
-    for (const part of projector.push(result.text)) parts.push(part);
-    processed += result.text.length;
-    report(node.length === 0 ? 0.8 : Math.min(0.8, processed / node.length * 0.8));
-    await nextTaskTurn();
+  async function* projectedText() {
+    const projector = new MarkdownTextProjector();
+    let processed = 0;
+    for (let start = 0; start < node!.length; start += READ_WINDOW) {
+      assertNotAborted(signal);
+      const result = await context.capabilities.request('content.read@1', {
+        nodeId: node!.id, start, length: Math.min(READ_WINDOW, node!.length - start),
+      } satisfies ContentReadRequest, signal);
+      if (result.revision !== node!.revision) throw new Error('正文在导出期间发生变化，请重新导出');
+      yield* projector.push(result.text);
+      processed += result.text.length;
+      report(node!.length === 0 ? 0.8 : Math.min(0.8, processed / node!.length * 0.8));
+      await nextTaskTurn();
+    }
+    yield* projector.finish();
   }
-  parts.push(...projector.finish());
-  const blob = await createDocx(node.title, parts, { ...DEFAULT_TEXT_DOCUMENT_FORMAT });
+  const blob = await createDocx(node.title, projectedText(), { ...DEFAULT_TEXT_DOCUMENT_FORMAT }, signal);
   assertNotAborted(signal);
   report(1);
   return { node, artifact: {

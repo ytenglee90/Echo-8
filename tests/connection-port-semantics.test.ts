@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { connectionGroupPortHit, connectionHorizontalSides, connectionTitleAlignmentTolerance, type ConnectionNodeGeometry, type ConnectionRecord } from '../src/protocols/connections.ts';
-import { connectionGraphPoints, connectionStrokeForEndpoints } from '../src/plugins/connections/routing.ts';
-import { connectionCurvePath } from '../src/plugins/connections/rendering.ts';
 import { splitConnectionsAtJunction } from '../src/plugins/connections/junctions.ts';
+import { connectionCurvePath } from '../src/plugins/connections/rendering.ts';
+import { connectionGraphPoints,connectionStrokeForEndpoints } from '../src/plugins/connections/routing.ts';
+import { connectionGroupPortHit,connectionHorizontalSides,connectionTitleAlignmentTolerance,type ConnectionNodeGeometry,type ConnectionRecord } from '../src/protocols/connections.ts';
 
 const edge = (id: string, from: ConnectionRecord['from'], to: ConnectionRecord['to']): ConnectionRecord => ({ id, from, to, labelWidth: 180, labelHeight: 48, revision: 1, createdAt: 1 });
 const values = (path: string) => path.match(/-?\d+(?:\.\d+)?/gu)!.map(Number);

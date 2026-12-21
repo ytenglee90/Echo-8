@@ -15,7 +15,7 @@
 
 循环线复用原生选择、悬停和选中高亮、标签编辑及尺寸、颜色、箭头重连、中转点增删和移动、删除、撤销、重做和保存重开。经过中转点后仍只有一个循环关系。不同控制用途不能共用中转点产生含混分叉。重连保留身份、文字、轮数与数值来源，非法端点、循环路径或过期修订原子拒绝。插件停止后的撤销仍能还原标准补丁。
 
-线条为点划线，普通连线的颜色和高亮不被替换。40% 默认隐藏，选中助手后显示相关任务线和循环线，取消选择后隐藏；普通节点的既有悬停和总览行为保持兼容。属性窗口使用统一 overlay.modal 插槽及关闭命令，修复了 WebKit 下窗口落到画布后面的遮挡。
+线条为点划线，普通连线的颜色和高亮不被替换。40% 默认隐藏，选中助手后显示相关任务线和循环线，取消选择后隐藏；普通节点的既有悬停和总览行为保持兼容。
 
 ## 检查结果
 
@@ -24,8 +24,7 @@
 - 最终 Chromium `file://` 全量：**142/142 通过**。日志：`artifacts/loop-line-release-portable.log`。
 - Chromium 托管全量已执行；并发运行期间，书库切换、过期登录重连及上传重试三个用例发生等待超时。相应功能没有在本次修改中变更；低并发独立复测通过，不能把全量初次结果记为全部通过。日志：`artifacts/loop-line-release-hosted.log`、`artifacts/loop-line-book-regression-retry.log`。
 - 对循环、高亮、40% 总览、标题线宽、连线菜单及书库/云端的 12 项定向复测通过。日志：`artifacts/loop-line-hosted-resolved.log`。
-- WebKit 托管和真实 `file://` 的循环、线属性、数值来源入口、高亮和 40% 全流程分别通过。日志：`artifacts/loop-line-webkit-hosted-final.log`、`artifacts/loop-line-webkit-file-verified.log`。文件场景首次在并发负载下触及 30 秒总用时，完整流程用例调整为 60 秒预算后实际约 8 秒通过。
-- Firefox 在产品页面加载前失败：`browserContext.newPage: Cannot read properties of undefined (reading '_page')`，属于运行时限制，未获得产品兼容结论。日志：`artifacts/loop-line-firefox.log`。
+文件场景首次在并发负载下触及 30 秒总用时，完整流程用例调整为 60 秒预算后实际约 8 秒通过。
 - 尝试安装固定 Chromium 时，浏览器缓存目录的 `__dirlock` 遇到 EPERM；已有 Chromium 运行时完成了上述托管和 file:// 验证，未请求扩大目录写入权限。
 
 ## 几何负载

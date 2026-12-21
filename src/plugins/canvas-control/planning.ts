@@ -1,9 +1,8 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { CanvasControlAction, CanvasControlNodePlan, CanvasControlGroupPlan, CanvasControlPatchPlan, CanvasControlPlan, ControlGroupAction, ControlConnectionAction, ControlNodeAction } from '../../protocols/canvas-control.ts';
+import type { CanvasControlAction,CanvasControlPatchPlan,CanvasControlPlan,ControlConnectionAction,ControlGroupAction,ControlNodeAction } from '../../protocols/canvas-control.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import type { EntityDeletePlan } from '../../protocols/selection.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
-import { deletionImpact, readControlOwners, optionalControlOwner, type ControlSnapshot } from './context.ts';
+import { deletionImpact,optionalControlOwner,readControlOwners,type ControlSnapshot } from './context.ts';
 import { positionControlCreations } from './creation-layout.ts';
 
 export function validateControlScope(plan: CanvasControlPlan, snapshot: ControlSnapshot): void {
@@ -30,7 +29,7 @@ export function validateControlScope(plan: CanvasControlPlan, snapshot: ControlS
 export async function planControlApplication(context: PluginContext, snapshot: ControlSnapshot, plan: CanvasControlPlan, signal?: AbortSignal): Promise<CanvasControlPatchPlan> {
   validateControlScope(plan, snapshot);
   const [currentNodes, owners] = await Promise.all([
-    context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: snapshot.nodes.map(node => node.id) }, signal),
+    context.capabilities.request('content.summariesById@1', { nodeIds: snapshot.nodes.map(node => node.id) }, signal),
     readControlOwners(context, signal),
   ]);
   const groups = owners.groups ?? [];
@@ -46,14 +45,14 @@ export async function planControlApplication(context: PluginContext, snapshot: C
   }
   for (const group of snapshot.groups) if (groups.find(item => item.id === group.id)?.revision !== group.revision) throw new Error('控制范围内的群组已经变化，请重新生成计划');
   for (const edge of snapshot.graph.connections) if (graph.connections.find(item => item.id === edge.id)?.revision !== edge.revision) throw new Error('控制范围内的连线已经变化，请重新生成计划');
-  const allNodes = await context.capabilities.request<ContentSummary[]>('content.summaries@1', undefined, signal);
+  const allNodes = await context.capabilities.request('content.summaries@1', undefined, signal);
   const parts: CanvasControlPatchPlan[] = [];
   const aliases = new Map<string, string>();
   const positioned = positionControlCreations(plan, snapshot.origin, allNodes);
   const nodeActions = positioned.actions.filter((action): action is ControlNodeAction => action.type === 'create-node' || action.type === 'update-node');
   let plannedNodes: ContentSummary[] = [];
   if (nodeActions.length) {
-    const part = await context.capabilities.request<CanvasControlNodePlan>(snapshot.allocateCreationTitles?'canvasControl.nodesPlan@4':plan.version === 3 ? 'canvasControl.nodesPlan@3' : nodeActions.some(action => action.edit) ? 'canvasControl.nodesPlan@2' : 'canvasControl.nodesPlan@1', { actions: nodeActions, expected: snapshot.nodes,
+    const part = await context.capabilities.request(snapshot.allocateCreationTitles?'canvasControl.nodesPlan@4':plan.version === 3 ? 'canvasControl.nodesPlan@3' : nodeActions.some(action => action.edit) ? 'canvasControl.nodesPlan@2' : 'canvasControl.nodesPlan@1', { actions: nodeActions, expected: snapshot.nodes,
       ...snapshot.sessionId !== 'local-workspace' && snapshot.sessionId !== 'ai-assistant' ? { assistantOrigin: { version: 1 as const, sessionId: snapshot.sessionId } } : {} }, signal);
     parts.push(part); plannedNodes = part.nodes;
     for (const [ref, id] of Object.entries(part.created)) aliases.set(ref, id);
@@ -62,16 +61,16 @@ export async function planControlApplication(context: PluginContext, snapshot: C
   const resolve = (id: string) => aliases.get(id) ?? id;
   const groupActions: ControlGroupAction[] = plan.actions.filter((action): action is ControlGroupAction => action.type === 'create-group' || action.type === 'update-group')
     .map(action => ({ ...action, ...('members' in action && action.members ? { members: action.members.map(resolve) } : {}) }));
-  let targets:import('../../protocols/connections.ts').ConnectionTargetV2[] = [...await context.capabilities.request<import('../../protocols/connections.ts').ConnectionTarget[]>('connections.targets@1', { nodes: [...nodes.values()] }, signal).catch(optionalControlOwner) ?? [],...snapshot.externalTargets??[]];
+  let targets:import('../../protocols/connections.ts').ConnectionTargetV2[] = [...await context.capabilities.request('connections.targets@1', { nodes: [...nodes.values()] }, signal).catch(optionalControlOwner) ?? [],...snapshot.externalTargets??[]];
   if (groupActions.length) {
-    const part = await context.capabilities.request<CanvasControlGroupPlan>(plan.version === 3 ? 'canvasControl.groupsPlan@2' : 'canvasControl.groupsPlan@1', { actions: groupActions, expected: snapshot.groups, nodes: [...nodes.values()] }, signal);
+    const part = await context.capabilities.request(plan.version === 3 ? 'canvasControl.groupsPlan@2' : 'canvasControl.groupsPlan@1', { actions: groupActions, expected: snapshot.groups, nodes: [...nodes.values()] }, signal);
     parts.push(part); targets = [...part.targets.map(target => ({ ...target, kind: 'group' as const })),...snapshot.externalTargets??[]];
     for (const [ref, id] of Object.entries(part.created)) aliases.set(ref, id);
   }
   const connectionActions: ControlConnectionAction[] = plan.actions.filter((action): action is ControlConnectionAction => action.type === 'create-connection' || action.type === 'update-connection')
     .map(action => ({ ...action, ...(action.from ? { from: resolve(action.from) } : {}), ...(action.to ? { to: resolve(action.to) } : {}) }));
   if (connectionActions.length) {
-    const part = await context.capabilities.request<CanvasControlPatchPlan>(snapshot.ownedOperation?.version===2?'canvasControl.connectionsPlan@3':plan.version === 3 ? 'canvasControl.connectionsPlan@2' : 'canvasControl.connectionsPlan@1', { actions: connectionActions, expected: snapshot.graph.connections, nodes: [...nodes.values(), ...targets],initialLabelSizes:snapshot.initialLabelSizes,connectionControls:snapshot.connectionControls }, signal);
+    const part = await context.capabilities.request(snapshot.ownedOperation?.version===2?'canvasControl.connectionsPlan@3':plan.version === 3 ? 'canvasControl.connectionsPlan@2' : 'canvasControl.connectionsPlan@1', { actions: connectionActions, expected: snapshot.graph.connections, nodes: [...nodes.values(), ...targets],initialLabelSizes:snapshot.initialLabelSizes,connectionControls:snapshot.connectionControls }, signal);
     parts.push(part);
     for (const [ref, id] of Object.entries(part.created)) aliases.set(ref, id);
   }
@@ -81,7 +80,7 @@ export async function planControlApplication(context: PluginContext, snapshot: C
     if (snapshot.deletionImpact && deletions.some(id => snapshot.deletionImpact!.get(id) !== deletionImpact(new Set([id]), groups, graph))) {
       throw new Error('待删除对象的关联连线或群组已经变化，请重新预览。');
     }
-    const plans = await context.capabilities.requestAll<EntityDeletePlan>('entity.deletePlan@1', { ids: deletions }, signal);
+    const plans = await context.capabilities.requestAll('entity.deletePlan@1', { ids: deletions }, signal);
     parts.push(...plans.map(part => ({ ...part, created: {} })));
   }
   const patches = parts.flatMap(part => part.patches);

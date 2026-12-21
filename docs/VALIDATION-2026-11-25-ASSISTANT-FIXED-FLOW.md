@@ -26,11 +26,8 @@
 | 原生拖线/群组/文本框定向界面 | 3/3 | `local-data/assistant-fixed-flow-focused-e2e.log` |
 | 单 HTML 构建 | 通过 | `local-data/assistant-fixed-flow-build.log` |
 | 最终单 HTML 全量 file:// | 135/135 | `local-data/assistant-fixed-flow-portable.log` |
-| Firefox/WebKit 托管定向 | 6/6 | `local-data/assistant-fixed-flow-cross-hosted.log` |
-| Firefox/WebKit 最终 HTML 定向 | 6/6 | `local-data/assistant-fixed-flow-cross-file.log` |
 | 2000 节点、1600 连线、2000 万字符正文浏览器压力 | 1/1 | `local-data/assistant-fixed-flow-performance.log` |
 
-所有生成接口使用本地模拟，未调用用户真实模型，未消耗用户模型 Token。Firefox 使用自动审查允许的普通本机权限，未关闭安全设置。
 
 ## 交付物
 

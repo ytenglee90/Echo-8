@@ -1,49 +1,13 @@
-import { isRecord, type PluginDefinition, type TaskHandle } from '../../core/contracts.ts';
-import type { TextAssetReadResult } from '../../protocols/assets.ts';
-import type { PersonalTextAssetRecord } from '../../protocols/personal-assets.ts';
-import type {
-  ContentCatalogDelta,
-  ContentCreatePlanRequest,
-  ContentDeltaPlanRequest,
-  ContentMutationPlan,
-  ContentPlacementPlanRequest,
-  ContentReadRequest,
-  ContentReadResult,
-  ContentSummary,
-} from '../../protocols/content.ts';
+import { isRecord,type PluginDefinition,type TaskHandle } from '../../core/contracts.ts';
+import type { ContentCreatePlanRequest,ContentDeltaPlanRequest,ContentMutationPlan,ContentPlacementPlanRequest,ContentReadRequest,ContentReadResult,ContentSummary } from '../../protocols/content.ts';
 import { EDITOR_OPEN_REQUESTED_EVENT } from '../../protocols/editor.ts';
-import type { EntityDeletePlan } from '../../protocols/selection.ts';
+import type { PersonalTextAssetRecord } from '../../protocols/personal-assets.ts';
+import { DEFAULT_TEXT_ASSIST_SETTINGS,TEXT_ASSIST_RULE_FILE_CANCELLED_SIGNAL,TEXT_ASSIST_RULE_FILE_REQUESTED_SIGNAL,type TextAssistAnalysis,type TextAssistAnalyzeRequest,type TextAssistEnsureResourcesRequest,type TextAssistImportRulesFileRequest,type TextAssistImportRulesFileResult,type TextAssistLanguageModel,type TextAssistResourceBinding,type TextAssistResourceIssue,type TextAssistResourceRole,type TextAssistResourceStatus,type TextAssistSettings } from '../../protocols/text-assist.ts';
 import { assertNotAborted as throwIfAborted } from '../../services/async-control.ts';
-import {
-  DEFAULT_TEXT_ASSIST_SETTINGS,
-  type TextAssistAnalysis,
-  type TextAssistAnalyzeRequest,
-  type TextAssistLanguageModel,
-  type TextAssistResourceBinding,
-  type TextAssistResourceIssue,
-  type TextAssistResourceRole,
-  type TextAssistResourceStatus,
-  type TextAssistEnsureResourcesRequest,
-  type TextAssistImportRulesFileRequest,
-  type TextAssistImportRulesFileResult,
-  type TextAssistSettings,
-  TEXT_ASSIST_RULE_FILE_REQUESTED_SIGNAL,
-  TEXT_ASSIST_RULE_FILE_CANCELLED_SIGNAL,
-} from '../../protocols/text-assist.ts';
 import { defineManifest } from '../manifest.ts';
-import {
-  analyzeTextAssistance,
-  buildTextAssistCatalog,
-  DEFAULT_TEXT_ASSIST_LANGUAGE_MODEL,
-  type TextAssistCatalog,
-} from './analysis.ts';
-import {
-  compileTextAssistResources,
-  mergeMissingDefaultRules,
-  type TextAssistCompileResult,
-  type TextAssistResourceTexts,
-} from './resource-format.ts';
-import { TEXT_ASSIST_RESOURCE_ROLES, TEXT_ASSIST_RESOURCE_SEEDS } from './resource-seeds.ts';
+import { analyzeTextAssistance,buildTextAssistCatalog,DEFAULT_TEXT_ASSIST_LANGUAGE_MODEL,type TextAssistCatalog } from './analysis.ts';
+import { compileTextAssistResources,mergeMissingDefaultRules,type TextAssistCompileResult,type TextAssistResourceTexts } from './resource-format.ts';
+import { TEXT_ASSIST_RESOURCE_ROLES,TEXT_ASSIST_RESOURCE_SEEDS } from './resource-seeds.ts';
 import { TEXT_ASSIST_COMPILE_JOB } from './worker-jobs.ts';
 
 const MAX_ANALYSIS_WINDOW = 96 * 1024;
@@ -55,10 +19,10 @@ const TEXT_ASSIST_PREFERENCE_KEY = 'settings@1';
 const TEXT_ASSIST_RULE_ASSET_KEY = 'rules@1';
 const TEXT_ASSIST_RULE_FILE_NAME = 'Echo-8-text-assist-rules.txt';
 const DEFAULT_RULE_VERSION = 4;
+// The bundle revision and the rule-file grammar version are independent.
 const BUILTIN_RULE_OVERLAY_TEXT = `# Echo-8 内置纠错规则由应用按版本提供，不重复写入书籍。
 # 在下方按同样格式添加或覆盖自定义规则；这些自定义内容会随书保存。
-版本=${DEFAULT_RULE_VERSION}\n`;
-const LEGACY_RESOURCE_KEYS = ['common', 'personal', 'canvas'] as const;
+版本=3\n`;
 
 interface CompiledResources extends TextAssistCompileResult {
   revisions: Partial<Record<TextAssistResourceRole, number>>;
@@ -81,7 +45,6 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
       'content.placementPlan@1',
       'content.read@1',
       'content.summariesById@1',
-      'entity.deletePlan@1',
       'assets.readText@1',
     ],
     providesCapabilities: [
@@ -117,7 +80,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
       'history.changed',
       'document.replaced',
     ],
-    asks: ['system.preferences.get', 'system.personalAssets.get'],
+    asks: ['system.preferences.read@1', 'system.personalAssets.get'],
     signals: [
       'content.catalog.invalidated',
       'text.assist.invalidated',
@@ -154,12 +117,6 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
     ],
   }),
 
-  migrations: [{
-    from: 1,
-    to: 2,
-    migrate: (data) => data,
-  }],
-
   async start(context) {
     let catalogVersion: number | undefined;
     let summaries = new Map<string, ContentSummary>();
@@ -190,7 +147,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
     const loadDefaultRuleText = async () => {
       if (defaultRuleText) return defaultRuleText;
       try {
-        const retained = await context.queries.ask<PersonalTextAssetRecord | undefined>('system.personalAssets.get', {
+        const retained = await context.queries.ask('system.personalAssets.get', {
           key: TEXT_ASSIST_RULE_ASSET_KEY,
         });
         if (retained) {
@@ -203,7 +160,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
         // Browsers without IndexedDB support can still use the packaged resource.
       }
       try {
-        const resource = await context.capabilities.request<TextAssetReadResult>('assets.readText@1', {
+        const resource = await context.capabilities.request('assets.readText@1', {
           path: TEXT_ASSIST_RULE_FILE_NAME,
           maxBytes: MAX_RESOURCE_LENGTH,
         });
@@ -263,7 +220,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
     };
 
     const refreshSummaries = async (signal?: AbortSignal) => {
-      const delta = await context.capabilities.request<ContentCatalogDelta>(
+      const delta = await context.capabilities.request(
         'content.catalog@2',
         catalogVersion === undefined ? undefined : { sinceVersion: catalogVersion },
         signal,
@@ -300,7 +257,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
             report(0.1 + ((index + 1) / TEXT_ASSIST_RESOURCE_ROLES.length) * 0.45);
           }
           const compiled = context.workers.available()
-            ? await compileWithWorkerFallback(context, texts, signal)
+            ? await context.workers.run<TextAssistCompileResult>(TEXT_ASSIST_COMPILE_JOB, texts, signal)
             : compileTextAssistResources(texts);
           report(1);
           return { ...compiled, revisions };
@@ -398,10 +355,9 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
       handle: async (payload = {}) => {
         const automatic = payload.automatic === true;
         const bindings = readBindings();
-        const rawBindings = readRawBindings();
         const boundIds = [...new Set(Object.values(bindings).map((binding) => binding.nodeId))];
         const boundSummaries = boundIds.length > 0
-          ? await context.capabilities.request<ContentSummary[]>('content.summariesById@1', { nodeIds: boundIds })
+          ? await context.capabilities.request('content.summariesById@1', { nodeIds: boundIds })
           : [];
         const liveIds = new Set(boundSummaries.map((summary) => summary.id));
         const missing = TEXT_ASSIST_RESOURCE_ROLES.filter((role) => !bindings[role] || !liveIds.has(bindings[role].nodeId));
@@ -409,29 +365,14 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
         for (const role of TEXT_ASSIST_RESOURCE_ROLES) {
           const binding = bindings[role];
           if (!binding || !liveIds.has(binding.nodeId)) continue;
-          const plan = await context.capabilities.request<ContentMutationPlan>('content.placementPlan@1', {
+          const plan = await context.capabilities.request('content.placementPlan@1', {
             nodeId: binding.nodeId,
             placement: 'system',
           } satisfies ContentPlacementPlanRequest);
           placementPlans.push({ role, plan });
         }
-        const obsoleteKeys = LEGACY_RESOURCE_KEYS.filter((key) => rawBindings[key] !== undefined);
-        const hasRetiredRecord = rawBindings.retiredLexicons !== undefined;
-        const retiredRecord = rawBindings.retiredLexicons;
-        const obsoleteNodeIds = [...new Set([
-          ...obsoleteKeys.map((key) => rawBindings[key])
-            .filter(isRecord)
-            .map((value) => value.nodeId)
-            .filter((value): value is string => typeof value === 'string'),
-          ...(isRecord(retiredRecord) && Array.isArray(retiredRecord.nodeIds)
-            ? retiredRecord.nodeIds.filter((value): value is string => typeof value === 'string')
-            : []),
-        ])];
-        const rulesNeedsUpgrade = bindings.rules &&
-          (!isRecord(rawBindings.rules) || rawBindings.rules.schemaVersion !== 4);
         const placementChanged = placementPlans.some(({ plan }) => plan.patches.length > 0);
-        if (missing.length === 0 && obsoleteKeys.length === 0 && !hasRetiredRecord &&
-          !rulesNeedsUpgrade && !placementChanged) {
+        if (missing.length === 0 && !placementChanged) {
           return { result: { created: [], missing } };
         }
         const now = Date.now();
@@ -440,7 +381,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
         const plans: Array<{ role: TextAssistResourceRole; plan: ContentMutationPlan }> = [];
         for (const role of missing) {
           const seed = TEXT_ASSIST_RESOURCE_SEEDS.find((candidate) => candidate.role === role)!;
-          const plan = await context.capabilities.request<ContentMutationPlan>('content.createPlan@1', {
+          const plan = await context.capabilities.request('content.createPlan@1', {
             title: seed.title,
             body: role === 'rules'
               ? ruleAssociation.state === 'same-origin' ? BUILTIN_RULE_OVERLAY_TEXT : bundledRules
@@ -455,40 +396,14 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
           plans.push({ role, plan });
         }
         const created = plans.map(({ role, plan }) => ({ role, nodeId: plan.nodeId }));
-        const deletePlans = obsoleteNodeIds.length > 0
-          ? await context.capabilities.requestAll<EntityDeletePlan>('entity.deletePlan@1', { ids: obsoleteNodeIds })
-          : [];
         return {
           result: { created, missing: [] },
           transaction: {
             label: automatic ? '初始化纠错补全规则' : '修复纠错补全规则',
             history: !automatic,
             patches: [
-              ...deletePlans.flatMap((plan) => plan.patches),
               ...placementPlans.flatMap(({ plan }) => plan.patches),
               ...plans.flatMap(({ plan }) => plan.patches),
-              ...obsoleteKeys.map((key) => ({
-                op: 'delete' as const,
-                domain: 'document' as const,
-                namespace: TEXT_ASSIST_RESOURCE_NAMESPACE,
-                key,
-                schemaOwner: 'text-assist',
-              })),
-              ...(rawBindings.retiredLexicons !== undefined ? [{
-                op: 'delete' as const,
-                domain: 'document' as const,
-                namespace: TEXT_ASSIST_RESOURCE_NAMESPACE,
-                key: 'retiredLexicons',
-                schemaOwner: 'text-assist',
-              }] : []),
-              ...(rulesNeedsUpgrade && bindings.rules && !created.some((item) => item.role === 'rules') ? [{
-                op: 'set' as const,
-                domain: 'document' as const,
-                namespace: TEXT_ASSIST_RESOURCE_NAMESPACE,
-                key: 'rules',
-                value: { ...bindings.rules, schemaVersion: 4 as const, updatedAt: now },
-                schemaOwner: 'text-assist',
-              }] : []),
               ...created.map(({ role, nodeId }) => ({
                 op: 'set' as const,
                 domain: 'document' as const,
@@ -509,8 +424,6 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
               })),
             ],
             events: [
-              ...deletePlans.flatMap((plan) => plan.events ?? []),
-              ...(obsoleteNodeIds.length > 0 ? [{ type: 'entity.deleted', payload: { ids: obsoleteNodeIds } }] : []),
               ...placementPlans.flatMap(({ plan }) => plan.events ?? []),
               ...plans.flatMap(({ plan }) => plan.events ?? []),
               {
@@ -584,7 +497,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
           finishRuleSelection();
           return { result: { loaded: true, name: payload.name, ensured } };
         }
-        const plan = await context.capabilities.request<ContentMutationPlan>('content.deltaPlan@1', {
+        const plan = await context.capabilities.request('content.deltaPlan@1', {
           nodeId: binding.nodeId,
           start: 0,
           deleteCount: current.text.length,
@@ -643,7 +556,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
           return { result: { added: 0 } };
         }
         const plan = compacted !== undefined && compacted !== resource.text
-          ? await context.capabilities.request<ContentMutationPlan>('content.deltaPlan@1', {
+          ? await context.capabilities.request('content.deltaPlan@1', {
               nodeId: binding.nodeId,
               start: 0,
               deleteCount: resource.text.length,
@@ -834,9 +747,9 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
     });
 
     try {
-      const stored = await context.queries.ask<unknown>('system.preferences.get', {
+      const stored = await context.queries.ask('system.preferences.read@1', {
         key: TEXT_ASSIST_PREFERENCE_KEY,
-      });
+      }).then(receipt => receipt.value);
       if (stored !== undefined) {
         await context.commands.dispatch('textAssist.restoreSettings', normalizeSettings(stored));
       } else {
@@ -880,7 +793,7 @@ async function readResourceText(
     throwIfAborted(signal);
     let slice: ContentReadResult;
     try {
-      slice = await context.capabilities.request<ContentReadResult>('content.read@1', {
+      slice = await context.capabilities.request('content.read@1', {
         nodeId: binding.nodeId,
         start: offset,
         length: READ_CHUNK_LENGTH,
@@ -905,20 +818,6 @@ async function readResourceText(
   return { text: parts.join(''), revision: expectedRevision ?? 0 };
 }
 
-async function compileWithWorkerFallback(
-  context: Parameters<PluginDefinition['start']>[0],
-  texts: TextAssistResourceTexts,
-  signal?: AbortSignal,
-): Promise<TextAssistCompileResult> {
-  try {
-    return await context.workers.run<TextAssistCompileResult>(TEXT_ASSIST_COMPILE_JOB, texts, signal);
-  } catch (error) {
-    throwIfAborted(signal);
-    context.diagnostics.warn('后台纠错规则编译不可用，已临时切换到兼容模式', error);
-    return compileTextAssistResources(texts);
-  }
-}
-
 function isTextAssistImportRulesFileRequest(value: unknown): value is TextAssistImportRulesFileRequest {
   return isRecord(value) && typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 255 &&
     value.name.toLocaleLowerCase().endsWith('.txt') && typeof value.text === 'string' &&
@@ -941,18 +840,20 @@ function resourceIssue(error: unknown): TextAssistResourceIssue {
 }
 
 function normalizeBindings(value: Record<string, unknown>): Partial<Record<TextAssistResourceRole, TextAssistResourceBinding>> {
+  if (Object.keys(value).some(key => !TEXT_ASSIST_RESOURCE_ROLES.includes(key as TextAssistResourceRole))) throw new Error('纠错资源绑定不是当前格式');
   const result: Partial<Record<TextAssistResourceRole, TextAssistResourceBinding>> = {};
   for (const role of TEXT_ASSIST_RESOURCE_ROLES) {
     const binding = value[role];
-    if (!isRecord(binding) || ![1, 2, 3, 4].includes(binding.schemaVersion as number) || binding.role !== role ||
-      typeof binding.nodeId !== 'string' || !Number.isFinite(binding.createdAt) || !Number.isFinite(binding.updatedAt)) continue;
+    if (binding === undefined) continue;
+    if (!isRecord(binding) || binding.schemaVersion !== 4 || binding.role !== role ||
+      typeof binding.nodeId !== 'string' || !Number.isFinite(binding.createdAt) || !Number.isFinite(binding.updatedAt) ||
+      !Number.isInteger(binding.defaultRuleVersion) || Number(binding.defaultRuleVersion) < 0 ||
+      !['builtin-overlay', 'embedded'].includes(String(binding.ruleStorage))) throw new Error('纠错资源绑定不是当前版本4');
     result[role] = {
       ...binding,
       schemaVersion: 4,
-      defaultRuleVersion: Number.isInteger(binding.defaultRuleVersion) && (binding.defaultRuleVersion as number) >= 0
-        ? binding.defaultRuleVersion as number
-        : 0,
-      ruleStorage: binding.ruleStorage === 'builtin-overlay' ? 'builtin-overlay' : 'embedded',
+      defaultRuleVersion: binding.defaultRuleVersion as number,
+      ruleStorage: binding.ruleStorage as TextAssistResourceBinding['ruleStorage'],
     } as TextAssistResourceBinding;
   }
   return result;

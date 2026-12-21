@@ -9,8 +9,6 @@ export interface WorkspaceActionDescriptor {
   resultMode?: 'returned' | 'readback' | 'confirmation';
   /** Current formal commands, queries and capabilities used by this adapter. */
   sourceKeys?: string[];
-  /** Compatibility names for the same registered implementation; omitted from separate catalog rows. */
-  aliases?: string[];
   status: 'available' | 'inactive' | 'manual';
 }
 
@@ -114,8 +112,11 @@ declare module './commands.ts' {
     'workspace.plan.run@1': CommandContract<WorkspacePlan, WorkspacePlanReceipt>;
     'workspace.plan.resume@1': CommandContract<WorkspacePlanResume, WorkspacePlanReceipt>;
     'workspace.plan.cancel@1': CommandContract<{ id: string }, WorkspacePlanReceipt>;
-    'workspace.actions.open@1': CommandContract<undefined, unknown>;
-    'workspace.actions.close@1': CommandContract<undefined, unknown>;
-    'system.action.invoke@1': CommandContract<{ owner: string; id: string; arguments?: unknown }, unknown>;
+    'workspace.actions.open@1': CommandContract<undefined>;
+    'workspace.actions.close@1': CommandContract<undefined>;
+    'system.action.invoke@2': CommandContract<{ owner: string; id: string; arguments?: unknown }, ActionInvocationReceiptV2>;
   }
 }
+
+/** Validated registered action completion; opaque output belongs to its owner. */
+export interface ActionInvocationReceiptV2 { version: 2; owner: string; id: string; value: unknown }

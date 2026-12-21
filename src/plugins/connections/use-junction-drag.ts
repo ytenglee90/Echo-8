@@ -1,14 +1,12 @@
 'use client';
 
+import { useCallback,useEffect,useRef,useState,type PointerEvent } from 'react';
+import { createId,type ViewClient } from '../../core/contracts.ts';
+import type { CameraState,CanvasSnapPreview,DragPreview } from '../../protocols/canvas.ts';
+import type { ConnectionJunction,ConnectionJunctionPreview } from '../../protocols/connections.ts';
+import type { ContentSummary,NodePosition } from '../../protocols/content.ts';
+import type { SmartSnapRequest,SmartSnapResult } from '../../protocols/layout.ts';
 import { useDragEdgePan } from '../../ui/use-drag-edge-pan.ts';
-
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import { createId, type ViewClient } from '../../core/contracts.ts';
-import type { CameraState, CanvasSnapPreview, DragPreview } from '../../protocols/canvas.ts';
-import type { ConnectionGraphSnapshot, ConnectionJunction, ConnectionJunctionPreview } from '../../protocols/connections.ts';
-import type { ContentSummary, NodePosition } from '../../protocols/content.ts';
-import type { SelectionResolution } from '../../protocols/selection.ts';
-import type { SmartSnapRequest, SmartSnapResult } from '../../protocols/layout.ts';
 
 interface JunctionDrag {
   id: string;
@@ -65,7 +63,7 @@ export function useJunctionDrag(client: ViewClient, camera: CameraState, junctio
     const projected = pending.positions.every(target => matches(projection.get(target.id), target));
     if (!projected) {
       let current: Map<string, ConnectionJunction>;
-      try { current = new Map(client.requestSync<ConnectionGraphSnapshot>('connections.graph@1').junctions.map(point => [point.id, point])); }
+      try { current = new Map(client.requestSync('connections.graph@1').junctions.map(point => [point.id, point])); }
       catch { return; }
       // An unrelated earlier graph refresh is not an acknowledgement. Undo/deletion wins only once its owner projection is visible.
       const changed = pending.positions.some(target => !matches(current.get(target.id), target));
@@ -110,7 +108,7 @@ export function useJunctionDrag(client: ViewClient, camera: CameraState, junctio
       return;
     }
     let current = junctions;
-    try { current = client.requestSync<ConnectionGraphSnapshot>('connections.graph@1').junctions; } catch { /* Owner may be stopping. */ }
+    try { current = client.requestSync('connections.graph@1').junctions; } catch { /* Owner may be stopping. */ }
     const origins = (selected.has(point.id) || event.shiftKey || toggle
       ? current.filter(item => selected.has(item.id) || item.id === point.id) : [current.find(item => item.id === point.id) ?? point])
       .map(item => {
@@ -132,7 +130,7 @@ export function useJunctionDrag(client: ViewClient, camera: CameraState, junctio
     active.ready = client.dispatch('interaction.begin', { mode: 'dragging-node', sessionId: active.id }).then(async () => {
       active.admitted = true;
       // Earlier node moves may have committed while admission was queued. Read their current owner geometry once.
-      const graph = client.requestSync<ConnectionGraphSnapshot>('connections.graph@1');
+      const graph = client.requestSync('connections.graph@1');
       const fresh = new Map(graph.junctions.map(item => [item.id, item]));
       const old = new Map(active.origins.map(item => [item.id, item]));
       active.origins = active.origins.map(item => pendingAtBegin.has(item.id) ? item : fresh.get(item.id) ?? item);
@@ -143,8 +141,8 @@ export function useJunctionDrag(client: ViewClient, camera: CameraState, junctio
       });
       if (active.movingIds.some(id => !fresh.has(id))) {
         const [resolution, nodes] = await Promise.all([
-          client.request<SelectionResolution>('selection.resolve@1', { ids: active.movingIds, mode: 'replace' }),
-          client.request<ContentSummary[]>('content.summaries@1'),
+          client.request('selection.resolve@1', { ids: active.movingIds, mode: 'replace' }),
+          client.request('content.summaries@1', undefined),
         ]);
         const included = new Set(resolution.expandedIds);
         const known = new Set(nodes.map(node => node.id));
@@ -193,7 +191,7 @@ export function useJunctionDrag(client: ViewClient, camera: CameraState, junctio
     const left = Math.min(...geometry.map(point => point.x)), top = Math.min(...geometry.map(point => point.y));
     let snap: SmartSnapResult = { offsetX: 0, offsetY: 0, guides: [] };
     try {
-      snap = client.requestSync<SmartSnapResult>('layout.snap@1', {
+      snap = client.requestSync('layout.snap@1', {
         dragged: { x: left, y: top, width: Math.max(...geometry.map(point => point.x + point.width)) - left, height: Math.max(...geometry.map(point => point.y + point.height)) - top }, movingIds: active.movingIds,
         mode: 'nodes', threshold: 18 / camera.zoom,
       } satisfies SmartSnapRequest);
@@ -234,7 +232,7 @@ export function useJunctionDrag(client: ViewClient, camera: CameraState, junctio
         if (active.collapseOnClick) await client.dispatch('selection.set', { items: [{ id: active.primaryId, kind: 'connection-junction' }], mode: 'replace' });
         return;
       }
-      const graph = client.requestSync<ConnectionGraphSnapshot>('connections.graph@1');
+      const graph = client.requestSync('connections.graph@1');
       const current = new Map(graph.junctions.map(point => [point.id, point]));
       const origins = new Map(active.origins.map(point => [point.id, point]));
       const positions = active.latest.map(target => {
@@ -246,7 +244,7 @@ export function useJunctionDrag(client: ViewClient, camera: CameraState, junctio
           y: own ? point.y + target.y - origin.y : target.y, expectedRevision: own ? point.revision : origin.revision };
       });
       if (active.contentOrigins.length) {
-        const fresh = new Map((await client.request<ContentSummary[]>('content.summaries@1')).map(node => [node.id, node]));
+        const fresh = new Map((await client.request('content.summaries@1', undefined)).map(node => [node.id, node]));
         const contentOrigins = new Map(active.contentOrigins.map(node => [node.id, node]));
         const contentPositions = active.latestContent.map(target => {
           const origin = contentOrigins.get(target.id)!, node = fresh.get(target.id), last = contentRevisions.current.get(target.id);

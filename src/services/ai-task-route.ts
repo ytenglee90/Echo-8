@@ -1,8 +1,8 @@
-import type { CanvasControlPurpose } from '../protocols/canvas-control.ts';
-import { connectionLabelOperation, extendedCanvasOperation, naturalColor, naturalTargetFilter, NATURAL_QUOTED_NAME, type ExtendedCanvasOperation } from './natural-canvas-rules.ts';
-import { palettePresetIntent } from './palette-preset-intent.ts';
-import { connectionColorIntent } from './connection-color-intent.ts';
 import type { PalettePresetId } from '../protocols/appearance.ts';
+import type { CanvasControlPurpose } from '../protocols/canvas-control.ts';
+import { connectionColorIntent } from './connection-color-intent.ts';
+import { connectionLabelOperation,extendedCanvasOperation,NATURAL_QUOTED_NAME,naturalColor,naturalTargetFilter,type ExtendedCanvasOperation } from './natural-canvas-rules.ts';
+import { palettePresetIntent } from './palette-preset-intent.ts';
 
 /** Deterministic, conservative hints. Ambiguous requests retain the full path. */
 export function canvasControlPurpose(prompt: string): CanvasControlPurpose {

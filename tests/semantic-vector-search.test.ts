@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import type { AIContextSource } from '../src/protocols/ai.ts';
 import {
-  searchSemanticVectorCache,
-  semanticVectorCacheStats,
-  type SemanticVectorChunk,
+searchSemanticVectorCache,
+semanticVectorCacheStats,
+type SemanticVectorChunk,
 } from '../src/services/semantic-vector-search.ts';
 
 const source = (sourceId: string, title: string): AIContextSource => ({

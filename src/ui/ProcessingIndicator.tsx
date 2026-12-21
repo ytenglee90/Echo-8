@@ -6,13 +6,15 @@ import { Icon } from './Icon.tsx';
 export function BrandLoadingMark({
   size = 52,
   className = '',
+  instanceId,
 }: {
   size?: number;
   className?: string;
+  instanceId?: string;
 }) {
   return (
     <span className={`brand-loading-mark${className ? ` ${className}` : ''}`} aria-hidden="true">
-      <Icon name="echo-8" size={size} motion="processing" />
+      <Icon name="echo-8" size={size} motion="processing" instanceId={instanceId} />
     </span>
   );
 }

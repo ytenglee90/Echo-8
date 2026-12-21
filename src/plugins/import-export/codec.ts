@@ -1,19 +1,18 @@
 import { isRecord } from '../../core/contracts.ts';
 import {
-  PROJECT_FORMAT_VERSION,
-  PROJECT_KIND,
-  PROJECT_MEDIA_TYPE,
-  type ProjectFooterV1,
-  type ProjectManifest,
-  type ProjectHistorySnapshot,
-  type ProjectOpenPayload,
-  type ProjectPluginDescriptor,
-  type ProjectSource,
-  type FileWritableTarget,
+PROJECT_FORMAT_VERSION,
+PROJECT_KIND,
+PROJECT_MEDIA_TYPE,
+type FileWritableTarget,
+type ProjectFooterV1,
+type ProjectManifest,
+type ProjectOpenPayload,
+type ProjectPluginDescriptor,
+type ProjectSource,
 } from '../../protocols/files.ts';
-import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
-import { ownValue, setOwn } from '../../services/records.ts';
-import { AITextBookReader, isAITextBookHeader } from './ai-text-book.ts';
+import { assertNotAborted,yieldToMainThread } from '../../services/async-control.ts';
+import { ownValue,setOwn } from '../../services/records.ts';
+import { AITextBookReader,isAITextBookHeader } from './ai-text-book.ts';
 
 const FRAGMENT_SIZE = 64 * 1024;
 const MAX_LINE_SIZE = 1024 * 1024;
@@ -35,7 +34,7 @@ export interface ProjectParseLimits {
 
 interface WireEntry {
   type: 'entry';
-  section: 'document' | 'history';
+  section: 'document';
   namespace?: string;
   key: string;
   value: unknown;
@@ -115,9 +114,7 @@ function projectByteStream(
 }
 
 function compactProjectStream(stream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
-  return typeof CompressionStream === 'undefined'
-    ? stream
-    : stream.pipeThrough(new CompressionStream('gzip') as unknown as TransformStream<Uint8Array, Uint8Array>);
+  return stream.pipeThrough(new CompressionStream('gzip') as unknown as TransformStream<Uint8Array, Uint8Array>);
 }
 
 async function* projectLines(
@@ -201,7 +198,6 @@ export async function parseProject(
   const stream = await projectReadStream(blob, limits);
   const checksum = new Crc32();
   const namespaces: Record<string, Record<string, unknown>> = {};
-  const history: Partial<ProjectHistorySnapshot> = {};
   let manifest: ProjectManifest | undefined;
   let footer: ProjectFooterV1 | undefined;
   let current: { start: WireStart; fragments: string[]; bytes: number } | undefined;
@@ -239,7 +235,7 @@ export async function parseProject(
     }
     if (isWireEntry(parsed)) {
       if (current) throw new Error('书籍文件分块记录没有结束');
-      assignEntry(namespaces, history, parsed.section, parsed.namespace, parsed.key, parsed.value);
+      assignEntry(namespaces, parsed.namespace, parsed.key, parsed.value);
       entryCount += 1;
     } else if (isWireStart(parsed)) {
       if (current) throw new Error('书籍文件包含重叠分块');
@@ -259,8 +255,6 @@ export async function parseProject(
         const value = JSON.parse(current.fragments.join('')) as unknown;
         assignEntry(
           namespaces,
-          history,
-          current.start.section,
           current.start.namespace,
           current.start.key,
           value,
@@ -284,17 +278,11 @@ export async function parseProject(
     throw new Error('书籍文件校验失败，内容可能损坏或写入中断');
   }
   if (footer.entryCount !== entryCount) throw new Error('书籍文件记录数量校验失败');
-  if (manifest.formatVersion === 1 && (!Array.isArray(history.undo) || !Array.isArray(history.redo))) {
-    throw new Error('旧版书籍文件缺少撤销历史');
-  }
-  if (manifest.formatVersion === PROJECT_FORMAT_VERSION && (history.undo || history.redo)) {
-    throw new Error('紧凑书籍文件不能包含撤销历史');
-  }
   report(1);
   return {
     manifest,
     document: { revision: manifest.documentRevision, namespaces },
-    history: manifest.formatVersion === 1 ? history as ProjectHistorySnapshot : { undo: [], redo: [] },
+    history: { undo: [], redo: [] },
   };
 }
 
@@ -366,19 +354,10 @@ function validateParseLimits(limits: ProjectParseLimits): void {
 
 function assignEntry(
   namespaces: Record<string, Record<string, unknown>>,
-  history: Partial<ProjectHistorySnapshot>,
-  section: WireEntry['section'],
   namespace: string | undefined,
   key: string,
   value: unknown,
 ): void {
-  if (section === 'history') {
-    if (key !== 'undo' && key !== 'redo') throw new Error(`未知历史区域：${key}`);
-    if (history[key]) throw new Error(`重复历史区域：${key}`);
-    if (!Array.isArray(value)) throw new Error(`历史区域格式错误：${key}`);
-    history[key] = value;
-    return;
-  }
   if (!namespace || !key) throw new Error('画布记录缺少命名空间或键');
   const records = ownValue(namespaces, namespace) ?? {};
   if (Object.hasOwn(records, key)) {
@@ -405,17 +384,6 @@ function normalizeManifest(value: unknown): ProjectManifest | undefined {
     Number.isInteger(value.documentRevision) &&
     Array.isArray(value.plugins) &&
     value.plugins.every(isPluginDescriptor))) return undefined;
-  if (value.formatVersion === 1) {
-    return {
-      type: 'manifest',
-      kind: PROJECT_KIND,
-      formatVersion: 1,
-      coreVersion: '0.1.0',
-      savedAt: value.savedAt as number,
-      documentRevision: value.documentRevision as number,
-      plugins: structuredClone(value.plugins as ProjectPluginDescriptor[]),
-    };
-  }
   if (value.formatVersion !== PROJECT_FORMAT_VERSION || value.historyMode !== 'none') return undefined;
   return {
     type: 'manifest',
@@ -433,7 +401,7 @@ function isPluginDescriptor(value: unknown): value is ProjectPluginDescriptor {
   return isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.version === 'string' &&
-    (value.dataVersion === undefined || (Number.isInteger(value.dataVersion) && (value.dataVersion as number) >= 1)) &&
+    (Number.isSafeInteger(value.dataVersion) && Number(value.dataVersion) >= 1) &&
     typeof value.available === 'boolean' &&
     Array.isArray(value.namespaces) &&
     value.namespaces.every((namespace) => typeof namespace === 'string');
@@ -461,7 +429,7 @@ function isWireFragment(value: unknown): value is WireFragment {
 }
 
 function isSection(value: unknown): value is WireEntry['section'] {
-  return value === 'document' || value === 'history';
+  return value === 'document';
 }
 
 class Crc32 {

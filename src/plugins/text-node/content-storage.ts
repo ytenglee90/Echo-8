@@ -1,17 +1,16 @@
 import { createId, type PatchOperation, type PluginContext } from '../../core/contracts.ts';
+import { MAX_CONTENT_UTF16_UNITS } from '../../protocols/content.ts';
 import type { SearchHit } from '../../protocols/search.ts';
 
 export const CONTENT_CHUNK_NAMESPACE = 'textContentChunk';
 export const CHUNK_SIZE = 64 * 1024;
-export const MAX_DOCUMENT_LENGTH = 32 * 1024 * 1024;
+export const MAX_DOCUMENT_LENGTH = MAX_CONTENT_UTF16_UNITS;
 
 export interface TextContentRecord {
   id: string;
-  storageVersion?: 1 | 2;
-  chunkIds?: string[];
-  chunkLengths?: number[];
-  /** Version-one compatibility only. Migrated through content.migrateStorage. */
-  chunks?: string[];
+  storageVersion: 2;
+  chunkIds: string[];
+  chunkLengths: number[];
   length: number;
   revision: number;
 }
@@ -80,26 +79,32 @@ export function isVersionTwoContent(content: TextContentRecord): boolean {
 }
 
 export function contentChunkIds(content: TextContentRecord): string[] {
-  return isVersionTwoContent(content) ? content.chunkIds! : [];
+  assertCurrentContent(content);
+  return content.chunkIds;
 }
 
 export function contentChunkLengths(content: TextContentRecord): number[] {
-  if (isVersionTwoContent(content)) return content.chunkLengths!;
-  return (content.chunks ?? ['']).map((chunk) => chunk.length);
+  assertCurrentContent(content);
+  return content.chunkLengths;
 }
 
 export function readContentChunk(context: PluginContext, content: TextContentRecord, index: number): string {
-  if (!isVersionTwoContent(content)) return (content.chunks ?? [''])[index] ?? '';
-  const id = content.chunkIds![index];
+  assertCurrentContent(content);
+  const id = content.chunkIds[index];
   if (!id) return '';
   const chunk = context.store.readValue<TextContentChunkRecord>(CONTENT_CHUNK_NAMESPACE, id);
   if (!chunk || chunk.contentId !== content.id || typeof chunk.text !== 'string') {
     throw new Error(`正文分块缺失或损坏：${content.id}.${index}`);
   }
-  if (chunk.text.length !== content.chunkLengths![index]) {
+  if (chunk.text.length !== content.chunkLengths[index]) {
     throw new Error(`正文分块长度校验失败：${content.id}.${index}`);
   }
   return chunk.text;
+}
+
+function createStagedChunkReader(context: PluginContext, staged: ReadonlyMap<string, TextContentChunkRecord>) {
+  return (candidate: TextContentRecord, index: number): string =>
+    staged.get(candidate.chunkIds[index])?.text ?? readContentChunk(context, candidate, index);
 }
 
 export function readAllContentChunks(context: PluginContext, content: TextContentRecord): string[] {
@@ -135,10 +140,7 @@ export function planContentDelta(
   deleteCount: number,
   insert: string,
 ): { content: TextContentRecord; chunkPatches: PatchOperation[] } {
-  if (!isVersionTwoContent(content)) {
-    const chunks = applyDeltaToChunks(content.chunks ?? [''], start, deleteCount, insert);
-    return createContentStorageFromChunks(content.id, chunks, content.revision + 1);
-  }
+  assertCurrentContent(content);
   return planVersionTwoDelta(content, start, deleteCount, insert, (candidate, index) =>
     readContentChunk(context, candidate, index));
 }
@@ -172,27 +174,12 @@ export function planContentSubstitutions(
     content.length,
   );
   if (projectedLength > MAX_DOCUMENT_LENGTH) throw new Error('替换结果超过单节点 3200 万字符上限');
-  if (!isVersionTwoContent(content)) {
-    let chunks = content.chunks ?? [''];
-    for (const substitution of [...substitutions].sort((left, right) => right.start - left.start)) {
-      chunks = applyDeltaToChunks(
-        chunks,
-        substitution.start,
-        substitution.length,
-        substitution.replacement,
-      );
-    }
-    return createContentStorageFromChunks(content.id, chunks, content.revision + 1);
-  }
+  assertCurrentContent(content);
 
-  const originalIds = new Set(content.chunkIds!);
+  const originalIds = new Set(content.chunkIds);
   const staged = new Map<string, TextContentChunkRecord>();
   let working = content;
-  const readChunk = (candidate: TextContentRecord, index: number) => {
-    const id = candidate.chunkIds![index];
-    const pending = staged.get(id);
-    return pending?.text ?? readContentChunk(context, candidate, index);
-  };
+  const readChunk = createStagedChunkReader(context, staged);
   for (const substitution of [...substitutions].sort((left, right) => right.start - left.start)) {
     const mutation = planVersionTwoDelta(
       working,
@@ -237,20 +224,11 @@ export function planContentMove(
   const length = end - start;
   const movedText = readContentRange(context, content, start, length);
   const destination = target < start ? target : target - length;
-  if (!isVersionTwoContent(content)) {
-    const withoutSource = applyDeltaToChunks(content.chunks ?? [''], start, length, '');
-    const chunks = applyDeltaToChunks(withoutSource, destination, 0, movedText);
-    const replacement = createContentStorageFromChunks(content.id, chunks, content.revision + 1);
-    return { ...replacement, destination };
-  }
+  assertCurrentContent(content);
 
-  const originalIds = new Set(content.chunkIds!);
+  const originalIds = new Set(content.chunkIds);
   const staged = new Map<string, TextContentChunkRecord>();
-  const readChunk = (candidate: TextContentRecord, index: number) => {
-    const id = candidate.chunkIds![index];
-    const pending = staged.get(id);
-    return pending?.text ?? readContentChunk(context, candidate, index);
-  };
+  const readChunk = createStagedChunkReader(context, staged);
   const apply = (
     candidate: TextContentRecord,
     deltaStart: number,
@@ -347,8 +325,8 @@ function planVersionTwoDelta(
   insert: string,
   readChunk: (content: TextContentRecord, index: number) => string,
 ): { content: TextContentRecord; chunkPatches: PatchOperation[] } {
-  const chunkIds = content.chunkIds!;
-  const lengths = content.chunkLengths!;
+  const chunkIds = content.chunkIds;
+  const lengths = content.chunkLengths;
   const startPoint = locateOffsetByLengths(lengths, start);
   const endPoint = locateOffsetByLengths(lengths, start + deleteCount);
   const startChunk = readChunk(content, startPoint.index);
@@ -358,12 +336,12 @@ function planVersionTwoDelta(
   const removedIds = chunkIds.slice(startPoint.index, endPoint.index + 1);
   const nextChunkIds = [
     ...chunkIds.slice(0, startPoint.index),
-    ...replacement.content.chunkIds!,
+    ...replacement.content.chunkIds,
     ...chunkIds.slice(endPoint.index + 1),
   ];
   const nextChunkLengths = [
     ...lengths.slice(0, startPoint.index),
-    ...replacement.content.chunkLengths!,
+    ...replacement.content.chunkLengths,
     ...lengths.slice(endPoint.index + 1),
   ];
   return {
@@ -384,23 +362,6 @@ function planVersionTwoDelta(
   };
 }
 
-function applyDeltaToChunks(
-  chunks: string[],
-  start: number,
-  deleteCount: number,
-  insert: string,
-): string[] {
-  const startPoint = locateOffset(chunks, start);
-  const endPoint = locateOffset(chunks, start + deleteCount);
-  const before = chunks.slice(0, startPoint.index);
-  const after = chunks.slice(endPoint.index + 1);
-  const bridge =
-    chunks[startPoint.index].slice(0, startPoint.offset) +
-    insert +
-    chunks[endPoint.index].slice(endPoint.offset);
-  return [...before, ...chunkText(bridge), ...after];
-}
-
-function locateOffset(chunks: string[], offset: number): { index: number; offset: number } {
-  return locateOffsetByLengths(chunks.map((chunk) => chunk.length), offset);
+function assertCurrentContent(content:TextContentRecord):void {
+  if(!isVersionTwoContent(content)||content.chunkLengths.some(length=>!Number.isSafeInteger(length)||length<0||length>CHUNK_SIZE)||content.chunkLengths.reduce((sum,length)=>sum+length,0)!==content.length)throw new Error('仅支持完整的当前分块正文格式');
 }

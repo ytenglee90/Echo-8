@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {workflowHarness,workflowTask,generated} from './helpers/workflow-harness.ts';
-import type {GroupRecord} from '../src/protocols/groups.ts';
-import type {ConnectionGraphSnapshot} from '../src/protocols/connections.ts';
-import {parseProject} from '../src/plugins/import-export/codec.ts';
-import {projectExecution} from '../src/plugins/ai-assistant/execution-state.ts';
+import { projectExecution } from '../src/plugins/ai-assistant/execution-state.ts';
+import { parseProject } from '../src/plugins/import-export/codec.ts';
+import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import type { GroupRecord } from '../src/protocols/groups.ts';
+import { generated,workflowHarness,workflowTask } from './helpers/workflow-harness.ts';
 
 test('a submitted middle card starts there, leaves its empty manager alone and automatically hands off to empty downstream roles',async t=>{
   let release!:()=>void;
@@ -31,17 +31,6 @@ test('middle-card submission retains required fan-in and stale revision fences w
   await assert.rejects(h.dispatch('ai.collaboration.submitTask@1',{cardId:before.cards[1]!.id,expectedRevision:before.revision,instruction:'从这里运行'}),/join还需要范围外上游 other/u);
   assert.deepEqual((await h.state()).graph,before);assert.equal((await h.state()).run,undefined);assert.equal(h.requests.length,0);
   await assert.rejects(h.dispatch('ai.collaboration.submitTask@1',{cardId:before.cards[1]!.id,expectedRevision:before.revision-1,instruction:'过期请求'}),/画布流程已变化/u);assert.equal(h.requests.length,0);
-});
-
-test('AI data 27 migrates active work paused and unknown entry versions retain original data without requests',async t=>{
-  const h=await workflowHarness();t.after(h.stop);await h.plan([workflowTask('before'),workflowTask('entry',['before'])]);const graph=(await h.state()).graph;
-  await h.dispatch('ai.collaboration.submitTask@1',{cardId:graph.cards[1]!.id,expectedRevision:graph.revision,instruction:'执行当前任务'});const done=await h.wait(state=>state.run?.state==='completed');
-  const saved=await parseProject(await h.book());saved.manifest.plugins.find(plugin=>plugin.id==='ai-assistant')!.dataVersion=27;
-  const value=saved.document.namespaces.aiCollaboration!['run:'+done.run!.id] as typeof done.run;value!.state='running';value!.paused=false;
-  const count=h.requests.length;await h.dispatch('system.document.replace',saved);assert.equal((await h.state()).run!.paused,true);assert.equal(h.requests.length,count);
-  const future=await parseProject(await h.book());(future.document.namespaces.aiCollaboration!['run:'+done.run!.id] as {entry:unknown}).entry={version:99,cardId:graph.cards[1]!.id,upstreamIds:[],keep:'future'};
-  await h.dispatch('system.document.replace',future);assert.match((await h.state()).error!,/卡片任务入口版本/u);assert.equal(h.requests.length,count);
-  const retained=await parseProject(await h.book());assert.deepEqual((retained.document.namespaces.aiCollaboration!['run:'+done.run!.id] as {entry:unknown}).entry,{version:99,cardId:graph.cards[1]!.id,upstreamIds:[],keep:'future'});assert.equal(retained.manifest.plugins.find(plugin=>plugin.id==='ai-assistant')!.dataVersion,28);
 });
 
 test('automatic entry waits for actual upstream publication, ignores legacy manual handoff and groups each cards outputs',async t=>{
@@ -91,16 +80,6 @@ test('automatic sequence retains one result group and releases downstream only a
   await h.dispatch('ai.collaboration.start@2');const done=await h.wait(s=>s.run?.state==='completed');
   const card=done.graph.cards[0]!,task=done.run!.tasks[card.id]!;assert.equal(task.sequence!.completed.length,3);assert.equal(h.requests.length,4);
   const groups=await h.kernel.capabilities.request<GroupRecord[]>('groups.list@1');assert.equal(groups.find(g=>g.id===done.run!.automation!.outputGroups[card.id])!.memberIds.length,4);
-});
-
-test('AI data 26 migrates active work to a paused readable record without authorizing requests',async t=>{
-  const h=await workflowHarness();t.after(h.stop);await h.plan([workflowTask('legacy')]);
-  await h.dispatch('ai.collaboration.start@2');const done=await h.wait(s=>s.run?.state==='completed'),book=await parseProject(await h.book());
-  book.manifest.plugins.find(p=>p.id==='ai-assistant')!.dataVersion=26;
-  const run=book.document.namespaces.aiCollaboration!['run:'+done.run!.id] as typeof done.run;
-  run!.state='running';run!.paused=false;delete run!.automation;
-  const count=h.requests.length;await h.dispatch('system.document.replace',book);const restored=await h.state();assert.equal(restored.run!.paused,true);assert.equal(h.requests.length,count);
-  assert.deepEqual(restored.run!.tasks,run!.tasks);
 });
 
 test('failed automatic publication rolls back its group, heading, outputs and temporary group identity',async t=>{

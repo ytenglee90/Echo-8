@@ -98,7 +98,7 @@ declare module './messages.ts' {
 
 declare module './commands.ts' {
   interface ApplicationCommandMap {
-    'diagnostics.open': CommandContract<undefined, unknown>;
-    'diagnostics.operationLog.open@1': CommandContract<undefined, unknown>;
+    'diagnostics.open': CommandContract<undefined>;
+    'diagnostics.operationLog.open@1': CommandContract<undefined>;
   }
 }

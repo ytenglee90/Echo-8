@@ -1,38 +1,34 @@
-import {acceptanceFixture} from './helpers/acceptance-report.ts';
-import {assistantTools} from './fixtures/assistant-tools.ts';
-import {readAISkillDetails} from '../src/plugins/ai-assistant/skills-runtime.ts';
-import {connectionTargetSide} from '../src/protocols/connections.ts';
-import {createCanvasControlPlugin} from '../src/plugins/canvas-control/model.ts';
-import {createGroupsPlugin} from '../src/plugins/groups/model.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
-import { defineManifest } from '../src/plugins/manifest.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { parsePersonalSkillPackages } from '../src/plugins/ai-assistant/skill-package-persistence.ts';
-import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIMemoryCatalogSnapshot, AIPreparedContext } from '../src/protocols/ai.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { executeCollaborationTool } from '../src/plugins/ai-assistant/collaboration-tools.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
 import { prepareAgentSkills } from '../src/plugins/ai-assistant/agent-skills.ts';
 import { runReadOnlyAgent } from '../src/plugins/ai-assistant/agent-utility-tools.ts';
 import { collaborationLinks } from '../src/plugins/ai-assistant/collaboration-canvas.ts';
-import type { CollaborationPlan, CollaborationState } from '../src/protocols/ai-collaboration.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
-import type { ProjectSource } from '../src/protocols/files.ts';
+import { executeCollaborationTool } from '../src/plugins/ai-assistant/collaboration-tools.ts';
+import { createAIAssistantPlugin } from '../src/plugins/ai-assistant/model.ts';
+import { createSkillBundle } from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { connectionCurveBounds,connectionOverviewMode,connectionVisibleForOverview } from '../src/plugins/connections/rendering.ts';
+import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
+import { connectionToolbarSelection } from '../src/plugins/connections/toolbar-selection.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { defineManifest } from '../src/plugins/manifest.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
 import { createSmartLayoutPlugin } from '../src/plugins/smart-layout/model.ts';
-import { connectionOverviewMode, connectionVisibleForOverview } from '../src/plugins/connections/rendering.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import type { CollaborationPlan,CollaborationState } from '../src/protocols/ai-collaboration.ts';
+import type { AISkillDescriptor } from '../src/protocols/ai-skills.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIMemoryCatalogSnapshot,AIPreparedContext } from '../src/protocols/ai.ts';
 import type { ConnectionGraphSnapshot,ConnectionRecord } from '../src/protocols/connections.ts';
-import {connectionToolbarSelection} from '../src/plugins/connections/toolbar-selection.ts';
-import {connectionGraphPoints} from '../src/plugins/connections/routing.ts';
-import {connectionCurveBounds} from '../src/plugins/connections/rendering.ts';
-import {createSkillBundle} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import type {AISkillDescriptor} from '../src/protocols/ai-skills.ts';
-import {migrateAssistantEngine,legacyCheckSkill} from '../src/plugins/ai-assistant/engine/legacy-check.ts';
-import {validateSkillLayout} from '../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../src/plugins/ai-assistant/skill-package-format.ts';
+import { connectionTargetSide } from '../src/protocols/connections.ts';
+import type { ProjectSource } from '../src/protocols/files.ts';
+import { assistantTools } from './fixtures/assistant-tools.ts';
+import { acceptanceFixture } from './helpers/acceptance-report.ts';
 
 const executionPlan=(graph:import('../src/protocols/ai-collaboration.ts').CollaborationGraph)=>({version:1 as const,scopeId:'test:'+graph.cards[0]!.id,graphRevision:graph.revision,storageMode:'session' as const,cards:graph.cards.map(card=>({cardId:card.id,skills:card.agentOptions.skillIds.map(id=>({id,revision:1})),sources:[],groups:[],outputIds:[]}))});
 const output = (text: string): AIGenerateResult => ({ text, provider: 'fixture', model: 'fixture', finishReason: 'stop' });
@@ -66,29 +62,17 @@ test('engine selected skills load in committed order and task text cannot add an
 
 test('legacy business gates cannot be introduced through the native plan API',async t=>{
   let calls=0;const h=await harness(t,async()=>{calls++;return output('不应调用');});const before=await h.state();
-  await assert.rejects(h.plan([{...task('检查'),qualityGate:{version:1,criteria:'旧业务条件',maxRepairs:2}}]),/旧交接检查/u);
+  for(const field of ['qualityGate','legacyCheck'])await assert.rejects(h.plan([{...task('检查'),[field]:{version:1,criteria:'旧业务条件',maxRepairs:2}}]),/Invalid command payload: ai\.collaboration\.plan@1/u);
   assert.deepEqual((await h.state()).graph,before.graph);assert.equal(calls,0);
 });
 
-test('legacy checks migrate losslessly into inert archives and editable ordinary skill bundles',()=>{
-  const qualityGate={version:1 as const,criteria:'必须保留原文的否定条件。',maxRepairs:2,minimumHanCharacters:1200};
-  const graph={version:1,cards:[{id:'old',qualityGate,opaque:{keep:true}}]};
-  const before={aiCollaboration:{graph,'run:old':{version:1,state:'running',graph,tasks:{old:{status:'running',delivery:{version:1,chunks:[['saved']],opaque:7}}}},'candidate:saved':'原始候选'},unrelated:{keep:'原文'}};
-  const after=migrateAssistantEngine(before);const records=after.aiCollaboration!;
-  assert.equal((records.graph as typeof graph).cards[0]!.qualityGate,undefined);
-  assert.deepEqual((records.graph as {cards:Array<{legacyCheck:unknown}>}).cards[0]!.legacyCheck,qualityGate);
-  assert.deepEqual(after.unrelated,before.unrelated);assert.equal(records['candidate:saved'],'原始候选');assert.equal((records['run:old'] as {paused:boolean}).paused,true);
-  assert.deepEqual(migrateAssistantEngine(after),after);assert.equal(before.aiCollaboration.graph.cards[0]!.qualityGate,qualityGate);
-  const bundle=legacyCheckSkill(qualityGate);validateSkillLayout(bundle);assert.deepEqual(JSON.parse(bundle.files.find(f=>f.path==='legacy-check.json')!.text),qualityGate);
-});
-
-test('version 19 import archives checks without invoking a provider',async t=>{
-  let calls=0;const h=await harness(t,async()=>{calls++;return output('不应调用');});await h.plan([task('旧配置')]);
+test('retired assistant schemas are rejected before they can archive checks or invoke a provider',async t=>{
+  let calls=0;const h=await harness(t,async()=>{calls++;return output('不应调用');});await h.plan([task('当前配置')]);
   const saved=await parseProject(await serializeProject(await h.kernel.router.ask<ProjectSource>('system.project.source',undefined,'core.test')));
   saved.manifest.plugins=saved.manifest.plugins.map(plugin=>plugin.id==='ai-assistant'?{...plugin,dataVersion:19}:plugin);
-  const graph=saved.document.namespaces.aiCollaboration!.graph as {cards:Array<Record<string,unknown>>};graph.cards[0]!.qualityGate={version:1,criteria:'保留完整规则',maxRepairs:1};
-  await h.dispatch('system.document.replace',saved);const restored=await h.state();assert.equal(restored.graph.cards[0]!.legacyCheck!.criteria,'保留完整规则');assert.equal(restored.graph.cards[0]!.qualityGate,undefined);
-  await assert.rejects(h.dispatch('ai.collaboration.start@1'),/旧交接检查/u);assert.equal(calls,0);
+  const before=await h.state(),original=structuredClone(saved);
+  await assert.rejects(h.dispatch('system.document.replace',saved),/只支持当前数据版本/u);
+  assert.deepEqual(await h.state(),before);assert.deepEqual(saved,original);assert.equal(calls,0);
 });
 
 test('frozen inputs prevent a queued card from consuming a post-start edit and can be explicitly rerun',async t=>{
@@ -104,8 +88,15 @@ test('parallel writers to one target are rejected while ordered writers hand off
   let calls=0;const h=await harness(t,async()=>output('版本'+ ++calls));const target=await h.dispatch<{id:string}>('node.create',{title:'共同目标',body:'初始'});
   const writer=(name:string,parents:string[]=[])=>({...task(name,parents),outputNodeIds:[target.id]});
   await h.plan([writer('A'),writer('B')]);await assert.rejects(h.dispatch('ai.collaboration.start@1'),/写入顺序/u);assert.equal(calls,0);
-  await h.plan([writer('A'),writer('B',['A'])]);await h.dispatch('ai.collaboration.start@1');await h.wait(s=>s.run?.state==='completed');
-  assert.equal(calls,2);assert.equal((await h.kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:target.id,start:0,length:100})).text,'版本2');
+  await h.plan([writer('A'),writer('B',['A']),writer('C',['B'])]);await h.dispatch('ai.collaboration.start@1');const done=await h.wait(s=>s.run?.state==='completed');
+  await h.dispatch('ai.collaboration.validate@1',{runId:done.run!.id});
+  assert.equal((await h.state()).run!.state,'completed');
+  assert.ok(Object.values((await h.state()).run!.tasks).every(task=>!task.stale));
+  assert.equal(calls,3);assert.equal((await h.kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:target.id,start:0,length:100})).text,'版本3');
+  await h.dispatch('content.applyDelta',{nodeId:target.id,start:0,deleteCount:0,insert:'人工修改',expectedRevision:4});
+  await h.dispatch('ai.collaboration.validate@1',{runId:done.run!.id});
+  assert.ok(Object.values((await h.state()).run!.tasks).every(task=>!!task.stale));
+  assert.equal(calls,3);
 });
 
 test('an undetermined skill verdict pauses without another round or releasing downstream',async t=>{
@@ -696,7 +687,7 @@ test('manager plans both branches into task 4 and automatically waits for task 6
     if(name==='4'){const content=JSON.stringify(request.messages);assert.match(content,/分支3真实成果/u);assert.match(content,/分支6真实成果/u);}
     return output('分支'+name+'真实成果');
   });
-  const context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:h.kernel.capabilities} as unknown as PluginContext;
+  const context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:testCapabilities(h.kernel.capabilities)} as unknown as PluginContext;
   const prepared:AIPreparedContext={id:'fan-in-manager',sessionId:await assistantTools(h.kernel),prompt:'建立并执行两条分支1→2→3和1→5→6，把3和6都连到4，等两边发布后汇总。',operation:'general',agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
   const call=(name:string,input:unknown)=>executeCollaborationTool(context,prepared,{id:name,name,arguments:JSON.stringify(input)},new AbortController().signal);
   await call('plan_collaboration',{version:1,expectedRevision:(await h.state()).graph.revision,concurrency:2,tasks:[task('1'),task('2',['1']),task('3',['2']),task('4',['3','6']),task('5',['1']),{...task('6',['5']),autoPublish:false}]});
@@ -802,7 +793,7 @@ test('a manually published loop verdict and the persistent request budget both g
 
 test('manager loop plans translate the entry ref and execute through the same guarded task owner',async t=>{
   const h=await harness(t,async request=>output(request.messages.find(message=>message.content.startsWith('任务要求：'))!.content.includes('编写B')?JSON.stringify({outputs:[{body:'通过报告'}],loopVerdict:{version:1,passed:true,feedback:''}}):'完整初稿'));
-  const context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:h.kernel.capabilities} as unknown as PluginContext;
+  const context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:testCapabilities(h.kernel.capabilities)} as unknown as PluginContext;
   const prepared:AIPreparedContext={id:'loop-manager',sessionId:await assistantTools(h.kernel),prompt:'建立并执行写作与验收循环，最多3轮，验收完整结尾。',operation:'general',agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
   const call=(name:string,input:unknown)=>executeCollaborationTool(context,prepared,{id:name,name,arguments:JSON.stringify(input)},new AbortController().signal);
   await call('plan_collaboration',{version:1,expectedRevision:0,concurrency:2,tasks:[task('A'),{...task('B',['A']),loop:{version:2,entryId:'A',criteriaSource:'skills',maxRounds:3},agentOptions:{version:1,mode:'auto',skillIds:['evidence-review']}}]});const plan=await h.state();assert.equal(plan.graph.cards[1]!.loop!.entryId,plan.graph.cards[0]!.id);
@@ -1027,7 +1018,7 @@ test('an explicitly selected existing memory card is read by range; unrelated me
 
 test('manager tools require the selected manager skill, honor discussion scope and commit an executable scheme', async t => {
   const h = await harness(t);
-  const context = { capabilities: h.kernel.capabilities, store: { readNamespace: () => ({}) },
+  const context = { capabilities: testCapabilities(h.kernel.capabilities), store: { readNamespace: () => ({}) },
     commands: { dispatch: h.dispatch }, queries: { ask: (type: string,payload:unknown) => h.kernel.router.ask(type, payload, 'core.test') }, signals: { emit() {} } } as unknown as PluginContext;
   const p: AIPreparedContext = { id: 'manager', sessionId: 'manager', prompt: '在画布上建立助手协作方案，先不运行', operation: 'canvas-control', sources: [], totalCharacters: 0, estimatedTokens: 0, createdAt: 1, expiresAt: Date.now()+60000 };
   const call = { id: 'manager:1', name: 'plan_collaboration', arguments: JSON.stringify({ version: 1, expectedRevision: 0, concurrency: 2, tasks: [task('大纲'),task('卷纲',['大纲'])] }) };
@@ -1043,7 +1034,7 @@ test('manager tools require the selected manager skill, honor discussion scope a
 });
 
 test('manager creates ordinary input text, configures reusable roles and edits one role without replacing sessions', async t => {
-  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:h.kernel.capabilities} as unknown as PluginContext;
+  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:testCapabilities(h.kernel.capabilities)} as unknown as PluginContext;
   const p:AIPreparedContext={id:'manager-edit',sessionId:'manager',prompt:'把我的写作要求建成输入节点，配置大纲和正文角色，先配置，不运行。',operation:'general',agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
   p.sessionId=await assistantTools(h.kernel);
   const call=async(name:string,input:unknown,prepared=p)=>JSON.parse((await executeCollaborationTool(context,prepared,{id:'call:'+name,name,arguments:JSON.stringify(input)},new AbortController().signal)).content).result;
@@ -1065,7 +1056,7 @@ test('manager creates ordinary input text, configures reusable roles and edits o
 });
 
 test('manager receives actionable per-item mapping errors and can correct arguments without creating partial roles', async t=>{
-  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:h.kernel.capabilities} as unknown as PluginContext;
+  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:testCapabilities(h.kernel.capabilities)} as unknown as PluginContext;
   const p:AIPreparedContext={id:'manager-mapping',sessionId:'manager',prompt:'建立卷纲和章纲两个复用角色。',operation:'general',agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
   p.sessionId=await assistantTools(h.kernel);
   const tasks=[{...task('volumes'),sequence:{version:1 as const},outputTitles:['一卷','二卷']},{...task('chapters',['volumes']),outputTitles:['一章','二章','三章','四章'],sequence:{version:1 as const,inputs:[{upstreamId:'volumes',outputIndexes:[[0]]},{upstreamId:'volumes',outputIndexes:[[0]]},{upstreamId:'volumes',outputIndexes:[[1]]},{upstreamId:'volumes',outputIndexes:[[1]]}]}}];
@@ -1075,7 +1066,7 @@ test('manager receives actionable per-item mapping errors and can correct argume
 });
 
 test('manager pages execution receipts with their roles while retaining a complete status summary',async t=>{
-  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:h.kernel.capabilities} as unknown as PluginContext;
+  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:testCapabilities(h.kernel.capabilities)} as unknown as PluginContext;
   await h.plan(Array.from({length:6},(_,index)=>task('角色'+index)));await h.dispatch('ai.collaboration.start@1');await h.wait(state=>state.run?.state==='completed');
   const p:AIPreparedContext={id:'manager-page',sessionId:'manager',prompt:'查看完整流程进度',operation:'general',agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
   p.sessionId=await assistantTools(h.kernel);
@@ -1089,7 +1080,7 @@ test('manager pages execution receipts with their roles while retaining a comple
 test('manager can diagnose and revise a failed item, retaining finished sequence results and bounded retries', async t=>{
   let calls=0;
   const h=await harness(t,async request=>{calls++;if(calls===2)throw new Error('候选任务不明确');assert(!JSON.stringify(request).includes('降低检查'));return output('正式成果'+calls);});
-  const context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:h.kernel.capabilities} as unknown as PluginContext;
+  const context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:testCapabilities(h.kernel.capabilities)} as unknown as PluginContext;
   const p:AIPreparedContext={id:'manager-retry',sessionId:'manager',prompt:'处理失败任务，保留已完成文字，修订任务要求后继续执行。',operation:'general',agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
   p.sessionId=await assistantTools(h.kernel);
   const call=async(name:string,input:unknown)=>JSON.parse((await executeCollaborationTool(context,p,{id:'call:'+name,name,arguments:JSON.stringify(input)},new AbortController().signal)).content).result;
@@ -1107,7 +1098,7 @@ test('manager can diagnose and revise a failed item, retaining finished sequence
 });
 
 test('manager returns the actual background submission receipt without polling or another model call', async t=>{
-  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:h.kernel.capabilities,signals:{emit(){}}} as unknown as PluginContext;
+  const h=await harness(t),context={commands:{dispatch:h.dispatch},queries:{ask:(type:string,payload:unknown)=>h.kernel.router.ask(type,payload,'core.test')},capabilities:testCapabilities(h.kernel.capabilities),signals:{emit(){}}} as unknown as PluginContext;
   await h.plan([task('大纲'),task('卷纲',['大纲'])]);
   const p:AIPreparedContext={id:'manager-submit',sessionId:'manager',prompt:'启动完整协作流程，交给后台执行。',operation:'general',agentOptions:{version:1,mode:'auto',skillIds:['collaboration-manager']},sources:[],totalCharacters:0,estimatedTokens:0,createdAt:Date.now(),expiresAt:Date.now()+60000};
   p.sessionId=await assistantTools(h.kernel);
@@ -1152,19 +1143,6 @@ test('explicit output binding writes into the same text node, publishes it and u
   assert.equal((await h.kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:text.id,start:0,length:100})).text,'新成果');
   await h.dispatch('ai.collaboration.publish@1',{runId:review.run!.id,cardId:card.id,attempt:result.attempt});assert.equal((await h.state()).run!.state,'completed');
   await h.dispatch('history.undo');await h.dispatch('history.undo');assert.equal((await h.kernel.capabilities.request<{text:string}>('content.read@1',{nodeId:text.id,start:0,length:100})).text,'原稿');
-});
-
-test('old role templates appear in the single skills library and migrated and custom skills survive personal serialization',async t=>{
-  const h=await harness(t);const assistant=await h.dispatch<{assistantId:string;sessionId:string}>('ai.assistant.openNew');
-  const legacy=await h.dispatch<{id:string}>('ai.promptTemplate.save',{name:'小说润色角色',systemInstruction:'保留人物性格。',userInstruction:'修正语病。'});
-  await h.dispatch('ai.assistant.setPromptTemplate',{assistantId:assistant.assistantId,resourceId:legacy.id});await h.dispatch('ai.skills.mergePrompts@1');
-  const catalog=await h.kernel.capabilities.request<{skills:Array<{id:string;name:string;revision:number}>}>('ai.skills.catalog@1');
-  const migrated=catalog.skills.find(s=>s.name==='小说润色角色');assert.ok(migrated);
-  const read=await readAISkillDetails({capabilities:h.kernel.capabilities} as unknown as PluginContext,{...catalog.skills.find(s=>s.id===migrated.id)!,version:1,provider:'ai-assistant',description:'迁移规则'},new AbortController().signal);assert.match(read.instructions!,/保留人物性格/u);
-  const custom=await h.dispatch<{id:string}>('ai.skills.create@1',{name:'新闻稿角色',instructions:'先核对事实，再撰写新闻稿。'});
-  const records=h.kernel.store.snapshot().workspace.namespaces.aiSkillPackages!;
-  const restored=parsePersonalSkillPackages(JSON.stringify({version:1,records}));assert.equal((restored[custom.id] as {name:string}).name,'新闻稿角色');
-  assert((restored[migrated.id] as {files:Array<{text:string}>}).files.some(file=>file.text.includes('保留人物性格')));
 });
 
 test('generated results enter the canvas command and produce normal editable junction-bearing connections',async t=>{
@@ -1214,7 +1192,7 @@ test('old projected links are rejected without replacing current sources or publ
   const saved=await parseProject(await serializeProject(await h.kernel.router.ask<ProjectSource>('system.project.source',undefined,'core.test'))),links=collaborationLinks(done.graph,done.run);
   delete saved.document.namespaces.aiCollaboration!.canvasBindings;saved.document.namespaces.connections={};saved.document.namespaces.aiCollaboration!.linkLabels={version:1,revision:2,values:{[links[0]!.id]:'原有文字'},sizes:{[links[0]!.id]:{width:310,height:100}}};
   saved.manifest.plugins.find(plugin=>plugin.id==='ai-assistant')!.dataVersion=3;saved.manifest.plugins.find(plugin=>plugin.id==='connections')!.dataVersion=14;
-  await assert.rejects(h.dispatch('system.document.replace',saved),/数据迁移/u);
+  await assert.rejects(h.dispatch('system.document.replace',saved),/只支持当前数据版本/u);
   const raw=await h.kernel.capabilities.request<ConnectionGraphSnapshot>('connections.graph@1');assert.equal(raw.connections.length,links.length);assert.deepEqual((await h.state()).run!.tasks,done.run!.tasks);
 });
 

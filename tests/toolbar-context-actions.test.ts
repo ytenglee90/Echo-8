@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { groupMembershipSelection } from '../src/plugins/groups/membership-selection.ts';
 import { connectionToolbarSelection } from '../src/plugins/connections/toolbar-selection.ts';
-import { isTitleConnection, type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
+import { groupMembershipSelection } from '../src/plugins/groups/membership-selection.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { isTitleConnection,type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
-import type { GroupRecord } from '../src/protocols/groups.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+import type { GroupRecord } from '../src/protocols/groups.ts';
 
 const source = 'core.test';
 async function setup(count = 3) {

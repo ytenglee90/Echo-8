@@ -1,20 +1,16 @@
-import { createId, isRecord, type PluginContext, type PluginDefinition, type PluginSnapshot, type RegisteredAction } from '../../core/contracts.ts';
+import { createId,isRecord,type PluginContext,type PluginDefinition } from '../../core/contracts.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
-import type { CanvasReviewReceipt } from '../../protocols/canvas-control.ts';
-import type {
-  WorkspaceActionIndex, WorkspaceRuntimeCatalog, WorkspacePlan, WorkspacePlanReceipt, WorkspacePlanResume, WorkspacePlanStep, WorkspaceStepReceipt, WorkspaceTarget,
-} from '../../protocols/workspace-actions.ts';
+import { UI_SURFACE_REVEALED_EVENT,uiSurfaceRevealed } from '../../protocols/ui.ts';
+import type { WorkspaceActionIndex,WorkspacePlan,WorkspacePlanReceipt,WorkspacePlanResume,WorkspacePlanStep,WorkspaceRuntimeCatalog,WorkspaceStepReceipt,WorkspaceTarget } from '../../protocols/workspace-actions.ts';
 import { defineManifest } from '../manifest.ts';
-import { actionSources, documentPreview, isWorkspaceTarget, localActions, matchingNodes, type LocalAction } from './actions.ts';
-import { batchableActions, compileDocumentBatch } from './document-batch.ts';
-import { UI_SURFACE_REVEALED_EVENT, uiSurfaceRevealed } from '../../protocols/ui.ts';
-import { bindResults, resultDependencies } from './result-references.ts';
+import { actionSources,documentPreview,isWorkspaceTarget,localActions,matchingNodes,type LocalAction } from './actions.ts';
+import { cancelFileOperation,settleFileOperation } from './completion.ts';
+import { cancelAction,settleAction } from './continuations.ts';
 import { buildCoverage } from './coverage.ts';
-import { clearWorkspaceQueries, readWorkspaceQuery } from './query-tasks.ts';
-import { indexLocalActions, mergeRegisteredActions, registeredCommand } from './registry.ts';
-import { cancelFileOperation, settleFileOperation } from './completion.ts';
-import { cancelAction, settleAction } from './continuations.ts';
-import type { DocumentRevisionSnapshot } from '../../protocols/files.ts';
+import { batchableActions,compileDocumentBatch } from './document-batch.ts';
+import { clearWorkspaceQueries,readWorkspaceQuery } from './query-tasks.ts';
+import { indexLocalActions,mergeRegisteredActions,registeredCommand } from './registry.ts';
+import { bindResults,resultDependencies } from './result-references.ts';
 
 interface ExecutionScope { owner: string; key: string; current(): Promise<boolean> }
 interface PlanRecord { signature: string; plan: WorkspacePlan; receipt: WorkspacePlanReceipt;
@@ -108,7 +104,7 @@ async function cancelWaiting(context: PluginContext, record: PlanRecord, byId: M
     try {
       if (usesCanvasReview(step, record.plan, byId) && isRecord(step.result) && typeof step.result.reviewId === 'string') {
         const id = step.result.reviewId;
-        const review = await context.queries.ask<CanvasReviewReceipt | undefined>('canvasControl.reviewReceipt@1', { id });
+        const review = await context.queries.ask('canvasControl.reviewReceipt@1', { id });
         if (review?.status === 'applied') {
           const binding = step.result.binding;
           step.status = review.verification && review.verification.status !== 'verified' ? 'failed' : 'completed';
@@ -129,8 +125,8 @@ async function cancelWaiting(context: PluginContext, record: PlanRecord, byId: M
 }
 
 async function preflight(context: PluginContext, plan: WorkspacePlan, byId: Map<string, LocalAction>, previous: WorkspaceStepReceipt[] = []): Promise<void> {
-  const catalog = await context.queries.ask<WorkspaceRuntimeCatalog>('system.actionCatalog@1');
-  const active = new Set((await context.queries.ask<PluginSnapshot[]>('system.plugins')).filter(p => p.status === 'active').map(p => p.id));
+  const catalog = await context.queries.ask('system.actionCatalog@1');
+  const active = new Set((await context.queries.ask('system.plugins')).filter(p => p.status === 'active').map(p => p.id));
   const preceding = new Map<string, string>();
   let documentSteps = 0;
   for (const step of plan.steps) {
@@ -199,7 +195,7 @@ class ChooseTarget extends Error {
 
 async function resolveTarget(context: PluginContext, target: WorkspaceTarget, results: Map<string, WorkspaceStepReceipt>): Promise<ContentSummary> {
   if ('title' in target) {
-    const matches = matchingNodes(await context.capabilities.request<ContentSummary[]>('content.summaries@1'), target.title);
+    const matches = matchingNodes(await context.capabilities.request('content.summaries@1', undefined), target.title);
     if (matches.length > 1) throw new ChooseTarget(matches.slice(0, 20), target);
     if (matches[0]) return matches[0];
     throw new Error('找不到文字节点「' + target.title + '」');
@@ -211,14 +207,14 @@ async function resolveTarget(context: PluginContext, target: WorkspaceTarget, re
     if (isRecord(result)) {
       if (Array.isArray(result.matches) && result.matches.length > 1) {
         const ids = result.matches.flatMap(match => isRecord(match) && typeof match.id === 'string' ? [match.id] : []);
-        throw new ChooseTarget(await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: ids }), target);
+        throw new ChooseTarget(await context.capabilities.request('content.canvasSummariesById@1', { nodeIds: ids }), target);
       }
       const first: unknown = Array.isArray(result.matches) ? result.matches[0] : undefined;
       id = result.id ?? result.targetId ?? (isRecord(first) ? first.id : undefined);
     }
   }
   if (typeof id !== 'string') throw new Error('前置步骤没有返回唯一对象');
-  const result = await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: [id] });
+  const result = await context.capabilities.request('content.canvasSummariesById@1', { nodeIds: [id] });
   const node = result.find(item => item.id === id);
   if (!node) throw new Error('引用的文字节点已失效');
   return node;
@@ -411,7 +407,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
     ui: ['workspace-actions.panel'],
     asks: [...new Set([query, 'workspace.coverage@1', 'system.actions', 'system.plugins', 'system.document.revision', 'system.action.validate@1', 'system.actionCatalog@1', 'canvasControl.reviewReceipt@1',
       ...localActions.flatMap(action => action.queries)])],
-    dispatches: [...new Set(['system.action.invoke@1', 'file.cancelOperation@1', 'canvasControl.apply@1', 'canvasControl.dismiss@1', ...localActions.flatMap(action => action.commands)])],
+    dispatches: [...new Set(['system.action.invoke@2', 'file.cancelOperation@1', 'canvasControl.apply@1', 'canvasControl.dismiss@1', ...localActions.flatMap(action => action.commands)])],
     optionalCapabilities: [...new Set(['content.summaries@1', 'content.canvasSummariesById@1', 'file.state@1', 'file.operationResult@1',
       ...localActions.flatMap(action => action.capabilities)])],
     permissions: ['history.manage', 'persistence.manage', 'ui.action.execute', 'store.own.read', 'store.own.write', 'ui.right.contribute', 'tasks.schedule'],
@@ -434,7 +430,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
     context.resources.track('other', () => { receipts.clear(); clearWorkspaceQueries(context); });
     const execution = (record: PlanRecord): ExecutionScope => ({ owner: record.owner, key: record.executionId,
       current: async () => record.receipt.status !== 'expired' &&
-        JSON.stringify((await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision')).identity) === record.documentIdentity,
+        JSON.stringify((await context.queries.ask('system.document.revision')).identity) === record.documentIdentity,
     });
     context.events.subscribe('document.replaced', () => {
       clearWorkspaceQueries(context);
@@ -442,10 +438,10 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
         entry.receipt.status = 'expired';
       }
     });
-    const activeOwners = async () => new Set((await context.queries.ask<PluginSnapshot[]>('system.plugins'))
+    const activeOwners = async () => new Set((await context.queries.ask('system.plugins'))
       .filter(plugin => plugin.status === 'active').map(plugin => plugin.id));
     const runtimeActions = async (): Promise<LocalAction[]> => {
-      const registered = await context.queries.ask<RegisteredAction[]>('system.actions');
+      const registered = await context.queries.ask('system.actions');
       const contributions: LocalAction[] = registered.filter(entry => entry.localTool).map(entry => {
         const tool = entry.localTool!;
         const effectiveCommand = registeredCommand(entry);
@@ -461,12 +457,12 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
           commands: [effectiveCommand as LocalAction['commands'][number]], capabilities: [], queries: [],
           requiresCommandOwner: tool.version === 2,
           validate: args => !noArguments || Object.keys(args).length === 0,
-          preflight: async (ctx, args) => (await ctx.queries.ask<{ valid: boolean }>('system.action.validate@1', input(args))).valid,
+          preflight: async (ctx, args) => (await ctx.queries.ask('system.action.validate@1', input(args))).valid,
           ...(entry.owner === 'import-export' && effectiveCommand === 'file.saveLocal@1' &&
             tool.effect === 'file' && tool.resultMode === 'waiting'
             ? { settle: settleFileOperation, cancel: cancelFileOperation } : {}),
           run: async (ctx, args) => ({
-            result: await ctx.commands.invoke('system.action.invoke@1', input(args)),
+            result: (await ctx.commands.invoke('system.action.invoke@2', input(args))).value,
             ...(tool.resultMode === 'waiting' ? { status: 'waiting' as const, message: '等待功能所有者完成操作' } : {}),
           }),
         };
@@ -475,12 +471,12 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
     };
     context.queries.register<undefined, WorkspaceActionIndex>({ type: query, handle: async () => {
       const active = await activeOwners();
-      const registry = await context.queries.ask<WorkspaceRuntimeCatalog>('system.actionCatalog@1');
+      const registry = await context.queries.ask('system.actionCatalog@1');
       const actions: WorkspaceActionIndex['actions'] = (await runtimeActions()).map(action => ({
         ...action.descriptor, sourceKeys: actionSources(action),
         status: actionAvailable(action, registry, active) ? 'available' : 'inactive',
       }));
-      const registered = await context.queries.ask<RegisteredAction[]>('system.actions');
+      const registered = await context.queries.ask('system.actions');
       const commands = new Set(localActions.flatMap(action => action.commands.map(command => JSON.stringify([action.descriptor.owner, command]))));
       for (const entry of registered) {
         if (!active.has(entry.owner) || entry.localTool || commands.has(JSON.stringify([entry.owner, entry.command]))) continue;
@@ -493,7 +489,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
       return { version: 1, actions, registry };
     } });
     context.queries.register({ type: 'workspace.coverage@1', handle: async () =>
-      buildCoverage(await context.queries.ask<WorkspaceActionIndex>(query), await runtimeActions()) });
+      buildCoverage(await context.queries.ask(query), await runtimeActions()) });
     context.queries.register({ type: 'workspace.plan.validate@1', validate: isPlan, handle: async input => {
       const byId = indexLocalActions(await runtimeActions());
       if (JSON.stringify(input).length > 256 * 1024) throw new Error('计划超过验证上限');
@@ -511,7 +507,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
         return { result: structuredClone(previous.receipt) };
       }
       await preflight(context, input, byId);
-      const snapshot = await context.queries.ask<DocumentRevisionSnapshot>('system.document.revision');
+      const snapshot = await context.queries.ask('system.document.revision');
       const revision = input.constraints?.documentRevision;
       if (revision !== undefined && snapshot.revision !== revision) {
         throw new Error('书籍内容已变化，请重新准备计划');
@@ -523,7 +519,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
       while (receipts.size > 64) {
         const oldest = receipts.keys().next().value!;
         const retiring = receipts.get(oldest)!;
-        await cancelWaiting(context, retiring, byId, await context.queries.ask<WorkspaceRuntimeCatalog>('system.actionCatalog@1'), await activeOwners());
+        await cancelWaiting(context, retiring, byId, await context.queries.ask('system.actionCatalog@1'), await activeOwners());
         receipts.delete(oldest);
       }
       const receipt = await execute(context, plan, byId, [], {}, false, execution(record));
@@ -578,7 +574,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
         Object.assign(record.bindings, chosenBindings);
         for (const reviewId of new Set(awaiting.map(item => item.reviewId))) {
           try {
-            const before = await context.queries.ask<CanvasReviewReceipt | undefined>('canvasControl.reviewReceipt@1', { id: reviewId });
+            const before = await context.queries.ask('canvasControl.reviewReceipt@1', { id: reviewId });
             if (before?.status !== 'applied') await context.commands.invoke('canvasControl.apply@1', { id: reviewId });
           } catch (error) {
             for (const step of record.receipt.steps) if (step.status === 'waiting' && usesCanvasReview(step, record.plan, byId) &&
@@ -590,7 +586,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
         for (const step of record.receipt.steps) {
           if (step.status !== 'waiting' || !usesCanvasReview(step, record.plan, byId) ||
             !isRecord(step.result) || typeof step.result.reviewId !== 'string') continue;
-          const review = await context.queries.ask<CanvasReviewReceipt | undefined>('canvasControl.reviewReceipt@1', { id: step.result.reviewId });
+          const review = await context.queries.ask('canvasControl.reviewReceipt@1', { id: step.result.reviewId });
           if (review?.status === 'applied') {
             const binding = step.result.binding;
             step.status = review.verification && review.verification.status !== 'verified' ? 'failed' : 'completed';
@@ -622,7 +618,7 @@ export function createWorkspaceActionsPlugin(panel?: unknown): PluginDefinition 
         if (!record || record.receipt.status === 'expired') throw new Error('这份本地计划已失效');
         if (['cancelled', 'completed'].includes(record.receipt.status)) return { result: structuredClone(record.receipt) };
         const byId = indexLocalActions(await runtimeActions());
-        const catalog = await context.queries.ask<WorkspaceRuntimeCatalog>('system.actionCatalog@1');
+        const catalog = await context.queries.ask('system.actionCatalog@1');
         const active = await activeOwners();
         await cancelWaiting(context, record, byId, catalog, active);
         record.receipt.status = 'cancelled';

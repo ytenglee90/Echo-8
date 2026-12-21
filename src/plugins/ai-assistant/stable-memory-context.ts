@@ -1,4 +1,4 @@
-import type { AIMemoryIndexRecord, AIPreparedContext } from '../../protocols/ai.ts';
+import type { AIMemoryIndexRecord,AIPreparedContext } from '../../protocols/ai.ts';
 
 /** Rebuildable orientation, admitted only when its exact, current original is already in scope. */
 export function stableMemoryContext(prepared: AIPreparedContext, indexes: Record<string, AIMemoryIndexRecord>): string {

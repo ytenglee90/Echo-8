@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type ButtonHTMLAttributes, type CSSProperties } from 'react';
+import { useId,type ButtonHTMLAttributes,type CSSProperties } from 'react';
 
 export type IconName =
   | 'add' | 'search' | 'palette' | 'sparkles' | 'file' | 'undo' | 'redo'
@@ -21,13 +21,15 @@ export function Icon({
   name,
   size = 17,
   motion = 'none',
+  instanceId,
 }: {
   name: IconName | string;
   size?: number;
   motion?: 'none' | 'sync' | 'processing';
+  instanceId?: string;
 }) {
   if (name === 'echo-8') {
-    if (motion !== 'none') return <Echo8MotionIcon size={size} motion={motion} />;
+    if (motion !== 'none') return <Echo8MotionIcon size={size} motion={motion} instanceId={instanceId} />;
     const width = Math.round(size * 594 / 263);
     return (
       <span
@@ -36,13 +38,9 @@ export function Icon({
           '--echo-8-width': `${width}px`,
           '--echo-8-height': `${size}px`,
           backgroundColor: 'currentColor',
-          WebkitMaskImage: 'url("/favicon.svg")',
           maskImage: 'url("/favicon.svg")',
-          WebkitMaskPosition: 'center',
           maskPosition: 'center',
-          WebkitMaskRepeat: 'no-repeat',
           maskRepeat: 'no-repeat',
-          WebkitMaskSize: 'contain',
           maskSize: 'contain',
         } as CSSProperties}
         data-icon={name}
@@ -69,9 +67,10 @@ export function Icon({
   );
 }
 
-function Echo8MotionIcon({ size, motion }: { size: number; motion: 'sync' | 'processing' }) {
+function Echo8MotionIcon({ size, motion, instanceId }: { size: number; motion: 'sync' | 'processing'; instanceId?: string }) {
   const width = Math.round(size * 594 / 263);
-  const id = useId().replace(/[^a-zA-Z0-9_-]/gu, '');
+  const generatedId = useId();
+  const id = (instanceId ?? generatedId).replace(/[^a-zA-Z0-9_-]/gu, '');
   const maskId = `echo-8-sync-${id}`;
   const motionClipId = `echo-8-motion-clip-${id}`;
   return (

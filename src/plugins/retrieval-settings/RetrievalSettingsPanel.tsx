@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import type { UISlot, ViewClient } from '../../core/contracts.ts';
-import type { RetrievalMode, RetrievalSettingsState } from '../../protocols/retrieval.ts';
+import { useEffect,useState,type ReactNode } from 'react';
+import type { UISlot,ViewClient } from '../../core/contracts.ts';
+import type { RetrievalMode,RetrievalSettingsState } from '../../protocols/retrieval.ts';
 import { SettingsPageHeader } from '../../ui/SettingsPageHeader.tsx';
 
 export function RetrievalSettingsPanel({ client, renderSlot }: { client: ViewClient; renderSlot?: (slot: UISlot) => ReactNode }) {
@@ -10,7 +10,7 @@ export function RetrievalSettingsPanel({ client, renderSlot }: { client: ViewCli
   const [error, setError] = useState('');
   useEffect(() => {
     let current = true;
-    const refresh = () => void client.ask<RetrievalSettingsState>('retrieval.state@1').then(next => { if (current) setState(next); }).catch(reason => { if (current) setError(String(reason)); });
+    const refresh = () => void client.ask('retrieval.state@1').then(next => { if (current) setState(next); }).catch(reason => { if (current) setError(String(reason)); });
     refresh();
     const unsubscribe = client.subscribeState(refresh);
     return () => { current = false; unsubscribe(); };

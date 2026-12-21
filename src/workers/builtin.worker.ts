@@ -1,55 +1,55 @@
+import {
+PERSISTENCE_PREPARE_CHECKPOINT_JOB,
+prepareCheckpointWorkerRequest,
+} from '../core/persistence-worker-jobs.ts';
 import type {
-  WorkerCancelMessage,
-  WorkerRequestMessage,
-  WorkerResponseMessage,
+WorkerCancelMessage,
+WorkerRequestMessage,
+WorkerResponseMessage,
 } from '../core/worker-service.ts';
 import {
-  SEARCH_INDEX_ANALYZE_JOB,
-  SEARCH_INDEX_BLOOM_JOB,
-  SEARCH_INDEX_POSTINGS_JOB,
-  SEARCH_INDEX_RANK_JOB,
-  SEARCH_INDEX_SIGNATURE_JOB,
-  analyzeSearchChunks,
-  buildSearchBloom,
-  buildCompressedSearchPostings,
-  buildSearchSignature,
-  rankSearchChunks,
-  type SearchIndexAnalyzeRequest,
-  type SearchIndexBloomRequest,
-  type SearchIndexPostingsRequest,
-  type SearchIndexRankRequest,
-} from '../plugins/search-index/worker-jobs.ts';
+decodeLocalSemanticCache,
+disposeLocalSemanticModel,
+embedLocalSemanticTexts,
+encodeLocalSemanticCache,
+loadLocalSemanticModel,
+} from '../plugins/local-semantic-provider/worker-jobs.ts';
 import {
-  TEXT_ASSIST_COMPILE_JOB,
-  compileTextAssistWorkerRequest,
-  type TextAssistCompileRequest,
-} from '../plugins/text-assist/worker-jobs.ts';
-import {
-  PERSISTENCE_PREPARE_CHECKPOINT_JOB,
-  prepareCheckpointWorkerRequest,
-} from '../core/persistence-worker-jobs.ts';
-import {
-  LOCAL_SEMANTIC_DECODE_CACHE_JOB,
-  LOCAL_SEMANTIC_DISPOSE_MODEL_JOB,
-  LOCAL_SEMANTIC_EMBED_JOB,
-  LOCAL_SEMANTIC_ENCODE_CACHE_JOB,
-  LOCAL_SEMANTIC_LOAD_MODEL_JOB,
-  type LocalSemanticDecodeCacheRequest,
-  type LocalSemanticEmbedRequest,
-  type LocalSemanticEncodeCacheRequest,
-  type LocalSemanticLoadModelRequest,
+LOCAL_SEMANTIC_DECODE_CACHE_JOB,
+LOCAL_SEMANTIC_DISPOSE_MODEL_JOB,
+LOCAL_SEMANTIC_EMBED_JOB,
+LOCAL_SEMANTIC_ENCODE_CACHE_JOB,
+LOCAL_SEMANTIC_LOAD_MODEL_JOB,
+type LocalSemanticDecodeCacheRequest,
+type LocalSemanticEmbedRequest,
+type LocalSemanticEncodeCacheRequest,
+type LocalSemanticLoadModelRequest,
 } from '../plugins/local-semantic-provider/worker-protocol.ts';
 import {
-  decodeLocalSemanticCache,
-  disposeLocalSemanticModel,
-  embedLocalSemanticTexts,
-  encodeLocalSemanticCache,
-  loadLocalSemanticModel,
-} from '../plugins/local-semantic-provider/worker-jobs.ts';
+SEARCH_INDEX_ANALYZE_JOB,
+SEARCH_INDEX_BLOOM_JOB,
+SEARCH_INDEX_POSTINGS_JOB,
+SEARCH_INDEX_RANK_JOB,
+SEARCH_INDEX_SIGNATURE_JOB,
+analyzeSearchChunks,
+buildCompressedSearchPostings,
+buildSearchBloom,
+buildSearchSignature,
+rankSearchChunks,
+type SearchIndexAnalyzeRequest,
+type SearchIndexBloomRequest,
+type SearchIndexPostingsRequest,
+type SearchIndexRankRequest,
+} from '../plugins/search-index/worker-jobs.ts';
+import {
+TEXT_ASSIST_COMPILE_JOB,
+compileTextAssistWorkerRequest,
+} from '../plugins/text-assist/worker-jobs.ts';
+import { TEXT_METRICS_JOB,runTextMetricsChunk } from '../plugins/text-node/metrics-worker-jobs.ts';
 
 type IncomingMessage = WorkerRequestMessage | WorkerCancelMessage;
 
-const cancelled = new Set<string>();
+const active = new Map<string, AbortController>();
 const queue: WorkerRequestMessage[] = [];
 let pumping = false;
 
@@ -57,7 +57,9 @@ globalThis.addEventListener('message', (event: MessageEvent<IncomingMessage>) =>
   const message = event.data;
   if (!message || typeof message.id !== 'string' || typeof message.type !== 'string') return;
   if (message.type === 'core.worker.cancel') {
-    cancelled.add(message.id);
+    const queued = queue.findIndex(item => item.id === message.id);
+    if (queued >= 0) queue.splice(queued, 1);
+    active.get(message.id)?.abort(new DOMException('Job cancelled', 'AbortError'));
     return;
   }
   if ('payload' in message) {
@@ -84,24 +86,30 @@ async function pump(): Promise<void> {
 }
 
 async function execute(message: WorkerRequestMessage): Promise<void> {
-  if (cancelled.delete(message.id)) return;
+  const controller = new AbortController();
+  active.set(message.id, controller);
   try {
-    const result = await runJob(message.type, message.payload);
-    if (cancelled.delete(message.id)) return;
+    const result = await runJob(message.type, message.payload, controller.signal);
+    if (controller.signal.aborted) return;
     const response: WorkerResponseMessage = { id: message.id, ok: true, result };
     if (result instanceof Uint32Array) globalThis.postMessage(response, { transfer: [result.buffer] });
     else globalThis.postMessage(response);
   } catch (error) {
+    if (controller.signal.aborted) return;
     const response: WorkerResponseMessage = {
       id: message.id,
       ok: false,
       error: error instanceof Error ? error.message : String(error),
     };
     globalThis.postMessage(response);
+  } finally {
+    active.delete(message.id);
   }
 }
 
-async function runJob(type: string, payload: unknown): Promise<unknown> {
+async function runJob(type: string, payload: unknown, signal: AbortSignal): Promise<unknown> {
+  signal.throwIfAborted();
+  if (type === TEXT_METRICS_JOB) return runTextMetricsChunk(payload);
   if (type === SEARCH_INDEX_BLOOM_JOB) {
     assertBloomRequest(payload);
     return buildSearchBloom(payload.text);
@@ -123,7 +131,6 @@ async function runJob(type: string, payload: unknown): Promise<unknown> {
     return rankSearchChunks(payload);
   }
   if (type === TEXT_ASSIST_COMPILE_JOB) {
-    assertTextAssistCompileRequest(payload);
     return compileTextAssistWorkerRequest(payload);
   }
   if (type === PERSISTENCE_PREPARE_CHECKPOINT_JOB) {
@@ -131,11 +138,11 @@ async function runJob(type: string, payload: unknown): Promise<unknown> {
   }
   if (type === LOCAL_SEMANTIC_LOAD_MODEL_JOB) {
     assertLocalSemanticLoadRequest(payload);
-    return loadLocalSemanticModel(payload);
+    return loadLocalSemanticModel(payload, signal);
   }
   if (type === LOCAL_SEMANTIC_EMBED_JOB) {
     assertLocalSemanticEmbedRequest(payload);
-    return embedLocalSemanticTexts(payload);
+    return embedLocalSemanticTexts(payload, signal);
   }
   if (type === LOCAL_SEMANTIC_ENCODE_CACHE_JOB) {
     assertLocalSemanticEncodeCacheRequest(payload);
@@ -175,19 +182,6 @@ function assertLocalSemanticDecodeCacheRequest(value: unknown): asserts value is
   if (!isRecord(value) || typeof value.text !== 'string' || value.text.length > 15 * 1024 * 1024) {
     throw new Error('Invalid local semantic cache decode request');
   }
-}
-
-function assertTextAssistCompileRequest(value: unknown): asserts value is TextAssistCompileRequest {
-  if (!isRecord(value)) throw new Error('Invalid text assist resource request');
-  let totalLength = 0;
-  for (const role of ['common', 'personal', 'canvas', 'rules']) {
-    const resource = value[role];
-    if (typeof resource !== 'string' || resource.length > 16 * 1024 * 1024) {
-      throw new Error(`Invalid text assist ${role} resource`);
-    }
-    totalLength += resource.length;
-  }
-  if (totalLength > 48 * 1024 * 1024) throw new Error('Text assist resources exceed worker limit');
 }
 
 function assertBloomRequest(value: unknown): asserts value is SearchIndexBloomRequest {

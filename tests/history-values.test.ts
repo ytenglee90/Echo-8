@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import {spawnSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
-import {HistoryService,type HistoryEntry} from '../src/core/history.ts';
-import {cloneHistoryValue} from '../src/core/history-values.ts';
+import { fileURLToPath } from 'node:url';
+import { cloneHistoryValue } from '../src/core/history-values.ts';
+import { HistoryService,type HistoryEntry } from '../src/core/history.ts';
 
 const entry=(n:number,value:unknown):HistoryEntry=>({id:'step'+n,label:'step'+n,timestamp:n,forward:[{op:'set',domain:'document',namespace:'fixture',key:'state',value}],inverse:[]});
 test('private history shares unchanged subtrees while source mutations and public exports remain isolated',async()=>{

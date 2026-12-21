@@ -1,5 +1,5 @@
 import { isRecord } from '../../../core/contracts.ts';
-import type { WorkspaceRequirement, SemanticWorkspacePlan } from '../../../services/workspace-semantic-plan.ts';
+import type { SemanticWorkspacePlan,WorkspaceRequirement } from '../../../services/workspace-semantic-plan.ts';
 
 export interface SemanticIntent {
   id: string;

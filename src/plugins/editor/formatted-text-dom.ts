@@ -1,10 +1,10 @@
-import type { TextAssistDecoration } from '../../protocols/text-assist.ts';
 import {
-  DEFAULT_TEXT_DOCUMENT_FORMAT,
-  PARAGRAPH_FORMAT_FIELDS,
-  type TextDocumentFormat,
-  type TextFormatMark,
+DEFAULT_TEXT_DOCUMENT_FORMAT,
+PARAGRAPH_FORMAT_FIELDS,
+type TextDocumentFormat,
+type TextFormatMark,
 } from '../../protocols/formatting.ts';
+import type { TextAssistDecoration } from '../../protocols/text-assist.ts';
 import { resolveFormatAtOffset } from './format-target.ts';
 
 /** Revisions and mark IDs do not change the pixels of the editor projection. */

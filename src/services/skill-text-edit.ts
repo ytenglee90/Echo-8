@@ -1,5 +1,5 @@
-import {isRecord} from '../core/contracts.ts';
-import {invalidAssistantArgument} from '../protocols/assistant-fault.ts';
+import { isRecord } from '../core/contracts.ts';
+import { invalidAssistantArgument } from '../protocols/assistant-fault.ts';
 
 /** Atomic literal edits to submitted data only. Every anchor must identify exactly one occurrence. */
 export function editSkillText(baseline:string,parameters:Record<string,unknown>,signal:AbortSignal):{text:string;editsApplied:number}{

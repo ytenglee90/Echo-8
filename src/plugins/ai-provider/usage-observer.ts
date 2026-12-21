@@ -1,9 +1,9 @@
-import type { AIGenerateRequest, AIGenerateStreamEvent, AITokenUsage } from '../../protocols/ai.ts';
 import type { AIUsageAttempt } from '../../protocols/ai-usage.ts';
+import type { AIGenerateRequest,AIGenerateStreamEvent,AITokenUsage } from '../../protocols/ai.ts';
+import { networkRequestWasNotSent } from '../../services/network-request-error.ts';
+import { geminiFailureUsage } from './gemini-response-state.ts';
 import { providerTokenUsage } from './provider-transport.ts';
 import { AIUsageLedger } from './usage-ledger.ts';
-import {networkRequestWasNotSent} from '../../services/network-request-error.ts';
-import {geminiFailureUsage} from './gemini-response-state.ts';
 
 /** One record per actual HTTP attempt, including transport retries and aborted streams. */
 export function observeProviderUsage(ledger: AIUsageLedger, request: AIGenerateRequest, provider: string, model: string,

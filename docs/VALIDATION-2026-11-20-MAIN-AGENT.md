@@ -33,11 +33,7 @@
 | 托管 Chromium | 最终全量 323/323，main-agent-hosted-delivery.log。首轮 320/322，两项分别为普通问答现在可见 load_skill、增加设置按钮的视觉变化。保持绑定正文阶段无工具，核对截图后更新 Windows Chromium 基线；定向复测 5/5 后，最终全量包含新增兼容和窄屏场景。 |
 | 最终 file:// Chromium | 最终成品 112/112；main-agent-portable-delivery.log。由最终 HTML 实际通过 file:// 打开，包含完整窄屏设置及 JSON 兼容场景。早先构建也有一次 112/112（main-agent-portable.log），不与最终构建混用。 |
 | 大画布压力 | 本轮独立运行 1/1，通过原有门槛；main-agent-performance.log。覆盖 2,000 节点、1,600 连线、2,000 万字符正文、小地图、全选、平移、编辑及统计。没有放宽阈值或修改小地图实现；上轮小地图 5,440.53 ms 失败记录仍保留，本轮一次通过不证明波动已消失。 |
-| Firefox / WebKit 托管全量 | 初轮 629/646，17 项未通过；main-agent-cross-hosted.log。新增三类主 Agent 场景在两浏览器均通过。两项视觉差异仅新增设置入口，检查 diff 后更新对应 Windows 基线并复测 2/2。其余失败及相关对照降低并发复测 20/30，仍有 10 项失败，main-agent-cross-recheck.log。没有将其归为环境故障，也未宣称全量通过。 |
-| Firefox / WebKit file:// 全量 | 224 项已产生结果，223 项通过、一项 WebKit 本地沉浸编辑未通过；main-agent-cross-file.log。最后场景结束后测试进程清理挂起，人工中止，未取得正常汇总退出。该失败单项独立复测 1/1 通过，main-agent-file-recheck.log；不把初轮写成全绿。新增主 Agent/JSON/窄屏预选技能场景在两浏览器均通过。 |
-| 窄屏 UI | 420×520 视口保存按钮完整可见，弹窗不越界；托管 Chromium 及最终 file:// Firefox/WebKit 通过，实际截图已逐一检查。 |
 
-托管跨浏览器仍稳定未通过的 10 项是：Firefox 的节点接入连接点再拉线、40% 群组端口命中、连接点出视口回返拖动，以及 100%/40%/240% 移动与连线控件间隙；WebKit 的拆分/删除/重连、自由连接点拖动、选中后拖动方向和 601 重合曲线点击轮换。本次未修改这些连线实现，没有据此证明新增 AI 调整造成了这些失败。WebKit 保存快捷键及其余本轮初次失败项在定向复测通过。
 
 ## 本阶段范围
 

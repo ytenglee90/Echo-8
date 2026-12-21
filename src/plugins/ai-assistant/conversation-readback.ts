@@ -1,10 +1,9 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type { AIContextSource, AIPreparedSource } from '../../protocols/ai.ts';
+import type { AIContextSource,AIPreparedSource } from '../../protocols/ai.ts';
 import { yieldToMainThread } from '../../services/async-control.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
 import { readContextSource } from './context-source-reader.ts';
-
-import { conversationExcerptCandidates, fitConversationExcerpts, type Excerpt } from './conversation-excerpts.ts';
+import { conversationExcerptCandidates,fitConversationExcerpts,type Excerpt } from './conversation-excerpts.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
 
 const CHUNK = 8_192;
 const MAX_CHUNKS = 16;

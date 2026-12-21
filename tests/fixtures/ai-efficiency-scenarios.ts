@@ -1,17 +1,18 @@
 import type { PluginContext } from '../../src/core/contracts.ts';
-import type { AIPreparedContext, AIPreparedSource } from '../../src/protocols/ai.ts';
+import type { AIPreparedContext,AIPreparedSource } from '../../src/protocols/ai.ts';
+import { testCapabilities } from '../helpers/test-capabilities.ts';
 
 const source = (id: string, text: string, reason: AIPreparedSource['reason'] = 'explicit-reference'): AIPreparedSource => ({
   sourceId: id, provider: 'text-node', kind: 'text', title: id, revision: 1,
   start: 0, length: text.length, text, reason, complete: true, boundary: 'paragraph',
 });
 export const efficiencyContext = {
-  capabilities: {
+  capabilities: testCapabilities({
     requestAll: async () => [],
     request: async (key: string) => ['canvasControl.context@1', 'canvasControl.context@2', 'canvasControl.context@3'].includes(key)
       ? { instruction: '仅输出本轮必要的结构化操作；改动必须经过范围和修订校验。' }
       : key === 'canvasControl.taskState@1' ? undefined : { options: [] },
-  }, diagnostics: { warn() {} },
+  }), diagnostics: { warn() {} },
 } as unknown as PluginContext;
 
 /** Fixed original evidence and prompts; never use model-generated fixtures as proof. */

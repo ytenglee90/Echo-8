@@ -1,43 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext,useCallback,useContext,useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
-import {
-  countNonWhitespaceGraphemes,
-  countWritingUnits,
-  updateWritingUnitCount,
-} from '../../services/text-metrics.ts';
-import { countMarkdownCharacters, markdownPlainText } from '../../services/markdown-text.ts';
-import type { ContentMetricsSnapshotV3, ContentReadRequest, ContentReadResult } from '../../protocols/content.ts';
-import type { AppearancePreview } from '../../protocols/appearance.ts';
 import type { AnnotationClipboardItem } from '../../protocols/annotations.ts';
-import type {
-  EditorDocumentInvalidation,
-  EditorFormatStepRequest,
-  EditorMetricsSnapshot,
-  EditorPaneState,
-  MoveContentRangeRequest,
-  WritingActivityKind,
-  WritingMetricsSnapshot,
-} from '../../protocols/editor.ts';
-import type {
-  TextDocumentFormat,
-  TextFormatMark,
-  TextFormattingSnapshot,
-} from '../../protocols/formatting.ts';
-import {
-  inferFormatTarget,
-  PARAGRAPH_FORMAT_FIELDS,
-  resolveActiveFormat,
-  resolveFormatAtOffset,
-  resolveFormatBrushRange,
-  resolveFormatRange,
-} from './format-target.ts';
-import { DEFAULT_EDITOR_DOCK_WIDTH, EDITOR_READ_WINDOW } from './constants.ts';
+import type { AppearancePreview } from '../../protocols/appearance.ts';
+import type { ContentReadRequest } from '../../protocols/content.ts';
+import type { EditorDocumentInvalidation,EditorFormatStepRequest,EditorPaneState,MoveContentRangeRequest,WritingActivityKind,WritingMetricsSnapshot } from '../../protocols/editor.ts';
+import type { TextDocumentFormat,TextFormatMark,TextFormattingSnapshot } from '../../protocols/formatting.ts';
+import { MarkdownWindowMetrics,measureMarkdownText } from '../../services/markdown-text.ts';
+import { usePageUnloadGuard } from '../../ui/use-page-unload-guard.ts';
+import { DEFAULT_EDITOR_DOCK_WIDTH,EDITOR_READ_WINDOW } from './constants.ts';
 import { FORMAT_STEP_OPTIONS } from './format-options.ts';
-import {
-  calculateTextDelta,
-  rebaseTextDelta,
-  type TextDelta,
-} from './text-edit.ts';
+import { inferFormatTarget,PARAGRAPH_FORMAT_FIELDS,resolveActiveFormat,resolveFormatAtOffset,resolveFormatBrushRange,resolveFormatRange } from './format-target.ts';
+import { calculateTextDelta,rebaseTextDelta,type TextDelta } from './text-edit.ts';
+import { UncommittedEditorDrafts } from './uncommitted-drafts.ts';
 
 const MAX_DOM_DOCUMENT = EDITOR_READ_WINDOW;
 
@@ -111,7 +85,13 @@ export const EMPTY_EDITOR_STATE: EditorPaneState = {
   paneRatios: {},
 };
 
+export const EditorDraftContext = createContext<UncommittedEditorDrafts | undefined>(undefined);
+
 export function useEditorRuntime(client: ViewClient) {
+  const [fallbackDrafts] = useState(() => new UncommittedEditorDrafts());
+  const drafts = useContext(EditorDraftContext) ?? fallbackDrafts;
+  useSyncExternalStore(drafts.subscribe, drafts.getVersion, drafts.getVersion);
+  usePageUnloadGuard(useCallback(() => drafts.failures.size > 0, [drafts]));
   const editorVersion = useSyncExternalStore(
     client.subscribeState,
     () => client.getOwnStateVersion('editor'),
@@ -149,17 +129,19 @@ export function useEditorRuntime(client: ViewClient) {
   const pendingFormats = useRef(new Map<string, number>());
   const contentRevisions = useRef(new Map<string, number>());
   const contentLengths = useRef(new Map<string, number>());
-  const contentFaults = useRef(new Set<string>());
+  const contentFaults = useRef(drafts.failures);
+  const retryingDrafts = useRef(new Set<string>());
   const staleContent = useRef(new Set<string>());
   const authorityEpoch = useRef(0);
   const formatRevisions = useRef(new Map<string, number>());
   const characterCounts = useRef(new Map<string, number>());
   const writingUnitCounts = useRef(new Map<string, number>());
+  const windowCounters = useRef(new Map<string, MarkdownWindowMetrics>());
   const selectionRanges = useRef(new Map<string, EditorSelectionPreview>());
 
   useEffect(() => {
     let current = true;
-    void client.ask<EditorPaneState>('editor.state').then((next) => current && setState(next));
+    void client.ask('editor.state').then((next) => current && setState(next));
     return () => {
       current = false;
     };
@@ -172,43 +154,46 @@ export function useEditorRuntime(client: ViewClient) {
     const loadContentRevisions = new Map(contentRevisions.current);
     const loadFormatRevisions = new Map(formatRevisions.current);
     const load = async () => {
-      const summaries = await client.request<EditorDocumentSummary[]>('content.summariesById@1', {
+      const summaries = await client.request('content.summariesById@1', {
         nodeIds: state.openPanes,
       });
       const loaded = await Promise.all(state.openPanes.map(async (id) => {
         const summary = summaries.find((item) => item.id === id);
         if (!summary) return undefined;
         const existing = documents.find((item) => item.id === id);
-        const pending = (pendingContent.current.get(id) ?? 0) > 0;
+        const pending = (pendingContent.current.get(id) ?? 0) > 0 || contentFaults.current.has(id);
         const formatPending = pending || (pendingFormats.current.get(id) ?? 0) > 0;
         const tooLarge = summary.length > MAX_DOM_DOCUMENT;
         const requestedWindow = tooLarge ? state.paneWindows[id] ?? existing?.windowStart ?? 0 : 0;
-        const windowStart = tooLarge
+        const heldDraft = contentFaults.current.has(id) ? drafts.get(id) : undefined;
+        const windowStart = heldDraft?.windowStart ?? (tooLarge
           ? Math.max(0, Math.min(Math.max(0, summary.length - 1), requestedWindow))
-          : 0;
-        const format = await client.request<TextFormattingSnapshot>('content.formatting@2', {
+          : 0);
+        const format = await client.request('content.formatting@2', {
           nodeId: id,
           start: windowStart,
           length: tooLarge ? Math.min(EDITOR_READ_WINDOW, summary.length - windowStart) : summary.length,
         });
-        let body = existing?.body ?? '';
+        let body = heldDraft?.body ?? existing?.body ?? '';
         if (!pending) {
           body = tooLarge
-            ? (await client.request<ContentReadResult>('content.read@1', {
+            ? (await client.request('content.read@1', {
                 nodeId: summary.id,
                 start: windowStart,
                 length: Math.min(EDITOR_READ_WINDOW, summary.length - windowStart),
               } satisfies ContentReadRequest)).text
             : await readWholeDocument(client, summary);
         }
+        drafts.bindSource(summary.id, { title: summary.title, revision: summary.revision, totalLength: summary.length });
         const reusableMetrics = existing?.revision === summary.revision;
         const metricsPending = tooLarge && !reusableMetrics;
+        const windowMetric = !reusableMetrics && !tooLarge ? measureMarkdownText(body) : undefined;
         const characters = reusableMetrics
           ? existing.characters
-          : tooLarge ? 0 : countMarkdownCharacters(body);
+          : windowMetric?.characters ?? 0;
         const writingUnits = reusableMetrics
           ? existing.writingUnits
-          : tooLarge ? 0 : countWritingUnits(markdownPlainText(body));
+          : windowMetric?.writingUnits ?? 0;
         const resolvedFormat = formatPending && existing
           ? { revision: existing.formatRevision, format: existing.format, marks: existing.marks }
           : format;
@@ -235,7 +220,7 @@ export function useEditorRuntime(client: ViewClient) {
       const preserveFormat = new Set<string>();
       for (const loadedDocument of loaded.filter(Boolean)) {
         const document = loadedDocument!;
-        if (!document.contentAuthoritative || (pendingContent.current.get(document.id) ?? 0) > 0 ||
+        if (!document.contentAuthoritative || contentFaults.current.has(document.id) || (pendingContent.current.get(document.id) ?? 0) > 0 ||
           (document.revision !== contentRevisions.current.get(document.id) &&
             loadContentRevisions.get(document.id) !== contentRevisions.current.get(document.id))) {
           preserveContent.add(document.id);
@@ -308,13 +293,13 @@ export function useEditorRuntime(client: ViewClient) {
     if (documents.length === 0) return;
     const controller = new AbortController();
     const frame = globalThis.requestAnimationFrame?.(() => {
-      void client.request<ContentMetricsSnapshotV3>('content.metrics@4', {
+      void client.request('content.metrics@4', {
         nodeIds: documents.map((document) => document.id),
       }, controller.signal).then((snapshot) => {
         if (controller.signal.aborted) return;
         setDocuments((current) => current.map((document) => {
           const metric = snapshot.byNode[document.id];
-          if (!metric || metric.revision !== document.revision ||
+          if (!metric || contentFaults.current.has(document.id) || metric.revision !== document.revision ||
             (pendingContent.current.get(document.id) ?? 0) > 0) return document;
           characterCounts.current.set(document.id, metric.nonWhitespaceGraphemes);
           writingUnitCounts.current.set(document.id, metric.writingUnits);
@@ -344,7 +329,7 @@ export function useEditorRuntime(client: ViewClient) {
         current = false;
       };
     }
-    void client.request<EditorMetricsSnapshot>('editor.metrics@1', { nodeIds: state.openPanes }).then(
+    void client.request('editor.metrics@1', { nodeIds: state.openPanes }).then(
       (snapshot) => current && setMetrics(snapshot.byNode),
     );
     return () => {
@@ -441,7 +426,7 @@ export function useEditorRuntime(client: ViewClient) {
         setReloadToken((value) => value + 1);
       }
     }),
-    [client, state.openPanes],
+    [client, drafts, state.openPanes],
   );
 
   useEffect(
@@ -459,21 +444,23 @@ export function useEditorRuntime(client: ViewClient) {
     preparedDelta?: TextDelta,
     marks?: TextFormatMark[],
   ) => {
-    const delta = preparedDelta ?? calculateTextDelta(previous, body);
-    const hasMarkdown = /[*_~`[\]\\#>|]|^\s*(?:[-+]\s|\d+[.)]\s|---)/mu.test(previous + '\n' + body);
+    drafts.preview(id, previous, body, windowStart);
+    void preparedDelta;
+    let counter = windowCounters.current.get(id);
+    if (!counter) {
+      counter = new MarkdownWindowMetrics();
+      windowCounters.current.set(id, counter);
+      // A view can visit many nodes; keep only the bounded active-window cache.
+      while (windowCounters.current.size > 3) windowCounters.current.delete(windowCounters.current.keys().next().value!);
+    }
+    const before = counter.measure(previous);
+    const after = counter.measure(body);
     const characters = Math.max(
       0,
-      (characterCounts.current.get(id) ?? 0) - (hasMarkdown ? countMarkdownCharacters(previous) : countNonWhitespaceGraphemes(delta.deletedText)) +
-        (hasMarkdown ? countMarkdownCharacters(body) : countNonWhitespaceGraphemes(delta.insert)),
+      (characterCounts.current.get(id) ?? 0) - before.characters + after.characters,
     );
     characterCounts.current.set(id, characters);
-    const writingUnits = hasMarkdown ? Math.max(0,
-      (writingUnitCounts.current.get(id) ?? 0) - countWritingUnits(markdownPlainText(previous)) + countWritingUnits(markdownPlainText(body))) : updateWritingUnitCount(
-      writingUnitCounts.current.get(id) ?? 0,
-      previous,
-      body,
-      delta,
-    );
+    const writingUnits = Math.max(0, (writingUnitCounts.current.get(id) ?? 0) - before.writingUnits + after.writingUnits);
     writingUnitCounts.current.set(id, writingUnits);
     client.emit('editor.body.preview', {
       id,
@@ -492,7 +479,7 @@ export function useEditorRuntime(client: ViewClient) {
   ): Promise<{ summary: EditorDocumentSummary; body: string; windowStart: number }> => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const requestedEpoch = authorityEpoch.current;
-      const summaries = await client.request<EditorDocumentSummary[]>('content.summariesById@1', {
+      const summaries = await client.request('content.summariesById@1', {
         nodeIds: [id],
       });
       const summary = summaries.find((item) => item.id === id);
@@ -502,7 +489,7 @@ export function useEditorRuntime(client: ViewClient) {
         ? Math.max(0, Math.min(Math.max(0, summary.length - 1), document.windowStart))
         : 0;
       const body = tooLarge
-        ? (await client.request<ContentReadResult>('content.read@1', {
+        ? (await client.request('content.read@1', {
             nodeId: id,
             start: windowStart,
             length: Math.min(EDITOR_READ_WINDOW, summary.length - windowStart),
@@ -521,6 +508,7 @@ export function useEditorRuntime(client: ViewClient) {
     if (!edit.move && delta.deleteCount === 0 && delta.insert.length === 0) return Promise.resolve();
     const document = documents.find((item) => item.id === id);
     if (!document) return Promise.resolve();
+    const bookEpoch = drafts.epoch;
     pendingContent.current.set(id, (pendingContent.current.get(id) ?? 0) + 1);
     const previousQueue = mutationQueues.current.get(id) ?? Promise.resolve();
     let failed = false;
@@ -528,6 +516,7 @@ export function useEditorRuntime(client: ViewClient) {
     const next = previousQueue
       .catch(() => undefined)
       .then(async () => {
+        if (bookEpoch !== drafts.epoch) return;
         if (contentFaults.current.has(id)) return;
         let effectiveDelta = delta;
         let effectiveBaseOffset = edit.baseOffset ?? 0;
@@ -570,6 +559,8 @@ export function useEditorRuntime(client: ViewClient) {
               annotationCopies: edit.annotationCopies,
             });
         contentRevisions.current.set(id, response.revision);
+        if (bookEpoch !== drafts.epoch) return;
+        drafts.committed(id, rebasedBody ?? edit.next, { revision: response.revision, totalLength: response.length });
         contentLengths.current.set(id, response.length);
         if (response.formatRevision !== undefined) formatRevisions.current.set(id, response.formatRevision);
         setDocuments((current) => current.map((document) => document.id === id
@@ -591,9 +582,10 @@ export function useEditorRuntime(client: ViewClient) {
         setErrors((current) => omitKey(current, id));
       })
       .catch((error) => {
+        if (bookEpoch !== drafts.epoch) return;
         failed = true;
-        contentFaults.current.add(id);
-        setErrors((current) => ({ ...current, [id]: editorMutationError(error) }));
+        drafts.fail(id, edit.previous, edit.next, edit.baseOffset ?? document.windowStart);
+        setErrors((current) => ({ ...current, [id]: `${editorMutationError(error)}。输入已保留，尚未保存；可重试或复制正文。` }));
       })
       .finally(() => {
         const remaining = Math.max(0, (pendingContent.current.get(id) ?? 1) - 1);
@@ -606,7 +598,7 @@ export function useEditorRuntime(client: ViewClient) {
         if (remaining === 0 && !failed && !contentFaults.current.has(id)) {
           // Replace optimistic inherited marks with the text owner's bounded
           // snapshot only when it describes the current, fully committed body.
-          void client.request<TextFormattingSnapshot>('content.formatting@2', {
+          void client.request('content.formatting@2', {
             nodeId: id,
             start: document.windowStart,
             length: Math.min(EDITOR_READ_WINDOW, (contentLengths.current.get(id) ?? document.length) - document.windowStart),
@@ -620,6 +612,32 @@ export function useEditorRuntime(client: ViewClient) {
       });
     mutationQueues.current.set(id, next);
     return next;
+  };
+
+  const retryBody = async (id: string) => {
+    if (retryingDrafts.current.has(id)) return;
+    retryingDrafts.current.add(id);
+    const epoch = drafts.epoch;
+    try {
+      await mutationQueues.current.get(id);
+      const document = documents.find(item => item.id === id);
+      if (!document) return;
+      const authority = await refreshContentAuthority(id, document);
+      if (epoch !== drafts.epoch) return;
+      const draft = drafts.get(id);
+      if (!draft) return;
+      // A conflicting source requires human reconciliation. Preserve both sides
+      // instead of replaying a broad replacement against unfamiliar content.
+      if (authority.windowStart !== draft.windowStart || authority.body !== draft.base) {
+        throw new Error('正文已发生其他修改，输入仍保留。请复制当前输入后与最新正文核对');
+      }
+      drafts.resume(id);
+      staleContent.current.delete(id);
+      await commitBody(id, { previous: draft.base, next: draft.body, baseOffset: draft.windowStart,
+        kind: 'replace', typingSessionId: createEditorViewId('recovered-input') });
+    } catch (error) {
+      if (epoch === drafts.epoch) setErrors(current => ({ ...current, [id]: editorMutationError(error) }));
+    } finally { retryingDrafts.current.delete(id); }
   };
 
   const commitResolvedFormat = (
@@ -671,7 +689,7 @@ export function useEditorRuntime(client: ViewClient) {
               nodeId: id,
               expectedRevision,
               patch,
-            }).then(() => client.request<TextFormattingSnapshot>('content.formatting@2', {
+            }).then(() => client.request('content.formatting@2', {
               nodeId: id,
               start: document.windowStart,
               length: EDITOR_READ_WINDOW,
@@ -777,6 +795,10 @@ export function useEditorRuntime(client: ViewClient) {
   };
 
   const loadWindow = (id: string, start: number) => {
+    if (contentFaults.current.has(id)) {
+      setErrors(current => ({ ...current, [id]: '当前窗口有尚未保存的输入，请先重试或复制正文' }));
+      return;
+    }
     void client.dispatch('editor.setWindow', { id, start }).catch((error) => {
       setErrors((current) => ({ ...current, [id]: error instanceof Error ? error.message : String(error) }));
     });
@@ -813,6 +835,13 @@ export function useEditorRuntime(client: ViewClient) {
     setPreviewPaneRatios,
     previewBody,
     commitBody,
+    retryBody,
+    discardDraft: (id: string) => {
+      drafts.discard(id);
+      setErrors(current => omitKey(current, id));
+      setReloadToken(value => value + 1);
+    },
+    hasFailedDraft: (id: string) => contentFaults.current.has(id),
     renameNode,
     clearTitleError,
     commitFormat,
@@ -833,7 +862,7 @@ export function createEditorViewId(prefix: string): string {
 async function readWholeDocument(client: ViewClient, summary: EditorDocumentSummary): Promise<string> {
   let body = '';
   for (let start = 0; start < summary.length; start += EDITOR_READ_WINDOW) {
-    const response = await client.request<ContentReadResult>('content.read@1', {
+    const response = await client.request('content.read@1', {
       nodeId: summary.id,
       start,
       length: Math.min(EDITOR_READ_WINDOW, summary.length - start),

@@ -7,11 +7,13 @@ export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results/chromium',
   fullyParallel: false,
+  workers: process.env.CI ? 2 : 4,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? 'github' : 'list',
+  maxFailures: process.env.CI ? 1 : undefined,
+  retries: 0,
+  reporter: [[process.env.CI ? 'github' : 'list'], ['./tools/architecture-playwright-reporter.ts', { profile: 'hosted' }]],
   use: {
     baseURL: `http://localhost:${port}`,
     trace: 'retain-on-failure',
@@ -24,6 +26,7 @@ export default defineConfig({
     },
   ],
   webServer: externalServer ? undefined : {
+    stdout: 'pipe',
     command: `node node_modules/vinext/dist/cli.js dev --port ${port}`,
     env: {
       PLAYWRIGHT_TEST: 'true',

@@ -1,23 +1,23 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import type {
-  AIChatMessage,
-  AIChatToolCall,
-  AIMemoryIndexRecord,
-  AIPreparedContext,
-  AIToolDefinition,
-  AIContextSource,
-  AISessionRecord,
-  AIPreparedSource,
+AIChatMessage,
+AIChatToolCall,
+AIContextSource,
+AIMemoryIndexRecord,
+AIPreparedContext,
+AIPreparedSource,
+AISessionRecord,
+AIToolDefinition,
 } from '../../protocols/ai.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
-import { readContextSource, readNaturalEvidenceBlock } from './context-source-reader.ts';
-import { matchConversationMemories } from './memory-retrieval.ts';
-import { conversationTopicRequest, type ConversationTopicQuery } from './conversation-recall.ts';
-import { readTopicHistory } from './topic-history.ts';
+import { allowedAssistantMemories,assistantMemoryGrants,scopeAssistantContext } from './assistant-access.ts';
+import { readContextSource,readNaturalEvidenceBlock } from './context-source-reader.ts';
 import { readConversationOpening } from './conversation-opening.ts';
-import { AI_SESSION_NAMESPACE, sessionTranscriptSourceId } from './transcript-storage.ts';
+import { conversationTopicRequest,type ConversationTopicQuery } from './conversation-recall.ts';
 import { estimateAITokens } from './evidence-boundaries.ts';
-import { allowedAssistantMemories, scopeAssistantContext, assistantMemoryGrants } from './assistant-access.ts';
+import { matchConversationMemories } from './memory-retrieval.ts';
+import { readTopicHistory } from './topic-history.ts';
+import { AI_SESSION_NAMESPACE,sessionTranscriptSourceId } from './transcript-storage.ts';
 
 const MAX_SEARCH_MEMORY_CALLS = 1;
 const MAX_RESULTS_PER_CALL = 4;

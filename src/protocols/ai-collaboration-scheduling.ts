@@ -1,7 +1,7 @@
-import {collaborationDependencies,type CollaborationCard,type CollaborationGraph,type CollaborationRun} from './ai-collaboration.ts';
-import {isRecord} from '../core/contracts.ts';
-import {collaborationForwardScope} from './ai-collaboration-entry.ts';
-import {collaborationLoopGroups,collaborationLoopDescendants,loopBlocksDependency,collaborationRunComplete} from './ai-collaboration-loop.ts';
+import { isRecord } from '../core/contracts.ts';
+import { collaborationForwardScope } from './ai-collaboration-entry.ts';
+import { collaborationLoopDescendants,collaborationLoopGroups,collaborationRunComplete,loopBlocksDependency } from './ai-collaboration-loop.ts';
+import { collaborationDependencies,type CollaborationCard,type CollaborationGraph,type CollaborationRun } from './ai-collaboration.ts';
 
 const scopes=collaborationLoopGroups;
 

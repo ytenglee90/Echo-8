@@ -1,4 +1,4 @@
-import { createContext, useContext, type CSSProperties } from 'react';
+import { createContext,useContext,type CSSProperties } from 'react';
 
 /** Version 1 of the shell's runtime-only external surface contract. */
 export interface WindowHostV1 {

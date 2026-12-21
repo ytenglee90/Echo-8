@@ -1,61 +1,47 @@
-import { createId, type PluginContext, type TaskHandle } from '../../core/contracts.ts';
-import { runCreationBatches } from './creation-batches.ts';
-import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2, type OperationStageUpdate, type OperationStageUpdateV2, type OperationStatus } from '../../protocols/operation-log.ts';
-import type {
-  AIGenerateResult,
-  AIGenerateRequest,
-  AIGenerateStream,
-  AIGenerationDeltaSignal,
-  AIMemoryIndexRecord,
-  AIPreparedContext,
-  AIPromptTemplateCatalog,
-  AIStatusSignal,
-  AISessionRecord,
-} from '../../protocols/ai.ts';
+import { createId,type PluginContext,type TaskHandle } from '../../core/contracts.ts';
+import type { AIAssistantState,AIGenerationAction } from '../../protocols/ai-assistant-requests.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIGenerateStream,AIGenerationDeltaSignal,AIMemoryIndexRecord,AIPreparedContext,AIPromptTemplateCatalog,AISessionRecord,AIStatusSignal } from '../../protocols/ai.ts';
+import { isModelToolFormatFault } from '../../protocols/assistant-fault.ts';
+import { OPERATION_LOG_STAGE,OPERATION_LOG_STAGE_V2,type OperationStageUpdate,type OperationStageUpdateV2,type OperationStatus } from '../../protocols/operation-log.ts';
+import { canvasContentTarget,naturalCanvasOperation,needsCanvasCreationPlanning } from '../../services/ai-task-route.ts';
+import { aggregateTokenUsage,withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
 import { parseCanvasControlPlan } from '../../services/canvas-control-validation.ts';
-import { canvasContentTarget, needsCanvasCreationPlanning, naturalCanvasOperation } from '../../services/ai-task-route.ts';
-import { aggregateTokenUsage, withTokenUsageEstimates } from '../../services/ai-token-usage.ts';
-import { collectFullSourceSummary } from './full-source-summary.ts';
-import { stripOperationCommands } from './command-parser.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
-import { buildGenerateRequest } from './generation-request.ts';
-import { scopeAssistantContext } from './assistant-access.ts';
-import { planWorkspaceWithModel } from './workspace-model-planner.ts';
-import { runMainCanvasAgent } from './main-agent-planner.ts';
-import { buildBoundCanvasWritePlan } from './bound-canvas-write.ts';
-import { executeMemorySearchToolCalls } from './memory-search-tool.ts';
-import { runReadOnlyAgent } from './agent-utility-tools.ts';
-import { createAgentBudget } from './agent-mode.ts';
+import { runContentWorkflowTool,runTextWorkflowTool } from './agent-content-tools.ts';
 import { switchAgentToJSON } from './agent-context.ts';
-import {isModelToolFormatFault} from '../../protocols/assistant-fault.ts';
-import { initialCanvasAgentState, runCanvasAgentLoop } from './canvas-agent-tools.ts';
-import { canvasTurnId, rememberTurnAssembly, turnAssembly } from './turn-route.ts';
-import { prepareAIContext } from './context-preparation.ts';
-import { collaborationConversation, collaborationManagerRoute } from './collaboration-manager.ts';
-import { roleCapabilities } from './role-access.ts';
-import { canvasReceiptReply, readCanvasReceipt } from './canvas-recovery.ts';
+import { agentInputBudget } from './agent-input-budget.ts';
+import { createAgentBudget } from './agent-mode.ts';
+import { runReadOnlyAgent } from './agent-utility-tools.ts';
+import { jsonWorkflowValue,runLocalAgentTool,runWorkflowTool,workflowTool } from './agent-workflow-tools.ts';
+import { scopeAssistantContext } from './assistant-access.ts';
+import { buildBoundCanvasWritePlan } from './bound-canvas-write.ts';
+import { initialCanvasAgentState,runCanvasAgentLoop } from './canvas-agent-tools.ts';
 import { requestsCanvasTextGeneration } from './canvas-execution-policy.ts';
+import { canvasReceiptReply,readCanvasReceipt } from './canvas-recovery.ts';
+import { collaborationConversation,collaborationManagerRoute } from './collaboration-manager.ts';
+import { stripOperationCommands } from './command-parser.ts';
 import { compoundGenerateRequest } from './compound-turn.ts';
-import { runContentWorkflowTool, runTextWorkflowTool } from './agent-content-tools.ts';
-import { jsonWorkflowValue, runLocalAgentTool, runWorkflowTool, workflowTool } from './agent-workflow-tools.ts';
+import { prepareAIContext } from './context-preparation.ts';
 import { revalidatePreparedSources } from './context-source-reader.ts';
-import { operationCreatesWriteback, operationLabel } from './operations.ts';
-import { textCompositionSteps } from './text-composition.ts';
-import { nativeConversation } from './request-evidence.ts';
 import type { AIConversationRuntime } from './conversation-runtime.ts';
-import { isAbortError, isCanvasRevisionConflict, isCapabilityUnavailable } from './runtime-errors.ts';
-import { workspaceReply } from './workspace-reply.ts';
-import { bindWorkspaceLanguage } from './workspace-language-runtime.ts';
+import { runCreationBatches } from './creation-batches.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { collectFullSourceSummary } from './full-source-summary.ts';
+import { buildGenerateRequest } from './generation-request.ts';
+import { runMainCanvasAgent } from './main-agent-planner.ts';
+import { executeMemorySearchToolCalls } from './memory-search-tool.ts';
+import { operationCreatesWriteback,operationLabel } from './operations.ts';
+import { nativeConversation } from './request-evidence.ts';
 import type { PreparedGeneration } from './request-runtime.ts';
-import type { WorkspacePlanReceipt } from '../../protocols/workspace-actions.ts';
-import { runWorkspacePlan, resumeWorkspacePlan } from './workspace-plan-operations.ts';
-import {agentInputBudget} from './agent-input-budget.ts';
-import {
-  AI_GENERATION_ACTION_TTL_MS,
-  type AIGenerationAction,
-  type AIAssistantState,
-} from './types.ts';
+import { roleCapabilities } from './role-access.ts';
+import { isAbortError,isCanvasRevisionConflict,isCapabilityUnavailable } from './runtime-errors.ts';
+import { textCompositionSteps } from './text-composition.ts';
+import { canvasTurnId,rememberTurnAssembly,turnAssembly } from './turn-route.ts';
+import { AI_GENERATION_ACTION_TTL_MS } from './types.ts';
+import { bindWorkspaceLanguage } from './workspace-language-runtime.ts';
+import { planWorkspaceWithModel } from './workspace-model-planner.ts';
+import { resumeWorkspacePlan,runWorkspacePlan } from './workspace-plan-operations.ts';
+import { workspaceReply } from './workspace-reply.ts';
 type GenerationState = AIAssistantState['generationRuntimeBySession'][string];
 
 export interface AIGenerationRuntimeOptions {
@@ -252,7 +238,7 @@ export function registerAIGenerationRuntime(
         const retryAssembly = turnAssembly(prepared);
         const workspaceSteps = retryAssembly.route.workspaceSteps;
         if (workspaceSteps) {
-          let receipt = await context.queries.ask<WorkspacePlanReceipt | undefined>('workspace.plan.receipt@1', { id: retryAssembly.workspacePlanId ?? canvasTurnId(prepared) });
+          let receipt = await context.queries.ask('workspace.plan.receipt@1', { id: retryAssembly.workspacePlanId ?? canvasTurnId(prepared) });
           signal.throwIfAborted();
           if (receipt && !['completed', 'cancelled', 'expired'].includes(receipt.status) && retryAssembly.workspacePlanId) {
             receipt = await resumeWorkspacePlan(context, { id: receipt.id, apply: [] }, signal);
@@ -336,7 +322,7 @@ export function registerAIGenerationRuntime(
           const usages: AIGenerateResult['usage'][] = [];
           let workflowUsage: AIGenerateResult['usage'];
           const result = await runMainCanvasAgent(context, prepared, options.readPromptTemplates(), async request => {
-            const generated = await context.capabilities.request<AIGenerateResult>('ai.generate@1', {
+            const generated = await context.capabilities.request('ai.generate@1', {
               ...request, inspection: { sessionId: prepared.sessionId, userTurn: prepared.userTurn ?? 1 },
             }, signal);
             usages.push(generated.usage); return generated;
@@ -380,7 +366,7 @@ export function registerAIGenerationRuntime(
         if (route.workspaceSteps) {
           return localTool('execute_bound_workspace_plan', async () => {
           signal.throwIfAborted();
-          const { revision } = await context.queries.ask<{ revision: number }>('system.document.revision');
+          const { revision } = await context.queries.ask('system.document.revision');
           const steps = await bindWorkspaceLanguage(context, route.workspaceSteps!, prepared.selectionAtSend, signal);
           signal.throwIfAborted();
           const lastZoom = steps.findLast(step => ['viewport.set', 'viewport.focusEntity', 'viewport.scale'].includes(step.action) &&
@@ -415,12 +401,13 @@ export function registerAIGenerationRuntime(
           });
         }
         if (assembly.fixedPlan) {
+            const fixedPlan = assembly.fixedPlan;
           return localTool('submit_bound_canvas_plan', async () => {
           const sources = prepared.sources.filter(source => source.reason === 'explicit-reference');
           await revalidatePreparedSources(context, sources, { signal });
           if (!await initialCanvasAgentState(context, prepared, signal)) throw new Error('请启用画布控制以核对字段写入目标');
-          const plan = await context.capabilities.request<{ text: string }>('canvasControl.agentPlan@1', {
-            preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt, plan: assembly.fixedPlan,
+          const plan = await context.capabilities.request('canvasControl.agentPlan@1', {
+              preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt, plan: fixedPlan,
           }, signal);
           return { text: plan.text, provider: 'local', model: route.fieldTask?.kind === 'change' ? '字段写入' : '历史原文恢复',
             usage: { inputTokens: 0, outputTokens: 0 } };
@@ -430,7 +417,7 @@ export function registerAIGenerationRuntime(
           const localResult = await localTool('execute_local_canvas_plan', async () => {
           const instructions = assembly.localInstructions ?? (assembly.workspaceLocalPrompt ? [assembly.workspaceLocalPrompt] : undefined);
           if (prepared.selectionAtSend && /选中|选区/u.test(instructions?.join(' ') ?? prepared.prompt)) {
-            const current = await context.capabilities.request<{ ids: string[] }>('selection.read@1', undefined, signal);
+            const current = await context.capabilities.request('selection.read@1', undefined, signal);
             if (current.ids.length !== prepared.selectionAtSend.length || current.ids.some((id, index) => id !== prepared.selectionAtSend?.[index])) {
               throw new Error('发送后的选区已变化，请重新发送以确认目标。');
             }
@@ -447,7 +434,7 @@ export function registerAIGenerationRuntime(
             return { text: assembly.localReply, provider: 'local', model: '分批新建', usage: { inputTokens: 0, outputTokens: 0 } };
           }
           const capability = instructions && instructions.length > 80 ? 'canvasControl.localCreationPlan@1' : instructions ? 'canvasControl.localPlan@2' : 'canvasControl.localPlan@1';
-          const local = await context.capabilities.request<{ handled: boolean; text?: string; unresolvedTarget?: boolean }>(capability, {
+          const local = await context.capabilities.request(capability, {
             preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt,
             sourceIds: assembly.localSourceIds ?? prepared.sources.filter(source => source.reason === 'explicit-reference').map(source => source.sourceId),
             ...(instructions ? { instructions, expectedSelectionCount: assembly.expectedSelectionCount } : {}),
@@ -549,7 +536,7 @@ export function registerAIGenerationRuntime(
           signal.addEventListener('abort', onAbort, { once: true });
           try {
             signal.throwIfAborted();
-            const stream = await context.capabilities.request<AIGenerateStream>(
+            const stream = await context.capabilities.request(
               'ai.generate.stream@1',
               inspectedRequest,
               signal,
@@ -592,7 +579,7 @@ export function registerAIGenerationRuntime(
             try {
               if (!isCapabilityUnavailable(error, 'ai.generate.stream@1')) throw error;
               const completed = inferLengthTermination(normalizeAIGenerateResult(
-                await context.capabilities.request<AIGenerateResult>('ai.generate@1', inspectedRequest, signal),
+                await context.capabilities.request('ai.generate@1', inspectedRequest, signal),
               ), activeRequest);
               receivedResponse();
               recordUsage(completed, activeRequest);

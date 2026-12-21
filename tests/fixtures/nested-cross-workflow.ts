@@ -1,9 +1,9 @@
-import {SOURCE_PRIORITY_GUIDE} from '../../src/plugins/ai-assistant/skill-library/source-priority.ts';
+import { SOURCE_PRIORITY_GUIDE } from '../../src/plugins/ai-assistant/skill-library/source-priority.ts';
 /** Synthetic business rules and native graph for live nested/cooperative-loop acceptance. */
-import type {ApplicationKernel} from '../../src/core/kernel.ts';
-import type {CollaborationPlan} from '../../src/protocols/ai-collaboration.ts';
-import {createSkillBundle,type SkillBundle} from '../../src/plugins/ai-assistant/skill-bundle-layout.ts';
-import {parseStandardSkill,serializeStandardSkill} from '../../src/plugins/ai-assistant/skill-package-format.ts';
+import type { ApplicationKernel } from '../../src/core/kernel.ts';
+import { createSkillBundle,type SkillBundle } from '../../src/plugins/ai-assistant/skill-bundle-layout.ts';
+import { parseStandardSkill,serializeStandardSkill } from '../../src/plugins/ai-assistant/skill-package-format.ts';
+import type { CollaborationPlan } from '../../src/protocols/ai-collaboration.ts';
 export const nestedRoles=['root','archive','entry','left','right','inner','cross','shared','checkX','checkY','outer','delivery'] as const;
 export type NestedRole=typeof nestedRoles[number];
 export const nestedNames:Record<NestedRole,string>={root:'原始核对',archive:'独立归档',entry:'外层入口',left:'甲分支',right:'乙分支',inner:'内层验收',cross:'交叉合并',shared:'共同交付',checkX:'交叉验收甲',checkY:'交叉验收乙',outer:'外层验收',delivery:'最终归档'};

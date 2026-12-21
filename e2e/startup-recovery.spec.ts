@@ -1,51 +1,58 @@
 import { expect, test, type Page } from '@playwright/test';
+import { externalizeCheckpointRecords } from '../src/core/checkpoint-preparation.ts';
+import type { PersistedApplication } from '../src/core/persistence.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 
 const DATABASE_NAME = 'infinite-canvas-framework';
 
 async function seedCorruptedRecovery(page: Page): Promise<void> {
-  await page.evaluate(async (databaseName) => {
+  const now = Date.now();
+  const contentId = 'corrupted-content';
+  const chunkId = 'corrupted-chunk';
+  const manifest = createTextNodePlugin().manifest;
+  const snapshot: PersistedApplication = {
+    formatVersion: 1,
+    savedAt: now + 60_000,
+    store: {
+      formatVersion: 1,
+      document: {
+        revision: 1,
+        namespaces: {
+          textNode: {
+            'corrupted-node': {
+              id: 'corrupted-node', contentId, title: '损坏恢复数据',
+              x: 0, y: 0, width: 320, height: 220, titleColor: '#202124',
+              revision: 1, createdAt: now, updatedAt: now,
+            },
+          },
+          textContent: {
+            [contentId]: {
+              id: contentId, storageVersion: 2, chunkIds: [chunkId],
+              chunkLengths: [999], length: 999, revision: 1,
+            },
+          },
+          textContentChunk: {
+            [chunkId]: { id: chunkId, contentId, text: 'damaged' },
+          },
+        },
+      },
+      workspace: { revision: 0, namespaces: {} },
+    },
+    history: { undo: [], redo: [] },
+    projectPlugins: [{ id: manifest.id, version: manifest.version, dataVersion: manifest.dataVersion,
+      namespaces: manifest.namespaces, available: true }],
+  };
+  const checkpoint = externalizeCheckpointRecords(snapshot, [{ version: 1, namespace: 'textContentChunk' }]);
+  await page.evaluate(async ({ databaseName, stored, chunks }) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(databaseName, 5);
+      const request = indexedDB.open(databaseName, 6);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    const now = Date.now();
-    const contentId = 'corrupted-content';
-    const chunkId = 'corrupted-chunk';
-    const snapshot = {
-      formatVersion: 1,
-      savedAt: now + 60_000,
-      store: {
-        formatVersion: 1,
-        document: {
-          revision: 1,
-          namespaces: {
-            textNode: {
-              'corrupted-node': {
-                id: 'corrupted-node', contentId, title: '损坏恢复数据',
-                x: 0, y: 0, width: 320, height: 220, titleColor: '#202124',
-                revision: 1, createdAt: now, updatedAt: now,
-              },
-            },
-            textContent: {
-              [contentId]: {
-                id: contentId, storageVersion: 2, chunkIds: [chunkId],
-                chunkLengths: [999], length: 999, revision: 1,
-              },
-            },
-            textContentChunk: {
-              [chunkId]: { id: chunkId, contentId, text: 'damaged' },
-            },
-          },
-        },
-        workspace: { revision: 0, namespaces: {} },
-      },
-      history: { undo: [], redo: [] },
-      projectPlugins: [],
-    };
     await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(['snapshots', 'journal', 'recovery'], 'readwrite');
-      transaction.objectStore('snapshots').put(snapshot, 'latest');
+      const transaction = database.transaction(['snapshots', 'journal', 'recovery', 'contentChunks'], 'readwrite');
+      transaction.objectStore('snapshots').put(stored, 'latest');
+      for (const [key, value] of chunks) transaction.objectStore('contentChunks').put(value, key);
       transaction.objectStore('journal').clear();
       transaction.objectStore('recovery').clear();
       transaction.oncomplete = () => resolve();
@@ -53,13 +60,13 @@ async function seedCorruptedRecovery(page: Page): Promise<void> {
       transaction.onabort = () => reject(transaction.error);
     });
     database.close();
-  }, DATABASE_NAME);
+  }, { databaseName: DATABASE_NAME, stored: checkpoint.stored, chunks: [...checkpoint.chunks] });
 }
 
 async function storedSnapshotTitle(page: Page): Promise<string | undefined> {
   return page.evaluate(async (databaseName) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(databaseName, 5);
+      const request = indexedDB.open(databaseName, 6);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -69,8 +76,8 @@ async function storedSnapshotTitle(page: Page): Promise<string | undefined> {
       request.onerror = () => reject(request.error);
     });
     database.close();
-    const store = value?.store as { document?: { namespaces?: Record<string, Record<string, { title?: string }>> } } | undefined;
-    return store?.document?.namespaces?.textNode?.['corrupted-node']?.title;
+    const application = value?.application as { store?: { document?: { namespaces?: Record<string, Record<string, { title?: string }>> } } } | undefined;
+    return application?.store?.document?.namespaces?.textNode?.['corrupted-node']?.title;
   }, DATABASE_NAME);
 }
 
@@ -99,4 +106,28 @@ test('startup failure offers non-destructive safe entry and confirmed local reco
   await expect(page).not.toHaveURL(/echo8-safe-start/u);
   await expect(page.getByRole('region', { name: 'Echo-8 书库' })).toBeVisible();
   await expect(page.locator('.fatal-screen')).toHaveCount(0);
+});
+
+test('a shell module load failure keeps startup protected and a clean retry reaches the live library', async ({page}) => {
+  const hydrationErrors:string[]=[];
+  page.on('console',message=>{
+    if(message.type()==='error'&&/hydrat|server rendered HTML/iu.test(message.text()))hydrationErrors.push(message.text());
+  });
+  const server=await page.request.get('/');
+  expect(server.ok()).toBe(true);
+  const serverMarkup=await server.text();
+  expect(serverMarkup).toContain('id="echo-8-sync-application-bootstrap"');
+  expect(serverMarkup).toContain('id="echo-8-motion-clip-application-bootstrap"');
+  const moduleRoute='**/src/app/ReadyApplication.tsx*';
+  let blocked=false;
+  await page.route(moduleRoute,route=>{blocked=true;return route.fulfill({status:503,contentType:'text/javascript',body:'UI module unavailable'});});
+  await page.goto('/');
+  await expect(page.locator('.fatal-screen')).toBeVisible();
+  expect(blocked).toBe(true);
+  await expect(page.locator('.canvas-host')).toHaveCount(0);
+  await page.unroute(moduleRoute);
+  await page.getByRole('button',{name:'重新尝试',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Echo-8 书库'})).toBeVisible();
+  await expect(page.locator('.fatal-screen')).toHaveCount(0);
+  expect(hydrationErrors).toEqual([]);
 });

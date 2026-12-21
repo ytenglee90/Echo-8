@@ -1,24 +1,25 @@
-import type { LocalModelAsset, LocalModelAssetData } from '../protocols/network.ts';
-import type { ThemeDefinition, ThemeTokenOverrides } from '../protocols/theme.ts';
-import type { EventDeclaration, PatchOperation, WritableStoreDomain } from '../protocols/state.ts';
 import type {
-  CommandDeferrer,
-  CommandDispatcher,
-  CommandPayload,
-  CommandResult,
-  KnownCommandType,
+CommandDeferrer,
+CommandDispatcher,
+CommandPayload,
+CommandResult,
+KnownCommandType,
 } from '../protocols/commands.ts';
-import type { KnownCapabilityType, KnownQueryType } from '../protocols/messages.ts';
+import type { LocalBufferPortV1 } from '../protocols/local-buffers.ts';
+import type { CapabilityRequest,CapabilityRequestAll,CapabilityRequestSync,KnownCapabilityType,QueryRequest } from '../protocols/messages.ts';
+import type { LocalModelAsset,LocalModelAssetData } from '../protocols/network.ts';
+import type { CommandOperationLogV1,OperationStagePolicyV1 } from '../protocols/operation-log.ts';
 import type { SettingsPageContributionV1 } from '../protocols/settings.ts';
-import type { CommandOperationLogV1, OperationStagePolicyV1 } from '../protocols/operation-log.ts';
+import type { EventDeclaration,PatchOperation,WritableStoreDomain } from '../protocols/state.ts';
+import type { ThemeDefinition,ThemeTokenOverrides } from '../protocols/theme.ts';
 
 export type {
-  DomainSnapshot,
-  EventDeclaration,
-  PatchOperation,
-  StoreDomain,
-  StoreSnapshot,
-  WritableStoreDomain,
+DomainSnapshot,
+EventDeclaration,
+PatchOperation,
+StoreDomain,
+StoreSnapshot,
+WritableStoreDomain
 } from '../protocols/state.ts';
 
 export type PluginStatus =
@@ -246,28 +247,10 @@ export interface PluginManifest {
   operationLog?: OperationStagePolicyV1;
 }
 
-export type PluginDocumentData = Record<string, Record<string, unknown>>;
-
-export interface PluginDataMigration {
-  from: number;
-  to: number;
-  migrate(data: PluginDocumentData): PluginDocumentData | Promise<PluginDocumentData>;
-}
-
-/** A plugin-owned, idempotent cleanup for one retired namespace shape. */
-export interface RetiredDataScrubRule {
-  /** Stable id. Changing it deliberately re-runs persistent cleanup once. */
-  id: string;
-  namespace: string;
-  scrubInPlace(value: unknown): boolean;
-}
-
 export interface PluginDefinition {
   manifest: PluginManifest;
-  migrations?: PluginDataMigration[];
-  retiredDataScrubbers?: RetiredDataScrubRule[];
-  /** Lazy wrappers may load migration code only when an older book requires it. */
-  loadMigrations?: () => Promise<PluginDataMigration[]>;
+  /** Immutable document records externalized by the generic local checkpoint codec. */
+  checkpointRecords?: ReadonlyArray<{ version: 1; namespace: string; }>;
   install?: (context: PluginContext) => Promise<void> | void;
   start: (context: PluginContext) => Promise<void> | void;
   pause?: (context: PluginContext) => Promise<void> | void;
@@ -277,11 +260,14 @@ export interface PluginDefinition {
 
 export interface PluginContext {
   readonly pluginId: string;
+  readonly localBuffers: LocalBufferPortV1;
   readonly commands: {
     register: CommandRegistrar;
     dispatch: CommandDispatcher;
     /** Explicitly expands a child command inside the current command turn. Never use from UI or events. */
     invoke: CommandDispatcher;
+    /** Dynamic local operation catalog boundary. The router repeats the owner's validator. */
+    invokeDynamic(type: KnownCommandType, payload?: unknown): Promise<unknown>;
     /** Queues declared follow-up work after the current turn, also from owned background callbacks; not awaitable. */
     defer: CommandDeferrer;
   };
@@ -295,7 +281,7 @@ export interface PluginContext {
     register<TPayload = unknown, TResult = unknown>(
       registration: QueryRegistration<TPayload, TResult>,
     ): void;
-    ask<TResult = unknown>(type: KnownQueryType, payload?: unknown): Promise<TResult>;
+    ask: QueryRequest;
   };
   readonly signals: {
     emit(type: string, payload?: unknown, parent?: MessageEnvelope): void;
@@ -308,16 +294,13 @@ export interface PluginContext {
     provide<TInput = unknown, TResult = unknown>(
       provider: CapabilityProvider<TInput, TResult>,
     ): void;
-    request<TResult = unknown>(
-      key: KnownCapabilityType,
-      input?: unknown,
-      signal?: AbortSignal,
-    ): Promise<TResult>;
-    requestAll<TResult = unknown>(
-      key: KnownCapabilityType,
-      input?: unknown,
-      signal?: AbortSignal,
-    ): Promise<TResult[]>;
+
+
+    /** Explicit runtime boundary for operation catalogs that validate dynamic payloads. */
+    requestDynamic<TResult = unknown>(key: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<TResult>;
+    requestAllDynamic<TResult = unknown>(key: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<TResult[]>;
+    request: CapabilityRequest;
+    requestAll: CapabilityRequestAll;
   };
   /** Kernel-owned leases for resources that are not already represented by a scoped facade. */
   readonly resources: {
@@ -367,6 +350,8 @@ export interface PluginContext {
   };
   readonly workers: {
     available(): boolean;
+    /** Fallback work must yield between bounded chunks and obey the owned cancellation signal. */
+    runCooperative<TResult>(type: string, run: (signal: AbortSignal) => Promise<TResult>, signal?: AbortSignal): Promise<TResult>;
     run<TResult = unknown>(
       type: string,
       payload?: unknown,
@@ -441,19 +426,14 @@ export interface ViewClient {
   isCommandAvailable(type: string): boolean;
   subscribeCommands(listener: () => void): () => void;
   getCommandVersion(): number;
-  ask<TResult = unknown>(type: KnownQueryType, payload?: unknown): Promise<TResult>;
-  request<TResult = unknown>(
-    capability: KnownCapabilityType,
-    input?: unknown,
-    signal?: AbortSignal,
-  ): Promise<TResult>;
-  requestAll<TResult = unknown>(
-    capability: KnownCapabilityType,
-    input?: unknown,
-    signal?: AbortSignal,
-  ): Promise<TResult[]>;
+  ask: QueryRequest;
+
+
+  requestDynamic<TResult = unknown>(capability: KnownCapabilityType, input?: unknown, signal?: AbortSignal): Promise<TResult>;
+  request: CapabilityRequest;
+  requestAll: CapabilityRequestAll;
   /** Bounded, pure interaction-frame capabilities only; asynchronous providers are rejected. */
-  requestSync<TResult = unknown>(capability: KnownCapabilityType, input?: unknown): TResult;
+  requestSync: CapabilityRequestSync;
   emit(type: string, payload?: unknown): void;
   subscribeSignal<TPayload = unknown>(
     type: string,

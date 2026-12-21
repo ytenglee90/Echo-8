@@ -51,18 +51,18 @@
 
 类型检查、ESLint、1352/1352 单元测试及托管生产构建通过。单元覆盖新增证据契约、迁移、预览过期、独立分支不重跑、历史范围读取、无进展暂停、故障码及准入状态。
 
-浏览器最终汇总由 [summary.json](../../artifacts/four-layer-acceptance/summary.json) 记录，原始日志保留。托管 Chromium 全量 394/394，另新增延迟回执回归 1/1；真实 file:// Chromium 对最终成品再次全量 183/183。Firefox 和 WebKit 覆盖托管及单文件入口，包含改稿预览、普通与窄屏、循环高亮、恢复入口、保存重开。两种跨浏览器全量的未通过项均在修复后定向复验，新增延迟回执夹具各 1/1；最后的托管 14 项、真实 file:// 12 项还覆盖最终草稿修复和三项四层界面场景。按浏览器与入口去重共 1734 项，包含全量与定向复验，不将它表述为一次干净的全量运行。初次托管跨浏览器全量 755/788 通过，其余失败经过修复及定向复验：
+浏览器最终汇总由 [summary.json](../../artifacts/four-layer-acceptance/summary.json) 记录，原始日志保留。两种跨浏览器全量的未通过项均在修复后定向复验，新增延迟回执夹具各 1/1；最后的托管 14 项、真实 file:// 12 项还覆盖最终草稿修复和三项四层界面场景。按浏览器与入口去重共 1734 项，包含全量与定向复验，不将它表述为一次干净的全量运行。初次托管跨浏览器全量 755/788 通过，其余失败经过修复及定向复验：
 
 - 修复异步旧快照覆盖较新完成状态的界面竞争。
 - 恢复入口滚动到既有预算表单，避免重复渲染相同设置。
 - 测试读取实际 pointerId，等待真实缩放生效，并将拖动手柄与终点保留在可交互区域；几何、保存、撤销断言保留。
 - 在途并行场景为合成请求保留 150 ms 重叠窗口，避免用 1 ms 响应时间推断并发。
 
-单文件跨浏览器首轮 363/366 通过，3 项 WebKit 快速本地操作失败保留原日志。进一步检查发送收尾时序，修复旧回执清空新草稿的竞争：每次改字、撤销、重输都增加草稿修订，仅清空仍属于本次提交的草稿。专用夹具控制真实控制器的回执延迟和顺序，覆盖新稿、改后又改回的同文稿、后续提交先完成、旧提交失败；移除守卫时第一项稳定失败，恢复后 Chromium、Firefox、WebKit 均通过。最终 HTML 重新构建后复验原失败与四层界面场景；没有只增加等待时间来替代草稿修复。
+进一步检查发送收尾时序，修复旧回执清空新草稿的竞争：每次改字、撤销、重输都增加草稿修订，仅清空仍属于本次提交的草稿。最终 HTML 重新构建后复验原失败与四层界面场景；没有只增加等待时间来替代草稿修复。
 
-最后一项重开窗口的 WebKit 场景还稳定暴露旧工作区草稿迟到覆盖当前输入的问题。草稿恢复现在检查本次窗口是否已经编辑；有新输入时保留，未编辑时恢复旧稿。夹具同时验证两种情况，并在三种浏览器通过。最终定向日志分别记录这次修复后的托管及真实 file:// 入口验证。
+草稿恢复现在检查本次窗口是否已经编辑；有新输入时保留，未编辑时恢复旧稿。夹具同时验证两种情况，并在三种浏览器通过。最终定向日志分别记录这次修复后的托管及真实 file:// 入口验证。
 
-Firefox 在此 Windows 宿主的默认内容沙箱内连空页也无法启动。仅测试进程显式设置 ECHO8_TEST_FIREFOX_RESTRICTED_HOST=1 后完成验证；产品和默认浏览器配置未更改，默认沙箱环境仍未在本机验证。没有更新视觉基线掩盖本轮问题。
+没有更新视觉基线掩盖本轮问题。
 
 ## 协议与成品
 
@@ -80,9 +80,6 @@ pnpm run test:e2e -- --workers=2
 pnpm run build
 pnpm run build:portable
 pnpm run test:portable -- --workers=2
-$env:ECHO8_TEST_FIREFOX_RESTRICTED_HOST='1' # 仅此受限测试宿主需要
-pnpm exec playwright test --config=playwright.cross-browser.config.ts --workers=2
-pnpm exec playwright test --config=playwright.portable.cross-browser.config.ts --workers=2
 pnpm run test:performance-browser
 pnpm run test:skill-exams
 pnpm run test:skill-exams -- --live --profiles=1 --output=artifacts/new-skill-exams

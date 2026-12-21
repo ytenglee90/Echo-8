@@ -1,14 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback,useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import {
-  LOCAL_SEMANTIC_PROVIDER_CHANGED_SIGNAL,
-  LOCAL_SEMANTIC_PROVIDER_COMMANDS,
-  LOCAL_SEMANTIC_PROVIDER_STATE_QUERY,
-  LOCAL_SEMANTIC_MODELS,
-  type LocalSemanticModelId,
-  type LocalSemanticProviderPanelState,
+LOCAL_SEMANTIC_MODELS,
+LOCAL_SEMANTIC_PROVIDER_CHANGED_SIGNAL,
+LOCAL_SEMANTIC_PROVIDER_COMMANDS,
+LOCAL_SEMANTIC_PROVIDER_STATE_QUERY,
+type LocalSemanticModelId,
+type LocalSemanticProviderPanelState,
 } from '../../protocols/local-semantic.ts';
 import { Icon } from '../../ui/Icon.tsx';
 import { ProcessingIndicator } from '../../ui/ProcessingIndicator.tsx';
@@ -27,14 +27,14 @@ export function LocalSemanticProviderSettings({ client }: { client: ViewClient }
   const [error, setError] = useState('');
   const refresh = useCallback(async () => {
     if (!available) return;
-    const next = await client.ask<LocalSemanticProviderPanelState>(LOCAL_SEMANTIC_PROVIDER_STATE_QUERY);
+    const next = await client.ask(LOCAL_SEMANTIC_PROVIDER_STATE_QUERY);
     setState(next);
   }, [available, client]);
 
   useEffect(() => {
     let current = true;
     if (!available) return undefined;
-    void client.ask<LocalSemanticProviderPanelState>(LOCAL_SEMANTIC_PROVIDER_STATE_QUERY).then((next) => {
+    void client.ask(LOCAL_SEMANTIC_PROVIDER_STATE_QUERY).then((next) => {
       if (current) setState(next);
     }).catch(() => {
       if (current) setState(EMPTY_STATE);

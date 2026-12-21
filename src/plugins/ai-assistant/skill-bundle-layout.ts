@@ -1,6 +1,6 @@
+import { parseDocument } from 'yaml';
 import type { AISkillFile } from '../../protocols/ai-skills.ts';
-import { parseStandardSkill, serializeStandardSkill, validateSkillFiles,skillResourcePath } from './skill-package-format.ts';
-import {parseDocument} from 'yaml';
+import { parseStandardSkill,serializeStandardSkill,skillResourcePath,validateSkillFiles } from './skill-package-format.ts';
 
 export const SKILL_SECTIONS = [
   { key: 'info', name: '技能说明', path: 'SKILL.md', required: true },

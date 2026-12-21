@@ -1,51 +1,55 @@
-import type { PatchOperation, StoreSnapshot, TaskHandle } from './contracts.ts';
 import {
-  assertNotAborted as throwIfAborted,
-  yieldToMainThread,
-} from '../services/async-control.ts';
-import { HistoryService, type HistorySnapshot } from './history.ts';
-import { DiagnosticsService } from './diagnostics.ts';
-import { StateStore } from './store.ts';
-import { TaskScheduler } from './task-scheduler.ts';
-import { WorkerService, WorkerUnavailableError } from './worker-service.ts';
-import { CheckpointPerformanceMonitor } from './checkpoint-performance.ts';
+AUTOSAVE_DISABLED_INTERVAL_MS,
+AUTOSAVE_INTERVAL_OPTIONS,
+AUTOSAVE_REALTIME_INTERVAL_MS,
+DEFAULT_AUTOSAVE_INTERVAL_MS,
+type PersistenceSnapshot,
+type ProjectPluginDescriptor,
+type RecoveryPointSummary,
+} from '../protocols/files.ts';
+import type { LocalCleanupResult,LocalStorageUsage } from '../protocols/local-storage.ts';
+import { isPersistencePreferences,type PersistencePreferences } from '../protocols/persistence-preferences.ts';
 import type { PersonalTextAssetRecord } from '../protocols/personal-assets.ts';
-import { isPersistencePreferences, type PersistencePreferences } from '../protocols/persistence-preferences.ts';
-import type { LocalStorageUsage, LocalCleanupResult } from '../protocols/local-storage.ts';
 import {
-  isRecoveryRetentionLimit,
-  type RecoveryCatalog,
-  type RecoveryCatalogRequest,
-  type RecoveryDeleteRequest,
-  type RecoveryMaintenanceResult,
+isRecoveryRetentionLimit,
+type RecoveryCatalog,
+type RecoveryCatalogRequest,
+type RecoveryDeleteRequest,
+type RecoveryMaintenanceResult,
 } from '../protocols/recovery-management.ts';
-import {
-  CONTENT_CHUNK_NAMESPACE,
-  CONTENT_CHUNK_REFERENCE,
-  externalizeContentChunks,
-  validateExternalizedCheckpoint,
-  type ChunkExternalizedApplication,
-  type ExternalizedCheckpoint,
-  type StoredPersistedApplication,
-} from './checkpoint-preparation.ts';
-import { PERSISTENCE_PREPARE_CHECKPOINT_JOB } from './persistence-worker-jobs.ts';
-import { canMergePatchEntries, composePatchPairs } from './patch-composition.ts';
-import type { WorkspacePersistencePolicy } from './workspace-persistence.ts';
 import type { TransactionCommitRecord } from '../protocols/state.ts';
 import {
-  AUTOSAVE_DISABLED_INTERVAL_MS,
-  AUTOSAVE_INTERVAL_OPTIONS,
-  AUTOSAVE_REALTIME_INTERVAL_MS,
-  DEFAULT_AUTOSAVE_INTERVAL_MS,
-  type PersistenceSnapshot,
-  type ProjectPluginDescriptor,
-  type RecoveryPointSummary,
-} from '../protocols/files.ts';
+assertNotAborted as throwIfAborted,
+yieldToMainThread,
+} from '../services/async-control.ts';
+import { CheckpointPerformanceMonitor } from './checkpoint-performance.ts';
 import {
-  RetiredDataRegistry,
-} from './retired-data-registry.ts';
+checkpointPatchReference,
+checkpointRecordIds,
+checkpointRecordKey,
+externalizeCheckpointRecords,
+hydrateCheckpointRecords,
 
-export { externalizeContentChunks } from './checkpoint-preparation.ts';
+validateExternalizedCheckpoint,
+validateExternalizedApplication,
+type CheckpointRecordPolicy,
+type ExternalizedCheckpoint,
+type ExternalizedApplication,
+} from './checkpoint-preparation.ts';
+import type { PatchOperation,StoreSnapshot,TaskHandle } from './contracts.ts';
+import { DiagnosticsService } from './diagnostics.ts';
+import { HistoryService,type HistorySnapshot } from './history.ts';
+import { openIndexedDBPersistenceStore } from './indexeddb-persistence-store.ts';
+import { LocalBufferService } from './local-buffers.ts';
+import { canMergePatchEntries,composePatchPairs } from './patch-composition.ts';
+import { assertPersistenceStore,type PersistenceKey,type PersistenceStoreFactory,type PersistenceStoreName,type PersistenceStoreV1,type PersistenceWrite } from './persistence-store.ts';
+import { PERSISTENCE_PREPARE_CHECKPOINT_JOB } from './persistence-worker-jobs.ts';
+import { StateStore } from './store.ts';
+import { TaskScheduler } from './task-scheduler.ts';
+import { WorkerService,WorkerUnavailableError } from './worker-service.ts';
+import type { WorkspacePersistencePolicy } from './workspace-persistence.ts';
+
+export { externalizeCheckpointRecords,hydrateCheckpointRecords } from './checkpoint-preparation.ts';
 
 export interface PersistedApplication {
   formatVersion: 1;
@@ -53,11 +57,14 @@ export interface PersistedApplication {
   store: StoreSnapshot;
   history: HistorySnapshot;
   projectPlugins?: ProjectPluginDescriptor[];
+  /** Local journal ordering, independent of wall-clock adjustments. Absent in legacy checkpoints. */
+  journalPosition?: { version: 1; through: number };
 }
+interface StoredJournalRecord extends TransactionCommitRecord { persistenceSequence?: number }
 
 interface RecoveryPointRecord {
   summary: RecoveryPointSummary;
-  snapshot: StoredPersistedApplication;
+  snapshot: ExternalizedApplication;
   backedUp?: boolean;
 }
 
@@ -87,12 +94,14 @@ const RECOVERY_RETENTION_META_KEY = 'recovery-retention-limit-v1';
 const CHECKPOINT_MAIN_THREAD_WARNING_MS = 50;
 
 export class PersistenceService {
+  readonly localBuffers: LocalBufferService;
   private readonly store: StateStore;
   private readonly history: HistoryService;
   private readonly diagnostics: DiagnosticsService;
   private readonly tasks: TaskScheduler;
   private readonly workers?: WorkerService;
-  private database?: IDBDatabase;
+  private database?: PersistenceStoreV1;
+  private restoresSession = false;
   private journalFlushTail:Promise<void> = Promise.resolve();
   private journalAccepted = 0;
   private journalDurable = 0;
@@ -102,7 +111,7 @@ export class PersistenceService {
   private checkpointTask?: TaskHandle<void>;
   private ioTail: Promise<void> = Promise.resolve();
   private recoveryRetentionLimit: number | null = null;
-  private pendingRecords: TransactionCommitRecord[] = [];
+  private pendingRecords: StoredJournalRecord[] = [];
   private projectPlugins: ProjectPluginDescriptor[] = [];
   private readonly memoryPreferences = new Map<string, unknown>();
   private readonly memoryPersonalAssets = new Map<string, PersonalTextAssetRecord>();
@@ -119,7 +128,8 @@ export class PersistenceService {
   private readonly onAutomaticCheckpoint?: (event: AutomaticCheckpointEvent) => void;
   private readonly onAutomaticSaveRequest?: (event: AutomaticSaveRequestEvent) => void;
   private readonly workspacePersistence: WorkspacePersistencePolicy;
-  private readonly retiredData: RetiredDataRegistry;
+  private readonly storeFactory: PersistenceStoreFactory;
+  private readonly recordPolicies: readonly CheckpointRecordPolicy[];
 
   constructor(
     store: StateStore,
@@ -130,8 +140,10 @@ export class PersistenceService {
     onAutomaticSaveRequest?: (event: AutomaticSaveRequestEvent) => void,
     workers?: WorkerService,
     workspacePersistence?: WorkspacePersistencePolicy,
-    retiredData = new RetiredDataRegistry([]),
+    storeFactory: PersistenceStoreFactory = openIndexedDBPersistenceStore,
+    recordPolicies: readonly CheckpointRecordPolicy[] = [],
   ) {
+    this.localBuffers = new LocalBufferService(() => this.database, operation => this.queueIO(operation));
     this.store = store;
     this.history = history;
     this.diagnostics = diagnostics;
@@ -144,7 +156,8 @@ export class PersistenceService {
       scrubStore: () => false,
       scrubRecord: (record) => record,
     };
-    this.retiredData = retiredData;
+    this.storeFactory = storeFactory;
+    this.recordPolicies = recordPolicies;
   }
 
   subscribe(listener: () => void): () => void {
@@ -165,14 +178,17 @@ export class PersistenceService {
   }
 
   async open(policy: PersistenceLaunchPolicy = 'restore-session'): Promise<PersistedApplication | undefined> {
-    if (policy === 'memory-only' || typeof indexedDB === 'undefined') {
+    this.restoresSession = policy === 'restore-session';
+    if (policy === 'memory-only') {
       this.setStatus({ state: 'memory-only', journalEntries: 0, recoveryPoints: 0 });
       if (policy === 'memory-only') {
         this.diagnostics.record('warn', 'core.persistence', 'Started without opening browser recovery storage');
       }
       return undefined;
     }
-    this.database = await openDatabase();
+    this.database = await this.storeFactory();
+    if (!this.database) { this.setStatus({state: 'memory-only', journalEntries: 0, recoveryPoints: 0}); return; }
+    assertPersistenceStore(this.database);
     this.persistedContentChunkIds.clear();
     for (const key of await readAllKeys(this.database, 'contentChunks')) {
       if (typeof key === 'string') this.persistedContentChunkIds.add(key);
@@ -190,7 +206,7 @@ export class PersistenceService {
       const baseline = await this.buildPersistedApplication();
       await writeCheckpoint(
         this.database,
-        externalizeContentChunks(baseline),
+        externalizeCheckpointRecords(baseline, this.recordPolicies),
         this.persistedContentChunkIds,
       );
       this.setStatus({
@@ -202,25 +218,29 @@ export class PersistenceService {
       this.diagnostics.record('info', 'core.persistence', 'Previous local session data was discarded');
       return undefined;
     }
-    await scrubRetiredPersistentData(this.database, this.retiredData);
-    const storedSnapshot = await readValue<StoredPersistedApplication>(this.database, 'snapshots', 'latest');
+    const storedSnapshot = await readValue<ExternalizedApplication>(this.database, 'snapshots', 'latest');
     const snapshot = storedSnapshot
       ? await hydrateStoredApplication(this.database, storedSnapshot)
       : undefined;
-    const journal = await readAll<TransactionCommitRecord>(this.database, 'journal');
+    const journal = await readAll<StoredJournalRecord>(this.database, 'journal');
     const recoveryPoints = (await readAll<RecoveryPointRecord>(this.database, 'recovery')).length;
     if (!snapshot) {
       const baseline = await this.buildPersistedApplication();
       await writeCheckpoint(
         this.database,
-        externalizeContentChunks(baseline),
+        externalizeCheckpointRecords(baseline, this.recordPolicies),
         this.persistedContentChunkIds,
       );
       this.setStatus({ state: 'idle', checkpointAt: baseline.savedAt, journalEntries: 0, recoveryPoints });
       return undefined;
     }
-    const outstanding = journal.filter((record) => record.timestamp > snapshot.savedAt);
-    const recovered = replayApplication(snapshot, outstanding, this.retiredData);
+    validateJournalMetadata(snapshot, journal);
+    const through = snapshot.journalPosition?.through ?? 0;
+    const outstanding = journal.filter(record => record.persistenceSequence !== undefined
+      ? record.persistenceSequence > through : record.timestamp > snapshot.savedAt);
+    this.journalAccepted = Math.max(through, ...journal.map(record => record.persistenceSequence ?? 0));
+    this.journalDurable = this.journalAccepted;
+    const recovered = replayApplication(snapshot, outstanding);
     this.workspacePersistence.scrubStore(recovered.store);
     this.projectPlugins = structuredClone(recovered.projectPlugins ?? []);
     this.setStatus({
@@ -242,7 +262,6 @@ export class PersistenceService {
    * Personal preferences and associated text assets are retained.
    */
   async discardLocalSession(): Promise<void> {
-    if (typeof indexedDB === 'undefined') return;
     await this.ioTail;
     if (this.journalTimer) clearTimeout(this.journalTimer);
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
@@ -253,9 +272,11 @@ export class PersistenceService {
     this.checkpointTask?.cancel();
     this.checkpointTask = undefined;
 
-    const database = this.database ?? await openDatabase();
+    const database = this.database ?? await this.storeFactory();
+    if (!database) return;
+    assertPersistenceStore(database);
     await clearPreviousSession(database);
-    database.close();
+    await database.close();
     if (database === this.database) this.database = undefined;
     this.pendingRecords = [];
     this.journalDurable = this.journalAccepted;
@@ -266,10 +287,31 @@ export class PersistenceService {
     this.diagnostics.record('warn', 'core.persistence', 'Local recovery session was explicitly discarded');
   }
 
+  /** Hosts stop producers first. Failed journal acknowledgement keeps the store open for retry. */
+  async close(): Promise<void> {
+    this.clearAutomaticSaveRequest();
+    this.clearCheckpointDeadline();
+    if (this.journalTimer) clearTimeout(this.journalTimer);
+    this.journalTimer = undefined;
+    const checkpoint = this.checkpointTask;
+    checkpoint?.cancel();
+    if (checkpoint) {
+      try { await checkpoint.result; }
+      catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) throw error; }
+    }
+    await this.barrier();
+    await this.ioTail;
+    await this.database?.close();
+    this.database = undefined;
+    this.persistedContentChunkIds.clear();
+    this.setStatus({ ...this.status, state: 'memory-only' });
+  }
+
   enqueue(record: TransactionCommitRecord): void {
-    const next = this.workspacePersistence.scrubRecord(structuredClone(record));
+    const next: StoredJournalRecord | undefined = this.workspacePersistence.scrubRecord(structuredClone(record));
     if (!next) return;
     this.journalAccepted++;
+    next.persistenceSequence = this.journalAccepted;
     // Session-only hosts have no journal writer. Store/history own the live
     // document; retaining an unwritable second copy of every commit leaks memory.
     // An available but failing database still keeps every pending record below.
@@ -277,7 +319,7 @@ export class PersistenceService {
       const previous = this.pendingRecords.at(-1);
       const merged = previous ? mergePendingJournalRecords(previous, next) : undefined;
       if (merged) {
-        this.pendingRecords[this.pendingRecords.length - 1] = merged;
+        this.pendingRecords[this.pendingRecords.length - 1] = { ...merged, persistenceSequence: next.persistenceSequence };
       } else {
         this.pendingRecords.push(next);
       }
@@ -293,16 +335,16 @@ export class PersistenceService {
   }
 
   /** Wait for all records admitted before this call, including an already active flush. */
-  async barrier(): Promise<{version:1;mode:'journal'|'session';revision:number}> {
+  async barrier(): Promise<{version:1;mode:'journal'|'session';revision:number;restoresSession:boolean}> {
     const target=this.journalAccepted;
-    if(!this.database)return {version:1,mode:'session',revision:target};
+    if(!this.database)return {version:1,mode:'session',revision:target,restoresSession:false};
     while(this.journalDurable<target){
       await this.flushJournal(false);
       await this.ioTail;
       if(this.status.state==='error')throw new Error(this.status.error??'Recovery journal failed');
       if(this.journalDurable<target&&this.pendingRecords.length===0)throw new Error('Recovery journal acknowledgement is incomplete');
     }
-    return {version:1,mode:'journal',revision:target};
+    return {version:1,mode:'journal',revision:target,restoresSession:this.restoresSession};
   }
 
   async flush(): Promise<void> {
@@ -387,7 +429,7 @@ export class PersistenceService {
           this.persistedContentChunkIds,
         );
         await pruneRecovery(this.database!, RECOVERY_LIMIT, this.recoveryRetentionLimit);
-        await collectContentChunkGarbage(this.database!, this.persistedContentChunkIds);
+        await collectContentChunkGarbage(this.database!, this.persistedContentChunkIds, this.recordPolicies);
         return countRecoveryRecords(this.database!);
       });
       this.setStatus({ ...this.status, recoveryPoints });
@@ -418,7 +460,7 @@ export class PersistenceService {
     const database = this.database;
     const removedPoints = await this.queueIO(async () => {
       const removed = await removeRecoveryRecords(database, request);
-      await collectContentChunkGarbage(database, this.persistedContentChunkIds);
+      await collectContentChunkGarbage(database, this.persistedContentChunkIds, this.recordPolicies);
       return removed;
     });
     return this.recoveryMaintenanceResult(removedPoints);
@@ -454,19 +496,13 @@ export class PersistenceService {
       const summaries = await readRecoverySummaries(database);
       const expired = limit === null ? [] : summaries.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id)).slice(limit);
       // The preference and immediate deletion either commit together or both remain unchanged.
-      await new Promise<void>((resolve, reject) => {
-        const tx = database.transaction(['meta', 'recovery'], 'readwrite');
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-        try {
-          tx.objectStore('meta').put(limit, RECOVERY_RETENTION_META_KEY);
-          if (intervalMs !== undefined) tx.objectStore('meta').put(intervalMs, AUTOSAVE_INTERVAL_META_KEY);
-          for (const summary of expired) tx.objectStore('recovery').delete(summary.id);
-        } catch (error) { tx.abort(); reject(error); }
-      });
+      await database.write([
+        {store: 'meta', type: 'put', key: RECOVERY_RETENTION_META_KEY, value: limit},
+        ...(intervalMs === undefined ? [] : [{store: 'meta' as const, type: 'put' as const, key: AUTOSAVE_INTERVAL_META_KEY, value: intervalMs}]),
+        ...expired.map(summary => ({store: 'recovery' as const, type: 'delete' as const, key: summary.id})),
+      ]);
       this.recoveryRetentionLimit = limit;
-      try { await collectContentChunkGarbage(database, this.persistedContentChunkIds); }
+      try { await collectContentChunkGarbage(database, this.persistedContentChunkIds, this.recordPolicies); }
       catch (error) { this.diagnostics.record('warn', 'core.persistence', 'Recovery preference saved; unused chunk cleanup will retry later', error); }
       return expired.length;
     });
@@ -496,12 +532,12 @@ export class PersistenceService {
 
   async confirmBackup(documentRevision:number):Promise<{confirmed:boolean}>{
     if(documentRevision!==this.store.getDomainRevision('document')||!this.database)return {confirmed:false};
-    const latest=await readValue<StoredPersistedApplication>(this.database,'snapshots','latest');
+    const latest=await readValue<ExternalizedApplication>(this.database,'snapshots','latest');
     if(!latest)return {confirmed:false};
     const fingerprint=storedDocumentFingerprint(latest);
     await this.queueIO(async()=>{
       const records=await readAll<RecoveryPointRecord>(this.database!,'recovery');
-      for(const record of records)if((isChunkExternalized(latest)?latest.application:latest).store.document.revision===documentRevision&&storedDocumentFingerprint(record.snapshot)===fingerprint){
+      for(const record of records)if(latest.application.store.document.revision===documentRevision&&storedDocumentFingerprint(record.snapshot)===fingerprint){
         await writeValue(this.database!,'recovery',record.summary.id,{...record,backedUp:true});
       }
       await writeValue(this.database!,'meta','last-confirmed-backup',{documentRevision,confirmedAt:Date.now()});
@@ -523,7 +559,7 @@ export class PersistenceService {
         }else seen.add(key);
       }
       const before=this.persistedContentChunkIds.size;
-      await collectContentChunkGarbage(this.database!,this.persistedContentChunkIds);
+      await collectContentChunkGarbage(this.database!,this.persistedContentChunkIds,this.recordPolicies);
       removedRecords+=before-this.persistedContentChunkIds.size;
       await writeValue(this.database!,'meta','last-safe-cleanup',Date.now());
     });
@@ -623,7 +659,7 @@ export class PersistenceService {
   }
 
   private writeCheckpointNow(
-    database: IDBDatabase,
+    database: PersistenceStoreV1,
     signal?: AbortSignal,
     report: (progress: number) => void = () => undefined,
   ): Promise<void> {
@@ -636,7 +672,7 @@ export class PersistenceService {
   }
 
   private async writeCheckpointSnapshot(
-    database: IDBDatabase,
+    database: PersistenceStoreV1,
     signal?: AbortSignal,
     report: (progress: number) => void = () => undefined,
   ): Promise<void> {
@@ -657,9 +693,9 @@ export class PersistenceService {
       validateExternalizedCheckpoint(externalized);
       report(0.55);
       const recoveryPoints = await this.queueIO(async () => {
-        await writeCheckpoint(database, externalized, this.persistedContentChunkIds);
+        await writeCheckpoint(database, externalized, this.persistedContentChunkIds, signal);
         await pruneRecovery(database, RECOVERY_LIMIT, this.recoveryRetentionLimit);
-        await collectContentChunkGarbage(database, this.persistedContentChunkIds);
+        await collectContentChunkGarbage(database, this.persistedContentChunkIds, this.recordPolicies);
         return countRecoveryRecords(database);
       });
       performanceSnapshot = monitor.finish(performanceNow() - prepareStarted, usedWorker);
@@ -699,12 +735,12 @@ export class PersistenceService {
     // Externalize immutable chunk values before crossing the worker boundary.
     // The worker receives only the structural snapshot, so message cloning
     // never duplicates every large正文 string on the way in and out.
-    const externalized = externalizeContentChunks(persisted);
+    const externalized = externalizeCheckpointRecords(persisted, this.recordPolicies);
     if (!this.workers?.isAvailable()) {
       return { checkpoint: externalized, usedWorker: false };
     }
     try {
-      const stored = await this.workers.run<ChunkExternalizedApplication>(
+      const stored = await this.workers.run<ExternalizedApplication>(
         'core.persistence',
         PERSISTENCE_PREPARE_CHECKPOINT_JOB,
         externalized.stored,
@@ -729,19 +765,19 @@ export class PersistenceService {
 
   private async buildPersistedApplication(signal?: AbortSignal): Promise<PersistedApplication> {
     const savedAt = Date.now();
-    const preserved = new Set([CONTENT_CHUNK_NAMESPACE]);
+    const through = this.journalAccepted;
+    const preserved = new Set(this.recordPolicies.map(policy => policy.namespace));
     const storePromise = this.store.snapshotAsync(signal, { preserveImmutableNamespaces: preserved });
     const historyPromise = this.history.exportAsync(signal, { preserveImmutableNamespaces: preserved,shareValues:true });
     const [store, history] = await Promise.all([storePromise, historyPromise]);
     // snapshotAsync/exportAsync already return private deep clones. Scrub them
     // in place so a checkpoint does not clone every large immutable chunk and
     // historical patch for a second time before worker preparation.
-    this.retiredData.scrubStoreInPlace(store);
-    this.retiredData.scrubHistoryInPlace(history);
     this.workspacePersistence.scrubStore(store);
     return {
       formatVersion: 1,
       savedAt,
+        journalPosition: { version: 1, through },
       store,
       history,
       projectPlugins: structuredClone(this.projectPlugins),
@@ -884,16 +920,19 @@ function performanceNow(): number {
 export function replayApplication(
   baseline: PersistedApplication,
   records: TransactionCommitRecord[],
-  retiredData = new RetiredDataRegistry([]),
 ): PersistedApplication {
-  const cleanBaseline = scrubPersistedApplication(baseline, retiredData).value;
-  const cleanRecords = records.map((record) => scrubCommitRecord(record, retiredData).value);
+  validateJournalMetadata(baseline, records);
+  const cleanBaseline = baseline;
+  const cleanRecords: readonly StoredJournalRecord[] = records;
   const store = structuredClone(cleanBaseline.store);
   const history = new HistoryService(2400);
   history.import(cleanBaseline.history);
   let savedAt = cleanBaseline.savedAt;
   for (const record of [...cleanRecords].sort(
-    (left, right) => left.timestamp - right.timestamp || left.id.localeCompare(right.id),
+    (left, right) => left.persistenceSequence !== undefined && right.persistenceSequence !== undefined
+      ? left.persistenceSequence - right.persistenceSequence
+      : left.persistenceSequence !== undefined ? 1 : right.persistenceSequence !== undefined ? -1
+      : left.timestamp - right.timestamp || left.id.localeCompare(right.id),
   )) {
     applySnapshotPatches(store, record.forward);
     if (record.historyAction === 'record') {
@@ -913,79 +952,31 @@ export function replayApplication(
   return { ...structuredClone(cleanBaseline), savedAt, store, history: history.export() };
 }
 
-export function hydrateExternalizedContentChunks(
-  stored: ChunkExternalizedApplication,
-  chunks: ReadonlyMap<string, unknown>,
-): PersistedApplication {
-  const namespace: Record<string, unknown> = {};
-  for (const id of stored.activeContentChunkIds ?? stored.contentChunkIds) {
-    if (!chunks.has(id)) throw new Error(`Local content chunk is missing: ${id}`);
-    namespace[id] = chunks.get(id);
+function validateJournalMetadata(baseline: PersistedApplication, records: readonly StoredJournalRecord[]): void {
+  const position = baseline.journalPosition;
+  if (position !== undefined && (position?.version !== 1 || !Number.isSafeInteger(position.through) || position.through < 0)) {
+    throw new Error('Unsupported local journal position');
   }
-  return {
-    ...stored.application,
-    history: {
-      undo: stored.application.history.undo.map((entry) => ({
-        ...entry,
-        forward: hydrateChunkPatches(entry.forward, chunks),
-        inverse: hydrateChunkPatches(entry.inverse, chunks),
-      })),
-      redo: stored.application.history.redo.map((entry) => ({
-        ...entry,
-        forward: hydrateChunkPatches(entry.forward, chunks),
-        inverse: hydrateChunkPatches(entry.inverse, chunks),
-      })),
-    },
-    store: {
-      ...stored.application.store,
-      document: {
-        ...stored.application.store.document,
-        namespaces: {
-          ...stored.application.store.document.namespaces,
-          [CONTENT_CHUNK_NAMESPACE]: namespace,
-        },
-      },
-    },
-  };
-}
-
-function hydrateChunkPatches(
-  patches: PatchOperation[],
-  chunks: ReadonlyMap<string, unknown>,
-): PatchOperation[] {
-  return patches.map((patch) => {
-    if (patch.op !== 'set' || patch.domain !== 'document' || patch.namespace !== CONTENT_CHUNK_NAMESPACE ||
-      !isChunkReference(patch.value)) return patch;
-    const id = patch.value[CONTENT_CHUNK_REFERENCE];
-    if (!chunks.has(id)) throw new Error(`Local history content chunk is missing: ${id}`);
-    return { ...patch, value: chunks.get(id) };
-  });
-}
-
-function isChunkReference(value: unknown): value is Record<typeof CONTENT_CHUNK_REFERENCE, string> {
-  return typeof value === 'object' && value !== null &&
-    CONTENT_CHUNK_REFERENCE in value &&
-    typeof (value as Record<string, unknown>)[CONTENT_CHUNK_REFERENCE] === 'string';
+  const seen = new Set<number>();
+  for (const record of records) if (record.persistenceSequence !== undefined) {
+    if (!Number.isSafeInteger(record.persistenceSequence) || record.persistenceSequence < 1 || seen.has(record.persistenceSequence)) {
+      throw new Error('Invalid local journal sequence');
+    }
+    seen.add(record.persistenceSequence);
+  }
 }
 
 async function hydrateStoredApplication(
-  database: IDBDatabase,
-  stored: StoredPersistedApplication,
+  database: PersistenceStoreV1,
+  stored: ExternalizedApplication,
 ): Promise<PersistedApplication> {
-  if (!isChunkExternalized(stored)) return structuredClone(stored);
-  const records = await readAll<unknown>(database, 'contentChunks');
-  const keys = await readAllKeys(database, 'contentChunks');
+  validateExternalizedApplication(stored);
   const chunks = new Map<string, unknown>();
-  for (let index = 0; index < keys.length; index += 1) {
-    const key = keys[index];
-    if (typeof key === 'string') chunks.set(key, records[index]);
+  for (const key of checkpointRecordIds(stored)) {
+    const value = await database.read('contentChunks', key);
+    if (value !== undefined) chunks.set(key, value);
   }
-  return hydrateExternalizedContentChunks(stored, chunks);
-}
-
-function isChunkExternalized(value: StoredPersistedApplication): value is ChunkExternalizedApplication {
-  return 'persistenceStorageVersion' in value && value.persistenceStorageVersion === 2 &&
-    Array.isArray(value.contentChunkIds);
+  return hydrateCheckpointRecords(stored, chunks);
 }
 
 function applySnapshotPatches(snapshot: StoreSnapshot, patches: PatchOperation[]): void {
@@ -1001,237 +992,81 @@ function applySnapshotPatches(snapshot: StoreSnapshot, patches: PatchOperation[]
   for (const domain of touched) snapshot[domain].revision += 1;
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('infinite-canvas-framework', 5);
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains('snapshots')) database.createObjectStore('snapshots');
-      if (!database.objectStoreNames.contains('journal')) database.createObjectStore('journal', { keyPath: 'id' });
-      if (!database.objectStoreNames.contains('recovery')) database.createObjectStore('recovery');
-      if (!database.objectStoreNames.contains('meta')) database.createObjectStore('meta');
-      if (!database.objectStoreNames.contains('contentChunks')) database.createObjectStore('contentChunks');
-      if (!database.objectStoreNames.contains('personalAssets')) database.createObjectStore('personalAssets');
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+function readValue<T>(database: PersistenceStoreV1, storeName: PersistenceStoreName, key: PersistenceKey): Promise<T | undefined> { return database.read<T>(storeName, key); }
+
+function readAll<T>(database: PersistenceStoreV1, storeName: PersistenceStoreName): Promise<T[]> { return database.all<T>(storeName); }
+
+function readAllKeys(database: PersistenceStoreV1, storeName: PersistenceStoreName): Promise<PersistenceKey[]> { return database.keys(storeName); }
+
+function writeValue(database: PersistenceStoreV1, storeName: PersistenceStoreName, key: PersistenceKey, value: unknown): Promise<void> {
+  return database.write([{store: storeName, type: 'put', key, value}]);
 }
 
-async function scrubRetiredPersistentData(
-  database: IDBDatabase,
-  retiredData: RetiredDataRegistry,
-): Promise<void> {
-  if (await readValue<boolean>(database, 'meta', retiredData.migrationKey)) return;
-  const [storedSnapshot, journal, recovery] = await Promise.all([
-    readValue<StoredPersistedApplication>(database, 'snapshots', 'latest'),
-    readAll<TransactionCommitRecord>(database, 'journal'),
-    readAll<RecoveryPointRecord>(database, 'recovery'),
+function writeJournal(database: PersistenceStoreV1, records: TransactionCommitRecord[]): Promise<void> {
+  return database.write(records.map(value => ({store: 'journal', type: 'put', key: value.id, value})));
+}
+
+async function writeCheckpoint(database: PersistenceStoreV1, checkpoint: ExternalizedCheckpoint, persistedChunkIds: Set<string>, signal?: AbortSignal): Promise<void> {
+  const fresh = [...checkpoint.chunks].filter(([id]) => !persistedChunkIds.has(id));
+  await database.write([
+    ...fresh.map(([key, value]): PersistenceWrite => ({store: 'contentChunks', type: 'put', key, value})),
+    {store: 'snapshots', type: 'put', key: 'latest', value: checkpoint.stored},
+    {store: 'journal', type: 'clear'},
+  ], signal);
+  for (const [id] of fresh) persistedChunkIds.add(id);
+}
+
+function clearPreviousSession(database: PersistenceStoreV1): Promise<void> {
+  return database.write((['snapshots','journal','recovery','contentChunks'] as const).map(store => ({store, type: 'clear'})));
+}
+
+async function writeRecoveryPoint(database: PersistenceStoreV1, summary: RecoveryPointSummary, checkpoint: ExternalizedCheckpoint, persistedChunkIds: Set<string>): Promise<void> {
+  const fresh = [...checkpoint.chunks].filter(([id]) => !persistedChunkIds.has(id));
+  await database.write([
+    ...fresh.map(([key, value]): PersistenceWrite => ({store: 'contentChunks', type: 'put', key, value})),
+    {store: 'recovery', type: 'put', key: summary.id, value: {summary, snapshot: checkpoint.stored} satisfies RecoveryPointRecord},
   ]);
-  const snapshot = storedSnapshot ? await hydrateStoredApplication(database, storedSnapshot) : undefined;
-  const cleanSnapshot = snapshot ? scrubPersistedApplication(snapshot, retiredData) : undefined;
-  const cleanJournal = journal.map((record) => scrubCommitRecord(record, retiredData));
-  const cleanRecovery = await Promise.all(recovery.map(async (record) => {
-    const hydrated = await hydrateStoredApplication(database, record.snapshot);
-    const snapshotResult = scrubPersistedApplication(hydrated, retiredData);
-    return { value: { ...record, snapshot: snapshotResult.value }, changed: snapshotResult.changed };
-  }));
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(['snapshots', 'journal', 'recovery', 'meta'], 'readwrite');
-    if (cleanSnapshot?.changed) transaction.objectStore('snapshots').put(cleanSnapshot.value, 'latest');
-    const journalStore = transaction.objectStore('journal');
-    for (const record of cleanJournal) if (record.changed) journalStore.put(record.value);
-    const recoveryStore = transaction.objectStore('recovery');
-    for (const record of cleanRecovery) {
-      if (record.changed) recoveryStore.put(record.value, record.value.summary.id);
-    }
-    transaction.objectStore('meta').put(true, retiredData.migrationKey);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Legacy data cleanup aborted'));
-  });
-}
-
-function scrubPersistedApplication(
-  source: PersistedApplication,
-  retiredData: RetiredDataRegistry,
-): { value: PersistedApplication; changed: boolean } {
-  const store = retiredData.scrubStore(source.store);
-  const history = retiredData.scrubHistory(source.history);
-  return {
-    value: { ...structuredClone(source), store: store.value, history: history.value },
-    changed: store.changed || history.changed,
-  };
-}
-
-function scrubCommitRecord(
-  source: TransactionCommitRecord,
-  retiredData: RetiredDataRegistry,
-): { value: TransactionCommitRecord; changed: boolean } {
-  let changed = false;
-  const scrub = (patches: PatchOperation[]) => patches.map((patch) => {
-    const result = retiredData.scrubPatch(patch);
-    changed ||= result.changed;
-    return result.value;
-  });
-  return {
-    value: { ...structuredClone(source), forward: scrub(source.forward), inverse: scrub(source.inverse) },
-    changed,
-  };
-}
-
-function readValue<T>(database: IDBDatabase, storeName: string, key: IDBValidKey): Promise<T | undefined> {
-  return new Promise((resolve, reject) => {
-    const request = database.transaction(storeName, 'readonly').objectStore(storeName).get(key);
-    request.onsuccess = () => resolve(request.result as T | undefined);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-function readAll<T>(database: IDBDatabase, storeName: string): Promise<T[]> {
-  return new Promise((resolve, reject) => {
-    const request = database.transaction(storeName, 'readonly').objectStore(storeName).getAll();
-    request.onsuccess = () => resolve(request.result as T[]);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-function readAllKeys(database: IDBDatabase, storeName: string): Promise<IDBValidKey[]> {
-  return new Promise((resolve, reject) => {
-    const request = database.transaction(storeName, 'readonly').objectStore(storeName).getAllKeys();
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-function writeValue(database: IDBDatabase, storeName: string, key: IDBValidKey, value: unknown): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(storeName, 'readwrite');
-    transaction.objectStore(storeName).put(value, key);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Persistence write aborted'));
-  });
-}
-
-function writeJournal(database: IDBDatabase, records: TransactionCommitRecord[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction('journal', 'readwrite');
-    const journal = transaction.objectStore('journal');
-    for (const record of records) journal.put(record);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Journal write aborted'));
-  });
-}
-
-function writeCheckpoint(
-  database: IDBDatabase,
-  checkpoint: ExternalizedCheckpoint,
-  persistedChunkIds: Set<string>,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(['snapshots', 'journal', 'contentChunks'], 'readwrite');
-    const chunks = transaction.objectStore('contentChunks');
-    const newlyPersisted: string[] = [];
-    for (const [id, value] of checkpoint.chunks) {
-      if (persistedChunkIds.has(id)) continue;
-      chunks.put(value, id);
-      newlyPersisted.push(id);
-    }
-    transaction.objectStore('snapshots').put(checkpoint.stored, 'latest');
-    transaction.objectStore('journal').clear();
-    transaction.oncomplete = () => {
-      for (const id of newlyPersisted) persistedChunkIds.add(id);
-      resolve();
-    };
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Checkpoint write aborted'));
-  });
-}
-
-function clearPreviousSession(database: IDBDatabase): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(['snapshots', 'journal', 'recovery', 'contentChunks'], 'readwrite');
-    transaction.objectStore('snapshots').clear();
-    transaction.objectStore('journal').clear();
-    transaction.objectStore('recovery').clear();
-    transaction.objectStore('contentChunks').clear();
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Session cleanup aborted'));
-  });
-}
-
-function writeRecoveryPoint(
-  database: IDBDatabase,
-  summary: RecoveryPointSummary,
-  checkpoint: ExternalizedCheckpoint,
-  persistedChunkIds: Set<string>,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(['recovery', 'contentChunks'], 'readwrite');
-    const chunks = transaction.objectStore('contentChunks');
-    const newlyPersisted: string[] = [];
-    for (const [id, value] of checkpoint.chunks) {
-      if (persistedChunkIds.has(id)) continue;
-      chunks.put(value, id);
-      newlyPersisted.push(id);
-    }
-    transaction.objectStore('recovery').put(
-      { summary, snapshot: checkpoint.stored } satisfies RecoveryPointRecord,
-      summary.id,
-    );
-    transaction.oncomplete = () => {
-      for (const id of newlyPersisted) persistedChunkIds.add(id);
-      resolve();
-    };
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Recovery point write aborted'));
-  });
+  for (const [id] of fresh) persistedChunkIds.add(id);
 }
 
 async function collectContentChunkGarbage(
-  database: IDBDatabase,
+  database: PersistenceStoreV1,
   persistedChunkIds: Set<string>,
+  policies: readonly CheckpointRecordPolicy[],
 ): Promise<void> {
   const [latest, recovery, journal] = await Promise.all([
-    readValue<StoredPersistedApplication>(database, 'snapshots', 'latest'),
+    readValue<ExternalizedApplication>(database, 'snapshots', 'latest'),
     readAll<RecoveryPointRecord>(database, 'recovery'),
     readAll<TransactionCommitRecord>(database,'journal'),
   ]);
   const retained = new Set<string>();
-  if (latest && isChunkExternalized(latest)) {
-    for (const id of latest.contentChunkIds) retained.add(id);
+  if (latest) {
+    validateExternalizedApplication(latest);
+    for (const id of checkpointRecordIds(latest)) retained.add(id);
   }
   for (const record of recovery) {
-    if (!isChunkExternalized(record.snapshot)) continue;
-    for (const id of record.snapshot.contentChunkIds) retained.add(id);
+    validateExternalizedApplication(record.snapshot);
+    for (const id of checkpointRecordIds(record.snapshot)) retained.add(id);
   }
-  for(const record of journal)for(const patch of [...record.forward,...record.inverse]){
-    if(patch.namespace!==CONTENT_CHUNK_NAMESPACE||patch.op!=='set')continue;
-    retained.add(patch.key);
-    if(patch.value&&typeof patch.value==='object'&&CONTENT_CHUNK_REFERENCE in patch.value){
-      const reference=(patch.value as Record<string,unknown>)[CONTENT_CHUNK_REFERENCE];
-      if(typeof reference==='string')retained.add(reference);
+  const namespaces = new Set(policies.map(policy => policy.namespace));
+  for (const stored of [latest, ...recovery.map(record => record.snapshot)]) {
+    if (stored) {
+      for (const group of stored.recordGroups) namespaces.add(group.namespace);
     }
+  }
+  for (const record of journal) for (const patch of [...record.forward, ...record.inverse]) {
+    if (patch.domain !== 'document' || patch.op !== 'set' || !namespaces.has(patch.namespace)) continue;
+    retained.add(checkpointRecordKey(patch.namespace, patch.key));
+    const reference = checkpointPatchReference(patch.value);
+    if (reference !== undefined) retained.add(reference);
   }
   const expired = [...persistedChunkIds].filter((id) => !retained.has(id));
   if (expired.length === 0) return;
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction('contentChunks', 'readwrite');
-    const chunks = transaction.objectStore('contentChunks');
-    for (const id of expired) chunks.delete(id);
-    transaction.oncomplete = () => {
-      for (const id of expired) persistedChunkIds.delete(id);
-      resolve();
-    };
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Content chunk cleanup aborted'));
-  });
+  await database.write(expired.map(key => ({store: 'contentChunks', type: 'delete', key})));
+  for (const id of expired) persistedChunkIds.delete(id);
 }
 
-async function pruneRecovery(database: IDBDatabase, limit: number, retentionLimit: number | null): Promise<number> {
+async function pruneRecovery(database: PersistenceStoreV1, limit: number, retentionLimit: number | null): Promise<number> {
   if (retentionLimit !== null) {
     const summaries = await readRecoverySummaries(database);
     const ids = summaries.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
@@ -1249,118 +1084,48 @@ async function pruneRecovery(database: IDBDatabase, limit: number, retentionLimi
     seen.add(key);return eligible;
   });
   if (expired.length === 0) return 0;
-  await new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction('recovery', 'readwrite');
-    const recovery = transaction.objectStore('recovery');
-    for (const record of expired) recovery.delete(record.summary.id);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error ?? new Error('Recovery cleanup aborted'));
-  });
+  await database.write(expired.map(record => ({store: 'recovery', type: 'delete', key: record.summary.id})));
   return expired.length;
 }
 
-function countRecoveryRecords(database: IDBDatabase): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const tx = database.transaction('recovery', 'readonly');
-    const count = tx.objectStore('recovery').count();
-    tx.oncomplete = () => resolve(count.result);
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
+function countRecoveryRecords(database: PersistenceStoreV1): Promise<number> { return database.count('recovery'); }
 
 /** Iterate one stored copy at a time; never hydrate or accumulate historical正文. */
-function readRecoverySummaries(database: IDBDatabase): Promise<RecoveryPointSummary[]> {
-  return new Promise((resolve, reject) => {
-    const summaries: RecoveryPointSummary[] = [];
-    const tx = database.transaction('recovery', 'readonly');
-    const request = tx.objectStore('recovery').openCursor();
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      summaries.push((cursor.value as RecoveryPointRecord).summary);
-      cursor.continue();
-    };
-    tx.oncomplete = () => resolve(summaries);
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+async function readRecoverySummaries(database: PersistenceStoreV1): Promise<RecoveryPointSummary[]> {
+  const summaries: RecoveryPointSummary[] = [];
+  await database.scan<RecoveryPointRecord>('recovery', record => { summaries.push(record.summary); });
+  return summaries;
+}
+
+async function readRecoveryCatalog(database: PersistenceStoreV1, before?: string): Promise<Pick<RecoveryCatalog, 'points' | 'nextCursor' | 'totalCount'>> {
+  const points: RecoveryCatalog['points'] = [];
+  let nextCursor: string | undefined;
+  const totalCount = await database.count('recovery');
+  await database.scan<RecoveryPointRecord>('recovery', record => {
+    if (points.length === 30) { nextCursor = points.at(-1)!.id; return false; }
+    points.push({...record.summary, storedBytes: new TextEncoder().encode(JSON.stringify(record)).length});
+  }, {before, reverse: true});
+  return {points, nextCursor, totalCount};
+}
+
+function removeRecoveryRecords(database: PersistenceStoreV1, selection: RecoveryDeleteRequest): Promise<number> {
+  const ids = selection.ids === undefined ? undefined : new Set(selection.ids);
+  return database.removeWhere<RecoveryPointRecord>('recovery', (record, key) => ids ? ids.has(String(key)) : record.summary.createdAt <= selection.through!);
+}
+
+function storedDocumentFingerprint(value:ExternalizedApplication):string{
+  validateExternalizedApplication(value);
+  return JSON.stringify([value.application.store.document,
+    value.recordGroups.flatMap(group => group.activeRecordIds.map(key => checkpointRecordKey(group.namespace, key))).sort()]);
+}
+
+function deleteValue(database: PersistenceStoreV1, store: PersistenceStoreName, key: PersistenceKey): Promise<void> { return database.write([{store, type: 'delete', key}]); }
+
+async function measureStore(database: PersistenceStoreV1, name: string): Promise<{bytes:number;records:number}> {
+  let bytes=0,records=0;
+  await database.scan(name as PersistenceStoreName, value => {
+    records++;
+    try { bytes+=new TextEncoder().encode(JSON.stringify(value)??'').length; } catch { /* Opaque native grants have no portable byte size. */ }
   });
-}
-
-function readRecoveryCatalog(database: IDBDatabase, before?: string): Promise<Pick<RecoveryCatalog, 'points' | 'nextCursor' | 'totalCount'>> {
-  return new Promise((resolve, reject) => {
-    const points: RecoveryCatalog['points'] = [];
-    let nextCursor: string | undefined;
-    let totalCount = 0;
-    const tx = database.transaction('recovery', 'readonly');
-    const store = tx.objectStore('recovery');
-    const count = store.count();
-    count.onsuccess = () => { totalCount = count.result; };
-    const request = store.openCursor(before ? IDBKeyRange.upperBound(before, true) : null, 'prev');
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      if (points.length === 30) { nextCursor = points.at(-1)!.id; return; }
-      const record = cursor.value as RecoveryPointRecord;
-      points.push({ ...record.summary, storedBytes: new TextEncoder().encode(JSON.stringify(record)).length });
-      cursor.continue();
-    };
-    tx.oncomplete = () => resolve({ points, nextCursor, totalCount });
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
-
-function removeRecoveryRecords(database: IDBDatabase, selection: RecoveryDeleteRequest): Promise<number> {
-  return new Promise((resolve, reject) => {
-    let removed = 0;
-    const tx = database.transaction('recovery', 'readwrite');
-    const store = tx.objectStore('recovery');
-    if (selection.ids !== undefined) {
-      for (const id of new Set(selection.ids)) {
-        const request = store.getKey(id);
-        request.onsuccess = () => {
-          if (request.result === undefined) return;
-          store.delete(id);
-          removed++;
-        };
-      }
-    } else {
-      const request = store.openCursor();
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return;
-        if ((cursor.value as RecoveryPointRecord).summary.createdAt <= selection.through) {
-          cursor.delete();
-          removed++;
-        }
-        cursor.continue();
-      };
-    }
-    tx.oncomplete = () => resolve(removed);
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
-
-function storedDocumentFingerprint(value:StoredPersistedApplication):string{
-  return JSON.stringify([(isChunkExternalized(value)?value.application:value).store.document,
-    isChunkExternalized(value)?[...value.activeContentChunkIds].sort():[]]);
-}
-
-function deleteValue(database:IDBDatabase,store:string,key:IDBValidKey):Promise<void>{
-  return new Promise((resolve,reject)=>{const tx=database.transaction(store,'readwrite');tx.objectStore(store).delete(key);
-    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
-}
-
-function measureStore(database:IDBDatabase,name:string):Promise<{bytes:number;records:number}>{
-  return new Promise((resolve,reject)=>{
-    let bytes=0,records=0;
-    const tx=database.transaction(name,'readonly'),request=tx.objectStore(name).openCursor();
-    request.onsuccess=()=>{const cursor=request.result;if(!cursor)return;records++;
-      try{bytes+=new TextEncoder().encode(JSON.stringify(cursor.value)??'').length;}catch{/* Native file handles are opaque. */}
-      cursor.continue();};
-    tx.oncomplete=()=>resolve({bytes,records});tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
-  });
+  return {bytes,records};
 }

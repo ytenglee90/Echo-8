@@ -1,24 +1,24 @@
-import {workflowAutomationCapabilities} from './automation-capabilities.ts';
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIChatMessage, AIChatToolCall, AIGenerateRequest, AIPreparedContext, AIToolDefinition } from '../../protocols/ai.ts';
-import type { AISkillDescriptor, AISkillResourceDescriptor, AISkillResourceReadContribution } from '../../protocols/ai-skills.ts';
-import { readAISkillDetails, readAISkillCatalog,type ResolvedAISkillDetails } from './skills-runtime.ts';
-import { skillResourcePath } from './skill-package-format.ts';
-import { isAbortError } from './runtime-errors.ts';
-import { turnAssembly } from './turn-route.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import { isAIAgentOptions } from '../../protocols/ai-agent.ts';
-import { estimateAITokens } from './evidence-boundaries.ts';
-import { rankSkillCatalog } from './skill-selection.ts';
-import { COLLABORATION_TOOLS } from './collaboration-tools.ts';
-import { operationLabel } from './operations.ts';
-import { admittedRoleCapabilities, allowsAutomationTool } from './role-access.ts';
-import {admittedCanvasRoleTools} from './role-canvas-tools.ts';
-import {RUN_SKILL_SCRIPT_TOOL,readSkillScriptCatalog} from './skill-scripts.ts';
-import type {SkillScriptDescriptor} from '../../protocols/skill-scripts.ts';
+import type { AISkillDescriptor,AISkillResourceDescriptor } from '../../protocols/ai-skills.ts';
+import type { AIChatMessage,AIChatToolCall,AIGenerateRequest,AIPreparedContext,AIToolDefinition } from '../../protocols/ai.ts';
+import type { SkillScriptDescriptor } from '../../protocols/skill-scripts.ts';
 import { AIAgentContext } from './agent-context.ts';
-import { workflowReceiptRequirements } from './collaboration-manager.ts';
-import { LIST_SKILLS_TOOL, stepToolDefinitions } from './agent-discovery.ts';
+import { LIST_SKILLS_TOOL,stepToolDefinitions } from './agent-discovery.ts';
 import { AGENT_TASK_TOOLS } from './agent-task-tools.ts';
+import { workflowAutomationCapabilities } from './automation-capabilities.ts';
+import { workflowReceiptRequirements } from './collaboration-manager.ts';
+import { COLLABORATION_TOOLS } from './collaboration-tools.ts';
+import { estimateAITokens } from './evidence-boundaries.ts';
+import { operationLabel } from './operations.ts';
+import { admittedRoleCapabilities,allowsAutomationTool } from './role-access.ts';
+import { admittedCanvasRoleTools } from './role-canvas-tools.ts';
+import { isAbortError } from './runtime-errors.ts';
+import { skillResourcePath } from './skill-package-format.ts';
+import { RUN_SKILL_SCRIPT_TOOL,readSkillScriptCatalog } from './skill-scripts.ts';
+import { rankSkillCatalog } from './skill-selection.ts';
+import { readAISkillCatalog,readAISkillDetails,type ResolvedAISkillDetails } from './skills-runtime.ts';
+import { turnAssembly } from './turn-route.ts';
 
 export const LOAD_SKILL_TOOL: AIToolDefinition = { type: 'function', function: { name: 'load_skill',
   description: '按需读取当前技能目录中的完整操作说明。技能只提供工作方式，不增加读取或写入权限；一般问题不需要加载。',
@@ -148,7 +148,7 @@ export async function executeReadSkillResource(context: PluginContext, prepared:
   const state=turnAssembly(prepared).skills;const skill=state?.catalog.find(skill=>skill.id===input.id);
   const loaded=skill&&state?.loaded.get(skill.id);const path=skillResourcePath(input.path);
   if(!skill||!loaded||!loaded.resources?.some(file=>file.path===path))throw new Error('须先加载本轮准入的技能，只能读取它已导入的资料目录');
-  const reads=await context.capabilities.requestAll<AISkillResourceReadContribution>('ai.skills.resourceRead@1',{
+  const reads=await context.capabilities.requestAll('ai.skills.resourceRead@1',{
     version:1,id:skill.id,expectedRevision:loaded.revision,path,start:Number(input.start??0),length:Number(input.length??4096),
   },signal);signal.throwIfAborted();
   const matches=reads.filter(read=>read?.version===1&&read.handled&&read.provider===skill.provider&&read.id===skill.id&&read.revision===loaded.revision&&read.path===path&&

@@ -1,5 +1,5 @@
-import type {AISkillFile} from '../../../protocols/ai-skills.ts';
-import type {SkillRecordSchema,SkillScriptProgram} from '../../../protocols/skill-scripts.ts';
+import type { AISkillFile } from '../../../protocols/ai-skills.ts';
+import type { SkillRecordSchema,SkillScriptProgram } from '../../../protocols/skill-scripts.ts';
 
 /** Business schemas and checks belong to the skill package, not the generic interpreter. */
 export const STORY_RECORD_SCHEMA:SkillRecordSchema={id:'story-state-v1',kinds:{

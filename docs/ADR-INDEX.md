@@ -10,6 +10,20 @@
 
 | ADR | 决策 | 状态／后续 |
 |---|---|---|
+| [0289](ADR-0289-CURRENT-CONTROL-RELEASE.md) | 当前控制库独立初始化、旧控制库删除及远程必需检查 | 有效；将0283当前云边界和0288统一门禁落实到生产发布及分支保护 |
+| [0288](ADR-0288-DAILY-ARCHITECTURE-GATES.md) | 日常影响清单、统一验证入口、重复实现与证据完整性门禁 | 有效；补充0284/0286/0287，替代CI和脚本各自维护检查串的方式 |
+| [0287](ADR-0287-SCOPED-SIMILARITY-REDUCTION.md) | 四组相似代码复核：三组参数化复用、一组保留独立部署 | 有效；部分替代0286关于全部四组保留的决定，不改变协议与交付边界 |
+| [0286](ADR-0286-CURRENT-SOURCE-CLEANUP.md) | 清理选择/排列和助手旧检查字段、重复命令入口及外壳样式职责 | 部分被替代；0287合并三组相似代码，其余清理与当前版本约束保持 |
+| [0285](ADR-0285-CURRENT-CONTRACTS-INPUT-AND-STARTUP.md) | 退役取色器/动作别名、长文本输入和14并发启动收尾 | 有效；补充0283/0284，替代旧取色入口与执行别名的保留决定 |
+| [0284](ADR-0284-PER-MODULE-ARCHITECTURE-ACCEPTANCE.md) | 全部插件、细分内核和底层逐模块十大目标实测验收 | 有效；补充0281/0283，系统级与逐模块验收共同决定达标 |
+| [0283](ADR-0283-CURRENT-ARCHITECTURE-CLEANUP.md) | 当前协议、未提交草稿持久恢复、模块拆分与大文本性能收口 | 有效；负责人明确退役旧资料和旧协议兼容，按当前范围验收 |
+| [0282](ADR-0282-CHROMIUM-ONLY-DELIVERY.md) | 浏览器运行、交付与门禁仅保留 Chromium，删除其他引擎专属内容 | 有效；替代此前其他浏览器兼容要求，保留0281十项目标与 Chromium 全量门禁 |
+| [0281](ADR-0281-EXECUTABLE-ARCHITECTURE-ACCEPTANCE.md) | 十项目标自动验收、通用检查点、分块导入导出与真实任务停止 | 有效；补充0276/0277，新增本机检查点v3并兼容读取v2，保留书籍及云格式 |
+| [0280](ADR-0280-RETIRE-DESKTOP-HOST.md) | 删除桌面宿主、原生窗口桥及发行入口 | 有效；整体替代0278，仅保留托管和浏览器单 HTML 交付 |
+| [0279](ADR-0279-INCREMENTAL-MARKDOWN-PROJECTION.md) | 编辑窗口 Markdown 增量 DOM 投影与折叠选区读取优化 | 有效；补充0270/0277，保留完整窗口语义规划、输入与数据协议 |
+| [0278](ADR-0278-FRAMELESS-DESKTOP-EDITOR.md) | Windows 桌面宿主与无边框编辑浮窗 | 历史；已由0280整体取消，代码、依赖和发行入口已删除 |
+| [0277](ADR-0277-ARCHITECTURE-GOAL-COMPLETION.md) | 十项目标的替换与恢复验收 | 有效；补充 0276，存储端口与真实适配器、外壳替换和关键正文类型约束 |
+| [0276](ADR-0276-ARCHITECTURE-GOAL-HARDENING.md) | 十项目标增量优化：输入保护、文件身份、云安装租约、正文复用与统计、自动门禁 | 有效；补充 0009、0060、0126、0270，书籍格式兼容，控制库迁移 v3，数据 Worker 部署版本 10 |
 | [0275](ADR-0275-V14-ENGINEERING-SKILL.md) | V1.4 工程技能替换旧架构技能，知识与 ADR 检查独立于技能目录 | 有效；仅替代 0126 的开发技能唯一维护源表述，产品协议与格式不变 |
 | [0274](ADR-0274-DETACHED-EDITOR-WINDOW.md) | 独立纯正文编辑浮窗，受管跨窗口输入和原会话恢复 | 有效，补充 0025、0270、0271；置顶与应用内关闭已取消，临时 UI 协议 v2，无持久格式迁移 |
 | [0273](ADR-0273-STEP-SCOPED-WORKFLOW-REQUESTS.md) | 创建流程按当前步骤替换工具定义，首轮仅状态和加载入口，专项规则延后 | 有效；补充0272，模型加载/读取协议v2兼容v1，应用指令及书籍格式不变 |
@@ -57,7 +71,7 @@
 | [0183](ADR-0183-DOCUMENT-INDEPENDENT-CLOUD-BLOCK-STREAMS.md) | 云分块压缩流独立于文档 Blob，保留既有编码 | 有效；补充 0081、0129 |
 | [0182](ADR-0182-CANVAS-POINTER-OWNERSHIP.md) | 指针归属、批量 SVG 命中与跨浏览器交互验证 | 有效；补充 0107、0109、0116 |
 | [0181](ADR-0181-LOCAL-SKILL-PACKAGES.md) | 本地 SKILL.md 安装更新移除、修订固定和工作区存储 | 有效；补充 0178–0180 |
-| [0180](ADR-0180-LIVE-EVALUATED-AUTONOMOUS-TOOLS.md) | 真实模型回归驱动的自主工具调度、正文锚点与命中范围 v2 | 有效；替代默认强制多阶段规划，补充 0177–0179 |
+| [0180](ADR-0180-LIVE-EVALUATED-AUTONOMOUS-TOOLS.md) | 真实模型回归驱动的自主工具调度、正文锚点与命中范围 v2 | 部分被替代；0286退役旧评估脚本，工具调度与锚点规则保留 |
 | [0179](ADR-0179-UNIFIED-AGENT-WORKFLOW-TOOLS.md) | 专用流程工具化、统一执行器和跨阶段运行记录 | 有效；补充 0162、0175–0178，替代旧 JSON-only 及独立流程执行限制 |
 | [0178](ADR-0178-MAIN-AGENT-CONTEXT-SKILLS-AND-WORK-MODES.md) | 共享 Agent 上下文与工具循环、渐进技能、会话处理强度 | 有效；专用流程尚未工具化的阶段性限制由 0179 替代，其余预算、技能与配置继续有效 |
 | [0177](ADR-0177-BOUNDED-AGENT-CONTINUATION.md) | 真实回执驱动的有界连续执行、共享预算与未完成状态 | 有效；补充 0175、0176，替代固定四次规划／八轮工具的提前退出策略 |
@@ -266,7 +280,7 @@
 | [0247](ADR-0247-ASSISTANT-EXECUTION-FOUNDATION.md) | 模型配置冻结、统一预算时限、类型化故障与纯计算片段恢复 | 有效；AI 数据24、可选限额v1、脚本v4及检查点v1 |
 | [0248](ADR-0248-LIVE-FOUNDATION-LIMITS-AND-RECOVERY.md) | 真实模型预算、超时、分片恢复与循环返工验证 | 有效；统一通用时限上限，既有持久协议不变 |
 | [0249](ADR-0249-EVIDENCE-IMPACT-AND-WORKFLOW-DIAGNOSTICS.md) | 技能资料与证据验收、改稿影响及版本对照、整图诊断与无进展暂停 | 部分被 0250 替代，资料历史随书保存。AI 数据 25 无损暂停旧运行，外层书籍不变 |
-| [0250](ADR-0250-PERSISTENT-SOURCE-VERSIONS-AND-EXTENDED-ACCEPTANCE.md) | 历史资料随书籍保存、默认 Firefox 沙箱及三小时持续验收 | 有效；AI数据26，补充0249资料历史保存边界 |
+| [0250](ADR-0250-PERSISTENT-SOURCE-VERSIONS-AND-EXTENDED-ACCEPTANCE.md) | 历史资料随书籍保存与持续验收 | 有效；AI 数据 26，补充 0249 资料历史保存边界；浏览器范围由 0282 统一 |
 | [0251](ADR-0251-STANDARD-SKILL-FILE-TREE.md) | 标准 Skill 文件树与单文件新建、无损旧布局兼容 | 有效；部分替代0208固定编辑模板，个人技能载荷9，画布不变 |
 | [0252](ADR-0252-UNIFIED-ASSISTANT-AUTOMATION-SWITCH.md) | 助手自动操作与成果交接统一开关 | 有效；部分替代0208、0209分离开关，保留本机授权与书籍边界。0259 的自动流程交接独立于工具授权 |
 | [0253](ADR-0253-VERIFIED-TEXT-DELIVERY-AND-COMPUTATION-IDENTITY.md) | 精确文字交付、局部修订与计算身份 | 有效，补充 0237、0238、0245、0247、0249 |

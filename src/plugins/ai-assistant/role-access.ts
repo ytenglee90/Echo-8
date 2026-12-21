@@ -1,11 +1,11 @@
 import type { PluginContext } from '../../core/contracts.ts';
 import type { AIAgentOptions } from '../../protocols/ai-agent.ts';
 import type { AIAutomationCapability } from '../../protocols/ai-skills.ts';
-import { AI_SKILL_PACKAGE_NAMESPACE,installedAISkills } from './skill-packages.ts';
+import { AUTOMATION_CHOICES,hasAutomationCapability,isCanvasAutomation } from './automation-capabilities.ts';
 import { BUILTIN_SKILLS } from './builtin-skills.ts';
 import { isSkillAutomation } from './role-definitions.ts';
-import {hasAutomationCapability,isCanvasAutomation,AUTOMATION_CHOICES} from './automation-capabilities.ts';
-import {readToolsAccess} from './tools-access.ts';
+import { AI_SKILL_PACKAGE_NAMESPACE,installedAISkills } from './skill-packages.ts';
+import { readToolsAccess } from './tools-access.ts';
 
 /** Only locally owned, explicitly configured metadata grants tools; imported prose never does. */
 export function roleCapabilities(context:PluginContext,options?:Pick<AIAgentOptions,'skillIds'>,sessionId?:string):AIAutomationCapability[] {
@@ -24,9 +24,9 @@ export function roleCapabilities(context:PluginContext,options?:Pick<AIAgentOpti
   return [...capabilities];
 }
 export async function admittedRoleCapabilities(context:PluginContext,options:AIAgentOptions|undefined,signal:AbortSignal,sessionId?:string):Promise<AIAutomationCapability[]> {
-  if(sessionId){signal.throwIfAborted();const access=await context.queries.ask<import('../../protocols/ai-agent.ts').AIToolsAccess>('ai.agent.toolsAccess@1',{sessionId});signal.throwIfAborted();return access.enabled?AUTOMATION_CHOICES.map(choice=>choice.id):[];}
+  if(sessionId){signal.throwIfAborted();const access=await context.queries.ask('ai.agent.toolsAccess@1',{sessionId});signal.throwIfAborted();return access.enabled?AUTOMATION_CHOICES.map(choice=>choice.id):[];}
   if(!options?.skillIds.length)return [];
-  const result=await context.capabilities.request<import('../../protocols/ai-skills.ts').AISkillAutomation>('ai.skills.automation@2',{version:2,skillIds:options.skillIds},signal);
+  const result=await context.capabilities.request('ai.skills.automation@2',{version:2,skillIds:options.skillIds},signal);
   if(!isSkillAutomation(result))throw new Error('角色能力配置不可用');
   return result.capabilities;
 }

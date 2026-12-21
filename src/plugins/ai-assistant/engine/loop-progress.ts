@@ -1,8 +1,8 @@
-import type {PluginContext} from '../../../core/contracts.ts';
-import type {CollaborationRun} from '../../../protocols/ai-collaboration.ts';
-import type {CollaborationLoopGroup} from '../../../protocols/ai-collaboration-loop.ts';
-import {isAcceptanceReport} from '../../../protocols/skill-acceptance.ts';
-import {readCollaborationSource} from '../collaboration-sources.ts';
+import type { PluginContext } from '../../../core/contracts.ts';
+import type { CollaborationLoopGroup } from '../../../protocols/ai-collaboration-loop.ts';
+import type { CollaborationRun } from '../../../protocols/ai-collaboration.ts';
+import { isAcceptanceReport } from '../../../protocols/skill-acceptance.ts';
+import { readCollaborationSource } from '../collaboration-sources.ts';
 export interface PreparedLoopProgress {runId:string;attempts:string;outputDigest:string;findings:Record<string,string>}
 export const loopProgressAttempts=(run:CollaborationRun,group:CollaborationLoopGroup)=>JSON.stringify([...group.members].map(id=>[id,run.tasks[id]?.attempt]));
 /** Owned background preparation: bounded chunks and digests, no durable writes or model calls. */

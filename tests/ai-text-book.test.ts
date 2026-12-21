@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { parseProject, serializeProject, type ProjectParseLimits } from '../src/plugins/import-export/codec.ts';
 import { AITextBookReader } from '../src/plugins/import-export/ai-text-book.ts';
+import { parseProject,serializeProject,type ProjectParseLimits } from '../src/plugins/import-export/codec.ts';
 
 const fixture = readFileSync(new URL('./fixtures/ai-text-book-v1.txt', import.meta.url), 'utf8');
 const header = { type: 'manifest', kind: 'echo-8-ai-book', formatVersion: 1 };

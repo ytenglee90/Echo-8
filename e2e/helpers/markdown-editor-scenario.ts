@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { parseProject } from '../../src/plugins/import-export/codec.ts';
 
 export async function selectMarkdownRange(editor: Locator, start: number, end = start) {
   await editor.evaluate((root, range) => {
@@ -39,6 +40,38 @@ export function markdownEditorScenarios(url: string) {
     await page.locator('.text-node-card').getByRole('paragraph').dblclick({ position: { x: 60, y: 60 } });
     return page.locator('.editor-writing-area').first();
   }
+
+  test('incremental editor keeps unchanged paragraphs through typing, composition, undo and save', async ({ page }, info) => {
+    const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.addInitScript(()=>Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true}));
+    const editor=await open(page);
+    const body='段落 **中文** 👩‍🚀 alpha123\n'.repeat(1500);
+    await editor.fill(body);
+    await page.getByRole('button',{name:'命令面板',exact:true}).click();
+    await page.getByRole('dialog',{name:'命令面板',exact:true}).press('Escape');
+    await selectMarkdownRange(editor,body.length);
+    await editor.evaluate(root=>Reflect.set(root,'__incrementalBlocks',[...root.children]));
+    await page.keyboard.insertText('尾部输入');
+    await expect(editor).toContainText('尾部输入');
+    await expect.poll(()=>editor.evaluate(root=>{
+      const before=Reflect.get(root,'__incrementalBlocks') as Element[];
+      return before.filter((node,index)=>root.children[index]===node).length;
+    })).toBe(1500);
+    await editor.dispatchEvent('compositionstart');
+    await page.keyboard.insertText('组合');
+    await editor.dispatchEvent('compositionend',{data:'组合'});
+    const expected=body+'尾部输入组合';
+    await expect.poll(()=>editor.evaluate(root=>[...root.children].map(node=>node.textContent??'').join('\n'))).toBe(expected);
+    await page.keyboard.press('Control+z');
+    await expect.poll(()=>editor.evaluate(root=>[...root.children].map(node=>node.textContent??'').join('\n'))).not.toBe(expected);
+    await page.keyboard.press('Control+y');
+    await expect.poll(()=>editor.evaluate(root=>[...root.children].map(node=>node.textContent??'').join('\n'))).toBe(expected);
+    const download=page.waitForEvent('download');await page.keyboard.press('Control+s');
+    const path=info.outputPath('incremental-editor.e8');await(await download).saveAs(path);
+    const saved=await parseProject(new Blob([await readFile(path)]));
+    expect(JSON.stringify(saved.document)).toContain('尾部输入组合');
+    expect(errors).toEqual([]);
+  });
 
   test('unified Markdown editing formats selected source, undoes once and survives save/reopen', async ({ page }, info) => {
     const errors: string[] = [];

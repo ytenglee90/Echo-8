@@ -79,6 +79,7 @@ try {
       }
       const workspace = await kernel.router.ask('workspace.actions@1', undefined, 'core.registration-audit');
       const indexed = indexWorkspaceActions(workspace.actions);
+      assert.equal(indexed.size, workspace.actions.length, 'Current workspace actions have no execution aliases');
       for (const action of localActions) for (const command of action.commands) {
         const target = catalog.commands.find(entry => entry.type === command && entry.available);
         if (target) assert.equal(target.owner, action.commandOwners?.[command], `Workspace target owner drift: ${action.descriptor.id}`);
@@ -86,9 +87,10 @@ try {
       assert.deepEqual(kernel.diagnostics.snapshot().records.filter(record => record.level === 'error'), []);
       profiles.push({ profile, plugins: plugins.length, active: plugins.filter(plugin => plugin.status === 'active').length,
         actions: actions.length, shortcuts: shortcuts.length, groups: groups.length, uiCommands: uiCommands.size,
-        workspaceActions: workspace.actions.length, compatibilityAliases: indexed.size - workspace.actions.length });
+        workspaceActions: workspace.actions.length });
     } finally {
-      const order = resolvePluginStartOrder(definitions.map(plugin => plugin.manifest), new Set(), new Set(['assets.readText@1']));
+      const coreCapabilities = new Set(kernel.capabilities.list().filter(item => item.providers.some(owner => owner.startsWith('core.'))).map(item => item.key));
+      const order = resolvePluginStartOrder(definitions.map(plugin => plugin.manifest), new Set(), coreCapabilities);
       for (const id of order.reverse()) if (kernel.plugins.isActive(id)) {
         await kernel.plugins.stop(id);
         assert.equal(kernel.resources.count(id), 0, `Leaked plugin resources: ${id}`);

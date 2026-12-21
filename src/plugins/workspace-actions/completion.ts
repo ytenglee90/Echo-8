@@ -1,19 +1,16 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { LocalFileTaskResult, FileOpenOperation } from '../../protocols/files.ts';
-import type { SearchOperationReceipt } from '../../protocols/search.ts';
-import type { EditorOpenOperation } from '../../protocols/editor.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
 import type { WorkspaceStepReceipt } from '../../protocols/workspace-actions.ts';
 
 type Completion = Omit<WorkspaceStepReceipt, 'id' | 'action'>;
 
 export async function settleEditorOpen(context: PluginContext, result: unknown): Promise<Completion | undefined> {
   if (!isRecord(result) || typeof result.operationId !== 'string') return { status: 'failed', message: '编辑器确认回执已失效' };
-  const operation = await context.queries.ask<EditorOpenOperation | undefined>('editor.openResult@1', { operationId: result.operationId });
+  const operation = await context.queries.ask('editor.openResult@1', { operationId: result.operationId });
   if (operation?.state === 'waiting') return undefined;
   if (operation?.state !== 'opened') return { status: 'failed', message: '本次编辑器打开已取消、被替换或失效', result: operation };
   if (result.immersive === true) {
     await context.commands.invoke('editor.enterImmersive', { id: operation.targetId });
-    const state = await context.queries.ask<{ immersivePane?: string }>('editor.state');
+    const state = await context.queries.ask('editor.state');
     if (state.immersivePane !== operation.targetId) return { status: 'failed', message: '未能进入已确认窗格的沉浸模式' };
   }
   return { status: 'completed', result: { ...operation, ...(result.immersive === true ? { immersive: true } : {}) } };
@@ -27,7 +24,7 @@ export async function cancelEditorOpen(context: PluginContext, result: unknown):
 
 export async function settleFileOpen(context: PluginContext, result: unknown): Promise<Completion | undefined> {
   if (!isRecord(result) || typeof result.operationId !== 'string') return { status: 'failed', message: '书籍选择回执已失效' };
-  const operation = await context.queries.ask<FileOpenOperation | undefined>('file.openResult@1', { operationId: result.operationId });
+  const operation = await context.queries.ask('file.openResult@1', { operationId: result.operationId });
   if (operation && ['waiting', 'opening'].includes(operation.state)) return undefined;
   return { status: operation?.state === 'opened' ? 'completed' : 'failed', result: operation,
     message: operation?.message ?? (operation?.state === 'opened' ? undefined : '本次书籍选择已取消、被替换或失效') };
@@ -41,7 +38,7 @@ export async function cancelFileOpen(context: PluginContext, result: unknown): P
 
 export async function settleFileOperation(context: PluginContext, result: unknown): Promise<Completion | undefined> {
   if (!isRecord(result) || typeof result.taskId !== 'string') return undefined;
-  const task = await context.capabilities.request<LocalFileTaskResult | undefined>('file.operationResult@1', { taskId: result.taskId });
+  const task = await context.capabilities.request('file.operationResult@1', { taskId: result.taskId });
   if (task?.state === 'running') return undefined;
   return { status: task?.state === 'ready' ? 'completed' : 'failed', result: task,
     message: task?.message ?? (task ? undefined : '文件任务结果已过期，请核对实际文件') };
@@ -57,7 +54,7 @@ export async function settleSearchOperation(context: PluginContext, result: unkn
   if (!isRecord(result) || typeof result.taskId !== 'string' || typeof result.requestId !== 'string') {
     return { status: 'failed', message: '查找任务缺少所属回执' };
   }
-  const receipt = await context.queries.ask<SearchOperationReceipt | undefined>('search.operationResult@1', {
+  const receipt = await context.queries.ask('search.operationResult@1', {
     taskId: result.taskId, requestId: result.requestId,
   });
   if (receipt?.state === 'running') return undefined;

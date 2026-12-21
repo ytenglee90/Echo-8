@@ -1,23 +1,5 @@
-import { isRecord, type PluginDefinition, type TransactionProposal } from '../../core/contracts.ts';
-import type { CanvasPointerSnapshot } from '../../protocols/canvas.ts';
-import type { ContentMovePlan, ContentSummary } from '../../protocols/content.ts';
-import type {
-  EntityDeletePlan,
-  EntityMoveRequest,
-  EntityMovePlan,
-  SelectableEntity,
-  SelectionAllPayload,
-  SelectionCatalogContribution,
-  SelectionBoxPayload,
-  SelectionItem,
-  SelectionMode,
-  SelectionResolution,
-  SelectionResolutionRequest,
-  SelectionScopeAtRequest,
-  SelectionScopeContribution,
-  SelectionSetPayload,
-  SelectionSnapshot,
-} from '../../protocols/selection.ts';
+import { isRecord,type PluginDefinition,type TransactionProposal } from '../../core/contracts.ts';
+import type { EntityMoveRequest,SelectableEntity,SelectionAllPayload,SelectionBoxPayload,SelectionItem,SelectionMode,SelectionResolution,SelectionResolutionRequest,SelectionScopeAtRequest,SelectionScopeContribution,SelectionSetPayload,SelectionSnapshot } from '../../protocols/selection.ts';
 import { defineManifest } from '../manifest.ts';
 import { SelectionCatalogIndex } from './catalog-index.ts';
 
@@ -87,15 +69,14 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
       let catalogRefresh: Promise<void> | undefined;
 
       const readSelection = (): SelectionSnapshot => {
-        const stored = context.store.readValue<StoredSelection | string[]>(SELECTION_NAMESPACE, SELECTION_KEY);
-        const items = Array.isArray(stored)
-          ? stored.map((id) => ({ id, kind: 'unknown' }))
-          : stored?.items ?? [];
+        const stored = context.store.readValue<StoredSelection>(SELECTION_NAMESPACE, SELECTION_KEY);
+        if (stored && (!isRecord(stored) || !Array.isArray(stored.items))) throw new Error('选择状态不是当前格式');
+        const items = stored?.items ?? [];
         return { ids: items.map((item) => item.id), items };
       };
 
       const requestCatalog = async (): Promise<SelectableEntity[]> => {
-        const contributions = await context.capabilities.requestAll<SelectionCatalogContribution>(
+        const contributions = await context.capabilities.requestAll(
           'selection.entities@1',
         );
         const byId = new Map<string, SelectableEntity>();
@@ -103,7 +84,7 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
           if (!byId.has(entity.id)) byId.set(entity.id, entity);
         }
         if (byId.size === 0) {
-          const summaries = await context.capabilities.request<ContentSummary[]>('content.summaries@1');
+          const summaries = await context.capabilities.request('content.summaries@1', undefined);
           for (const node of summaries) byId.set(node.id, {
             id: node.id,
             kind: 'text-node',
@@ -166,6 +147,11 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
       };
 
       const resolveSelection = async (payload: SelectionResolutionRequest): Promise<SelectionResolution> => {
+        if (!isSetSelectionPayload(payload) ||
+          Object.keys(payload).some(key => !['ids', 'items', 'mode', 'preserveIfSelected'].includes(key)) ||
+          (payload.preserveIfSelected !== undefined && typeof payload.preserveIfSelected !== 'boolean')) {
+          throw new Error('选择解析请求不正确');
+        }
         await ensureCatalogReady();
         const declaredItems = payload.items;
         if ((declaredItems?.map(item => item.id) ?? payload.ids ?? []).some((id) => !catalog.get(id))) {
@@ -214,13 +200,13 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
           value.positions.every(p => isRecord(p) && typeof p.id === 'string' && Number.isFinite(p.x) && Number.isFinite(p.y) &&
             (p.expectedRevision === undefined || (Number.isInteger(p.expectedRevision) && Number(p.expectedRevision) > 0))),
         handle: async payload => {
-          const nodes = new Set((await context.capabilities.request<ContentSummary[]>('content.summaries@1')).map(node => node.id));
+          const nodes = new Set((await context.capabilities.request('content.summaries@1', undefined)).map(node => node.id));
           const content = payload.positions.filter(position => nodes.has(position.id)), other = payload.positions.filter(position => !nodes.has(position.id));
-          const plans = await context.capabilities.requestAll<EntityMovePlan>('entity.movePlan@1', { positions: other });
+          const plans = await context.capabilities.requestAll('entity.movePlan@1', { positions: other });
           const claimed = plans.flatMap(plan => plan.ids);
           const claimedIds = new Set(claimed);
           if (claimedIds.size !== claimed.length || claimed.length !== other.length || other.some(position => !claimedIds.has(position.id))) throw new Error('选中的移动对象已经变化，请重新选择');
-          const contentPlan = content.length ? await context.capabilities.request<ContentMovePlan>('content.movePlan@1', { positions: content }) : undefined;
+          const contentPlan = content.length ? await context.capabilities.request('content.movePlan@1', { positions: content }) : undefined;
           const patches = [...(contentPlan?.patches ?? []), ...plans.flatMap(plan => plan.patches)];
           return { result: { moved: payload.positions.length }, transaction: patches.length ? { label: '移动画布选中项', patches,
             events: [...(contentPlan?.events ?? []), ...plans.flatMap(plan => plan.events ?? [])] } : undefined };
@@ -275,14 +261,14 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
           let point = payload.point;
           if (!point) {
             try {
-              const pointer = await context.capabilities.request<CanvasPointerSnapshot>('canvas.pointer@1');
+              const pointer = await context.capabilities.request('canvas.pointer@1');
               if ('point' in pointer) point = pointer.point;
             } catch {
               // A headless or stopped canvas has no pointer scope; Select All remains global.
             }
           }
           if (point) {
-            const scopes = (await context.capabilities.requestAll<SelectionScopeContribution | undefined>(
+            const scopes = (await context.capabilities.requestAll(
               'selection.scopeAt@1',
               { point } satisfies SelectionScopeAtRequest,
             ))
@@ -321,7 +307,7 @@ export function createSelectionPlugin(selectionActions?: unknown): PluginDefinit
           const resolution = await resolveSelection({ items: selection.items, mode: 'replace' });
           const ids = resolution.expandedIds;
           if (ids.length === 0) return { result: { deleted: 0 } };
-          const plans = await context.capabilities.requestAll<EntityDeletePlan>(
+          const plans = await context.capabilities.requestAll(
             'entity.deletePlan@1',
             { ids, items: resolution.items },
           );

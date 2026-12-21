@@ -1,4 +1,4 @@
-import {isRecord,MAX_TASK_TIMEOUT_MS} from '../core/contracts.ts';
+import { isRecord,MAX_TASK_TIMEOUT_MS } from '../core/contracts.ts';
 export const MAX_SKILL_BATCH_PARTS=32;
 export const MAX_ATTEMPT_TOOL_CALLS=256;
 export interface AssistantAttemptLimits {version:1;maxToolCalls:number;timeoutMs:number}

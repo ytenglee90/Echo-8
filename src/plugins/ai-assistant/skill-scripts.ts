@@ -1,12 +1,12 @@
-import {isRecord,type PluginContext} from '../../core/contracts.ts';
-import {invalidAssistantArgument} from '../../protocols/assistant-fault.ts';
-import type {AIToolDefinition,AIChatToolCall,AIChatMessage,AIPreparedContext} from '../../protocols/ai.ts';
-import type {AISkillDescriptor,AISkillReadContribution,AISkillResourceReadContribution} from '../../protocols/ai-skills.ts';
-import type {SkillScriptDescriptor,SkillScriptArguments} from '../../protocols/skill-scripts.ts';
-import {parseScriptManifest,parseScriptProgram,executeScriptProgram} from '../../services/skill-script-program.ts';
-import {turnAssembly} from './turn-route.ts';
-import {SkillScriptBatches,isSkillScriptBatch} from './skill-script-batches.ts';
-import {assertAssistantAccessCurrent} from './assistant-access.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AISkillDescriptor,AISkillReadContribution } from '../../protocols/ai-skills.ts';
+import type { AIChatMessage,AIChatToolCall,AIPreparedContext,AIToolDefinition } from '../../protocols/ai.ts';
+import { invalidAssistantArgument } from '../../protocols/assistant-fault.ts';
+import type { SkillScriptArguments,SkillScriptDescriptor } from '../../protocols/skill-scripts.ts';
+import { executeScriptProgram,parseScriptManifest,parseScriptProgram } from '../../services/skill-script-program.ts';
+import { assertAssistantAccessCurrent } from './assistant-access.ts';
+import { SkillScriptBatches,isSkillScriptBatch } from './skill-script-batches.ts';
+import { turnAssembly } from './turn-route.ts';
 const batches=new WeakMap<object,SkillScriptBatches>();
 const digest=async(text:string)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(n=>n.toString(16).padStart(2,'0')).join('');
 const canonical=(value:unknown,depth=0):unknown=>{if(depth>32)throw invalidAssistantArgument('skill-script-depth','脚本参数超过32层');return Array.isArray(value)?value.map(v=>canonical(v,depth+1)):isRecord(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k],depth+1)])):value;};
@@ -32,7 +32,7 @@ export async function validSkillBatchRecovery(context:PluginContext,prepared:AIP
 export const RUN_SKILL_SCRIPT_TOOL:AIToolDefinition={type:'function',function:{name:'run_skill_script',description:'运行已加载技能声明的受限数据脚本。只能计算已装配来源或提交文字，不能执行代码、联网、读文件或直接写画布。可用outputPath选择真实结果作为最终成果，免去模型誊写；仍由原执行器保存。',parameters:{type:'object',additionalProperties:false,required:['id','script'],properties:{id:{type:'string',maxLength:100},script:{type:'string',maxLength:80},sourceIds:{type:'array',maxItems:8,items:{type:'object',additionalProperties:false,required:['id','revision'],properties:{id:{type:'string'},revision:{type:'integer',minimum:1}}}},text:{type:'string',maxLength:24000},texts:{type:'array',minItems:1,maxItems:8,items:{type:'string',maxLength:24000},description:'多份未保存文字，顺序由脚本决定；合计最多24000字符。与text、sourceIds互斥，版本对照用两份'},parameters:{type:'object'},batch:{type:'object',additionalProperties:false,required:['version','action'],properties:{version:{type:'integer',enum:[1]},action:{type:'string',enum:['begin','append','replace','read','finish','discard']},id:{type:'string'},partId:{type:'string'}},description:'脚本v3及以上声明后可分批暂存长数组参数；v4来源绑定片段可保存恢复，read核对片段。begin传来源、固定parameters和空数组；append传返回的id、唯一partId及该数组片段；finish只传id和outputPath，不重抄参数。中间不计算、不保存，片段1至3条为宜'},outputFormat:{type:'string',enum:['json','text'],description:'默认JSON诊断；json不填outputPath则只返回计数/结果，继续对话，不提交成果。text须由脚本声明，outputPath用空数组，直接交付通过检查的原文或修订稿'},outputPath:{type:'array',maxItems:4,items:{type:'string',maxLength:80},description:'可选。指定结果内的字段路径并结束本轮，作为完整JSON成果；状态候选用["candidate"]。须单独调用，未填写则继续对话。'}}}}};
 async function asset(context:PluginContext,skill:AISkillDescriptor,path:string,length:number,signal:AbortSignal):Promise<string>{
   if(length>16000)throw Error('技能脚本文件超过16000字符');const parts:string[]=[];
-  for(let start=0;start<length;start+=8192){const size=Math.min(8192,length-start),reads=await context.capabilities.requestAll<AISkillResourceReadContribution>('ai.skills.resourceRead@1',{version:1,id:skill.id,expectedRevision:skill.revision,path,start,length:size},signal);signal.throwIfAborted();const found=reads.filter(r=>r.handled&&r.provider===skill.provider&&r.revision===skill.revision&&r.id===skill.id&&r.path===path&&r.start===start&&r.totalCharacters===length&&r.text?.length===size);if(found.length!==1)throw Error('技能脚本缺失或修订已变化');parts.push(found[0]!.text!);}
+  for(let start=0;start<length;start+=8192){const size=Math.min(8192,length-start),reads=await context.capabilities.requestAll('ai.skills.resourceRead@1',{version:1,id:skill.id,expectedRevision:skill.revision,path,start,length:size},signal);signal.throwIfAborted();const found=reads.filter(r=>r.handled&&r.provider===skill.provider&&r.revision===skill.revision&&r.id===skill.id&&r.path===path&&r.start===start&&r.totalCharacters===length&&r.text?.length===size);if(found.length!==1)throw Error('技能脚本缺失或修订已变化');parts.push(found[0]!.text!);}
   return parts.join('');
 }
 export async function readSkillScriptCatalog(context:PluginContext,skill:AISkillDescriptor,details:AISkillReadContribution,signal:AbortSignal):Promise<SkillScriptDescriptor[]>{
@@ -61,7 +61,7 @@ export async function executeSkillScript(context:PluginContext,prepared:AIPrepar
     const binding=await batchBinding(state,skill,script.id,programText);signal.throwIfAborted();assertAssistantAccessCurrent(context);
     // Verify admission even for a prepare-only receipt. No batch can load additional sources.
     input.sourceIds?.forEach(ref=>admittedSource(state,ref));
-    const checks=await context.capabilities.requestAll<AISkillReadContribution>('ai.skills.read@1',{version:1,id:skill.id,expectedRevision:skill.revision},signal);signal.throwIfAborted();if(checks.filter(r=>r.handled&&r.skill?.provider===skill.provider&&r.skill.revision===skill.revision).length!==1)throw Error('暂存期间技能修订已变化');
+    const checks=await context.capabilities.requestAll('ai.skills.read@1',{version:1,id:skill.id,expectedRevision:skill.revision},signal);signal.throwIfAborted();if(checks.filter(r=>r.handled&&r.skill?.provider===skill.provider&&r.skill.revision===skill.revision).length!==1)throw Error('暂存期间技能修订已变化');
     let store=batches.get(state);if(!store){store=new SkillScriptBatches(state.skillBatchRecovery?.checkpoints);batches.set(state,store);}const staged=store.resolve(input,program,binding);
     if(staged.receipt){await state.skillBatchRecovery?.save(store.snapshot());signal.throwIfAborted();return {role:'tool',toolCallId:call.id,content:JSON.stringify(staged.receipt)};}input=staged.input!;settle=staged.settle;
   }
@@ -77,7 +77,7 @@ export async function executeSkillScript(context:PluginContext,prepared:AIPrepar
     if(accepted){finalText=rule.result==='text'?typeof result.text==='string'?result.text:undefined:texts[rule.input!];if(finalText===undefined||finalText.length>16000)throw Error('提交原文超过16000字符或不存在，请按范围拆分');}
   }else if(input.outputPath!==undefined){let selected=result;for(const key of input.outputPath){if(!isRecord(selected)||!Object.hasOwn(selected,key))throw Error('计算结果中不存在提交路径，未接受成果');selected=selected[key];}finalText=JSON.stringify(selected);if(finalText===undefined||finalText.length>16000)throw Error('提交结果超过预算或无效');}
   // Revalidate skill revision after asynchronous computation; no stale result can impersonate current rules.
-  const checks=await context.capabilities.requestAll<AISkillReadContribution>('ai.skills.read@1',{version:1,id:skill.id,expectedRevision:skill.revision},signal);signal.throwIfAborted();if(checks.filter(r=>r.version===1&&r.handled&&r.skill?.id===skill.id&&r.skill.provider===skill.provider&&r.skill.revision===skill.revision).length!==1)throw Error('计算期间技能修订已变化');
+  const checks=await context.capabilities.requestAll('ai.skills.read@1',{version:1,id:skill.id,expectedRevision:skill.revision},signal);signal.throwIfAborted();if(checks.filter(r=>r.version===1&&r.handled&&r.skill?.id===skill.id&&r.skill.provider===skill.provider&&r.skill.revision===skill.revision).length!==1)throw Error('计算期间技能修订已变化');
   const exposedResult=finalText!==undefined?{...isRecord(result)&&isRecord(result.measurements)?{measurements:result.measurements}:{},projected:true,characters:finalText.length,sha256:await digest(finalText)}:program.operation==='edit-text'&&isRecord(result)?Object.fromEntries(Object.entries(result).filter(([key])=>key!=='text')):result;signal.throwIfAborted();assertAssistantAccessCurrent(context);
   const content=JSON.stringify({version:2,inputSha256,id:skill.id,revision:skill.revision,script:input.script,operation:program.operation,inputKind:bound?'admitted-source':input.texts?'submitted-texts':'submitted-text',...input.texts?{inputCount:input.texts.length}:{},sources:bound?.map(s=>({id:s.id,revision:s.revision,start:s.start,length:s.text.length})),result:exposedResult,...projection?{projection}:{},...program.textProjection&&input.outputPath===undefined?{nextAction:isRecord(result)&&result.errorCount===0?'当前检查已无错误。不要重复计数；若这是最终文字，单独调用本脚本并保留当前输入/批次，增加outputPath:[]、outputFormat:"text"提交检查过的原文或修订稿。':'当前结果尚有错误。请实际修改文字/修订片段后再检查，不要重复查询相同输入。'}:{},saved:false,scope:'计算结果或提案，不证明语义真实或画布已保存；写入必须沿用原有成果事务。'}).replaceAll('<','\\u003c').replaceAll('>','\\u003e');
   if(content.length>16000)throw Error('脚本结果超过16000字符，请分页查询或拆分状态，未写入任何内容');

@@ -1,3 +1,4 @@
+import { CONNECTION_DATA_VERSION } from "../src/protocols/connections.ts";
 import { expect, test, type Page } from '@playwright/test';
 import { waitForCanvasCommands } from './helpers/canvas-ready.ts';
 import { colorContrastRatio } from '../src/ui/canvas-contrast.ts';
@@ -34,7 +35,7 @@ async function openSteepFan(page: Page, layout = steepFan) {
   }
   const blob = await serializeProject({ document: { revision: 1, namespaces }, plugins: [
     { id: 'text-node', version: '0.1.0', dataVersion: 2, namespaces: ['textNode', 'textContent', 'textContentChunk'], available: true },
-    { id: 'connections', version: '0.1.0', dataVersion: 11, namespaces: ['connections', 'connectionJunction'], available: true },
+    { id: 'connections', version: '0.1.0', dataVersion: CONNECTION_DATA_VERSION, namespaces: ['connections', 'connectionJunction'], available: true },
     { id: 'groups', version: '0.1.0', dataVersion: 2, namespaces: ['groups'], available: true },
   ] });
   await page.getByRole('button', { name: '命令面板', exact: true }).click();
@@ -323,7 +324,15 @@ for (const kind of ['node', 'box', 'junction', 'group', 'lasso'] as const) test(
   await page.setViewportSize({ width: 1300, height: 900 });
   await openSteepFan(page, { positions: [[300, 220], [700, 220]], junction: [580, 500], pairs: [['j', 'n1']], title: false,
     boxes: kind === 'box' ? [0] : [], groups: kind === 'group' ? [0] : [] });
-  if (kind === 'box') { const zoom = page.getByRole('textbox', { name: /画布缩放/u }); await zoom.fill('40'); await zoom.press('Enter'); }
+  if (kind === 'box') {
+    const zoom = page.getByRole('textbox', { name: /画布缩放/u });
+    await zoom.fill('40'); await zoom.press('Enter');
+    // Enter dispatches zoom asynchronously. Measure the drag target only after
+    // the world projection has accepted the requested scale and rendered it.
+    await expect.poll(() => page.locator('.group-world').evaluate(element =>
+      new DOMMatrix(getComputedStyle(element).transform).a)).toBe(0.4);
+    await settleCanvasFrame(page);
+  }
   const surface = page.locator('.canvas-surface'), rect = (await surface.boundingBox())!;
   const target = kind === 'junction' ? page.locator('.connection-junction-dot') : kind === 'group' ? page.locator('.group-frame').first() : page.getByRole('article', { name: new RegExp(`${kind === 'box' ? '文本框' : '文本节点'}：节点 1$`, 'u') });
   const start = kind === 'lasso' ? { x: rect.x + 40, y: rect.y + 80 } : await target.evaluate((element, kind) => {

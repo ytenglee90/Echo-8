@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { CanvasToolMode } from '../../protocols/canvas.ts';
 import { IconButton } from '../../ui/Icon.tsx';
@@ -25,7 +25,7 @@ export function CanvasToolActions({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<CanvasToolMode>('canvas.tool@1').then((next) => {
+    void client.request('canvas.tool@1').then((next) => {
       if (current) setTool(next);
     });
     return () => {

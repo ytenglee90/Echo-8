@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {planShortcutSync,shortcutFingerprint} from '../src/plugins/cloud-sync/shortcut-sync.ts';
-import {addPendingBookChange} from '../src/plugins/cloud-sync/pending-book.ts';
-import type {TransactionCommitRecord} from '../src/protocols/state.ts';
+import { addPendingBookChange } from '../src/plugins/cloud-sync/pending-book.ts';
+import { planShortcutSync,shortcutFingerprint } from '../src/plugins/cloud-sync/shortcut-sync.ts';
+import type { TransactionCommitRecord } from '../src/protocols/state.ts';
 
 test('account shortcuts restore on a new device and never overwrite concurrent edits or another account',()=>{
  const settings=[{targetOwner:'canvas',targetId:'focus',chord:'mod+alt+f'}];

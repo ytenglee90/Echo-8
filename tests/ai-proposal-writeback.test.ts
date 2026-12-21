@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AIContextSource, AIProposalRecord } from '../src/protocols/ai.ts';
 import { resolveAIWritebackTarget } from '../src/plugins/ai-assistant/proposal-writeback.ts';
+import type { AIContextSource,AIProposalRecord } from '../src/protocols/ai.ts';
 
 const proposal: AIProposalRecord = {
   id: 'proposal-1',

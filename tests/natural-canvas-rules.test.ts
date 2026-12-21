@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
 import { inferAtOperation } from '../src/plugins/ai-assistant/command-parser.ts';
-import { naturalWritebackIntent, writebackTaskInstructions } from '../src/plugins/ai-assistant/natural-writeback.ts';
-import { naturalCanvasOperation, reusesCanvasDraft } from '../src/services/ai-task-route.ts';
-import { naturalNames, naturalTargetFilter } from '../src/services/natural-canvas-rules.ts';
+import { naturalWritebackIntent,writebackTaskInstructions } from '../src/plugins/ai-assistant/natural-writeback.ts';
+import { parseTranscriptMessages } from '../src/plugins/ai-assistant/transcript-presentation.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
 import type { CanvasControlState } from '../src/protocols/canvas-control.ts';
-import type { ContentSummary } from '../src/protocols/content.ts';
 import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import { isTitleConnection } from '../src/protocols/connections.ts';
-import { parseTranscriptMessages } from '../src/plugins/ai-assistant/transcript-presentation.ts';
+import type { ContentSummary } from '../src/protocols/content.ts';
+import { naturalCanvasOperation,reusesCanvasDraft } from '../src/services/ai-task-route.ts';
+import { naturalNames,naturalTargetFilter } from '../src/services/natural-canvas-rules.ts';
 
 test('named incoming labels and new title connections preserve existing body lines and undo independently',async()=>{
   const kernel=new ApplicationKernel([createTextNodePlugin(),createSelectionPlugin(),createConnectionsPlugin(),createCanvasControlPlugin()]);await kernel.start();

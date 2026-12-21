@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
-import { canvasRequestScope, projectCanvasObjects, scopedCanvasTools } from '../src/plugins/ai-assistant/canvas-request-scope.ts';
 import { CANVAS_AGENT_TOOLS } from '../src/plugins/ai-assistant/canvas-agent-tools.ts';
-import { classifyAITurn, rememberTurnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
-import type {
-  AIPromptPolicyContribution,
-  AIPromptTemplateCatalog,
-  AIPreparedContext,
-} from '../src/protocols/ai.ts';
+import { canvasRequestScope,projectCanvasObjects,scopedCanvasTools } from '../src/plugins/ai-assistant/canvas-request-scope.ts';
 import {
-  buildGenerateRequest,
-  expandPromptVariables,
-  isPromptPolicyContribution,
+buildGenerateRequest,
+expandPromptVariables,
+isPromptPolicyContribution,
 } from '../src/plugins/ai-assistant/generation-request.ts';
+import { nativeConversation } from '../src/plugins/ai-assistant/request-evidence.ts';
+import { classifyAITurn,rememberTurnAssembly } from '../src/plugins/ai-assistant/turn-route.ts';
+import type {
+AIPreparedContext,
+AIPromptPolicyContribution,
+AIPromptTemplateCatalog,
+} from '../src/protocols/ai.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 function preparedContext(): AIPreparedContext {
   return {
@@ -78,12 +79,12 @@ function promptCatalog(): AIPromptTemplateCatalog {
 test('short transcript messages are sent once across native history, saved originals and recovery state', async () => {
   const original = '创建一张世界观，一张能力，四张空白，空白打组，能力连接世界观，四张空白连接能力用虚线。';
   const transcript = `[用户]\n${original}\n[助手]\n已搭好。\n[用户]\n为什么画布上看不到？\n[助手]\n请补充对象。`;
-  const context = { capabilities: { requestAll: async () => [], request: async (key: string) => {
+  const context = { capabilities: testCapabilities({ requestAll: async () => [], request: async (key: string) => {
     if (key === 'ai.provider.catalog@1') return { activeId: 'provider:1', options: [{ id: 'provider:1', canvasToolCallingSupported: true }] };
     if (key === 'canvasControl.context@3') return { instruction: 'legacy', objectDirectory: '' };
     assert.equal(key, 'canvasControl.agentQuery@1');
     return { nodes: [], groups: [], connections: [], total: 0, available: { nodes: true, groups: true, connections: true } };
-  } }, diagnostics: { warn() {} } } as unknown as PluginContext;
+  } }), diagnostics: { warn() {} } } as unknown as PluginContext;
   for (const recovery of [false, true]) {
     const baseline = preparedContext();
     const prepared: AIPreparedContext = { ...baseline, operation: 'canvas-control', prompt: recovery ? '还是没有' : original,
@@ -109,7 +110,7 @@ function contextWithPolicies(
   toolCallingSupported = false,
 ): PluginContext {
   return {
-    capabilities: {
+    capabilities: testCapabilities({
       request: async () => toolCallingSupported ? {
         activeId: 'provider:1',
         options: [{
@@ -121,7 +122,7 @@ function contextWithPolicies(
         if (policies instanceof Error) throw policies;
         return policies;
       },
-    },
+    }),
     diagnostics: {
       warn: (...items: unknown[]) => warnings.push(items),
     },
@@ -144,12 +145,12 @@ test('long conversations preserve the latest text and exact earlier user constra
 });
 
 test('mechanical canvas prompts advertise a smaller tool set but descriptive body matches can read text', async () => {
-  const context = { capabilities: { requestAll: async () => [], request: async (key: string) => {
+  const context = { capabilities: testCapabilities({ requestAll: async () => [], request: async (key: string) => {
     if (key === 'ai.provider.catalog@1') return { activeId: 'provider:1', options: [{ id: 'provider:1', canvasToolCallingSupported: true }] };
     if (key === 'canvasControl.context@3') return { instruction: 'legacy', objectDirectory: '' };
     assert.equal(key, 'canvasControl.agentQuery@1');
     return { nodes: [], groups: [], connections: [], total: 0, available: { nodes: true, groups: true, connections: true } };
-  } }, diagnostics: { warn() {} } } as unknown as PluginContext;
+  } }), diagnostics: { warn() {} } } as unknown as PluginContext;
   const prepared = { ...preparedContext(), operation: 'canvas-control' as const, sources: [], memoryRetrieval: undefined, webSearchEnabled: false };
   const simple = await buildGenerateRequest(context, { ...prepared, prompt: '把人物卡和武器卡的位置对齐，保留相对距离' }, { templates: [] });
   const described = await buildGenerateRequest(context, { ...prepared, prompt: '把写着铜片的卡片移动到人物卡上方' }, { templates: [] });
@@ -159,11 +160,11 @@ test('mechanical canvas prompts advertise a smaller tool set but descriptive bod
 });
 
 test('JSON-only canvas connections receive actual scoped tool schemas instead of guessing argument names',async()=>{
-  const context={capabilities:{requestAll:async()=>[],request:async(key:string)=>{
+  const context={capabilities:testCapabilities({requestAll:async()=>[],request:async(key:string)=>{
     if(key==='ai.provider.catalog@1')return {activeId:'provider:1',options:[{id:'provider:1',structuredOutputSupported:true}]};
     if(key==='canvasControl.context@3')return {instruction:'',objectDirectory:''};
     assert.equal(key,'canvasControl.agentQuery@1');return {nodes:[],groups:[],connections:[],total:0,available:{nodes:true,groups:true,connections:true}};
-  }},diagnostics:{warn(){}}} as unknown as PluginContext;
+  }}),diagnostics:{warn(){}}} as unknown as PluginContext;
   const request=await buildGenerateRequest(context,{...preparedContext(),operation:'canvas-control',prompt:'把写着铜片的卡片移动到人物卡上方',sources:[],memoryRetrieval:undefined},{templates:[]});
   assert.equal(request.canvasAgentTransport,'json');assert.equal(request.tools,undefined);
   const schemas=request.messages.find(message=>message.content.startsWith('当前 JSON 工具参数目录'))!.content;
@@ -173,7 +174,7 @@ test('JSON-only canvas connections receive actual scoped tool schemas instead of
 
 test('fresh canvas requests use selection without past plans, while a follow-up sends only concise current status', async () => {
   const modes: string[] = [];
-  const context = { capabilities: { requestAll: async () => [], request: async (key: string, input?: { query?: { mode: string } }) => {
+  const context = { capabilities: testCapabilities({ requestAll: async () => [], request: async (key: string, input?: { query?: { mode: string } }) => {
     if (key === 'ai.provider.catalog@1') return { activeId: 'provider:1', options: [{ id: 'provider:1', canvasToolCallingSupported: true }] };
     assert.equal(key, 'canvasControl.agentQuery@1');
     const mode = input!.query!.mode;
@@ -181,7 +182,7 @@ test('fresh canvas requests use selection without past plans, while a follow-up 
     return { nodes: [], groups: [], connections: [], total: 0, available: { nodes: true, groups: true, connections: true },
       ...(mode === 'state' ? { tasks: { version: 1, plans: [{ goal: '旧计划', status: 'applied', actions: [{ text: '旧卡片正文不应携带' }], targets: [], actionCount: 1 },
         { goal: '把现有卡移动到上方', status: 'undone', actions: [{ x: 100 }], targets: [], actionCount: 1 }] } } : {}) };
-  } }, diagnostics: { warn: () => undefined } } as unknown as PluginContext;
+  } }), diagnostics: { warn: () => undefined } } as unknown as PluginContext;
   const prepared = { ...preparedContext(), operation: 'general' as const, contextMode: 'explicit-only' as const, sources: [], memoryRetrieval: undefined };
   const independent = await buildGenerateRequest(context, { ...prepared, prompt: '解释一下场景卡怎么设计' }, promptCatalog());
   assert.equal(independent.tools, undefined);
@@ -196,14 +197,14 @@ test('fresh canvas requests use selection without past plans, while a follow-up 
 
 test('filling a named card sends one card and the previous draft, with the normal canvas tools', async () => {
   const node = { id: 'node:hero', title: '人物卡', length: 7, revision: 1, width: 280, color: '#222222' };
-  const context = { capabilities: { requestAll: async () => [], request: async (key: string, input: { query?: { mode: string } }) => {
+  const context = { capabilities: testCapabilities({ requestAll: async () => [], request: async (key: string, input: { query?: { mode: string } }) => {
     if (key === 'ai.provider.catalog@1') return { activeId: 'provider:1', options: [{ id: 'provider:1', canvasToolCallingSupported: true }] };
     if (key === 'canvasControl.context@3') return { instruction: '旧协议', objectDirectory: '重复目录', targetIds: [node.id] };
     assert.equal(key, 'canvasControl.agentQuery@1');
     assert.equal(input.query?.mode, 'selection');
     return { nodes: [node, { ...node, id: 'other', title: '无关武器卡' }], groups: [], connections: [],
       available: { nodes: true, groups: true, connections: true }, tasks: { plans: [{ goal: '旧摆放计划', actions: [{}] }] } };
-  } }, diagnostics: { warn: () => undefined } } as unknown as PluginContext;
+  } }), diagnostics: { warn: () => undefined } } as unknown as PluginContext;
   const draft = '沈砚舟在旧城巡夜。';
   const history = '[用户]\n旧摆放操作\n[助手 · 上午 · 画布操作]\n已直接完成 2 项操作\n[用户]\n人物卡设计内容\n[助手]\n' + draft;
   const first = preparedContext();

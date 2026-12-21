@@ -1,12 +1,12 @@
-import type { TextNodeCapabilityRuntime } from './capability-runtime.ts';
-import type { CanvasControlNodeRequest, CanvasControlNodePlan } from '../../protocols/canvas-control.ts';
-import { isAssistantContentOrigin, type ContentMutationPlan, type ContentMovePlan, type ContentRenamePlan, type ContentSummary } from '../../protocols/content.ts';
-import type { PatchOperation, EventDeclaration } from '../../protocols/state.ts';
+import type { CanvasControlNodePlan,CanvasControlNodeRequest } from '../../protocols/canvas-control.ts';
+import { isAssistantContentOrigin,type ContentSummary } from '../../protocols/content.ts';
+import type { EventDeclaration,PatchOperation } from '../../protocols/state.ts';
+import { assertNotAborted,yieldToMainThread } from '../../services/async-control.ts';
 import { validateCanvasControlActions } from '../../services/canvas-control-validation.ts';
-import { assertNotAborted, yieldToMainThread } from '../../services/async-control.ts';
-import { normalizeNodeTitle } from './title-policy.ts';
-import { NODE_NAMESPACE, CONTENT_NAMESPACE, nodeHeight, nodePresentation, nodeResizeLimits, rememberedNodeSize, withRememberedNodeSize, isCanvasTextNode, type TextNodeRecord } from './operations.ts';
+import type { TextNodeCapabilityRuntime } from './capability-runtime.ts';
 import type { TextContentRecord } from './content-storage.ts';
+import { CONTENT_NAMESPACE,isCanvasTextNode,NODE_NAMESPACE,nodeHeight,nodePresentation,nodeResizeLimits,rememberedNodeSize,withRememberedNodeSize,type TextNodeRecord } from './operations.ts';
+import { normalizeNodeTitle } from './title-policy.ts';
 
 export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): void {
   const { context, buildCreateTransaction } = runtime;
@@ -47,7 +47,7 @@ export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): vo
           revision = content.revision;
           length = content.length;
           if (action.title !== undefined && action.title !== existing.title) {
-            const plan = await context.capabilities.request<ContentRenamePlan>('content.renamePlan@1', { nodeId: node.id, title: action.title, expectedNodeRevision: existing.revision, reservedTitles: reserved }, signal);
+            const plan = await context.capabilities.request('content.renamePlan@1', { nodeId: node.id, title: action.title, expectedNodeRevision: existing.revision, reservedTitles: reserved }, signal);
             node.title = plan.resolvedTitle;
             reserved.push(node.title);
             local.push(...plan.patches);
@@ -56,7 +56,7 @@ export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): vo
           if (action.edit && (action.edit.expectedRevision !== content.revision || action.edit.start + action.edit.deleteCount > content.length)) throw new Error('局部修改范围或修订已失效');
           if (action.text !== undefined || action.append !== undefined || action.edit !== undefined) {
             if (input.assistantOrigin) node.assistantOrigin = input.assistantOrigin;
-            const plan = await context.capabilities.request<ContentMutationPlan>('content.deltaPlan@1', { nodeId: node.id, expectedRevision: content.revision, start: action.edit?.start ?? (action.append === undefined ? 0 : content.length), deleteCount: action.edit?.deleteCount ?? (action.append === undefined ? content.length : 0), insert: action.edit?.insert ?? action.text ?? action.append ?? '' }, signal);
+            const plan = await context.capabilities.request('content.deltaPlan@1', { nodeId: node.id, expectedRevision: content.revision, start: action.edit?.start ?? (action.append === undefined ? 0 : content.length), deleteCount: action.edit?.deleteCount ?? (action.append === undefined ? content.length : 0), insert: action.edit?.insert ?? action.text ?? action.append ?? '' }, signal);
             revision = plan.revision;
             length = plan.length;
             local.push(...plan.patches);
@@ -64,7 +64,7 @@ export function registerTextControlPlans(runtime: TextNodeCapabilityRuntime): vo
           }
           if (action.x !== undefined || action.y !== undefined) {
             const positions = [{ id: node.id, x: action.x ?? node.x, y: action.y ?? node.y }];
-            const plan = await context.capabilities.request<ContentMovePlan>('content.movePlan@1', { positions }, signal);
+            const plan = await context.capabilities.request('content.movePlan@1', { positions }, signal);
             node.x = positions[0].x; node.y = positions[0].y;
             local.push(...plan.patches);
             events.push(...(plan.events ?? []));

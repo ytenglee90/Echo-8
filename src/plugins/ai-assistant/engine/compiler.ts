@@ -1,26 +1,22 @@
-import {assertAssistantOutputOrder} from './output-conflicts.ts';
-import {AssistantFault} from '../../../protocols/assistant-fault.ts';
-import type {PluginContext} from '../../../core/contracts.ts';
-import type {AssistantEnginePlan} from '../../../protocols/assistant-card-engine.ts';
-import type {CollaborationGraph,CollaborationRun} from '../../../protocols/ai-collaboration.ts';
-import type {GroupRecord} from '../../../protocols/groups.ts';
-import {readAISkillCatalog,type ResolvedAISkillDetails} from '../skills-runtime.ts';
-import {readAssistantRules} from './skill-rules.ts';
-import {collaborationTextSources} from '../collaboration-generation.ts';
-import {readWorkflowModelCatalog,selectWorkflowModel} from './model-admission.ts';
-import {inspectAcceptanceMaterials} from './acceptance.ts';
-
-export const LEGACY_CHECK_NOTICE='旧交接检查已归档，请转换为技能并按画布连接配置检查流程；引擎不再执行独立业务审校';
+import type { PluginContext } from '../../../core/contracts.ts';
+import type { CollaborationGraph,CollaborationRun } from '../../../protocols/ai-collaboration.ts';
+import type { AssistantEnginePlan } from '../../../protocols/assistant-card-engine.ts';
+import { AssistantFault } from '../../../protocols/assistant-fault.ts';
+import { collaborationTextSources } from '../collaboration-generation.ts';
+import { readAISkillCatalog,type ResolvedAISkillDetails } from '../skills-runtime.ts';
+import { inspectAcceptanceMaterials } from './acceptance.ts';
+import { readWorkflowModelCatalog,selectWorkflowModel } from './model-admission.ts';
+import { assertAssistantOutputOrder } from './output-conflicts.ts';
+import { readAssistantRules } from './skill-rules.ts';
 
 export async function compileAssistantEngine(context:PluginContext,graph:CollaborationGraph,signal?:AbortSignal):Promise<AssistantEnginePlan> {
   const scopeId=context.store.readValue<{id:string}>('aiCollaboration','toolsScope@1')?.id;if(!scopeId)throw new Error('书籍执行身份缺失');
   const providers=await readWorkflowModelCatalog(context,signal);
   const catalog=await readAISkillCatalog(context,signal);
-  const groups=graph.cards.some(c=>c.objectBindings)?await context.capabilities.request<GroupRecord[]>('groups.list@1',undefined,signal):[];
+  const groups=graph.cards.some(c=>c.objectBindings)?await context.capabilities.request('groups.list@1',undefined,signal):[];
   const cache={catalog,details:new Map<string,ResolvedAISkillDetails>()};
   const cards:AssistantEnginePlan['cards']=[];
   for(const card of graph.cards){
-    if(card.qualityGate||card.legacyCheck)throw new Error(LEGACY_CHECK_NOTICE);
     if(!card.agentOptions.skillIds.length)throw new Error(`${card.name}尚未选择技能，请先选择负责本项任务的技能`);
     const rules=await readAssistantRules(context,card,signal??new AbortController().signal,cache);
     const skills=rules.catalog.map(({id,revision})=>({id,revision})),outputContracts=rules.contracts,contextPolicy=rules.policy;
@@ -36,7 +32,7 @@ export async function compileAssistantEngine(context:PluginContext,graph:Collabo
     cards.push({modelAdmission:{version:1,mode:providers?'catalog':'adapter'},...provider?{provider:{id:provider.id,model:provider.model,platform:provider.platform,contextWindowTokens:provider.contextWindowTokens,...provider.configurationFingerprint?{configurationFingerprint:provider.configurationFingerprint}:{}}}:{},cardId:card.id,skills,outputContracts,contextPolicy,...rules.acceptance.length?{acceptance:rules.acceptance}:{},sources,groups:bindings,outputIds});
   }
   assertAssistantOutputOrder(graph,cards);
-  const storage=await context.capabilities.request<{version:1;mode:'journal'|'session'}>('persistence.barrier@1',undefined,signal);signal?.throwIfAborted();
+  const storage=await context.capabilities.request('persistence.barrier@1',undefined,signal);signal?.throwIfAborted();
   return {version:1,scopeId,graphRevision:graph.revision,storageMode:storage.mode,cards};
 }
 
@@ -55,7 +51,7 @@ export async function assertEngineCardSources(context:PluginContext,run:Collabor
     const permitted=[old,...previousOwn,...[...ancestors].flatMap(id=>run.tasks[id]?.status==='published'?run.tasks[id]!.outputs.filter(s=>s.id===old.id):[])];
     if(!permitted.some(s=>s.revision===now.revision&&s.length===now.length&&JSON.stringify(s.content)===JSON.stringify(now.content)&&(!s.content||s.title===now.title)))throw new Error('启动后输入或目标已变化，请重跑受影响任务');
   }
-  if(plan.groups.length){const groups=await context.capabilities.request<GroupRecord[]>('groups.list@1');for(const old of plan.groups)if(JSON.stringify(groups.find(g=>g.id===old.id)?.memberIds)!==JSON.stringify(old.memberIds))throw new Error('启动后群组成员已变化，请重跑受影响任务');}
+  if(plan.groups.length){const groups=await context.capabilities.request('groups.list@1');for(const old of plan.groups)if(JSON.stringify(groups.find(g=>g.id===old.id)?.memberIds)!==JSON.stringify(old.memberIds))throw new Error('启动后群组成员已变化，请重跑受影响任务');}
 }
 
 export async function assertEngineModel(context:PluginContext,run:CollaborationRun,cardId:string){

@@ -1,56 +1,32 @@
 import type {
-  CommandOutcome,
-  PluginContext,
-  TaskHandle,
+CommandOutcome,
+PluginContext,
+TaskHandle,
 } from '../../core/contracts.ts';
+import type { CommitMemoryFileImportPayload,CommitMemoryRebuildPayload,ImportMemoryFilesPayload,LinkMemoryDirectoryPayload,MemoryIdPayload,RenameMemoryPayload,SetMemoryEnabledPayload } from '../../protocols/ai-assistant-requests.ts';
 import type {
-  AIMemoryIndexRecord,
-  AISessionRecord,
-  AIStatusSignal,
+AIMemoryIndexRecord,
+AISessionRecord,
+AIStatusSignal,
 } from '../../protocols/ai.ts';
-import type {
-  ContentCreatePlanRequest,
-  ContentDeltaPlanRequest,
-  ContentMutationPlan,
-  ContentPlacementPlanRequest,
-  ContentRenamePlan,
-  ContentRenamePlanRequest,
-  ContentSummary,
-} from '../../protocols/content.ts';
+import type { ContentCreatePlanRequest,ContentDeltaPlanRequest,ContentPlacementPlanRequest,ContentRenamePlanRequest } from '../../protocols/content.ts';
 import type { FileDirectoryTarget } from '../../protocols/files.ts';
 import type { EntityDeletePlan } from '../../protocols/selection.ts';
+import { isCommitMemoryFileImportPayload,isCommitMemoryRebuildPayload,isImportMemoryFilesPayload,isLinkMemoryDirectoryPayload,isMemoryIdPayload,isRenameMemoryPayload,isSetMemoryEnabledPayload,isSetMemoryScopePayload,type SetMemoryScopePayload } from './command-payloads.ts';
 import {
-  createMemoryFileStem,
-  formatMemoryIndexText,
-  memoryIndexTitle,
-  normalizeMemoryField,
+createMemoryFileStem,
+formatMemoryIndexText,
+memoryIndexTitle,
+normalizeMemoryField,
 } from './memory-artifacts.ts';
 import { AI_MEMORY_NAMESPACE } from './memory-commit.ts';
 import {
-  prepareMemoryFileImport,
-  type PreparedMemoryFileImport,
+prepareMemoryFileImport,
+type PreparedMemoryFileImport,
 } from './memory-file-io.ts';
-import { isAbortError } from './runtime-errors.ts';
 import { PERSONAL_AI_MEMORY_DIRECTORY_KEY } from './memory-protocol.ts';
+import { isAbortError } from './runtime-errors.ts';
 import { AI_SESSION_NAMESPACE } from './transcript-storage.ts';
-import {
-  isCommitMemoryFileImportPayload,
-  isCommitMemoryRebuildPayload,
-  isImportMemoryFilesPayload,
-  isLinkMemoryDirectoryPayload,
-  isMemoryIdPayload,
-  isRenameMemoryPayload,
-  isSetMemoryEnabledPayload,
-  isSetMemoryScopePayload,
-  type CommitMemoryFileImportPayload,
-  type CommitMemoryRebuildPayload,
-  type ImportMemoryFilesPayload,
-  type LinkMemoryDirectoryPayload,
-  type MemoryIdPayload,
-  type RenameMemoryPayload,
-  type SetMemoryEnabledPayload,
-  type SetMemoryScopePayload,
-} from './command-payloads.ts';
 
 export interface MemoryManagementRuntime {
   context: PluginContext;
@@ -139,19 +115,19 @@ export function registerAIMemoryManagementRuntime({
           if (title === memory.title) return { result: { unchanged: true } };
           const session = readSessions()[memory.sessionId];
           const targetIds = [memory.sourceId, memory.indexNodeId].filter(Boolean) as string[];
-          const summaries = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', {
+          const summaries = await context.capabilities.request('content.summariesById@1', {
             nodeIds: targetIds,
           });
           const byId = new Map(summaries.map((summary) => [summary.id, summary]));
           const sourceSummary = byId.get(memory.sourceId);
           if (!sourceSummary) throw new Error('记忆原文已经不存在，无法改名');
-          const sourceRename = await context.capabilities.request<ContentRenamePlan>('content.renamePlan@1', {
+          const sourceRename = await context.capabilities.request('content.renamePlan@1', {
             nodeId: memory.sourceId,
             title,
             expectedNodeRevision: sourceSummary.nodeRevision,
           } satisfies ContentRenamePlanRequest);
           const indexRename = memory.indexNodeId
-            ? await context.capabilities.request<ContentRenamePlan>('content.renamePlan@1', {
+            ? await context.capabilities.request('content.renamePlan@1', {
                 nodeId: memory.indexNodeId,
                 title: memoryIndexTitle(title),
                 expectedNodeRevision: byId.get(memory.indexNodeId)?.nodeRevision,
@@ -271,7 +247,7 @@ export function registerAIMemoryManagementRuntime({
         const memory = readMemoryIndexes()[payload.sourceId];
         if (!memory) return { result: { deleted: false } };
         const ids = [memory.sourceId, memory.indexNodeId].filter(Boolean) as string[];
-        const plans = await context.capabilities.requestAll<EntityDeletePlan>('entity.deletePlan@1', { ids });
+        const plans = await context.capabilities.requestAll('entity.deletePlan@1', { ids });
         const session = readSessions()[memory.sessionId];
         const sessionPatch = session ? [{
           op: 'set' as const,
@@ -367,8 +343,8 @@ export function registerAIMemoryManagementRuntime({
         handle: async (payload) => {
           const memory = readMemoryIndexes()[payload.sourceId];
           if (!memory) throw new Error('记忆已经不存在');
-          const summaries = await context.capabilities.request<ContentSummary[]>('content.summariesById@1', {
-            nodeIds: [memory.sourceId, memory.indexNodeId].filter(Boolean),
+          const summaries = await context.capabilities.request('content.summariesById@1', {
+            nodeIds: [memory.sourceId, memory.indexNodeId].filter((id): id is string => typeof id === 'string'),
           });
           const byId = new Map(summaries.map((summary) => [summary.id, summary]));
           const source = byId.get(memory.sourceId);
@@ -384,7 +360,7 @@ export function registerAIMemoryManagementRuntime({
             savedAt: memory.createdAt,
           });
           const indexPlan = existingIndex
-            ? await context.capabilities.request<ContentMutationPlan>(
+            ? await context.capabilities.request(
                 'content.deltaPlan@1',
                 {
                   nodeId: existingIndex.id,
@@ -394,7 +370,7 @@ export function registerAIMemoryManagementRuntime({
                   insert: indexText,
                 } satisfies ContentDeltaPlanRequest,
               )
-            : await context.capabilities.request<ContentMutationPlan>(
+            : await context.capabilities.request(
                 'content.createPlan@1',
                 {
                   title: memoryIndexTitle(memory.title),
@@ -405,12 +381,12 @@ export function registerAIMemoryManagementRuntime({
                 } satisfies ContentCreatePlanRequest,
               );
           const indexNodeId = existingIndex?.id ?? indexPlan.nodeId;
-          const sourcePlacement = await context.capabilities.request<ContentMutationPlan>(
+          const sourcePlacement = await context.capabilities.request(
             'content.placementPlan@1',
             { nodeId: memory.sourceId, placement: 'system' } satisfies ContentPlacementPlanRequest,
           );
           const indexPlacement = existingIndex
-            ? await context.capabilities.request<ContentMutationPlan>(
+            ? await context.capabilities.request(
                 'content.placementPlan@1',
                 { nodeId: indexNodeId, placement: 'system' } satisfies ContentPlacementPlanRequest,
               )

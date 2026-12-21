@@ -1,4 +1,5 @@
 import { loadTextNodeFixture } from './helpers/text-node-fixture.ts';
+import { mockCurrentCloudBook } from './helpers/cloud-book-fixture.ts';
 import {goToAssistantChat,openAssistantMemory} from './helpers/assistant-settings.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serializeProject } from '../src/plugins/import-export/codec.ts';
@@ -195,13 +196,11 @@ async function dispatchEditorClipboard(
   return editor.evaluate((element, input) => {
     const transfer = new DataTransfer();
     for (const [mime, value] of input.entries) transfer.setData(mime, value);
-    const event = new Event(input.type, {
+    const event = new ClipboardEvent(input.type, {
       bubbles: true,
       cancelable: true,
+      clipboardData: transfer,
     });
-    // Gecko ignores the ClipboardEventInit clipboardData value for synthetic
-    // events; an own property keeps the same controlled event path testable.
-    Object.defineProperty(event, 'clipboardData', { value: transfer });
     element.dispatchEvent(event);
     return Array.from(transfer.types, (mime) => [mime, transfer.getData(mime)] as [string, string]);
   }, { type, entries });
@@ -358,10 +357,9 @@ async function dragEditorSelectionOutside(
   }, { start, end, targetSelector });
 }
 
-test('book library switches books without the in-canvas unsaved confirmation', async ({ page }, testInfo) => {
+test('book library switches books without the in-canvas unsaved confirmation', async ({ page }) => {
   const targetBlob = await serializeProject({
     document: { revision: 0, namespaces: {} },
-    history: { undo: [], redo: [] },
     plugins: [],
   } satisfies ProjectSource);
   await page.addInitScript(() => {
@@ -408,7 +406,7 @@ test('book library switches books without the in-canvas unsaved confirmation', a
   const libraryMarkVisual = await libraryMark.evaluate((element) => {
     const style = getComputedStyle(element);
     return {
-      mask: style.getPropertyValue('mask-image') || style.getPropertyValue('-webkit-mask-image'),
+      mask: style.getPropertyValue('mask-image'),
       fill: style.backgroundColor,
       ink: style.color,
     };
@@ -437,20 +435,17 @@ test('book library switches books without the in-canvas unsaved confirmation', a
     };
   });
   expect(libraryMarkAlpha).toMatchObject({ outer: 0, body: 255 });
-  // Gecko's offscreen SVG decoder reports luminance-mask cutouts as opaque,
-  // although the actual CSS mask remains transparent and is snapshot-tested.
-  if (testInfo.project.name !== 'firefox') expect(libraryMarkAlpha.channel).toBe(0);
+  expect(libraryMarkAlpha.channel).toBe(0);
   await expect(library.locator('#cloud-books-title')).toHaveClass('sr-only');
   await expect(library.getByRole('button', { name: /新建空白书籍/u })).toBeVisible();
   await expect(library.getByRole('button', { name: /打开本地书籍/u })).toBeVisible();
   await expect(library.getByRole('button', { name: '继续当前浏览器中的画布' })).toHaveCount(0);
   await expect(library.locator('.book-library-action-card')).toHaveCount(2);
-  if (testInfo.project.name === 'chromium') {
-    await expect(page).toHaveScreenshot('book-library-home.png', {
-      animations: 'disabled',
-      caret: 'hide',
-    });
-  }
+  await expect(library.getByText('当前部署未配置账户登录', { exact: true })).toBeVisible();
+  await expect(page).toHaveScreenshot('book-library-home.png', {
+    animations: 'disabled',
+    caret: 'hide',
+  });
   await library.getByRole('button', { name: /新建空白书籍/u }).click();
   await expect(library).toHaveCount(0);
   await expect(unsavedNotice).toHaveCount(0);
@@ -508,7 +503,7 @@ test('the brand returns home while cloud sync stays in its governed panel', asyn
   await expect(cloudMark).toBeVisible();
   await expect.poll(() => cloudMark.evaluate((element) => {
     const style = getComputedStyle(element);
-    return style.getPropertyValue('mask-image') || style.getPropertyValue('-webkit-mask-image');
+    return style.getPropertyValue('mask-image');
   })).toContain('/favicon.svg');
   await expect(cloudStatus.locator(':scope > :not([data-icon="echo-8"])')).toHaveCount(0);
   await expect(cloudStatus).toHaveClass(/is-unsynced/u);
@@ -637,6 +632,7 @@ test('saving a read-only cloud book opens the takeover panel after the failure n
     updatedAt: Date.now() - 5_000,
     headRevision: 0,
   };
+  await mockCurrentCloudBook(page, () => project);
   await page.route('**/api/cloud/status', (route) => route.fulfill({
     json: {
       configured: true,
@@ -648,8 +644,8 @@ test('saving a read-only cloud book opens the takeover panel after the failure n
         accountId: 'account-read-only-test',
         accountName: '测试账户',
         workerUrl: 'http://localhost:3000',
-        workerVersion: 3,
-        latestWorkerVersion: 3,
+        workerVersion:11,
+        latestWorkerVersion:11,
         upgradeAvailable: false,
         status: 'ready',
       }],
@@ -678,15 +674,6 @@ test('saving a read-only cloud book opens the takeover panel after the failure n
           lease: { deviceId: 'other-device', expiresAt: Date.now() + 90_000 },
         },
       });
-      return;
-    }
-    if (request.method() === 'GET' && url.pathname === `/v1/projects/${project.id}/bootstrap`) {
-      await route.fulfill({ json: {
-        project,
-        checkpointRevision: 0,
-        chunks: [],
-        operations: [],
-      } });
       return;
     }
     await route.fulfill({ status: 404, json: { error: '测试接口不存在' } });
@@ -724,6 +711,13 @@ test('cloud book names can be edited inline in the library and sync panel', asyn
   const heldSyncStarted = new Promise<void>((resolve) => { markHeldSyncStarted = resolve; });
   let releaseHeldSync!: () => void;
   const heldSyncRelease = new Promise<void>((resolve) => { releaseHeldSync = resolve; });
+  await mockCurrentCloudBook(page, () => project, async () => {
+    if (holdNextSync) {
+      holdNextSync = false;
+      markHeldSyncStarted();
+      await heldSyncRelease;
+    }
+  });
   await page.route('**/api/cloud/status', (route) => route.fulfill({
     json: {
       configured: true,
@@ -735,8 +729,8 @@ test('cloud book names can be edited inline in the library and sync panel', asyn
         accountId: 'account-rename-test',
         accountName: '测试账户',
         workerUrl: 'http://localhost:3000',
-        workerVersion: 4,
-        latestWorkerVersion: 4,
+        workerVersion:11,
+        latestWorkerVersion:11,
         upgradeAvailable: false,
         status: 'ready',
       }],
@@ -778,38 +772,6 @@ test('cloud book names can be edited inline in the library and sync panel', asyn
     }
     if (request.method() === 'POST' && url.pathname === `/v1/projects/${project.id}/lease`) {
       await route.fulfill({ json: {
-        lease: {
-          id: 'lease-rename-test',
-          deviceId: 'device-rename-test',
-          expiresAt: Date.now() + 90_000,
-          owned: true,
-        },
-      } });
-      return;
-    }
-    if (request.method() === 'GET' && url.pathname === `/v1/projects/${project.id}/bootstrap`) {
-      await route.fulfill({ json: {
-        project,
-        checkpointRevision: 0,
-        chunks: [],
-        operations: [],
-      } });
-      return;
-    }
-    if (request.method() === 'POST' && url.pathname === `/v1/projects/${project.id}/chunks`) {
-      await route.fulfill({ json: { stored: 2 } });
-      return;
-    }
-    if (request.method() === 'POST' && url.pathname === `/v1/projects/${project.id}/sync`) {
-      if (holdNextSync) {
-        holdNextSync = false;
-        markHeldSyncStarted();
-        await heldSyncRelease;
-      }
-      await route.fulfill({ json: {
-        accepted: 0,
-        headRevision: project.headRevision,
-        checkpointRevision: 0,
         lease: {
           id: 'lease-rename-test',
           deviceId: 'device-rename-test',
@@ -895,6 +857,7 @@ test('cloud book names can be edited inline in the library and sync panel', asyn
   await expect(panel.getByRole('button', { name: '返回书库' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: '新建云端书籍' })).toHaveCount(0);
   holdNextSync = true;
+  await page.getByRole('button', { name: '新建文本', exact: true }).click();
   await panel.getByRole('button', { name: '立即保存到云端' }).click();
   await heldSyncStarted;
   await expect(syncedStatus).toHaveClass(/is-active/u);
@@ -925,9 +888,8 @@ test('cloud book names can be edited inline in the library and sync panel', asyn
             return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
           });
         });
-        // Firefox can include the current CSS animation transform in getBBox().
-        // Measure a classless clone so the geometry and keyframe shifts are
-        // combined exactly once on every browser engine.
+        // Measure a classless clone so geometry and animated keyframe shifts
+        // are combined exactly once.
         const clone = path.cloneNode() as SVGPathElement;
         clone.removeAttribute('class');
         clone.removeAttribute('style');
@@ -991,7 +953,7 @@ test('cloud book names can be edited inline in the library and sync panel', asyn
   await expect(syncedStatus.locator('svg.echo-8-sync-mark')).toHaveCount(0);
   await expect.poll(() => syncedStatus.locator('[data-icon="echo-8"]').evaluate((element) => {
     const style = getComputedStyle(element);
-    return style.getPropertyValue('mask-image') || style.getPropertyValue('-webkit-mask-image');
+    return style.getPropertyValue('mask-image');
   })).toContain('/favicon.svg');
   const panelName = panel.getByRole('button', { name: '重命名书籍：书库重命名' });
   await panelName.dblclick();
@@ -1026,6 +988,7 @@ test('cloud books can be confirmed and deleted from the library and sync panel',
     },
   ];
   const deletedIds: string[] = [];
+  await mockCurrentCloudBook(page, () => projects.find(project => project.id === 'project-delete-panel')!);
   await page.route('**/api/cloud/status', (route) => route.fulfill({
     json: {
       configured: true,
@@ -1037,8 +1000,8 @@ test('cloud books can be confirmed and deleted from the library and sync panel',
         accountId: 'account-delete-test',
         accountName: '删除测试账户',
         workerUrl: 'http://localhost:3000',
-        workerVersion: 3,
-        latestWorkerVersion: 3,
+        workerVersion:11,
+        latestWorkerVersion:11,
         upgradeAvailable: false,
         status: 'ready',
       }],
@@ -1061,34 +1024,6 @@ test('cloud books can be confirmed and deleted from the library and sync panel',
     }
     if (request.method() === 'POST' && url.pathname === '/v1/projects/project-delete-panel/lease') {
       await route.fulfill({ json: {
-        lease: {
-          id: 'lease-delete-panel',
-          deviceId: 'device-delete-panel',
-          expiresAt: Date.now() + 90_000,
-          owned: true,
-        },
-      } });
-      return;
-    }
-    if (request.method() === 'GET' && url.pathname === '/v1/projects/project-delete-panel/bootstrap') {
-      const project = projects.find((item) => item.id === 'project-delete-panel');
-      await route.fulfill({ json: {
-        project,
-        checkpointRevision: 0,
-        chunks: [],
-        operations: [],
-      } });
-      return;
-    }
-    if (request.method() === 'POST' && url.pathname === '/v1/projects/project-delete-panel/chunks') {
-      await route.fulfill({ json: { stored: 2 } });
-      return;
-    }
-    if (request.method() === 'POST' && url.pathname === '/v1/projects/project-delete-panel/sync') {
-      await route.fulfill({ json: {
-        accepted: 0,
-        headRevision: 0,
-        checkpointRevision: 0,
         lease: {
           id: 'lease-delete-panel',
           deviceId: 'device-delete-panel',
@@ -1206,7 +1141,6 @@ test('opening another canvas resolves unsaved work before opening the native fil
   await openApplication(page);
   const targetSource: ProjectSource = {
     document: { revision: 0, namespaces: {} },
-    history: { undo: [], redo: [] },
     plugins: [],
   };
   const targetBlob = await serializeProject(targetSource);
@@ -1256,7 +1190,6 @@ test('opening another canvas resolves unsaved work before opening the native fil
 test('opening a native book keeps its handle for direct subsequent saves', async ({ page }) => {
   const targetSource: ProjectSource = {
     document: { revision: 0, namespaces: {} },
-    history: { undo: [], redo: [] },
     plugins: [],
   };
   const targetBlob = await serializeProject(targetSource);
@@ -1789,13 +1722,17 @@ test('canvas cards convert to canvas-backed editable text boxes and remember bot
 
   const titleFontSize = await textBox.locator('.text-box-title').evaluate((element) => getComputedStyle(element).fontSize);
   const zoom = page.getByRole('textbox', { name: /画布缩放/u });
+  const world = page.locator('.canvas-world').first();
   await zoom.fill('40');
   await zoom.press('Enter');
+  await expect(world).toHaveCSS('transform', /^matrix\(0\.4,/u);
   await expect(textBox).not.toHaveClass(/\bcompact\b/u);
   await expect(textBox.locator('.text-box-title')).toHaveCSS('font-size', titleFontSize);
   await zoom.fill('100');
   await zoom.press('Enter');
+  await expect(world).toHaveCSS('transform', /^matrix\(1,/u);
   await page.keyboard.press('Control+Shift+f');
+  await expect(world).toHaveCSS('transform', /^matrix\(1\.4,/u);
 
   await textBox.locator('.text-box-title').dblclick();
   const inlineTitle = page.getByRole('textbox', { name: `编辑${originalTitle}的文本框文字`, exact: true });
@@ -2392,7 +2329,7 @@ test('dragging selected editor text moves once and undo and redo replay it', asy
   await expect(editor).toHaveText('乙丙甲丁');
 });
 
-test('annotated editor text keeps its annotation through drag, copy, cut and paste', async ({ page, browserName }) => {
+test('annotated editor text keeps its annotation through drag, copy, cut and paste', async ({ page }) => {
   await openApplication(page);
   await page.getByRole('button', { name: '新建文本', exact: true }).click();
   const card = page.getByRole('article', { name: '文本节点：未命名节点', exact: true });
@@ -2417,27 +2354,20 @@ test('annotated editor text keeps its annotation through drag, copy, cut and pas
   await expect(editor).toHaveText('乙丙甲丁戊');
 
   await selectEditorRange(editor, 0, 2);
-  const copied = browserName === 'chromium'
-    ? (await page.keyboard.press('Control+c'), undefined)
-    : await dispatchEditorClipboard(editor, 'copy');
+  await page.keyboard.press('Control+c');
   await selectEditorRange(editor, 5);
-  if (copied) await dispatchEditorClipboard(editor, 'paste', copied);
-  else await page.keyboard.press('Control+v');
+  await page.keyboard.press('Control+v');
   await expect(editor).toHaveText('乙丙甲丁戊乙丙');
   await expect(page.locator('.editor-annotation-marker')).toHaveCount(2);
 
   await selectEditorRange(editor, 0, 2);
-  const cut = browserName === 'chromium'
-    ? (await page.keyboard.press('Control+x'), undefined)
-    : await dispatchEditorClipboard(editor, 'cut');
+  await page.keyboard.press('Control+x');
   await expect(editor).toHaveText('甲丁戊乙丙');
   await expect(page.locator('.editor-annotation-marker')).toHaveCount(1);
-  // A real caret move begins with pointerdown, which releases the cut's saved
-  // caret. Selection API + pointerup alone can race Gecko's pending projection.
+  // A real caret move begins with pointerdown, releasing the cut's saved caret.
   await editor.dispatchEvent('pointerdown', {button:0,pointerId:1});
   await selectEditorRange(editor, 5);
-  if (cut) await dispatchEditorClipboard(editor, 'paste', cut);
-  else await page.keyboard.press('Control+v');
+  await page.keyboard.press('Control+v');
   await expect(editor).toHaveText('甲丁戊乙丙乙丙');
   await expect(page.locator('.editor-annotation-marker')).toHaveCount(2);
 });

@@ -1,5 +1,5 @@
-import {isRecord} from '../core/contracts.ts';
-import {AssistantFault} from './assistant-fault.ts';
+import { isRecord } from '../core/contracts.ts';
+import { AssistantFault } from './assistant-fault.ts';
 
 export const MATERIAL_PURPOSES=['current','previous','reference','comparison'] as const;
 export type MaterialPurpose=typeof MATERIAL_PURPOSES[number];

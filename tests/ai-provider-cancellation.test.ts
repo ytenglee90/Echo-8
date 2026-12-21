@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
 import { createAIProviderPlugin } from '../src/plugins/ai-provider/model.ts';
-import { fetchWithInitialRetry, readCompletionEvents } from '../src/plugins/ai-provider/provider-transport.ts';
-import type { AIGenerateRequest, AIGenerateStream, AIGenerateStreamEvent } from '../src/protocols/ai.ts';
-import {NetworkRequestNotSentError} from '../src/services/network-request-error.ts';
+import { fetchWithInitialRetry,readCompletionEvents } from '../src/plugins/ai-provider/provider-transport.ts';
+import type { AIGenerateRequest,AIGenerateStream,AIGenerateStreamEvent } from '../src/protocols/ai.ts';
+import { NetworkRequestNotSentError } from '../src/services/network-request-error.ts';
 
 test('transport cancellation preserves local proof that the queued request was never sent',async()=>{
  const controller=new AbortController(),proof=new NetworkRequestNotSentError(new DOMException('cancelled in queue','AbortError'));let calls=0;

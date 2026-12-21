@@ -1,11 +1,11 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIGenerateRequest, AIGenerateResult, AIPreparedContext } from '../../protocols/ai.ts';
-import { runWorkflowTool, workflowTool, jsonWorkflowValue, nativeWorkflowTools } from './agent-workflow-tools.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AIGenerateRequest,AIGenerateResult,AIPreparedContext } from '../../protocols/ai.ts';
+import type { AgentReceipt } from './agent-utility-tools.ts';
+import { jsonWorkflowValue,nativeWorkflowTools,runWorkflowTool,workflowTool } from './agent-workflow-tools.ts';
 import { buildBoundCanvasWritePlan } from './bound-canvas-write.ts';
 import { readCompoundOutput } from './compound-turn.ts';
 import { revalidatePreparedSources } from './context-source-reader.ts';
-import { canvasTurnId, turnAssembly } from './turn-route.ts';
-import type { AgentReceipt } from './agent-utility-tools.ts';
+import { canvasTurnId,turnAssembly } from './turn-route.ts';
 
 /** Prose is model supplied; every destination, range and eventual mutation stays owner bound. */
 export async function runContentWorkflowTool(context: PluginContext, prepared: AIPreparedContext, request: AIGenerateRequest,
@@ -26,7 +26,7 @@ export async function runContentWorkflowTool(context: PluginContext, prepared: A
       if (search) {
         if (!isRecord(value) || !Array.isArray(value.terms) || value.terms.length > 8 || value.terms.some(term => typeof term !== 'string' || term.length > 48) ||
           typeof value.ungrouped !== 'boolean' || Object.keys(value).some(key => !['terms', 'ungrouped'].includes(key))) throw new Error('模型没有返回可用的筛选条件，请试着提供一个关键词。');
-        return (await context.capabilities.request<{ text: string }>('canvasControl.searchPlan@1', {
+        return (await context.capabilities.request('canvasControl.searchPlan@1', {
           preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt, terms: value.terms, ungrouped: value.ungrouped,
         }, signal)).text;
       }
@@ -37,7 +37,7 @@ export async function runContentWorkflowTool(context: PluginContext, prepared: A
       await revalidatePreparedSources(context, prepared.sources, { signal, allowUnchangedRangeRevisionAdvanceFor: new Set(prepared.sources
         .filter(source => source.kind === 'conversation').map(source => source.sourceId)) });
       signal.throwIfAborted();
-      return texts ? (await context.capabilities.request<{ text: string }>('canvasControl.completeCompound@1', {
+      return texts ? (await context.capabilities.request('canvasControl.completeCompound@1', {
         preparationId: canvasTurnId(prepared), sessionId: prepared.sessionId, prompt: prepared.prompt, texts,
       }, signal)).text : JSON.stringify(plan);
     },

@@ -1,27 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApplicationKernel } from '../src/core/kernel.ts';
 import type { PluginContext } from '../src/core/contracts.ts';
-import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
-import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
-import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
-import { compileLocalInstructions } from '../src/plugins/ai-assistant/local-turn-routing.ts';
-import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { ApplicationKernel } from '../src/core/kernel.ts';
+import { ASSISTANT_INSTRUCTIONS,assistantInstructionCatalog,preferenceInstruction } from '../src/plugins/ai-assistant/assistant-instructions.ts';
 import { runCreationBatches } from '../src/plugins/ai-assistant/creation-batches.ts';
-import { ASSISTANT_INSTRUCTIONS, assistantInstructionCatalog, preferenceInstruction } from '../src/plugins/ai-assistant/assistant-instructions.ts';
-import { emptyAssistantPreferences, isAssistantPreferences, upgradeAssistantPreferences } from '../src/protocols/assistant-preferences.ts';
+import { compileLocalInstructions } from '../src/plugins/ai-assistant/local-turn-routing.ts';
 import { resolvePreference } from '../src/plugins/ai-assistant/personal-preferences.ts';
+import { classifyAITurn } from '../src/plugins/ai-assistant/turn-route.ts';
+import { createCanvasControlPlugin } from '../src/plugins/canvas-control/model.ts';
+import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
+import { createGroupsPlugin } from '../src/plugins/groups/model.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { createTextNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { emptyAssistantPreferences,isAssistantPreferences } from '../src/protocols/assistant-preferences.ts';
+import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
 import type { GroupRecord } from '../src/protocols/groups.ts';
-import type { ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import type { WorkspaceActionIndex } from '../src/protocols/workspace-actions.ts';
+import { testCapabilities } from './helpers/test-capabilities.ts';
 
 async function harness() {
   const kernel = new ApplicationKernel([createTextNodePlugin(), createSelectionPlugin(), createConnectionsPlugin(), createGroupsPlugin(), createCanvasControlPlugin()]);
   await kernel.start();
-  const context = { capabilities: { request: (key: string, input: unknown, signal?: AbortSignal) => kernel.capabilities.request(key, input, signal) },
+  const context = { capabilities: testCapabilities({ request: (key: string, input: unknown, signal?: AbortSignal) => kernel.capabilities.request(key, input, signal) }),
     commands: { dispatch: (key: string, input: unknown) => kernel.router.dispatch(key, input, 'core.test') } } as unknown as PluginContext;
   const nodes = () => kernel.capabilities.request<ContentSummary[]>('content.summaries@1');
   return { kernel, context, nodes };
@@ -100,7 +101,7 @@ test('catalog aliases use local routes, preserve old preferences and respect ava
   ] };
   const catalog = assistantInstructionCatalog(index);
   assert.equal(catalog[1]!.customizable, false);
-  const prefs = upgradeAssistantPreferences(emptyAssistantPreferences());
+  const prefs = emptyAssistantPreferences();
   prefs.entries = [{ id: 'alias', kind: 'phrase', phrase: '往下摆', action: 'vertical', gap: 120, enabled: true, status: 'active', evidence: 1 },
     { id: 'default', kind: 'gap', layout: 'vertical', gap: 60, enabled: true }];
   assert.equal(isAssistantPreferences(prefs), true);

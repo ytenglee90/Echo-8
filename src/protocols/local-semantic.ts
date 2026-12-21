@@ -48,7 +48,7 @@ export const LOCAL_SEMANTIC_PROVIDER_CHANGED_SIGNAL = 'local.semantic.provider.c
 
 declare module './commands.ts' {
   interface ApplicationCommandMap {
-    'localSemanticProvider.index.cancel': CommandContract<undefined, unknown>;
+    'localSemanticProvider.index.cancel': CommandContract<undefined, { cancelled: boolean }>;
     'localSemanticProvider.model.set@1': CommandContract<{ modelId: LocalSemanticModelId }, { modelId: LocalSemanticModelId }>;
   }
 }

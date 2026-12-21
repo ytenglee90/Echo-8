@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseScriptProgram,executeScriptProgram} from '../src/services/skill-script-program.ts';
+import { executeScriptProgram,parseScriptProgram } from '../src/services/skill-script-program.ts';
 const program={version:5,operation:'edit-text',textProjection:{result:'text',requireNoErrors:true},parameterBatch:{array:'edits',maxItems:128},rules:[{id:'length',kind:'length',metric:'hanCodePoints',minimum:4,maximum:4,severity:'error'}]};
 test('v5 literal edits count the actual candidate without normalization, truncation or partial changes',async()=>{
  const parsed=parseScriptProgram(JSON.stringify(program)),signal=new AbortController().signal;

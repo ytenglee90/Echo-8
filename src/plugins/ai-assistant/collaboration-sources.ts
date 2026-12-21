@@ -1,10 +1,10 @@
-import type {PluginContext} from '../../core/contracts.ts';
-import type {AIMemoryIndexRecord} from '../../protocols/ai.ts';
-import type {CollaborationSource} from '../../protocols/ai-collaboration.ts';
-import type { ContentReadRequest, ContentReadResult, ContentSummary } from '../../protocols/content.ts';
-import {readContextSource} from './context-source-reader.ts';
-import {AI_MEMORY_NAMESPACE} from './memory-commit.ts';
-import {AssistantFault} from '../../protocols/assistant-fault.ts';
+import type { PluginContext } from '../../core/contracts.ts';
+import type { CollaborationSource } from '../../protocols/ai-collaboration.ts';
+import type { AIMemoryIndexRecord } from '../../protocols/ai.ts';
+import { AssistantFault } from '../../protocols/assistant-fault.ts';
+import type { ContentReadRequest,ContentSummary } from '../../protocols/content.ts';
+import { readContextSource } from './context-source-reader.ts';
+import { AI_MEMORY_NAMESPACE } from './memory-commit.ts';
 export const collaborationTextSnapshot=(summary:ContentSummary):CollaborationSource=>({id:summary.id,revision:summary.presentation==='text-box'?summary.nodeRevision??summary.revision:summary.revision,title:summary.title,length:summary.presentation==='text-box'?summary.title.length:summary.length,kind:'text',...summary.presentation==='text-box'?{content:{version:1 as const,field:'title' as const,nodeRevision:summary.nodeRevision??summary.revision}}:{}});
 
 export async function collaborationTextSources(context: PluginContext, ids: string[], signal?: AbortSignal): Promise<CollaborationSource[]> {
@@ -12,7 +12,7 @@ export async function collaborationTextSources(context: PluginContext, ids: stri
   const summaries: ContentSummary[] = [];
   for (let offset = 0; offset < ids.length; offset += 100) {
     signal?.throwIfAborted();
-    summaries.push(...await context.capabilities.request<ContentSummary[]>('content.canvasSummariesById@1', { nodeIds: ids.slice(offset, offset + 100) }, signal));
+    summaries.push(...await context.capabilities.request('content.canvasSummariesById@1', { nodeIds: ids.slice(offset, offset + 100) }, signal));
   }
   const byId = new Map(summaries.map(summary => [summary.id, summary]));
   return ids.map(id => { const summary = byId.get(id); if (!summary) throw new AssistantFault('source-missing','输入文字节点已删除或不在画布中','missing-target','locate-or-clarify');
@@ -43,7 +43,7 @@ export async function readCollaborationSource(context: PluginContext, source: Co
   for (let start = offset; start < Math.min(source.length,offset+count); start += 8192) {
     signal.throwIfAborted(); const length = Math.min(8192, source.length - start,offset+count-start);
     if (source.kind === 'text') {
-      const part = await context.capabilities.request<ContentReadResult>('content.read@1', { nodeId: source.id, start, length } satisfies ContentReadRequest, signal);
+      const part = await context.capabilities.request('content.read@1', { nodeId: source.id, start, length } satisfies ContentReadRequest, signal);
       if (part.revision !== source.revision || part.text.length !== length) throw new Error('读取期间输入文字已变化'); chunks.push(part.text);
     } else {
       const part = await readContextSource(context, { sourceId: source.id, start, length }, signal);

@@ -1,7 +1,7 @@
-import { isRecord, type PluginContext } from '../../core/contracts.ts';
-import type { AIChatMessage, AIChatToolCall, AIPreparedContext, AIToolDefinition } from '../../protocols/ai.ts';
-import { admittedRoleCapabilities, allowsAutomationTool } from './role-access.ts';
+import { isRecord,type PluginContext } from '../../core/contracts.ts';
+import type { AIChatMessage,AIChatToolCall,AIPreparedContext,AIToolDefinition } from '../../protocols/ai.ts';
 import { workflowAutomationCapabilities } from './automation-capabilities.ts';
+import { admittedRoleCapabilities,allowsAutomationTool } from './role-access.ts';
 import { admittedCanvasRoleTools } from './role-canvas-tools.ts';
 import { rankSkillCatalog } from './skill-selection.ts';
 import { turnAssembly } from './turn-route.ts';

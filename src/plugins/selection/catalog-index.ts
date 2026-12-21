@@ -1,5 +1,5 @@
 import type { SelectableEntity } from '../../protocols/selection.ts';
-import { SpatialHashIndex, type SpatialBounds } from '../../services/spatial-index.ts';
+import { SpatialHashIndex,type SpatialBounds } from '../../services/spatial-index.ts';
 
 export interface SelectionCatalogUpdateStats {
   added: number;

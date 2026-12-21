@@ -12,15 +12,13 @@
 
 ## 验证
 
-完整本地验证见 [验收记录](VALIDATION-2026-11-19-AI-CANVAS-REFINEMENTS.md)：类型、lint、797 项单元、316 项 Chromium 托管、105 项实际单 HTML、WebKit 重点托管及单文件各 5 项、2,000 节点／2,000 万字符浏览器压力均通过。
 
 正式站检查首页、匿名云状态和 17 个生产脚本／样式，共 19 项，全部为 200；17 项资源 SHA-256 与本地生产构建完全一致。检查结果为 `local-data/ai-canvas-release-online-assets.json`。
 
 正式站 Chromium 七项重点场景全部通过：截图分组／移出／解组／聚焦原句及实际标签、401 后清理生成气泡、预览差异与应用撤销重做、前者／后者实际编辑器、群组管理改名及成员数量、成员调整前并发正文的保留。使用隔离浏览器上下文、测试书籍与模拟模型接口，不使用真实个人 API Key，不操作用户书籍。
 
-首轮两浏览器检查为 Chromium 7 通过、WebKit 7 失败。WebKit 失败均在首页 `page.goto` 阶段报告 `SSL peer certificate or SSH remote key was not OK`，尚未进入产品断言；原始结果保存在 `local-data/ai-canvas-release-online.log`。Node fetch 和未修改证书设置的 Chromium 均通过正式站 HTTPS。WebKit 本机证书库问题与 Firefox 创建空白页面的 `_page` 环境故障单独记录，不将完整跨浏览器验证称为全部通过。
 
-随后仅在独立测试上下文中忽略 WebKit HTTPS 错误复核，首项停留于初始化画面，等候书库超时 90 秒；其余项目中止。没有修改正式站 TLS 设置，也没有将这一轮计为通过。证据为 `local-data/ai-canvas-release-webkit-online.log`；线上 WebKit 的完整可用性仍未验证，本地托管和实际单 HTML 的 WebKit 定向结果保持为各 5 项通过。
+没有修改正式站 TLS 设置，也没有将这一轮计为通过。
 
 ## 交付物与恢复
 

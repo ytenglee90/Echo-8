@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
+import type { AIAssistantState } from '../../protocols/ai-assistant-requests.ts';
 import { IconButton } from '../../ui/Icon.tsx';
 import { ToolbarDropdown } from '../../ui/ToolbarDropdown.tsx';
 import { useCommandTooltip } from '../../ui/runtime-hooks.ts';
 import { AI_UI_NAMESPACE } from './model.ts';
-import type { AIAssistantState } from './types.ts';
+
 
 export function AIAssistantToolbar({ client }: { client: ViewClient }) {
   const version = useSyncExternalStore(client.subscribeState, () => client.getOwnStateVersion(AI_UI_NAMESPACE), () => 0);
@@ -14,7 +15,7 @@ export function AIAssistantToolbar({ client }: { client: ViewClient }) {
   const tooltip = useCommandTooltip(client, 'ai.open', '打开 AI 助手');
   useEffect(() => {
     let current = true;
-    void client.ask<AIAssistantState>('ai.state').then(next => current && setState(next));
+    void client.ask('ai.state').then(next => current && setState(next));
     return () => { current = false; };
   }, [client, version]);
   const sessions = new Map(state?.sessions.map(session => [session.id, session]) ?? []);

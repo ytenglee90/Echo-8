@@ -1,7 +1,7 @@
-import type { NodePosition } from './content.ts';
-import type { SelectionMode } from './selection.ts';
 import type { CommandContract } from './commands.ts';
+import type { NodePosition } from './content.ts';
 import type { MessageContract as CapabilityContract } from './messages.ts';
+import type { SelectionMode } from './selection.ts';
 import type { WorldBounds } from './viewport.ts';
 
 /** Geometry-only overview projection. Providers own their bounds and color. */

@@ -1,45 +1,16 @@
 import type { PluginContext } from '../../core/contracts.ts';
-import type {
-  AIContextCatalogContribution,
-  AIContextReadContribution,
-  AIContextReadRequest,
-  AIContextSource,
-  AIPreparedSource,
-  AIProposalRecord,
-} from '../../protocols/ai.ts';
+import type { AIContextReadContribution,AIContextReadRequest,AIContextSource,AIPreparedSource,AIProposalRecord } from '../../protocols/ai.ts';
 import { assertNotAborted } from '../../services/async-control.ts';
-import { isAssistantIdentityQuestion } from './context-intent.ts';
 import { assertAssistantSourceAccess } from './assistant-access.ts';
+import { isAssistantIdentityQuestion } from './context-intent.ts';
+import { emptyEvidenceBlock,enclosingChatExchange,enclosingChatTurn,enclosingCodeBlock,enclosingMarkdownList,enclosingMarkdownTable,enclosingParagraph,enclosingSentence,estimateAITokens,evidenceFromLocalRange,firstChatTurnAtOrAfter,fitRangeEndToTokenBudget,fitRangeStartToTokenBudget,lastBoundaryWithinBudget,rangeFitsBudget,tailBoundaryCandidates,type EvidenceBlock,type TextRange } from './evidence-boundaries.ts';
 import { omitCanvasReply } from './request-evidence.ts';
-import {
-  emptyEvidenceBlock,
-  enclosingChatExchange,
-  enclosingChatTurn,
-  enclosingCodeBlock,
-  enclosingMarkdownList,
-  enclosingMarkdownTable,
-  enclosingParagraph,
-  enclosingSentence,
-  estimateAITokens,
-  evidenceFromLocalRange,
-  firstChatTurnAtOrAfter,
-  fitRangeEndToTokenBudget,
-  fitRangeStartToTokenBudget,
-  lastBoundaryWithinBudget,
-  rangeFitsBudget,
-  tailBoundaryCandidates,
-  type EvidenceBlock,
-  type TextRange,
-} from './evidence-boundaries.ts';
-import {
-  internalTranscriptSessionId,
-  readInternalTranscript,
-} from './transcript-storage.ts';
+import { internalTranscriptSessionId,readInternalTranscript } from './transcript-storage.ts';
 
 const COMPLETE_SOURCE_READ_CHUNK = 256 * 1024;
 
 export async function readContextCatalog(context: PluginContext): Promise<AIContextSource[]> {
-  const contributions = await context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1');
+  const contributions = await context.capabilities.requestAll('context.catalog@1');
   const sources = contributions.flatMap((contribution) => contribution.sources);
   const ids = new Set<string>();
   return sources.filter((source) => {
@@ -57,7 +28,7 @@ export async function readContextSource(
   assertAssistantSourceAccess(context, request.sourceId);
   const internalSessionId = internalTranscriptSessionId(request.sourceId);
   if (internalSessionId) return readInternalTranscript(context, internalSessionId, request, signal);
-  const contributions = await context.capabilities.requestAll<AIContextReadContribution>(
+  const contributions = await context.capabilities.requestAll(
     'context.read@1',
     request,
     signal,

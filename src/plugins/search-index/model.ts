@@ -1,49 +1,15 @@
-import type { PluginContext, PluginDefinition, TaskHandle } from '../../core/contracts.ts';
-import { assertNotAborted, waitForPromise, yieldToMainThread } from '../../services/async-control.ts';
-import {
-  type AIContextCatalogContribution,
-  type AIContextReadContribution,
-  type AIContextSearchContribution,
-  type AIContextSearchRequest,
-  type AIContextSource,
-  validateAIContextSearchRequest,
-} from '../../protocols/ai.ts';
+import type { PluginContext,PluginDefinition,TaskHandle } from '../../core/contracts.ts';
+import { validateAIContextSearchRequest,type AIContextSearchContribution,type AIContextSearchRequest,type AIContextSource } from '../../protocols/ai.ts';
+import type { SearchIndexStatus } from '../../protocols/search-index-requests.ts';
 import { isAbortError } from '../../services/abort.ts';
+import { assertNotAborted,waitForPromise,yieldToMainThread } from '../../services/async-control.ts';
 import { defineManifest } from '../manifest.ts';
-import {
-  SEARCH_INDEX_ANALYZE_JOB,
-  SEARCH_INDEX_POSTINGS_JOB,
-  SEARCH_INDEX_SIGNATURE_JOB,
-  SEARCH_INDEX_BLOOM_WORDS,
-  SEARCH_INDEX_RANK_JOB,
-  analyzeSearchChunks,
-  buildCompressedSearchPostings,
-  buildSearchSignature,
-  findSearchPostingKeys,
-  mightContainSearchTerm,
-  rankSearchChunks,
-  type SearchIndexAnalyzeRequest,
-  type SearchIndexAnalyzedChunk,
-  type SearchIndexCompressedPostings,
-  type SearchIndexPostingsRequest,
-  type SearchIndexRankRequest,
-  type SearchIndexRankedChunk,
-  type SearchIndexSignature,
-} from './worker-jobs.ts';
+import { SEARCH_INDEX_ANALYZE_JOB,SEARCH_INDEX_BLOOM_WORDS,SEARCH_INDEX_POSTINGS_JOB,SEARCH_INDEX_RANK_JOB,SEARCH_INDEX_SIGNATURE_JOB,analyzeSearchChunks,buildCompressedSearchPostings,buildSearchSignature,findSearchPostingKeys,mightContainSearchTerm,rankSearchChunks,type SearchIndexAnalyzeRequest,type SearchIndexAnalyzedChunk,type SearchIndexCompressedPostings,type SearchIndexPostingsRequest,type SearchIndexRankRequest,type SearchIndexRankedChunk,type SearchIndexSignature } from './worker-jobs.ts';
 
 const READ_WINDOW = 32 * 1024;
 const TERM_BOUNDARY_OVERLAP = 96;
 const REBUILD_DELAY_MS = 500;
 const ANALYSIS_BATCH_SIZE = 16;
-
-export interface SearchIndexStatus {
-  state: 'idle' | 'building' | 'ready' | 'error';
-  indexedSources: number;
-  totalSources: number;
-  approximateBytes: number;
-  lastBuiltAt?: number;
-  error?: string;
-}
 
 interface IndexedSource {
   source: AIContextSource;
@@ -198,11 +164,12 @@ export function createSearchIndexPlugin(): PluginDefinition {
         invoke: () => ({ ...status }),
       });
 
-      context.events.subscribe<{ nodeId?: string }>('content.changed', (message) => {
+      const invalidateNode = (message: { payload: { nodeId?: string } }) => {
         if (message.payload.nodeId) index.delete(message.payload.nodeId);
         updateStatus({ state: 'idle', indexedSources: index.size });
         scheduleRebuild();
-      });
+      };
+      context.events.subscribe<{ nodeId?: string }>('content.changed', invalidateNode);
       context.events.subscribe<{ ids?: string[] }>('nodes.deleted', (message) => {
         for (const id of message.payload.ids ?? []) index.delete(id);
         updateStatus({ state: 'idle', indexedSources: index.size });
@@ -212,11 +179,7 @@ export function createSearchIndexPlugin(): PluginDefinition {
         updateStatus({ state: 'idle' });
         scheduleRebuild();
       });
-      context.events.subscribe<{ nodeId?: string }>('node.renamed', (message) => {
-        if (message.payload.nodeId) index.delete(message.payload.nodeId);
-        updateStatus({ state: 'idle', indexedSources: index.size });
-        scheduleRebuild();
-      });
+      context.events.subscribe<{ nodeId?: string }>('node.renamed', invalidateNode);
       context.events.subscribe('document.replaced', () => {
         index.clear();
         updateStatus({ state: 'idle', indexedSources: 0 });
@@ -433,7 +396,7 @@ function approximateIndexBytes(
 }
 
 async function readCatalog(context: PluginContext): Promise<AIContextSource[]> {
-  const contributions = await context.capabilities.requestAll<AIContextCatalogContribution>('context.catalog@1');
+  const contributions = await context.capabilities.requestAll('context.catalog@1');
   const byId = new Map<string, AIContextSource>();
   for (const source of contributions.flatMap((contribution) => contribution.sources)) {
     if (source.automaticRetrieval === false) continue;
@@ -449,7 +412,7 @@ async function readSource(
   length: number,
   signal?: AbortSignal,
 ): Promise<string> {
-  const contributions = await context.capabilities.requestAll<AIContextReadContribution>(
+  const contributions = await context.capabilities.requestAll(
     'context.read@1',
     { sourceId, start, length },
     signal,

@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApplicationKernel } from '../src/core/kernel.ts';
-import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
-import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { modifierMode,updateConnectionSession } from '../src/plugins/canvas/surface-geometry.ts';
 import { createConnectionsPlugin } from '../src/plugins/connections/model.ts';
-import { connectionStrokeGeometry } from '../src/plugins/connections/rendering.ts';
-import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
-import { connectionCurvePath } from '../src/plugins/connections/rendering.ts';
+import { connectionCurvePath,connectionStrokeGeometry } from '../src/plugins/connections/rendering.ts';
 import { planSmoothRoute } from '../src/plugins/connections/route-geometry.ts';
-import { canvasDetailWorldScale } from '../src/ui/canvas-screen-scale.ts';
-import { modifierMode, updateConnectionSession } from '../src/plugins/canvas/surface-geometry.ts';
-import { entitySelectionMode } from '../src/ui/selection-modifiers.ts';
-import { mergeContentCatalogDeltas } from '../src/ui/runtime-hooks.ts';
+import { connectionGraphPoints } from '../src/plugins/connections/routing.ts';
+import { parseProject,serializeProject } from '../src/plugins/import-export/codec.ts';
+import { createSelectionPlugin } from '../src/plugins/selection/model.ts';
+import { textNodePlugin } from '../src/plugins/text-node/plugin.ts';
+import { connectionHorizontalSides,isTitleConnection,type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
-import { isTitleConnection, connectionHorizontalSides, type ConnectionGraphSnapshot } from '../src/protocols/connections.ts';
 import type { ProjectSource } from '../src/protocols/files.ts';
-import { parseProject, serializeProject } from '../src/plugins/import-export/codec.ts';
+import { canvasDetailWorldScale } from '../src/ui/canvas-screen-scale.ts';
+import { mergeContentCatalogDeltas } from '../src/ui/runtime-hooks.ts';
+import { entitySelectionMode } from '../src/ui/selection-modifiers.ts';
 
 test('groups and lines prioritize Shift over toggle while the canvas keeps its own precedence', () => {
   const keys = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };

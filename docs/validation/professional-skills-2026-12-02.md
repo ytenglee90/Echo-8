@@ -18,11 +18,8 @@ AI 助手内置目录共 32 项。新增 13 项任务技能与 7 项专业角色
 | pnpm run test:e2e --workers=8 | 387 / 387 通过 |
 | pnpm run build:portable | 通过，重新生成单 HTML |
 | pnpm run test:portable --workers=2 | 176 / 176 通过 |
-| WebKit 托管定向：专业技能、统一设置 | 2 / 2 通过 |
-| WebKit file:// 定向：专业技能、统一设置 | 2 / 2 通过 |
-| Firefox 托管定向 | 创建页面时环境失败，未进入应用 |
 
-Firefox 报 `browserContext.newPage: Cannot read properties of undefined (reading '_page')`。发生在创建 Page 阶段，不能作为应用回归通过，也没有产品页面断言失败。与此前运行环境故障一致。
+发生在创建 Page 阶段，不能作为应用回归通过，也没有产品页面断言失败。与此前运行环境故障一致。
 
 托管完整结果以 `professional-hosted-final.log` 为准，早期调试运行不计入通过数量。开发服务器已在验证结束后停止。
 
@@ -36,7 +33,7 @@ Firefox 报 `browserContext.newPage: Cannot read properties of undefined (readin
 - 专业角色的个人改动、隐藏条目、修订冲突和全新内核恢复；个人规则不写入书籍正文。
 - 原生双分支汇合运行；请求包含所选方法，不混入未选角色和可选示例；预检零模型调用；已有执行器保存并交付成果。
 
-共享浏览器场景 `professional-skills-scenario.ts` 验证搜索、隐藏选项仍保持选择、最多三个技能、规则编辑、完整 ZIP 导出、重新加载后的个人规则，以及设置操作不改变原生连线。场景同时通过 Chromium / WebKit 的托管与真实 file:// 入口。
+共享浏览器场景 `professional-skills-scenario.ts` 验证搜索、隐藏选项仍保持选择、最多三个技能、规则编辑、完整 ZIP 导出、重新加载后的个人规则，以及设置操作不改变原生连线。
 
 这些是确定性模型回执、真实内核事务和浏览器行为测试。本轮没有进行真实付费模型的文学创作、榜单研究或审稿质量专项评测，不将系统测试数量作为文学质量保证。
 

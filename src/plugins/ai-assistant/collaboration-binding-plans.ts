@@ -1,11 +1,11 @@
-import type {PluginContext} from '../../core/contracts.ts';
-import {connectionExecutionControl,isTitleConnection,type ConnectionBindingChanges,type ConnectionEndpoint,type ConnectionLoopControl} from '../../protocols/connections.ts';
-import type {EntityDeletePlan} from '../../protocols/selection.ts';
-import type {CollaborationGraph,CollaborationRun} from '../../protocols/ai-collaboration.ts';
-import {collaborationLoopCreationControl} from '../../protocols/ai-collaboration-loop.ts';
-import {cleanCollaborationInsertion} from './collaboration-relations.ts';
-import {collaborationLinks} from './collaboration-canvas.ts';
-import type {CollaborationCanvasBindings} from './collaboration-operations.ts';
+import type { PluginContext } from '../../core/contracts.ts';
+import { collaborationLoopCreationControl } from '../../protocols/ai-collaboration-loop.ts';
+import type { CollaborationGraph,CollaborationRun } from '../../protocols/ai-collaboration.ts';
+import { connectionExecutionControl,isTitleConnection,type ConnectionBindingChanges,type ConnectionEndpoint,type ConnectionLoopControl } from '../../protocols/connections.ts';
+import type { EntityDeletePlan } from '../../protocols/selection.ts';
+import { collaborationLinks } from './collaboration-canvas.ts';
+import type { CollaborationCanvasBindings } from './collaboration-operations.ts';
+import { cleanCollaborationInsertion } from './collaboration-relations.ts';
 
 export function registerCollaborationBindingPlans(context:PluginContext,options:{graph():CollaborationGraph;run():CollaborationRun|undefined;bindings():CollaborationCanvasBindings;busy():boolean;plan(next:CollaborationGraph):EntityDeletePlan}){
   context.capabilities.provide<{from:ConnectionEndpoint;to:ConnectionEndpoint},ConnectionLoopControl|undefined>({key:'connections.creationControl@1',invoke:input=>{
@@ -41,9 +41,9 @@ export function registerCollaborationBindingPlans(context:PluginContext,options:
       const from=cards.find(card=>card.id===edge.from.nodeId),to=cards.find(card=>card.id===edge.to.nodeId);
       if(!from&&!to)continue;if(edge.from.kind==='junction'||edge.to.kind==='junction')continue;
       const insert=!(from&&to);
-      const groups=await context.capabilities.request<import('../../protocols/groups.ts').GroupRecord[]>('groups.list@1').catch(()=>[]),inputGroup=groups.find(group=>group.id===edge.from.nodeId),outputGroup=groups.find(group=>group.id===edge.to.nodeId);
-      const text=from&&!to&&!outputGroup?(await context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:[edge.to.nodeId]}))[0]:undefined;
-      if(from&&!to&&!outputGroup&&!text||to&&!from&&!inputGroup&&!(await context.capabilities.request<import('../../protocols/content.ts').ContentSummary[]>('content.canvasSummariesById@1',{nodeIds:[edge.from.nodeId]}))[0])throw new Error('助手的资料和成果只能连接画布上的文字节点、文本框或群组');
+      const groups=await context.capabilities.request('groups.list@1').catch(()=>[]),inputGroup=groups.find(group=>group.id===edge.from.nodeId),outputGroup=groups.find(group=>group.id===edge.to.nodeId);
+      const text=from&&!to&&!outputGroup?(await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:[edge.to.nodeId]}))[0]:undefined;
+      if(from&&!to&&!outputGroup&&!text||to&&!from&&!inputGroup&&!(await context.capabilities.request('content.canvasSummariesById@1',{nodeIds:[edge.from.nodeId]}))[0])throw new Error('助手的资料和成果只能连接画布上的文字节点、文本框或群组');
       cards=cards.map(card=>{
         if(to?.id===card.id&&inputGroup){const bindings=card.objectBindings??{version:1 as const,inputGroupIds:[],insertionGroupIds:[]};return {...card,objectBindings:{...bindings,inputGroupIds:[...new Set([...bindings.inputGroupIds,inputGroup.id])],insertionGroupIds:insert?[...new Set([...bindings.insertionGroupIds,inputGroup.id])]:bindings.insertionGroupIds.filter(id=>id!==inputGroup.id)}};}
         if(from?.id===card.id&&outputGroup){if(card.objectBindings?.outputGroupId&&card.objectBindings.outputGroupId!==outputGroup.id)throw new Error('每位助手只能绑定一个输出群组，请先断开原输出群组');return {...card,objectBindings:{version:1,inputGroupIds:[],insertionGroupIds:[],...card.objectBindings,outputGroupId:outputGroup.id}};}
@@ -60,10 +60,10 @@ export function registerCollaborationBindingPlans(context:PluginContext,options:
     if(options.run()){
       const desired=new Set(collaborationLinks(next).map(link=>link.id)),touched=new Set(input.changes.flatMap(change=>[...change.before?[change.before.id]:[],...change.after?[change.after.id]:[]]));
       const obsolete=Object.entries(values).filter(([key])=>!desired.has(key));for(const [key]of obsolete)delete values[key];
-      const native=await context.capabilities.request<import('../../protocols/connections.ts').ConnectionGraphSnapshot>('connections.graph@1');
+      const native=await context.capabilities.request('connections.graph@1');
       const ids=new Set(obsolete.map(([,edge])=>edge.id));
       const connections=native.connections.filter(edge=>ids.has(edge.id)&&!touched.has(edge.id)).map(edge=>({id:edge.id,expectedRevision:edge.revision}));
-      if(connections.length)cleanup=await context.capabilities.request<EntityDeletePlan>('connections.deletePlan@1',{connections});
+      if(connections.length)cleanup=await context.capabilities.request('connections.deletePlan@1',{connections});
     }
     return {...plan,patches:[...cleanup.patches,...plan.patches,{op:'set',domain:'document',namespace:'aiCollaboration',key:'canvasBindings',value:{version:2,values}}],events:[...cleanup.events??[],...plan.events??[]]};
   }});

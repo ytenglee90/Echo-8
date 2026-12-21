@@ -1,15 +1,15 @@
+import { isCommandOperationLog } from '../protocols/operation-log-validation.ts';
+import { OPERATION_LOG_STAGE,OPERATION_LOG_STAGE_V2,type OperationStagePolicyV1 } from '../protocols/operation-log.ts';
+import type { TransactionCommitRecord } from '../protocols/state.ts';
 import {
-  createId,
-  type CommandRegistration,
-  type MessageEnvelope,
-  type QueryRegistration,
+createId,
+type CommandRegistration,
+type MessageEnvelope,
+type QueryRegistration,
 } from './contracts.ts';
 import { DiagnosticsService } from './diagnostics.ts';
+import { operationFailure,type OperationLog } from './operation-log.ts';
 import { TransactionManager } from './transaction-manager.ts';
-import { OPERATION_LOG_STAGE, OPERATION_LOG_STAGE_V2, type OperationStagePolicyV1 } from '../protocols/operation-log.ts';
-import { isCommandOperationLog } from '../protocols/operation-log-validation.ts';
-import { operationFailure, type OperationLog } from './operation-log.ts';
-import type { TransactionCommitRecord } from '../protocols/state.ts';
 
 interface OwnedCommand extends CommandRegistration {
   owner: string;

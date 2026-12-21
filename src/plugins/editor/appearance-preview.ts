@@ -1,5 +1,5 @@
-import { appearancePreviewTarget, type AppearancePreview } from '../../protocols/appearance.ts';
-import type { TextDocumentFormat, TextFormatMark } from '../../protocols/formatting.ts';
+import { appearancePreviewTarget,type AppearancePreview } from '../../protocols/appearance.ts';
+import type { TextDocumentFormat,TextFormatMark } from '../../protocols/formatting.ts';
 
 export interface PreviewableTextDocument {
   id: string;

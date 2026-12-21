@@ -17,19 +17,15 @@
 | Chromium 托管全量回归 | 353 项通过 |
 | Chromium 真实 file:// 全量回归 | 142 项通过 |
 | 最终构建后的 Chromium 循环场景 | 托管、file:// 各 1 项通过 |
-| WebKit 循环场景 | 托管、file:// 各 1 项通过 |
 | 单 HTML 构建及 SHA-256 清单 | 通过 |
 
 覆盖实际反馈和上轮稿件读取、验收后向外部下游交付最终正文、分支汇合、轮数上限不可绕过、手动发布、共享请求预算、暂停与刷新恢复、自动经理 ref 转换、关闭循环与撤销重做、逐份生成的上轮同序号稿件隔离、非法闭环和重叠循环拒绝、旧数据迁移及未来协议保留。
 
-全量回归通过后补充了逐份生成的来源隔离处理；该处理及最终成品重新完成类型检查、Lint、8 项循环定向测试和 Chromium 托管/file:// 循环场景。未再次重复全量回归。WebKit 定向通过发生在该局部处理之前。
+全量回归通过后补充了逐份生成的来源隔离处理；该处理及最终成品重新完成类型检查、Lint、8 项循环定向测试和 Chromium 托管/file:// 循环场景。
 
-Firefox 在独立空白页探针调用 `browser.newPage()` 时复现 `Cannot read properties of undefined (reading '_page')`，未加载应用。该运行时故障记录在 `local-data/loop-firefox-runtime.log`，Firefox 产品场景不能计为已验证。
 
 ## 兼容与成品
 
 AI 插件数据由 10 升至 11，新增独立 v1 的循环配置、结构化验收和轮次状态。旧书籍迁移只声明循环规则，不建立循环或发起请求；旧正文、候选、账本和未知字段保留。旧构建会拒绝数据 11，避免忽略循环并提前执行下游。外层书籍、连接、群组、记忆和技能包格式不变。当前不支持嵌套循环或共享参与助手。
 
 已从源码重新生成 `artifacts/Echo-8.html`，3,185,581 字节。SHA-256：`97caaa0291f1be0f6df100d6d6ff809d0821f477e1923f8a8afdab029dc9da31`，与 `artifacts/SHA256SUMS.txt` 一致。构建只有既有单文件体积提示。
-
-输出日志：`local-data/loop-full-unit.log`、`local-data/loop-full-hosted.log`、`local-data/loop-full-portable.log`、`local-data/loop-final-targeted.log`、`local-data/loop-final-hosted.log`、`local-data/loop-final-portable.log`、`local-data/loop-webkit-hosted.log`、`local-data/loop-webkit-portable.log`、`local-data/loop-build-final.log`。

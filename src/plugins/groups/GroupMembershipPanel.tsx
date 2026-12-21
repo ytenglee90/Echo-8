@@ -1,15 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect,useMemo,useState,useSyncExternalStore } from 'react';
 import type { ViewClient } from '../../core/contracts.ts';
 import type { ContentSummary } from '../../protocols/content.ts';
 import type { GroupRecord } from '../../protocols/groups.ts';
 import type { SelectionSnapshot } from '../../protocols/selection.ts';
 import { IconButton } from '../../ui/Icon.tsx';
 
-interface MembershipState {
-  open: boolean;
-}
 
 export function GroupMembershipPanel({ client }: { client: ViewClient }) {
   const workspaceVersion = useSyncExternalStore(
@@ -49,7 +46,7 @@ export function GroupMembershipPanel({ client }: { client: ViewClient }) {
 
   useEffect(() => {
     let current = true;
-    void client.request<MembershipState>('group.membership.state@1').then((state) => {
+    void client.request('group.membership.state@1').then((state) => {
       if (current) setOpen(state.open);
     }).catch(() => current && setOpen(false));
     return () => {
@@ -63,14 +60,14 @@ export function GroupMembershipPanel({ client }: { client: ViewClient }) {
     void (async () => {
       try {
         const [nextGroups, nextSelection] = await Promise.all([
-          client.request<GroupRecord[]>('groups.list@1'),
-          client.request<SelectionSnapshot>('selection.read@1'),
+          client.request('groups.list@1'),
+          client.request('selection.read@1'),
         ]);
         const nodeIds = [...new Set([
           ...nextSelection.ids,
           ...nextGroups.flatMap((group) => group.memberIds),
         ])];
-        const nextNodes = await client.request<ContentSummary[]>('content.summariesById@1', { nodeIds });
+        const nextNodes = await client.request('content.summariesById@1', { nodeIds });
         if (!current) return;
         setGroups(nextGroups);
         setNodes(nextNodes);

@@ -1,13 +1,13 @@
-import { createId, type PluginContext } from '../../core/contracts.ts';
-import type { AIChatToolCall, AIGenerateRequest, AIGenerateResult, AIPreparedContext, AIToolDefinition, AIProviderCatalog } from '../../protocols/ai.ts';
-import { runAIAgent } from './agent-runtime.ts';
-import type { AIWorkflowBudget } from './workflow-budget.ts';
-import type { AgentReceipt } from './agent-utility-tools.ts';
-import { executeLoadSkill, executeReadSkillResource, prepareAgentSkills } from './agent-skills.ts';
-import { turnAssembly } from './turn-route.ts';
-import { agentHandoff } from './agent-run-state.ts';
+import { createId,type PluginContext } from '../../core/contracts.ts';
+import type { AIChatToolCall,AIGenerateRequest,AIGenerateResult,AIPreparedContext,AIToolDefinition } from '../../protocols/ai.ts';
 import { agentToolFailure } from './agent-failures.ts';
-import {executeSkillScript} from './skill-scripts.ts';
+import { agentHandoff } from './agent-run-state.ts';
+import { runAIAgent } from './agent-runtime.ts';
+import { executeLoadSkill,executeReadSkillResource,prepareAgentSkills } from './agent-skills.ts';
+import type { AgentReceipt } from './agent-utility-tools.ts';
+import { executeSkillScript } from './skill-scripts.ts';
+import { turnAssembly } from './turn-route.ts';
+import type { AIWorkflowBudget } from './workflow-budget.ts';
 
 export function workflowTool(name: string, description: string, parameters: Record<string, unknown>): AIToolDefinition {
   return { type: 'function', function: { name, description, parameters } };
@@ -19,7 +19,7 @@ export function jsonWorkflowValue(response: AIGenerateResult): unknown {
 
 export async function nativeWorkflowTools(context: PluginContext, prepared: AIPreparedContext, signal: AbortSignal): Promise<boolean> {
   try {
-    const catalog = await context.capabilities.request<AIProviderCatalog>('ai.provider.catalog@1', undefined, signal);
+    const catalog = await context.capabilities.request('ai.provider.catalog@1', undefined, signal);
     const provider = catalog.options.find(item => item.id === (prepared.providerProfileId ?? catalog.activeId));
     return Boolean(provider?.toolCallingSupported || provider?.canvasToolCallingSupported);
   } catch { signal.throwIfAborted(); return false; }
