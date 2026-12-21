@@ -113,6 +113,27 @@ export function markdownProjectionContract(client: ViewClient) {
     writeLiveMarkdown(root, '**已格式化** 普通尾部输入', 0, []);
     check(root.firstElementChild === nativeLine, 'native plain-span typing must preserve its line and caret DOM');
     check(root.innerHTML.includes('markdown-bold'), 'retained native lines must keep their existing inline formatting');
+    const decoratedSource='前文\n尾部';
+    const prefixCorrection:TextAssistDecoration={id:'prefix-correction',kind:'correction',start:0,end:2,original:'前文',suggestions:['正文'],message:'前文提示'};
+    const tailCorrection:TextAssistDecoration={id:'tail-correction',kind:'correction',start:3,end:5,original:'尾部',suggestions:['末段'],message:'末段提示'};
+    compare(decoratedSource,0,[prefixCorrection,tailCorrection]);
+    const prefixLine=root.firstElementChild,decoratedLine=root.lastElementChild!;
+    const nativeCorrection=decoratedLine.querySelector('.text-assist-correction')!.firstChild!;
+    nativeCorrection.textContent+='新';
+    root.focus();
+    const nativeCaret=document.createRange();nativeCaret.setStart(nativeCorrection,3);nativeCaret.collapse(true);
+    document.getSelection()!.removeAllRanges();document.getSelection()!.addRange(nativeCaret);
+    writeLiveMarkdown(root,decoratedSource+'新',0,[prefixCorrection,tailCorrection],{start:6,end:6});
+    check(root.firstElementChild===prefixLine&&root.lastElementChild===decoratedLine,
+      'typing into a final correction must retain the earlier paragraph and final block index');
+    check(decoratedLine.querySelector('.text-assist-correction')?.textContent==='尾部',
+      'new native input must remain outside the original half-open correction');
+    check(document.getSelection()?.focusNode===nativeCorrection&&readSelectionRange(root)?.start===6,
+      'repairing inherited correction markup must retain the native caret and exact source offset');
+    compare(decoratedSource+'新',0,[prefixCorrection,tailCorrection]);
+    compare(decoratedSource+'新',0,[{...prefixCorrection,message:'更新前文提示'},tailCorrection]);
+    check(root.firstElementChild?.querySelector('.text-assist-correction')?.getAttribute('title')==='更新前文提示',
+      'a prefix decoration change must update earlier paragraphs rather than taking the final-line path');
     navigationBeforeProjection(client);
     return {comparisons,retained,mutations:mutations.length,updateMs};
   } finally {releaseTextDOMIndex(root); releaseLiveMarkdown(root); root.remove();}

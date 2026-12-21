@@ -12,7 +12,8 @@ interface LiveProjection {
   nativeComplex: Set<Node>;
   rootDirty: boolean;
   text: string;
-  hasDecorations: boolean;
+  windowStart: number;
+  prefixDecorations: string;
 }
 const projections = new WeakMap<HTMLDivElement, LiveProjection>();
 
@@ -86,20 +87,35 @@ export function writeLiveMarkdown(
 ): void {
   const previous = projections.get(root);
   if (previous?.observer) markMutations(root, previous, previous.observer.takeRecords());
-  // Most typing changes a plain span in the final mounted paragraph. Validate
-  // the entire raw source, reparse that line, and retain the native caret DOM.
-  // Syntax/decoration changes and structural edits take the full planner path.
+  // Validate the full raw source and decorations before touching only its final
+  // paragraph. Native typing into a decoration must remove inherited markup,
+  // but does not require rebuilding the DOM index for every earlier paragraph.
   const last = previous?.lines.at(-1);
-  if (previous && last && !previous.rootDirty && !previous.hasDecorations && !decorations.length &&
-    previous.dirty.size === 1 && previous.nativePlain.has(last.node) && !previous.nativeComplex.has(last.node)) {
+  if (previous?.observer && last && !previous.rootDirty && previous.windowStart === windowStart &&
+    (previous.dirty.size === 0 || previous.dirty.size === 1 && previous.dirty.has(last.node)) &&
+    previous.prefixDecorations === decorationKey(decorations.filter(item=>item.start < windowStart + last.plan.start),0)) {
     const line = last.node.textContent ?? '';
-    if (previous.text.slice(0, last.plan.start) + line === text) {
+    if (!line.includes('\n') && previous.text.slice(0, last.plan.start) + line === text) {
       const syntax = replanLastMarkdownLine(previous.syntax, line);
       const plan = syntax.lines.at(-1)!.plan;
       if (sameLinePlan(last.plan, plan)) {
+        const lineStart=windowStart + plan.start;
+        const lineDecorations=decorations.filter(item=>item.start < windowStart + plan.end && item.end > lineStart);
+        const nextDecorationKey=decorationKey(lineDecorations,lineStart);
+        if (last.decorationKey !== nextDecorationKey || previous.dirty.has(last.node) &&
+          (!previous.nativePlain.has(last.node) || previous.nativeComplex.has(last.node))) {
+          const replacement=createLine(root,plan,line,lineStart,lineDecorations);
+          if (!selection || selection.start !== selection.end ||
+            !retainPlainCaret(last,replacement,selection.end-plan.start)) {
+            last.node.replaceChildren(...replacement.childNodes);
+          }
+          last.children=[...last.node.childNodes];
+          last.decorationKey=nextDecorationKey;
+        }
         last.text = line; last.plan = plan;
         last.node.dataset.markdownEnd = String(plan.end);
         previous.syntax = syntax; previous.text = text;
+        previous.observer?.takeRecords();
         previous.dirty.clear(); previous.nativePlain.clear(); previous.nativeComplex.clear();
         syncLiveMarkdownSelection(root, selection);
         return;
@@ -117,19 +133,18 @@ export function writeLiveMarkdown(
     const line = lines[index];
     const lineStart = windowStart + plan.start;
     const lineDecorations = decorations.filter(item => item.start < windowStart + plan.end && item.end > lineStart);
-    const decorationKey = JSON.stringify(lineDecorations.map(item => [item.kind, item.id, item.start - lineStart, item.end - lineStart,
-    item.kind === 'correction' ? item.message : item.title]));
+    const key = decorationKey(lineDecorations,lineStart);
     const native = previous?.lines.length === lines.length && !previous.rootDirty &&
       previous.nativePlain.has(previous.lines[index].node) && !previous.nativeComplex.has(previous.lines[index].node);
     const oldIndex = index < prefix ? index : index >= lines.length - suffix ? previous!.lines.length - lines.length + index : native ? index : -1;
     const old = oldIndex < 0 ? undefined : previous?.lines[oldIndex];
     const untouched = old?.text === line && previous?.observer && !previous.dirty.has(old.node);
-    const reusable = old && old.node.parentNode === root && old.decorationKey === decorationKey && sameLinePlan(old.plan, plan) &&
+    const reusable = old && old.node.parentNode === root && old.decorationKey === key && sameLinePlan(old.plan, plan) &&
       (untouched || old.node.childNodes.length === old.children.length && old.children.every((child, at) => child === old.node.childNodes[at]) && old.node.textContent === line);
     const node = reusable ? old.node : createLine(root, plan, line, lineStart, lineDecorations);
     if (!reusable || old.plan.start !== plan.start) node.dataset.markdownStart = String(plan.start);
     if (!reusable || old.plan.end !== plan.end) node.dataset.markdownEnd = String(plan.end);
-    return { text: line, plan, decorationKey, node, children: reusable ? old.children : [...node.childNodes] };
+    return { text: line, plan, decorationKey:key, node, children: reusable ? old.children : [...node.childNodes] };
   });
   if (!previous) {
     const fragment = root.ownerDocument.createDocumentFragment();
@@ -145,11 +160,12 @@ export function writeLiveMarkdown(
     }
     while (cursor) { const next = cursor.nextSibling; cursor.remove(); cursor = next; }
   }
-  const projection: LiveProjection = previous ?? { lines: [], active: new Set(), syntax, dirty: new Set(), nativePlain: new Set(), nativeComplex: new Set(), rootDirty: false, text, hasDecorations: false };
+  const projection: LiveProjection = previous ?? { lines: [], active: new Set(), syntax, dirty: new Set(), nativePlain: new Set(), nativeComplex: new Set(), rootDirty: false, text, windowStart, prefixDecorations:'' };
   projection.lines = rendered;
   projection.syntax = syntax;
   projection.text = text;
-  projection.hasDecorations = decorations.length > 0;
+  projection.windowStart = windowStart;
+  projection.prefixDecorations=decorationKey(decorations.filter(item=>item.start < windowStart + plans.at(-1)!.start),0);
   if (!projection.observer) {
     const Observer = root.ownerDocument.defaultView?.MutationObserver;
     if (Observer) {
@@ -164,6 +180,42 @@ export function writeLiveMarkdown(
   projection.rootDirty = false;
   projections.set(root, projection);
   syncLiveMarkdownSelection(root, selection);
+}
+
+function decorationKey(decorations: TextAssistDecoration[],lineStart: number): string {
+  return JSON.stringify(decorations.map(item=>[item.kind,item.id,item.start-lineStart,item.end-lineStart,
+    item.kind==='correction'?item.message:item.title]));
+}
+
+/** Keep a native caret when repairing an inherited correction into a plain suffix. */
+function retainPlainCaret(line: RenderedLine,replacement: HTMLDivElement,cursor: number): boolean {
+  const selection=line.node.ownerDocument.getSelection();
+  const text=selection?.focusNode;
+  const span=text?.parentElement;
+  if (!selection?.isCollapsed || text?.nodeType !== 3 || span?.tagName !== 'SPAN' ||
+    span.parentNode !== line.node || !line.children.some(child=>child===span) || span.childNodes.length !== 1) return false;
+  const native=text as Text;
+  const nativeStart=cursor-selection.focusOffset;
+  const children=[...replacement.children];
+  let start=0;
+  for (const [index,child] of children.entries()) {
+    const value=child.textContent??'',end=start+value.length;
+    const from=start-nativeStart,to=end-nativeStart;
+    if (child.tagName==='SPAN' && !child.classList.length && cursor>=start && cursor<=end &&
+      from>=0 && to<=native.length && native.data.slice(from,to)===value) {
+      if (to<native.length) native.deleteData(to,native.length-to);
+      if (from>0) native.deleteData(0,from);
+      for (const attribute of [...span.attributes]) if (!child.hasAttribute(attribute.name)) span.removeAttribute(attribute.name);
+      for (const attribute of child.attributes) span.setAttribute(attribute.name,attribute.value);
+      // Removing/reinserting the caret's own span would collapse its Range.
+      for (const sibling of [...line.node.childNodes]) if (sibling!==span) sibling.remove();
+      for (const before of children.slice(0,index)) line.node.insertBefore(before,span);
+      for (const after of children.slice(index+1)) line.node.appendChild(after);
+      return true;
+    }
+    start=end;
+  }
+  return false;
 }
 
 function sameLinePlan(left: MarkdownLiveLine, right: MarkdownLiveLine): boolean {
