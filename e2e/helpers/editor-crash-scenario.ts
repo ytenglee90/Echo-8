@@ -25,7 +25,7 @@ async function crash(page:Page,url:string,recover=true) {
     expect(Number.isSafeInteger(renderer.id)&&renderer.id>0&&renderer.id!==process.pid).toBe(true);
     process.kill(renderer.id,'SIGKILL');
   }
-  await crashed;await session.detach();await page.close();
+  await crashed;await page.close();
   const next=await context.newPage();await next.goto(url);
   if(recover){
     await expect(next.getByRole('dialog',{name:'发现未提交输入',exact:true})).toBeVisible();
