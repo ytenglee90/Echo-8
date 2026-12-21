@@ -22,11 +22,18 @@ export function createClientRuntimePrebundle() {
     'echo8-vinext-'+relative(packageRoot,file).replaceAll(/[\\/.]/gu,'-'),file,
   ]));
   const byFile=new Map(Object.entries(aliases).map(([alias,file])=>[slash(file),alias]));
+  let refresh=false;
   const plugin: Plugin={
     name:'echo8:client-runtime-prebundle',apply:'serve',enforce:'pre',
     transform(source,id) {
       if (this.environment.name!=='client') return;
       const file=slash(id.split('?')[0]),prefix=slash(packageRoot);
+      if (refresh && /\/src\/app\/(?:HostedInfiniteCanvasApplication|create-hosted-application|ReadyApplication)\.tsx?$/u.test(file)) {
+        const preamble="import '@vitejs/plugin-react/preamble';\n";
+        return /^['"]use client['"];?/u.test(source)
+          ? source.replace(/^(['"]use client['"];?)/u,'$1\n'+preamble)
+          : preamble+source;
+      }
       if (!file.startsWith(prefix)&&!source.includes(prefix)) return;
       let next=source;
       for (const [target,alias] of byFile) {
@@ -41,6 +48,7 @@ export function createClientRuntimePrebundle() {
       if (next!==source) return next;
     },
     configResolved(config) {
+      refresh=config.server.hmr!==false;
       const client=config.environments.client;
       const options=client.optimizeDeps.rolldownOptions??={};
       options.transform??={};
