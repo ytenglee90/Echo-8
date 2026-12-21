@@ -19,9 +19,10 @@ const TEXT_ASSIST_PREFERENCE_KEY = 'settings@1';
 const TEXT_ASSIST_RULE_ASSET_KEY = 'rules@1';
 const TEXT_ASSIST_RULE_FILE_NAME = 'Echo-8-text-assist-rules.txt';
 const DEFAULT_RULE_VERSION = 4;
+// The bundle revision and the rule-file grammar version are independent.
 const BUILTIN_RULE_OVERLAY_TEXT = `# Echo-8 内置纠错规则由应用按版本提供，不重复写入书籍。
 # 在下方按同样格式添加或覆盖自定义规则；这些自定义内容会随书保存。
-版本=${DEFAULT_RULE_VERSION}\n`;
+版本=3\n`;
 
 interface CompiledResources extends TextAssistCompileResult {
   revisions: Partial<Record<TextAssistResourceRole, number>>;

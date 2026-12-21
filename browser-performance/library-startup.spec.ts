@@ -16,7 +16,9 @@ test('fourteen concurrent isolated sessions reach the live library within five s
           this.addEventListener('message',(event:MessageEvent<unknown>)=>{
             const data=event.data;
             if(data&&typeof data==='object'&&'id' in data&&typeof data.id==='string'&&data.id.startsWith('text-assist:worker:')) {
-              results.push('ok' in data&&data.ok===true);
+              const result='result' in data?data.result:undefined;
+              results.push('ok' in data&&data.ok===true&&result!==null&&typeof result==='object'&&
+                'issues' in result&&Array.isArray(result.issues)&&result.issues.length===0);
             }
           });
         }
