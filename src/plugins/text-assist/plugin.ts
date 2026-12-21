@@ -256,7 +256,7 @@ export function createTextAssistPlugin(associationNotice?: unknown): PluginDefin
             report(0.1 + ((index + 1) / TEXT_ASSIST_RESOURCE_ROLES.length) * 0.45);
           }
           const compiled = context.workers.available()
-            ? await compileWithWorkerFallback(context, texts, signal)
+            ? await context.workers.run<TextAssistCompileResult>(TEXT_ASSIST_COMPILE_JOB, texts, signal)
             : compileTextAssistResources(texts);
           report(1);
           return { ...compiled, revisions };
@@ -815,20 +815,6 @@ async function readResourceText(
     }
   } while (offset < (totalLength ?? 0));
   return { text: parts.join(''), revision: expectedRevision ?? 0 };
-}
-
-async function compileWithWorkerFallback(
-  context: Parameters<PluginDefinition['start']>[0],
-  texts: TextAssistResourceTexts,
-  signal?: AbortSignal,
-): Promise<TextAssistCompileResult> {
-  try {
-    return await context.workers.run<TextAssistCompileResult>(TEXT_ASSIST_COMPILE_JOB, texts, signal);
-  } catch (error) {
-    throwIfAborted(signal);
-    context.diagnostics.warn('后台纠错规则编译不可用，已临时切换到兼容模式', error);
-    return compileTextAssistResources(texts);
-  }
 }
 
 function isTextAssistImportRulesFileRequest(value: unknown): value is TextAssistImportRulesFileRequest {

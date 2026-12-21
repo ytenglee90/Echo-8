@@ -2134,6 +2134,20 @@
         "daily verification and CI cannot omit performance, portable or the final architecture report",
         "the canonical workflow stops after a real child failure without running later stages"
       ]
+    },
+    "workers.text-assist": {
+      "profile": "unit",
+      "file": "tests/text-assist.test.ts",
+      "tests": [
+        "current text assist worker accepts rules and rejects retired, malformed and oversized resource payloads"
+      ]
+    },
+    "workers.native-compile": {
+      "profile": "performance",
+      "file": "browser-performance/library-startup.spec.ts",
+      "tests": [
+        "fourteen concurrent isolated sessions reach the live library within five seconds before mounting the workspace"
+      ]
     }
   },
   "modules": [
@@ -3400,7 +3414,9 @@
             "shared.types",
             "workers.contract",
             "workers.metrics",
-            "workers.semantic"
+            "workers.semantic",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G03": {
@@ -3411,7 +3427,9 @@
           "evidence": [
             "workers.contract",
             "workers.metrics",
-            "workers.semantic"
+            "workers.semantic",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G05": {
@@ -3420,7 +3438,9 @@
             "shared.boundaries",
             "workers.contract",
             "workers.metrics",
-            "workers.semantic"
+            "workers.semantic",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G06": {
@@ -3428,7 +3448,9 @@
           "evidence": [
             "workers.contract",
             "workers.metrics",
-            "workers.semantic"
+            "workers.semantic",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G07": {
@@ -3441,7 +3463,9 @@
           "criterion": "线程入口遵守统一请求/响应和取消协议，宿主通过 Worker 工厂连接。",
           "evidence": [
             "workers.contract",
-            "workers.lifecycle"
+            "workers.lifecycle",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G10": {
@@ -3452,7 +3476,9 @@
             "workers.contract",
             "workers.metrics",
             "workers.semantic",
-            "shared.daily-gates"
+            "shared.daily-gates",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         }
       }
@@ -6233,7 +6259,9 @@
             "shared.types",
             "shared.concrete",
             "text-assist.lifecycle",
-            "text-assist.domain"
+            "text-assist.domain",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G03": {
@@ -6247,7 +6275,9 @@
           "criterion": "纠错资源、分析和受控正文修改仅通过声明的能力或指令协作，缺失、失败和组合语义按实际职责验证。",
           "evidence": [
             "text-assist.domain",
-            "shared.transactions"
+            "shared.transactions",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G05": {
@@ -6255,7 +6285,9 @@
           "evidence": [
             "shared.boundaries",
             "text-assist.domain",
-            "text-assist.lifecycle"
+            "text-assist.lifecycle",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G06": {
@@ -6263,7 +6295,9 @@
           "evidence": [
             "text-assist.domain",
             "text-assist.lifecycle",
-            "shared.admission"
+            "shared.admission",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G07": {
@@ -6288,7 +6322,9 @@
           "evidence": [
             "shared.boundaries",
             "text-assist.domain",
-            "text-assist.lifecycle"
+            "text-assist.lifecycle",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         },
         "G10": {
@@ -6298,7 +6334,9 @@
             "shared.acceptance",
             "text-assist.domain",
             "text-assist.lifecycle",
-            "shared.daily-gates"
+            "shared.daily-gates",
+            "workers.text-assist",
+            "workers.native-compile"
           ]
         }
       }

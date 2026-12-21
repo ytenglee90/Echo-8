@@ -6,6 +6,22 @@ test('fourteen concurrent isolated sessions reach the live library within five s
   const errors: string[] = [];
   try {
     const pages = await Promise.all(contexts.map(context => context.newPage()));
+    await Promise.all(pages.map(page=>page.addInitScript(()=>{
+      const results:boolean[]=[];
+      Reflect.set(window,'__textAssistWorkerResults',results);
+      const NativeWorker=window.Worker;
+      window.Worker=class extends NativeWorker {
+        constructor(url:string|URL,options?:WorkerOptions) {
+          super(url,options);
+          this.addEventListener('message',(event:MessageEvent<unknown>)=>{
+            const data=event.data;
+            if(data&&typeof data==='object'&&'id' in data&&typeof data.id==='string'&&data.id.startsWith('text-assist:worker:')) {
+              results.push('ok' in data&&data.ok===true);
+            }
+          });
+        }
+      };
+    })));
     const measurements = await Promise.all(pages.map(async (page,index) => {
       page.on('pageerror',error => errors.push(error.message));
       await page.goto(baseURL!);
@@ -16,6 +32,11 @@ test('fourteen concurrent isolated sessions reach the live library within five s
       await expect(page.locator('.canvas-host')).toHaveCount(0);
       return {index,libraryMs};
     }));
+    await info.attach('fourteen-session-startup',{body:JSON.stringify(measurements,null,2),contentType:'application/json'});
+    await expect.poll(async()=>Promise.all(pages.map(page=>page.evaluate(()=>{
+      const results:unknown=Reflect.get(window,'__textAssistWorkerResults');
+      return Array.isArray(results)&&results.length>0&&results.every(value=>value===true);
+    })))).toEqual(Array(14).fill(true));
     for (const page of [pages[0],pages[13]]) {
       await page.getByRole('region',{name:'Echo-8 书库'}).press('Escape');
       await page.getByRole('button',{name:'新建文本',exact:true}).click();
@@ -26,6 +47,5 @@ test('fourteen concurrent isolated sessions reach the live library within five s
       await expect(page.locator('.text-node-card')).toHaveCount(1);
     }
     expect(errors).toEqual([]);
-    await info.attach('fourteen-session-startup',{body:JSON.stringify(measurements,null,2),contentType:'application/json'});
   } finally { await Promise.all(contexts.map(context => context.close())); }
 });

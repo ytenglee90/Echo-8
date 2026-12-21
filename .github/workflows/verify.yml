@@ -58,7 +58,8 @@ jobs:
           name: playwright-visual-baselines-${{ github.run_id }}
           path: |
             test-results/**/*-actual.png
+            test-results/**/test-failed-*.png
             test-results/**/trace.zip
             test-results/**/error-context.md
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 14

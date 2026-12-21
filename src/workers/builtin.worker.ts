@@ -44,7 +44,6 @@ type SearchIndexRankRequest,
 import {
 TEXT_ASSIST_COMPILE_JOB,
 compileTextAssistWorkerRequest,
-type TextAssistCompileRequest,
 } from '../plugins/text-assist/worker-jobs.ts';
 import { TEXT_METRICS_JOB,runTextMetricsChunk } from '../plugins/text-node/metrics-worker-jobs.ts';
 
@@ -132,7 +131,6 @@ async function runJob(type: string, payload: unknown, signal: AbortSignal): Prom
     return rankSearchChunks(payload);
   }
   if (type === TEXT_ASSIST_COMPILE_JOB) {
-    assertTextAssistCompileRequest(payload);
     return compileTextAssistWorkerRequest(payload);
   }
   if (type === PERSISTENCE_PREPARE_CHECKPOINT_JOB) {
@@ -184,19 +182,6 @@ function assertLocalSemanticDecodeCacheRequest(value: unknown): asserts value is
   if (!isRecord(value) || typeof value.text !== 'string' || value.text.length > 15 * 1024 * 1024) {
     throw new Error('Invalid local semantic cache decode request');
   }
-}
-
-function assertTextAssistCompileRequest(value: unknown): asserts value is TextAssistCompileRequest {
-  if (!isRecord(value)) throw new Error('Invalid text assist resource request');
-  let totalLength = 0;
-  for (const role of ['common', 'personal', 'canvas', 'rules']) {
-    const resource = value[role];
-    if (typeof resource !== 'string' || resource.length > 16 * 1024 * 1024) {
-      throw new Error(`Invalid text assist ${role} resource`);
-    }
-    totalLength += resource.length;
-  }
-  if (totalLength > 48 * 1024 * 1024) throw new Error('Text assist resources exceed worker limit');
 }
 
 function assertBloomRequest(value: unknown): asserts value is SearchIndexBloomRequest {

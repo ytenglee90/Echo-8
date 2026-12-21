@@ -1722,13 +1722,17 @@ test('canvas cards convert to canvas-backed editable text boxes and remember bot
 
   const titleFontSize = await textBox.locator('.text-box-title').evaluate((element) => getComputedStyle(element).fontSize);
   const zoom = page.getByRole('textbox', { name: /画布缩放/u });
+  const world = page.locator('.canvas-world').first();
   await zoom.fill('40');
   await zoom.press('Enter');
+  await expect(world).toHaveCSS('transform', /^matrix\(0\.4,/u);
   await expect(textBox).not.toHaveClass(/\bcompact\b/u);
   await expect(textBox.locator('.text-box-title')).toHaveCSS('font-size', titleFontSize);
   await zoom.fill('100');
   await zoom.press('Enter');
+  await expect(world).toHaveCSS('transform', /^matrix\(1,/u);
   await page.keyboard.press('Control+Shift+f');
+  await expect(world).toHaveCSS('transform', /^matrix\(1\.4,/u);
 
   await textBox.locator('.text-box-title').dblclick();
   const inlineTitle = page.getByRole('textbox', { name: `编辑${originalTitle}的文本框文字`, exact: true });

@@ -15,12 +15,20 @@ compileTextAssistResources,
 mergeMissingDefaultRules,
 } from '../src/plugins/text-assist/resource-format.ts';
 import type { ContentSummary } from '../src/protocols/content.ts';
+import { compileTextAssistWorkerRequest } from '../src/plugins/text-assist/worker-jobs.ts';
 
 const DEFAULT_RULES = await readFile(
   new URL('../public/Echo-8-text-assist-rules.txt', import.meta.url),
   'utf8',
 );
 const DEFAULT_TEXT_ASSIST_LANGUAGE_MODEL = compileTextAssistResources({ rules: DEFAULT_RULES }).model;
+
+test('current text assist worker accepts rules and rejects retired, malformed and oversized resource payloads', () => {
+  assert.deepEqual(compileTextAssistWorkerRequest({rules:DEFAULT_RULES}), compileTextAssistResources({rules:DEFAULT_RULES}));
+  for (const value of [null, [], {}, {rules:4}, {rules:'',common:''}, {rules:'',personal:'',canvas:''}, {rules:'x'.repeat(16*1024*1024+1)}]) {
+    assert.throws(()=>compileTextAssistWorkerRequest(value), /Invalid current text assist resource request/u);
+  }
+});
 const buildTextAssistCatalog: typeof buildRuntimeTextAssistCatalog = (
   summaries,
   languageModel = DEFAULT_TEXT_ASSIST_LANGUAGE_MODEL,
