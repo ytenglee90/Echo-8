@@ -9,9 +9,8 @@ if(process.platform!=='linux')throw Error('This temporary collector is scoped to
 const output='test-results/library-startup-diagnostic';fs.mkdirSync(output,{recursive:true});
 const original=fs.readFileSync('vite.config.ts','utf8');
 const instruments=new Map([
-  ['src/app/HostedInfiniteCanvasApplication.tsx',source=>source
-    .replace("  const { createHostedApplication } = await import", "  performance.mark('__echo8_loader_start');\n  const { createHostedApplication } = await import")
-    .replace('  return createHostedApplication(policy);', "  performance.mark('__echo8_loader_ready');\n  const application=createHostedApplication(policy);\n  performance.mark('__echo8_constructed');\n  return application;")],
+  ['src/app/HostedInfiniteCanvasApplication.tsx',source=>source+"\nperformance.mark('__echo8_hosted_entry_ready');\n"],
+  ['src/app/InfiniteCanvasRuntime.tsx',source=>source.replace('    const launchSafeMode = isSafeStartRequested();',"    performance.mark('__echo8_runtime_effect');\n    const launchSafeMode = isSafeStartRequested();")],
   ['src/core/kernel.ts',source=>source
     .replace('    const persisted = await this.persistence.open(this.persistenceLaunchPolicy);', "    performance.mark('__echo8_storage_start');\n    const persisted = await this.persistence.open(this.persistenceLaunchPolicy);\n    performance.mark('__echo8_storage_ready');")
     .replace('    await this.plugins.startAutoPlugins();', "    performance.mark('__echo8_plugins_start');\n    await this.plugins.startAutoPlugins();\n    performance.mark('__echo8_plugins_ready');")],
@@ -26,7 +25,7 @@ if(grouped===original)throw Error('Expected optimizer group was not found');
 const reports=[];
 try{
   for(const [file,transform] of instruments){const next=transform(backups.get(file));if(next===backups.get(file))throw Error('Instrumentation point missing: '+file);fs.writeFileSync(file,next);}
-  for(const [label,source] of [['parallel-shell-kernel',original]]){
+  for(const [label,source] of [['eager-kernel-module',original]]){
     fs.writeFileSync('vite.config.ts',source);
     const log=fs.openSync(`${output}/${label}-server.log`,'w');
     const server=spawn(process.execPath,['node_modules/vinext/dist/cli.js','dev','--port','3098'],{cwd:process.cwd(),env:{...process.env,CI:'true',PLAYWRIGHT_TEST:'true'},stdio:['ignore',log,log],detached:true});
@@ -63,7 +62,8 @@ try{
           await page.getByRole('region',{name:'Echo-8 书库'}).waitFor({state:'visible',timeout:30000});
           const libraryMs=performance.now()-loaded;
           const stages=await page.evaluate(()=>performance.getEntries().filter(e=>e.name.startsWith('__echo8_')).map(e=>({name:e.name,start:e.startTime,duration:e.duration})));
-          return {index,loadMs:loaded-started,libraryMs,stages,workspaceMounted:await page.locator('.canvas-host').count()};
+          const resources=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>({name:e.name,start:e.startTime,duration:e.duration,bytes:e.transferSize})));
+          return {index,loadMs:loaded-started,libraryMs,stages,resources:index===0?resources:undefined,workspaceMounted:await page.locator('.canvas-host').count()};
         }catch(error){return {index,loadMs:loaded-started,error:error.message,body:(await page.locator('body').innerText()).slice(0,600)};}
       }));
       const {profile}=await client.send('Profiler.stop');fs.writeFileSync(`${output}/${label}-cpu.json`,JSON.stringify(profile));
