@@ -116,7 +116,7 @@ export function InfiniteCanvasRuntime({
   if (!kernel || status === 'starting' || !ReadyView) {
     return (
       <main className="boot-screen" aria-live="polite">
-        <div className="boot-mark"><BrandLoadingMark size={52} /></div>
+        <div className="boot-mark"><BrandLoadingMark size={52} instanceId="application-bootstrap" /></div>
         <strong>正在建立广播与插件边界</strong>
         <span>恢复数据 · 验证能力 · 注入界面</span>
       </main>

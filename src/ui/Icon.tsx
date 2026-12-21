@@ -21,13 +21,15 @@ export function Icon({
   name,
   size = 17,
   motion = 'none',
+  instanceId,
 }: {
   name: IconName | string;
   size?: number;
   motion?: 'none' | 'sync' | 'processing';
+  instanceId?: string;
 }) {
   if (name === 'echo-8') {
-    if (motion !== 'none') return <Echo8MotionIcon size={size} motion={motion} />;
+    if (motion !== 'none') return <Echo8MotionIcon size={size} motion={motion} instanceId={instanceId} />;
     const width = Math.round(size * 594 / 263);
     return (
       <span
@@ -65,9 +67,10 @@ export function Icon({
   );
 }
 
-function Echo8MotionIcon({ size, motion }: { size: number; motion: 'sync' | 'processing' }) {
+function Echo8MotionIcon({ size, motion, instanceId }: { size: number; motion: 'sync' | 'processing'; instanceId?: string }) {
   const width = Math.round(size * 594 / 263);
-  const id = useId().replace(/[^a-zA-Z0-9_-]/gu, '');
+  const generatedId = useId();
+  const id = (instanceId ?? generatedId).replace(/[^a-zA-Z0-9_-]/gu, '');
   const maskId = `echo-8-sync-${id}`;
   const motionClipId = `echo-8-motion-clip-${id}`;
   return (

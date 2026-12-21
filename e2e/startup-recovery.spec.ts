@@ -109,6 +109,15 @@ test('startup failure offers non-destructive safe entry and confirmed local reco
 });
 
 test('a shell module load failure keeps startup protected and a clean retry reaches the live library', async ({page}) => {
+  const hydrationErrors:string[]=[];
+  page.on('console',message=>{
+    if(message.type()==='error'&&/hydrat|server rendered HTML/iu.test(message.text()))hydrationErrors.push(message.text());
+  });
+  const server=await page.request.get('/');
+  expect(server.ok()).toBe(true);
+  const serverMarkup=await server.text();
+  expect(serverMarkup).toContain('id="echo-8-sync-application-bootstrap"');
+  expect(serverMarkup).toContain('id="echo-8-motion-clip-application-bootstrap"');
   const moduleRoute='**/src/app/ReadyApplication.tsx*';
   let blocked=false;
   await page.route(moduleRoute,route=>{blocked=true;return route.fulfill({status:503,contentType:'text/javascript',body:'UI module unavailable'});});
@@ -120,4 +129,5 @@ test('a shell module load failure keeps startup protected and a clean retry reac
   await page.getByRole('button',{name:'重新尝试',exact:true}).click();
   await expect(page.getByRole('region',{name:'Echo-8 书库'})).toBeVisible();
   await expect(page.locator('.fatal-screen')).toHaveCount(0);
+  expect(hydrationErrors).toEqual([]);
 });
