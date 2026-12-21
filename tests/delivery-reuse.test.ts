@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { parse, stringify } from 'yaml';
-import { deliveryPolicy, environmentIdentity, fileManifest, filesIn, readJson, sha256, validateBundle, validateManifest, validateReceipt, validateReports, workspaceDigest } from '../tools/lib/delivery-evidence.mjs';
+import { deliveryPolicy, environmentIdentity, fileManifest, filesIn, git, readJson, sha256, validateBundle, validateManifest, validateReceipt, validateReports, workflowIdentity, workspaceDigest } from '../tools/lib/delivery-evidence.mjs';
 import { validateOrigin } from '../tools/lib/delivery-origin.mjs';
 import { validateVerificationWorkflow } from '../tools/lib/verification-workflow.mjs';
 import { declaredTestNames } from '../tools/lib/architecture-goals.mjs';
@@ -15,7 +15,7 @@ const tree='a'.repeat(40), fingerprint='verified-source';
 const now=Date.now(), finishedAt=new Date(now-1000).toISOString();
 const environment={...environmentIdentity(),platform:'linux',arch:'x64',node:'v22.13.0'};
 function receipt(){return {version:1,mode:'full',tree,fingerprint,finishedAt,browser:'Chromium',environment,
-  repo:'owner/repo',runId:12,attempt:2,head:'b'.repeat(40),workflowSha256:sha256(fs.readFileSync('.github/workflows/verify.yml'))};}
+  repo:'owner/repo',runId:12,attempt:2,head:'b'.repeat(40),workflowSha256:workflowIdentity()};}
 function fixture(t: test.TestContext){
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'echo8-delivery-'));
   t.after(()=>{assert.ok(directory.startsWith(path.join(os.tmpdir(),'echo8-delivery-')));fs.rmSync(directory,{recursive:true,force:true});});return directory;
@@ -116,4 +116,10 @@ test('delivery extraction rejects traversal and symlinks before creating any out
   }
   execFileSync(python,['-c','import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w"); i=zipfile.ZipInfo("link"); i.external_attr=0o120777<<16; z.writestr(i,"target"); z.close()',archive]);
   assert.throws(()=>execFileSync(python,['tools/extract-delivery.py',archive,output],{stdio:'pipe'}));
+});
+test('workflow provenance uses canonical Git content across platform checkout line endings',()=>{
+  const canonical=git('show','HEAD:.github/workflows/verify.yml');
+  const filtered=git('-c','core.autocrlf=true','cat-file','--filters','HEAD:.github/workflows/verify.yml');
+  assert.equal(filtered.replaceAll('\r\n','\n'),canonical.replaceAll('\r\n','\n'));
+  assert.equal(workflowIdentity(),sha256(canonical));
 });

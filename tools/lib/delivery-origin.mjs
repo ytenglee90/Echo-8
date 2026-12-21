@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { environmentIdentity, sha256, validateReceipt } from './delivery-evidence.mjs';
+import { environmentIdentity, validateReceipt, workflowIdentity } from './delivery-evidence.mjs';
 
 /** GitHub metadata is obtained from its API, never from the downloaded receipt. */
 export function validateOrigin({ run, artifact, receipt, repo, tree }) {
@@ -15,5 +14,5 @@ export function validateOrigin({ run, artifact, receipt, repo, tree }) {
   assert.equal(artifact.workflow_run.head_sha, run.head_sha);
   assert.equal(artifact.name, `verified-delivery-${run.id}-${run.run_attempt}`);
   assert.equal(artifact.expired, false); assert.ok(Date.parse(artifact.expires_at) > Date.now());
-  assert.equal(receipt.workflowSha256, sha256(fs.readFileSync('.github/workflows/verify.yml')), 'Verification workflow changed');
+  assert.equal(receipt.workflowSha256, workflowIdentity(), 'Verification workflow changed');
 }

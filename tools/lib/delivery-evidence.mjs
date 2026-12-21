@@ -11,6 +11,7 @@ export const deliveryPolicy = () => JSON.parse(fs.readFileSync('docs/project/ver
 export const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export const git = (...args) => execFileSync('git', ['-c', `safe.directory=${process.cwd().replaceAll('\\', '/')}`, ...args], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).trim();
+export const workflowIdentity = () => sha256(git('show', 'HEAD:.github/workflows/verify.yml'));
 export function filesIn(folder) {
   return fs.readdirSync(folder, { recursive: true, withFileTypes: true }).flatMap(entry => {
     assert.ok(!entry.isSymbolicLink(), 'Delivery files cannot contain symlinks');

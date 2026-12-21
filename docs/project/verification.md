@@ -8,6 +8,8 @@
 
 首次PR运行50778259169在catalog阶段拒绝fresh checkout的缺失artifacts链接，未进入浏览器检查，失败保留。生成输出在唯一verification配置中明确声明；知识检查只允许这些构建输出在源码检出时缺失，未知文件/链接继续拒绝，后续构建、完整file://及包摘要要求不变。补充知识检查正反例4/4；实际复制无任何artifacts的源码树，49份知识文档、290份ADR和1项技能校验通过。README、开发及部署说明同步至原成品复用入口，避免继续按旧说明重复执行。
 
+冻结前补充跨检出行尾的工作流身份验证，改从Git规范内容计算身份，避免Windows的CRLF造成同树CI包误拒绝。相关定向检查现为16/16，类型和修改文件lint通过。前一运行由新提交取代后取消，不作为通过证据；最终有效CI以精确提交的机器记录为准。
+
 ## publish-current-20261218
 
 负责人授权提交发布、远程CI及main必需检查，随后明确授权新建当前控制库并切换、不保留旧控制库。按[ADR-0289](../ADR-0289-CURRENT-CONTROL-RELEASE.md)执行，审查入口为[PR #1](https://github.com/ytenglee90/Echo-8/pull/1)。最终提交、完整远程验收、分支保护读回及实际拒绝、正式Worker、线上冒烟和数据库退役结果，以[正式发布页](https://github.com/ytenglee90/Echo-8/releases/tag/architecture-gates-20261218)及其机器验收附件为唯一发布记录；发布页只在这些检查全部成功后公开。
