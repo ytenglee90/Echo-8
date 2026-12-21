@@ -139,6 +139,10 @@ export default defineConfig(async () => {
         // Retain source maps and diagnostic names while reducing the shared
         // dependency payload every isolated browser session has to parse.
         output: { minify: true, keepNames: true, codeSplitting: { groups: [{
+          // The external WindowHost uses the same React instance. Keep React
+          // outside the application chunk to avoid a circular initialization.
+          name: 'echo8-react', test: /[\\/]node_modules[\\/](react(?:-dom|-server-dom-webpack)?|scheduler)[\\/]/, priority: 10,
+        }, {
           name: 'echo8-startup', test: /[\\/]src[\\/]/, tags: ['$initial' as const],
         }] } },
         plugins: [{
