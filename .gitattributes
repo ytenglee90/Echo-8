@@ -2,3 +2,6 @@
 artifacts/Echo-8.html text eol=lf
 artifacts/Echo-8-text-assist-rules.txt text eol=lf
 artifacts/SHA256SUMS.txt text eol=lf
+# Generators emit LF; a fresh Windows checkout must keep those exact bytes.
+public/Echo-8-text-assist-rules.txt text eol=lf
+cloud/control/schema.sql text eol=lf

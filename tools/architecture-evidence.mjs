@@ -6,7 +6,7 @@ export const root = process.cwd();
 export const relativeFile = file => path.relative(root, file).replaceAll('\\', '/');
 export function sourceFingerprint() {
   const hash = createHash('sha256');
-  const files = ['AGENTS.md', '.agents/workflows/develop-echo-8.md', '.agents/workflows/verify-echo-8.md',
+  const files = ['AGENTS.md', '.gitattributes', '.agents/workflows/develop-echo-8.md', '.agents/workflows/verify-echo-8.md',
     'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'portable.html',
     'tsconfig.json', '.github/workflows/verify.yml',
     'docs/project/architecture-acceptance.json', 'docs/project/module-acceptance.json',
