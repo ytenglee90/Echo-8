@@ -25,7 +25,7 @@ if(grouped===original)throw Error('Expected optimizer group was not found');
 const reports=[];
 try{
   for(const [file,transform] of instruments){const next=transform(backups.get(file));if(next===backups.get(file))throw Error('Instrumentation point missing: '+file);fs.writeFileSync(file,next);}
-  for(const [label,source] of [['eager-kernel-module',original]]){
+  for(const [label,source] of [['minified-prebundle',original]]){
     fs.writeFileSync('vite.config.ts',source);
     const log=fs.openSync(`${output}/${label}-server.log`,'w');
     const server=spawn(process.execPath,['node_modules/vinext/dist/cli.js','dev','--port','3098'],{cwd:process.cwd(),env:{...process.env,CI:'true',PLAYWRIGHT_TEST:'true'},stdio:['ignore',log,log],detached:true});
