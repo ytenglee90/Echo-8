@@ -7,6 +7,7 @@ export const VERIFICATION_CHECKS = ['catalog', 'architecture:impact', 'typecheck
 
 export function validateVerificationWorkflow(config, scripts, workflowText) {
   assert.equal(config.delivery.version, 1);
+  assert.deepEqual(config.delivery.outputs, ['artifacts/Echo-8.html', 'artifacts/Echo-8-text-assist-rules.txt', 'artifacts/SHA256SUMS.txt']);
   assert.ok(config.delivery.max_age_ms > 0 && config.delivery.max_age_ms <= 86400000, 'Reuse cannot outlive its accepted window');
   for (const [profile, minimum] of Object.entries({ unit: 1719, hosted: 457, portable: 243, performance: 4 }))
     assert.ok(config.delivery.minimum_cases[profile] >= minimum, 'Existing coverage cannot be reduced');

@@ -35,6 +35,14 @@ test('ADR validation rejects incomplete, duplicate, mismatched and unknown decis
   assert.throws(() => checkAdrIndex(row.replace('[0999]', '[0998]'), [file]), /ADR path mismatch/u);
   assert.throws(() => checkAdrIndex(row.replace('有效', '待定'), [file]), /Unknown ADR status/u);
 });
+test('fresh source checkout accepts declared build outputs but still rejects unknown missing files', t => {
+  const root = fixture(t), base = path.join(root, 'AGENTS.md');
+  mkdirSync(path.join(root, 'docs/project'));
+  writeFileSync(path.join(root, 'docs/project/verification.json'), JSON.stringify({ delivery: { outputs: ['artifacts/Echo-8.html'] } }));
+  assert.deepEqual(checkLinks(root, base, '`artifacts/Echo-8.html`'), [path.join(root, 'artifacts/Echo-8.html')]);
+  assert.throws(() => checkLinks(root, base, '`artifacts/unknown.html`'), /Broken reference/u);
+  assert.throws(() => checkLinks(root, base, '`src/missing.ts`'), /Broken reference/u);
+});
 
 test('skill discovery validates metadata, UI invocation and real knowledge references', t => {
   const root = fixture(t);

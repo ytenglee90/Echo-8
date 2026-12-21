@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sourceFingerprint } from './architecture-evidence.mjs';
 import { githubClient } from './lib/github-delivery.mjs';
-import { environmentIdentity, filesIn, fileManifest, git, readJson, sha256, validateBundle, validateReports } from './lib/delivery-evidence.mjs';
+import { deliveryPolicy, environmentIdentity, filesIn, fileManifest, git, readJson, sha256, validateBundle, validateReports } from './lib/delivery-evidence.mjs';
 import { downloadBundle } from './lib/delivery-download.mjs';
 
 const directory = 'test-results/delivery';
@@ -52,7 +52,7 @@ function pack() {
   assert.equal(git('status', '--porcelain', '--untracked-files=no'), '', 'Tracked source changed during verification');
   assert.ok(!fs.existsSync(directory), 'A complete build cannot overwrite an imported bundle');
   const fingerprint = sourceFingerprint(), summary = validateReports('test-results/architecture', fingerprint);
-  const selected = ['artifacts/Echo-8.html', 'artifacts/Echo-8-text-assist-rules.txt', 'artifacts/SHA256SUMS.txt', ...filesIn('dist'),
+  const selected = [...deliveryPolicy().outputs, ...filesIn('dist'),
     ...filesIn('test-results/architecture').filter(file => /\.(?:json|md)$/u.test(file) && !/(?:local-acceptance|delivery)\.json$/u.test(file))];
   for (const source of selected) {
     const name = source.replaceAll('\\', '/').replace(/^test-results\/architecture\//u, 'evidence/');

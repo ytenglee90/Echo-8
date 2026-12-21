@@ -8,7 +8,7 @@ AI 每轮回复底部显示输入/输出 Token，平台未返回的部分明确�
 
 ## 直接使用
 
-打开 `artifacts/Echo-8.html`。它不引用外部脚本、样式或字体。纠错内容单独保存在同目录的 `Echo-8-text-assist-rules.txt`；直接双击 HTML 时，按画布中央上方的“纠错规则尚未导入”提示选择该文件即可。成功导入后，完整规则会保存在当前浏览器的独立本机资源库中，后续启动不再要求重新选择；换浏览器、移动到另一站点来源或清理站点数据后需要重新导入，命令面板中的“从 TXT 更新纠错规则”可覆盖本机副本。
+从[正式Release](https://github.com/ytenglee90/Echo-8/releases/latest)下载 `Echo-8.html`、`Echo-8-text-assist-rules.txt` 和校验表，放在同一目录后打开HTML。源码仓库不携带生成成品；本机开发可运行 `pnpm run build:portable` 输出到artifacts。HTML不引用外部脚本、样式或字体。直接双击时按“纠错规则尚未导入”提示选择同目录规则文件；导入后保存在当前浏览器的本机资源库。换来源或清理站点数据后重新导入，命令面板的“从 TXT 更新纠错规则”可更新副本。
 
 便携单 HTML 每次重新打开都从新的空画布开始，正式保存依赖带校验和的 `.e8` 书籍文件；托管版会恢复当前浏览器的 IndexedDB 副本，并可选择连接用户自己的 Cloudflare Worker、D1 与 R2，在其他设备继续编辑。也可以把 `.e8` 直接拖入画布打开。当前书籍有未保存修改时，“打开书籍”会先在顶部询问保存或不保存；拖入书籍文件时也使用同一裁决。
 
@@ -46,7 +46,7 @@ AI 每轮回复底部显示输入/输出 Token，平台未返回的部分明确�
 
 ## 开发与验收
 
-环境安装、源码交接和本机资料边界统一见 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)。
+环境安装、源码交接和本机资料边界见 [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)。日常提交、CI与成品发布统一见[交付流程](docs/DELIVERY.md)：先定向验证，冻结后PR完整验收一次；main严格复用同树证据，发布不重构建。
 
 工程门禁需要可运行的 Python 3.12；普通测试会执行治理结构、失败停止负例和插件能力目录检查。CI 配置相同的 Python 环境。
 
@@ -65,7 +65,7 @@ pnpm run test:portable
 pnpm run test:architecture:report
 ```
 
-也可以运行 `pnpm run verify` 执行日常完整门禁。浏览器运行、验收与发布范围统一为 Chromium。便携构建输出 `artifacts/Echo-8.html` 和同目录的 `artifacts/Echo-8-text-assist-rules.txt`。架构测试会阻止插件跨实现导入、核心依赖功能插件、模型层加载 React、绕过受控网络/后台任务和使用非托管持久化；浏览器回归会检查插件声明、关键命令、输入法、补全边界、编辑器、浮窗、管理面板，并直接通过 `file://` 打开最终单 HTML。
+需要本机强制完整重验时运行 `pnpm run verify`；日常PR执行同一清单，main及发布按ADR-0290复用严格有效结果。浏览器运行、验收与发布范围统一为 Chromium。便携构建输出 `artifacts/Echo-8.html` 和同目录规则。架构测试继续阻止跨插件实现依赖、内核业务耦合、模型加载React、绕过受控任务及非托管持久化；完整浏览器回归保留关键命令、输入法、编辑器、浮窗、面板及真实file://成品检查。
 
 ## 暴力测试夹具
 

@@ -92,7 +92,7 @@ export function validateBundle(folder, tree) {
   const names = validateManifest(folder, receipt.files);
   assert.deepEqual(filesIn(folder).map(file => path.relative(folder, file).replaceAll('\\', '/')).sort(), [...names, 'receipt.json'].sort(), 'Unexpected delivery files');
   for (const name of names) assert.ok(/^(?:dist|artifacts|evidence)\//u.test(name) && !/(?:^|\/)(?:\.env|\.dev\.vars|\.git)(?:[./]|$)/u.test(name), 'Unapproved delivery file');
-  for (const file of ['dist/server/wrangler.json', 'dist/client/.vite/manifest.json', 'artifacts/Echo-8.html', 'artifacts/Echo-8-text-assist-rules.txt', 'artifacts/SHA256SUMS.txt']) assert.ok(names.has(file), 'Incomplete built delivery');
+  for (const file of ['dist/server/wrangler.json', 'dist/client/.vite/manifest.json', ...deliveryPolicy().outputs]) assert.ok(names.has(file), 'Incomplete built delivery');
   const summary = validateReports(path.join(folder, 'evidence'), receipt.fingerprint);
   assert.equal(sha256(fs.readFileSync(path.join(folder, 'artifacts/Echo-8.html'))), summary.htmlSha256);
   for (const line of fs.readFileSync(path.join(folder, 'artifacts/SHA256SUMS.txt'), 'utf8').trim().split(/\r?\n/u)) {
@@ -115,7 +115,7 @@ export function saveLocalAcceptance() {
   validateReports('test-results/architecture', sourceFingerprint());
   const receipt = { version: 1, mode: 'full', tree: git('rev-parse', 'HEAD^{tree}'), input: workflow.input,
     fingerprint: sourceFingerprint(), finishedAt: workflow.finishedAt, browser: 'Chromium', environment: environmentIdentity(),
-    files: fileManifest([...filesIn('dist'), ...['Echo-8.html', 'Echo-8-text-assist-rules.txt', 'SHA256SUMS.txt'].map(name => 'artifacts/' + name),
+    files: fileManifest([...filesIn('dist'), ...deliveryPolicy().outputs,
       ...filesIn('test-results/architecture').filter(file => /\.json$/u.test(file) && !file.endsWith('local-acceptance.json'))]) };
   fs.writeFileSync('test-results/architecture/local-acceptance.json', JSON.stringify(receipt, null, 2));
 }

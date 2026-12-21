@@ -6,9 +6,12 @@ import { parse } from 'yaml';
 export function checkLinks(root, base, text) {
   const targets = [];
   const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
+  const verification = path.join(root, 'docs/project/verification.json');
+  const generated = existsSync(verification) ? JSON.parse(readFileSync(verification, 'utf8')).delivery?.outputs ?? [] : [];
   function check(file) {
     const relative = path.relative(root, file);
-    assert.ok(!path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..' && existsSync(file),
+    assert.ok(!path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..' &&
+      (existsSync(file) || generated.includes(relative.replaceAll('\\', '/'))),
       'Broken reference in ' + path.relative(root, base) + ': ' + relative);
     targets.push(file);
   }
