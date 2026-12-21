@@ -70,9 +70,10 @@ export function registerAssistantControlScenarios(entry: string) {
     await palette.getByRole('button', { name: '助手卡底色颜色', exact: true }).click();
     // Input and confirmation can arrive before React has rendered the preview.
     await picker.evaluate(element => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       for (const [channel, value] of [['R', '18'], ['G', '52'], ['B', '86']]) {
         const input = element.querySelector<HTMLInputElement>(`input[aria-label="${channel} 通道数值"]`)!;
-        input.value = value!;
+        setValue.call(input, value!);
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
       element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
