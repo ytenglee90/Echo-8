@@ -8,13 +8,24 @@ import {chromium} from '@playwright/test';
 if(process.platform!=='linux')throw Error('This temporary collector is scoped to its Linux CI checkout');
 const output='test-results/library-startup-diagnostic';fs.mkdirSync(output,{recursive:true});
 const original=fs.readFileSync('vite.config.ts','utf8');
+const instruments=new Map([
+  ['src/app/HostedInfiniteCanvasApplication.tsx',source=>source
+    .replace("  const { createHostedApplication } = await import", "  performance.mark('__echo8_loader_start');\n  const { createHostedApplication } = await import")
+    .replace('  return createHostedApplication(policy);', "  performance.mark('__echo8_loader_ready');\n  const application=createHostedApplication(policy);\n  performance.mark('__echo8_constructed');\n  return application;")],
+  ['src/core/kernel.ts',source=>source
+    .replace('    const persisted = await this.persistence.open(this.persistenceLaunchPolicy);', "    performance.mark('__echo8_storage_start');\n    const persisted = await this.persistence.open(this.persistenceLaunchPolicy);\n    performance.mark('__echo8_storage_ready');")
+    .replace('    await this.plugins.startAutoPlugins();', "    performance.mark('__echo8_plugins_start');\n    await this.plugins.startAutoPlugins();\n    performance.mark('__echo8_plugins_ready');")],
+  ['src/core/plugin-manager.ts',source=>source.replace('    for (const id of this.planAutoStart()) await this.start(id);', "    for (const id of this.planAutoStart()) { const started=performance.now(); await this.start(id); performance.measure('__echo8_plugin:'+id,{start:started,end:performance.now()}); }")],
+]);
+const backups=new Map([...instruments].map(([file])=>[file,fs.readFileSync(file,'utf8')]));
 const grouped=original.replace("name: 'echo8-foundation',",String.raw`name: 'echo8-ai-startup', test: /[\\/]src[\\/]plugins[\\/]ai-assistant[\\/].*\.ts$/u, tags: ['$initial' as const],
         }, {
           name: 'echo8-foundation',`);
 if(grouped===original)throw Error('Expected optimizer group was not found');
 const reports=[];
 try{
-  for(const [label,source] of [['baseline',original],['grouped-ai-runtime',grouped]]){
+  for(const [file,transform] of instruments){const next=transform(backups.get(file));if(next===backups.get(file))throw Error('Instrumentation point missing: '+file);fs.writeFileSync(file,next);}
+  for(const [label,source] of [['timed-baseline',original]]){
     fs.writeFileSync('vite.config.ts',source);
     const log=fs.openSync(`${output}/${label}-server.log`,'w');
     const server=spawn(process.execPath,['node_modules/vinext/dist/cli.js','dev','--port','3098'],{cwd:process.cwd(),env:{...process.env,CI:'true',PLAYWRIGHT_TEST:'true'},stdio:['ignore',log,log],detached:true});
@@ -49,7 +60,9 @@ try{
         const started=performance.now();await page.goto('http://localhost:3098/');const loaded=performance.now();
         try{
           await page.getByRole('region',{name:'Echo-8 书库'}).waitFor({state:'visible',timeout:30000});
-          return {index,loadMs:loaded-started,libraryMs:performance.now()-loaded,workspaceMounted:await page.locator('.canvas-host').count()};
+          const libraryMs=performance.now()-loaded;
+          const stages=await page.evaluate(()=>performance.getEntries().filter(e=>e.name.startsWith('__echo8_')).map(e=>({name:e.name,start:e.startTime,duration:e.duration})));
+          return {index,loadMs:loaded-started,libraryMs,stages,workspaceMounted:await page.locator('.canvas-host').count()};
         }catch(error){return {index,loadMs:loaded-started,error:error.message,body:(await page.locator('body').innerText()).slice(0,600)};}
       }));
       const {profile}=await client.send('Profiler.stop');fs.writeFileSync(`${output}/${label}-cpu.json`,JSON.stringify(profile));
@@ -70,5 +83,5 @@ try{
       }
     }
   }
-}finally{fs.writeFileSync('vite.config.ts',original);fs.writeFileSync(`${output}/comparison.json`,JSON.stringify(reports,null,2));}
+}finally{fs.writeFileSync('vite.config.ts',original);for(const [file,source] of backups)fs.writeFileSync(file,source);fs.writeFileSync(`${output}/comparison.json`,JSON.stringify(reports,null,2));}
 console.log('Diagnostic collection completed; full canonical verification remains mandatory.');
