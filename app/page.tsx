@@ -6,6 +6,8 @@ export default function Home() {
   // arrives later, so fetch its real module graph with the initial document.
   if (process.env.NODE_ENV === 'development') {
     preloadModule('/src/app/HostedInfiniteCanvasApplication.tsx');
+    preloadModule('/src/app/create-hosted-application.ts');
+    preloadModule('/src/app/ReadyApplication.tsx');
   }
   return <HostedInfiniteCanvasApplication />;
 }
