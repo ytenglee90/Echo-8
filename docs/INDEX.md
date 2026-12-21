@@ -14,6 +14,8 @@
 
 ## 按任务查找
 
+日常提交、CI结果复用、成品和发布见[交付流程](DELIVERY.md)及[ADR-0290](ADR-0290-VERIFIED-DELIVERY-REUSE.md)。
+
 | 任务 | 首读 | 需要时追溯 |
 |---|---|---|
 | 了解现状 | [架构审查与 As-Is](project/architecture-baseline.md)、[需求与非目标](project/requirements.md) | [开发交接](DEVELOPMENT.md)、[现有架构详述](ARCHITECTURE.md)、[性能预算](PERFORMANCE-BUDGETS.md) |

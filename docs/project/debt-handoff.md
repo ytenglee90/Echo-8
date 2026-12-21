@@ -1,5 +1,7 @@
 # Echo-8 技术债务与交接
 
+当前交付编排按[ADR-0290](../ADR-0290-VERIFIED-DELIVERY-REUSE.md)优化：[操作说明](../DELIVERY.md)。只提交实际变更，PR完整验收一次，main严格核验同Git树复用，发布使用原成品；完整标准、预算、模块矩阵和保护保持。实际生效状态见verification中的0290记录，下文为历史基线。
+
 本轮提交、远程CI、分支保护和生产切换按[ADR-0289](../ADR-0289-CURRENT-CONTROL-RELEASE.md)执行，代码审查入口为[PR #1](https://github.com/ytenglee90/Echo-8/pull/1)。最终提交、全量CI、保护拒绝探针、生产Worker与旧控制库删除结果统一记录在[正式发布页](https://github.com/ytenglee90/Echo-8/releases/tag/architecture-gates-20261218)及其验收附件；不能将前面的本机基线当作远程发布完成证明。当前schema 4独立初始化，旧控制库删除已获专项授权，云账户需重新授权；不操作个人书籍数据库。
 
 日常架构依据为[ADR-0288](../ADR-0288-DAILY-ARCHITECTURE-GATES.md)、[唯一模块矩阵](module-acceptance.json)、[门禁固化验收](verification.md#daily-gates-20261218)及[日常流程](../../.agents/workflows/develop-echo-8.md)。

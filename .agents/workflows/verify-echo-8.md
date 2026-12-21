@@ -2,7 +2,7 @@
 
 用于修改完成后的统一验收。任何一步失败都停止构建，分析并修复真实原因，不得删除测试或降低断言来换取通过。
 
-日常从[增量开发流程](develop-echo-8.md)定位影响。完整本地验收执行 `pnpm run verify:current`，检查顺序以docs/project/verification.json为唯一来源；CI执行包含依赖审计的 `pnpm run verify`。下面描述验收职责，不再作为另一份独立命令清单。源码变化、任一阶段失败或证据不全都终止达标。
+日常从[增量开发流程](develop-echo-8.md)定位影响，先做定向检查，冻结后完整验收。检查清单唯一位于verification.json。本机`pnpm run verify:current`严格复用有效完整结果，`--force`重跑；PR的`pnpm run verify`强制完整CI。同一源码不要求本机、push、PR、main各跑一次；main和发布按[ADR-0290](../../docs/ADR-0290-VERIFIED-DELIVERY-REUSE.md)核对可信CI、精确Git树、环境、时效和成品后复用，任何条件不符重验。下文描述职责，不是另一份命令清单；失败或证据不全均终止达标。
 
 1. 阅读 `AGENTS.md` 和与修改相关的架构协议。
 2. 检查改动是否仍由正确插件或系统服务拥有，是否存在跨插件实现导入、UI直接持久写入或未托管资源。

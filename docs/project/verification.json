@@ -82,6 +82,11 @@
     "test:portable",
     "test:architecture:report"
   ],
+  "delivery": {
+    "version": 1,
+    "max_age_ms": 86400000,
+    "minimum_cases": { "unit": 1719, "hosted": 457, "portable": 243, "performance": 4 }
+  },
   "commands": [
     {
       "id": "catalog",

@@ -1,5 +1,11 @@
 # 验证记录与复现边界
 
+## delivery-reuse-20261221
+
+负责人明确授权优化提交/发布编排且不得降低门禁，按[ADR-0290](../ADR-0290-VERIFIED-DELIVERY-REUSE.md)执行。范围仅工程工具、CI、生成物归属和流程指引；不改产品代码或用户资料。计划验证正反例、PR完整CI、main精确Git树复用、原成品准备及分支保护读回。实际结果在完成后追加，不将计划写作通过。
+
+本机定向15/15通过，覆盖完整包、缺阶段、跳过/过期证据、修改/删除/重复/越界文件、错误运行来源/attempt/环境、弱化工作流、输入在暂存及提交前后保持同字节身份、压缩包越界/符号链接拒绝及30至300秒退避。首次ZIP测试发现Windows标准库在写入时规范化反斜杠，夹具改为写真实原始ZIP成员；提取器校验orig_filename，15项重新通过。类型、lint、治理10项负例、目录/知识及1728项完整单元检查通过。这部分仅证明本机结果；远程完整执行/严格复用模式、run/attempt、来源和成品SHA由必需检查的step summary、architecture验收附件的delivery.json及原始验收包记录，不能以本机检查代替。
+
 ## publish-current-20261218
 
 负责人授权提交发布、远程CI及main必需检查，随后明确授权新建当前控制库并切换、不保留旧控制库。按[ADR-0289](../ADR-0289-CURRENT-CONTROL-RELEASE.md)执行，审查入口为[PR #1](https://github.com/ytenglee90/Echo-8/pull/1)。最终提交、完整远程验收、分支保护读回及实际拒绝、正式Worker、线上冒烟和数据库退役结果，以[正式发布页](https://github.com/ytenglee90/Echo-8/releases/tag/architecture-gates-20261218)及其机器验收附件为唯一发布记录；发布页只在这些检查全部成功后公开。
