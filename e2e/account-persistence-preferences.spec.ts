@@ -312,7 +312,10 @@ test('a failed account preference write rolls back both local policies and reten
   const a = await account(browser);
   try {
     const first = await a.device(), second = await a.device();
-    for (let count = 0; count < 9; count++) await second.getByRole('button', { name: '创建手动恢复点', exact: true }).click();
+    for (let count = 0; count < 9; count++) {
+      await second.getByRole('button', { name: '创建手动恢复点', exact: true }).click();
+      await expect(second.locator('.recovery-row')).toHaveCount(count + 1);
+    }
     await expect(second.locator('.recovery-row')).toHaveCount(9);
     await interval(first).selectOption('0'); await keep(first, '8');
     await expect.poll(() => JSON.parse(String(a.stored()?.body_json))).toMatchObject({ autosaveIntervalMs: 0, recoveryRetentionLimit: 8 });
