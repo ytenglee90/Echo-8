@@ -57,7 +57,7 @@ const developmentComposition: Plugin = {
     const file = id.replaceAll('\\', '/');
     if (file.endsWith('/src/plugins/hosted-lazy.ts')) return source.replace("from './composition.ts'", "from 'echo8-composition'");
     if (file.endsWith('/src/app/create-hosted-application.ts')) return source.replace("from '../core/kernel.ts'", "from 'echo8-kernel'");
-    if (file.endsWith('/src/app/InfiniteCanvasRuntime.tsx')) return source
+    if (file.endsWith('/src/app/ReadyApplication.tsx')) return source
       .replace("from '../shell/ApplicationShellHost.tsx'", "from 'echo8-shell-host'")
       .replace("from '../shell/InfiniteCanvasShell.tsx'", "from 'echo8-shell'");
   },

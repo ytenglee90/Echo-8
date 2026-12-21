@@ -3,8 +3,6 @@
 import { useEffect,useRef,useState,useSyncExternalStore } from 'react';
 import type { ApplicationKernel } from '../core/kernel.ts';
 import type { PersistenceLaunchPolicy } from '../core/persistence.ts';
-import { ApplicationShellHost } from '../shell/ApplicationShellHost.tsx';
-import { DEFAULT_APPLICATION_SHELL } from '../shell/InfiniteCanvasShell.tsx';
 import type { ApplicationShellV1 } from '../shell/contracts.ts';
 import { BrandLoadingMark } from '../ui/ProcessingIndicator.tsx';
 import {
@@ -21,12 +19,14 @@ subscribeSafeStart,
 
 export function InfiniteCanvasRuntime({
   createKernel,
-  shell = DEFAULT_APPLICATION_SHELL,
+  shell,
 }: {
   createKernel: (policy?: PersistenceLaunchPolicy) => ApplicationKernel | Promise<ApplicationKernel>;
   shell?: ApplicationShellV1;
 }) {
   const initializationRef = useRef<Promise<ApplicationKernel> | null>(null);
+  const viewInitializationRef = useRef<Promise<typeof import('./ReadyApplication.tsx')> | null>(null);
+  const [ReadyView,setReadyView] = useState<typeof import('./ReadyApplication.tsx').ReadyApplication | null>(null);
   const [kernel, setKernel] = useState<ApplicationKernel | null>(null);
   const [status, setStatus] = useState<'starting' | 'active' | 'error'>('starting');
   const [error, setError] = useState('');
@@ -43,6 +43,16 @@ export function InfiniteCanvasRuntime({
     const initialization = initializationRef.current ?? Promise.resolve().then(() =>
       createKernel(launchSafeMode ? 'memory-only' : undefined));
     initializationRef.current = initialization;
+    const viewInitialization = viewInitializationRef.current ?? import('./ReadyApplication.tsx');
+    viewInitializationRef.current = viewInitialization;
+    void viewInitialization.then(
+      module => current && setReadyView(() => module.ReadyApplication),
+      reason => {
+        if (!current) return;
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setStatus('error');
+      },
+    );
     void initialization.then(
       (nextKernel) => current && setKernel(nextKernel),
       (reason) => {
@@ -60,7 +70,7 @@ export function InfiniteCanvasRuntime({
     if (!kernel) return;
     let current = true;
     void kernel.start().then(
-      () => current && setStatus('active'),
+      () => current && setStatus(status => status === 'error' ? status : 'active'),
       (reason) => {
         if (!current) return;
         setError(reason instanceof Error ? reason.message : String(reason));
@@ -103,7 +113,7 @@ export function InfiniteCanvasRuntime({
     );
   }
 
-  if (!kernel || status === 'starting') {
+  if (!kernel || status === 'starting' || !ReadyView) {
     return (
       <main className="boot-screen" aria-live="polite">
         <div className="boot-mark"><BrandLoadingMark size={52} /></div>
@@ -118,7 +128,7 @@ export function InfiniteCanvasRuntime({
       {safeMode === true && (
         <StartupSafeModeBanner onRetryRecovery={() => reload(false)} />
       )}
-      <ApplicationShellHost kernel={kernel} shell={shell} />
+      <ReadyView kernel={kernel} shell={shell} />
     </>
   );
 }

@@ -16,6 +16,7 @@ const instruments=new Map([
     .replace('    const persisted = await this.persistence.open(this.persistenceLaunchPolicy);', "    performance.mark('__echo8_storage_start');\n    const persisted = await this.persistence.open(this.persistenceLaunchPolicy);\n    performance.mark('__echo8_storage_ready');")
     .replace('    await this.plugins.startAutoPlugins();', "    performance.mark('__echo8_plugins_start');\n    await this.plugins.startAutoPlugins();\n    performance.mark('__echo8_plugins_ready');")],
   ['src/core/plugin-manager.ts',source=>source.replace('    for (const id of this.planAutoStart()) await this.start(id);', "    for (const id of this.planAutoStart()) { const started=performance.now(); await this.start(id); performance.measure('__echo8_plugin:'+id,{start:started,end:performance.now()}); }")],
+  ['src/app/ReadyApplication.tsx',source=>source+"\nperformance.mark('__echo8_ui_module_ready');\n"],
 ]);
 const backups=new Map([...instruments].map(([file])=>[file,fs.readFileSync(file,'utf8')]));
 const grouped=original.replace("name: 'echo8-foundation',",String.raw`name: 'echo8-ai-startup', test: /[\\/]src[\\/]plugins[\\/]ai-assistant[\\/].*\.ts$/u, tags: ['$initial' as const],
@@ -25,7 +26,7 @@ if(grouped===original)throw Error('Expected optimizer group was not found');
 const reports=[];
 try{
   for(const [file,transform] of instruments){const next=transform(backups.get(file));if(next===backups.get(file))throw Error('Instrumentation point missing: '+file);fs.writeFileSync(file,next);}
-  for(const [label,source] of [['timed-baseline',original]]){
+  for(const [label,source] of [['parallel-shell-kernel',original]]){
     fs.writeFileSync('vite.config.ts',source);
     const log=fs.openSync(`${output}/${label}-server.log`,'w');
     const server=spawn(process.execPath,['node_modules/vinext/dist/cli.js','dev','--port','3098'],{cwd:process.cwd(),env:{...process.env,CI:'true',PLAYWRIGHT_TEST:'true'},stdio:['ignore',log,log],detached:true});

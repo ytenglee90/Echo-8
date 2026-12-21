@@ -107,3 +107,17 @@ test('startup failure offers non-destructive safe entry and confirmed local reco
   await expect(page.getByRole('region', { name: 'Echo-8 书库' })).toBeVisible();
   await expect(page.locator('.fatal-screen')).toHaveCount(0);
 });
+
+test('a shell module load failure keeps startup protected and a clean retry reaches the live library', async ({page}) => {
+  const moduleRoute='**/src/app/ReadyApplication.tsx*';
+  let blocked=false;
+  await page.route(moduleRoute,route=>{blocked=true;return route.fulfill({status:503,contentType:'text/javascript',body:'UI module unavailable'});});
+  await page.goto('/');
+  await expect(page.locator('.fatal-screen')).toBeVisible();
+  expect(blocked).toBe(true);
+  await expect(page.locator('.canvas-host')).toHaveCount(0);
+  await page.unroute(moduleRoute);
+  await page.getByRole('button',{name:'重新尝试',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Echo-8 书库'})).toBeVisible();
+  await expect(page.locator('.fatal-screen')).toHaveCount(0);
+});

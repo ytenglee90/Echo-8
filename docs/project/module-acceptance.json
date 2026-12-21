@@ -863,7 +863,8 @@
       "profile": "hosted",
       "file": "e2e/startup-recovery.spec.ts",
       "tests": [
-        "startup failure offers non-destructive safe entry and confirmed local recovery cleanup"
+        "startup failure offers non-destructive safe entry and confirmed local recovery cleanup",
+        "a shell module load failure keeps startup protected and a clean retry reaches the live library"
       ]
     },
     "bootstrap.source": {
@@ -3930,7 +3931,8 @@
           "criterion": "运行时通过 ApplicationShellV1 注入外壳并保留同一个内核。",
           "evidence": [
             "shared.shell",
-            "shared.module-layouts"
+            "shared.module-layouts",
+            "bootstrap.browser-safe"
           ]
         },
         "G08": {
