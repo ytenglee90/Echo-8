@@ -1,0 +1,30 @@
+name: diagnose-library-startup
+on:
+  push:
+    branches: [release/architecture-gates]
+    paths:
+      - scripts/diagnose-library-startup.mjs
+      - .github/workflows/diagnose-library-startup.yml
+jobs:
+  collect-library-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Collect startup comparison, not acceptance
+        run: node scripts/diagnose-library-startup.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-startup-diagnostic-${{ github.run_id }}
+          path: test-results/library-startup-diagnostic/
+          retention-days: 14
