@@ -8,6 +8,9 @@ import { execFileSync } from 'node:child_process';
 const slash = file => file.replaceAll('\\', '/');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const code = file => /\.(?:[cm]?[jt]sx?)$/u.test(file);
+// Node suites may only reuse dependencies with no untracked IO boundary.
+const pureBuiltins = new Set(['assert','assert/strict','test','path','path/posix','path/win32','crypto','buffer','util','util/types','string_decoder','url','querystring','events']);
+const purePackages = new Set(['yaml','react','react/jsx-runtime','react/jsx-dev-runtime','react-dom/server']);
 const scoped = file => /^(?:src|app|cloud|e2e|portable-e2e|browser-performance)\//u.test(file) || /^tests\/[^/]+\.test\.ts$/u.test(file);
 export function trackedInputs(root = process.cwd()) {
   return execFileSync('git', ['-c', `safe.directory=${slash(root)}`, '-C', root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z'],
@@ -43,11 +46,15 @@ export function dependencyGraph(root, policy = { io: {}, externalImports: {} }) 
     const specs = new Set(ts.preProcessFile(source, true, true).importedFiles.map(item => item.fileName));
     const io = browser && policy.io[file]?.sha256 === canonical ? policy.io[file] : undefined;
     function visit(node) {
+      if (!browser && ((ts.isIdentifier(node) && ['fetch','globalThis','WebSocket','EventSource','XMLHttpRequest'].includes(node.text)) ||
+        (ts.isStringLiteralLike(node) && ['fetch','WebSocket','EventSource','XMLHttpRequest'].includes(node.text)))) result.reasons.push(file + ': ambient input');
+      if (!browser && ts.isIdentifier(node) && node.text === 'process' &&
+        !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node && node.parent.name.text === 'env')) result.reasons.push(file + ': process input');
       if(!browser&&ts.isCallExpression(node)&&((ts.isIdentifier(node.expression)&&node.expression.text==='fetch')||
         (ts.isPropertyAccessExpression(node.expression)&&node.expression.name.text==='fetch')))result.reasons.push(file+': network input');
       if(!browser&&ts.isNewExpression(node)&&['WebSocket','EventSource','XMLHttpRequest'].includes(node.expression.getText(tree)))result.reasons.push(file+': network input');
       if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && !ts.isStringLiteralLike(node.arguments[0])) {
-        if (policy.externalImports[file]?.sha256 !== canonical) result.reasons.push(file + ': computed import');
+        if (!browser || policy.externalImports[file]?.sha256 !== canonical) result.reasons.push(file + ': computed import');
       }
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['require', 'eval'].includes(node.expression.text)) result.reasons.push(file + ': runtime loader');
       if (ts.isPropertyAccessExpression(node) && node.expression.getText(tree) === 'process.env') result.environment.add(node.name.text);
@@ -75,11 +82,17 @@ export function dependencyGraph(root, policy = { io: {}, externalImports: {} }) 
         if (!io || !/^(?:node:)?fs(?:\/promises)?$/u.test(spec)) result.reasons.push(file + ': filesystem/process input');
         continue;
       }
-      if (spec.startsWith('node:')) continue;
-      if (policy.externalModules?.includes(spec)) continue;
+      if (spec.startsWith('node:') || pureBuiltins.has(spec)) {
+        if (!browser && !pureBuiltins.has(spec.replace(/^node:/u,''))) result.reasons.push(file + ': untracked builtin input ' + spec);
+        continue;
+      }
+      if (browser && policy.externalModules?.includes(spec)) continue;
       const cleanSpec = spec.replace(/\?(?:raw|worker(?:&inline)?)$/u, '');
       const resolved = ts.resolveModuleName(cleanSpec, path.resolve(root, file), compiler, ts.sys).resolvedModule;
-      if (resolved?.isExternalLibraryImport) continue; // Frozen lockfile, package manager and environment are common inputs.
+      if (resolved?.isExternalLibraryImport) {
+        if (!browser && !purePackages.has(spec)) result.reasons.push(file + ': unaudited external input ' + spec);
+        continue; // Browser runtime bytes/lockfile are scoped; Node IO requires an explicit pure package.
+      }
       if (!resolved) {
         const resource = slash(path.relative(root, path.resolve(root, path.dirname(file), cleanSpec)));
         if (cleanSpec.startsWith('.') && fs.existsSync(path.join(root, resource)) && fs.statSync(path.join(root, resource)).isFile()) result.files.add(resource);

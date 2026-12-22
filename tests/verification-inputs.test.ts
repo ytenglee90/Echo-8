@@ -74,7 +74,9 @@ test('dependency closure handles cycles, aliases, type dependencies, literal imp
 test('unresolved loading, process IO and indirect environment access are uncacheable',t=>{
   const {root,write}=fixture(t);
   for(const source of ["import {readFile} from 'node:fs/promises';",'export const load=(name:string)=>import(name);',
-    "export const load=()=>require('./unknown.ts');",'const values={...process.env};',"import './missing.ts';", "import {spawn} from 'node:child_process';"]){
+    "export const load=()=>require('./unknown.ts');",'const values={...process.env};',"import './missing.ts';", "import {spawn} from 'node:child_process';",
+    "import {homedir} from 'node:os';",'const env=process; const value=env.env;', 'const request=globalThis.fetch; request(url);',
+    "import {Agent} from 'unreviewed-network-sdk';"]){
     write('src/a.ts',source);assert.ok(dependencyGraph(root)(['src/a.ts']).reasons.length>0,source);
   }
 });
@@ -88,6 +90,10 @@ test('audited IO and external dynamic imports require exact source fingerprints 
   write('src/a.ts',source);const original=process.env.ECHO8_SCOPED_FIXTURE;
   try{process.env.ECHO8_SCOPED_FIXTURE='external';assert.ok(dependencyGraph(root,policy)(['src/a.ts'],true).reasons.length>0);}
   finally{if(original===undefined)delete process.env.ECHO8_SCOPED_FIXTURE;else process.env.ECHO8_SCOPED_FIXTURE=original;}
+  const dynamic='export const load=(name:string)=>import(name);';write('src/a.ts',dynamic);
+  const external={io:{},externalImports:{'src/a.ts':{sha256:sha(dynamic)}}};
+  assert.deepEqual(dependencyGraph(root,external)(['src/a.ts'],true).reasons,[]);
+  assert.ok(dependencyGraph(root,external)(['src/a.ts'],false).reasons.length>0);
 });
 const record=()=>({version:1,profile:'portable',fingerprint:'original-source',inputKey:input.key,createdAt:acceptedAt,unchanged:true,outcome:'passed',tests:[{id:'one',file:'portable-e2e/a.spec.ts',name:'case',status:'passed'}]});
 test('reused profiles preserve original facts and do not extend acceptance time across successive commits',()=>{

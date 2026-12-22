@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { validateReusedProfile, validateUnitSegments } from './verification-reuse.mjs';
 
-export const SHARDS = Object.freeze({ unit: 2, hosted: 4, portable: 4, performance: 1 });
+export const SHARDS = Object.freeze({ unit: 2, hosted: 8, portable: 7, performance: 1 });
 export const PORTABLE_LATENCY_FILE = 'portable-e2e/editor-input.spec.ts';
 export const ROLES = ['quality', 'build', ...Object.entries(SHARDS).flatMap(([profile, total]) =>
   Array.from({ length: total }, (_, index) => `${profile}-${index + 1}`))];

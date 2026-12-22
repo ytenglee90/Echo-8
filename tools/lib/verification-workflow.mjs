@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
+import { SHARDS } from './parallel-policy.mjs';
 
 export const VERIFICATION_CHECKS = ['catalog', 'architecture:impact', 'typecheck', 'lint', 'test', 'test:e2e',
   'test:performance-browser', 'build', 'build:portable', 'test:portable', 'test:architecture:report'];
@@ -45,7 +46,8 @@ export function validateVerificationWorkflow(config, scripts, workflowText) {
       assert.equal(value.steps.find(step=>step.run===`pnpm run ci:parallel job ${role}${suffix}`).env.GITHUB_TOKEN,'${{ github.token }}');
     }
   }
-  for (const [role, shards] of Object.entries({ unit: [1, 2], hosted: [1, 2, 3, 4], portable: [1, 2, 3, 4] })) {
+  for (const role of ['unit','hosted','portable']) {
+    const shards = Array.from({length: SHARDS[role]}, (_,index)=>index+1);
     assert.deepEqual(workflow.jobs[role].strategy.matrix, { shard: shards }, 'Shard coverage cannot be reduced');
     assert.equal(workflow.jobs[role].strategy['fail-fast'], false, 'Preserve independent shard evidence');
   }

@@ -12,12 +12,12 @@ import { validateNotificationWorkflow, validateSetupAction, validateVerification
 import { readJson } from '../tools/lib/delivery-evidence.mjs';
 
 const fingerprint = 'current-source';
-const inventory = { tests: Array.from({ length: 8 }, (_, index) => ({ id: String(index), file: `e2e/file-${index}.spec.ts`, entry: `e2e/file-${index}.spec.ts`, name: 'case-'+index })) };
-const hosted = () => Array.from({ length: 4 }, (_, index) => ({ profile: 'hosted', fingerprint, unchanged: true, outcome: 'passed',
-  shard: { current: index+1, total: 4 }, tests: browserPartition(inventory,4)[index].tests.map(test => ({ ...test, status: 'passed' })) }));
+const inventory = { tests: Array.from({ length: 16 }, (_, index) => ({ id: String(index), file: `e2e/file-${index}.spec.ts`, entry: `e2e/file-${index}.spec.ts`, name: 'case-'+index })) };
+const hosted = () => Array.from({ length: 8 }, (_, index) => ({ profile: 'hosted', fingerprint, unchanged: true, outcome: 'passed',
+  shard: { current: index+1, total: 8 }, tests: browserPartition(inventory,8)[index].tests.map(test => ({ ...test, status: 'passed' })) }));
 
 test('parallel browser aggregation proves the complete listed test IDs exactly once', () => {
-  assert.equal(mergeProfile('hosted', hosted(), inventory, fingerprint).tests.length, 8);
+  assert.equal(mergeProfile('hosted', hosted(), inventory, fingerprint).tests.length, 16);
   assert.throws(() => mergeProfile('hosted', hosted().slice(0,3), inventory, fingerprint), /missing shard/u);
   const missing = hosted(); missing[0].tests.pop();
   assert.throws(() => mergeProfile('hosted', missing, inventory, fingerprint), /Shard assignment differs/u);
@@ -37,10 +37,10 @@ test('browser partition balances complete registration files without splitting t
 });
 test('portable input latency cases use a reserved runner without losing functional coverage', () => {
   const tests = ['portable-e2e/editor-input.spec.ts',...Array.from({length:6},(_,i)=>`portable-e2e/feature-${i}.spec.ts`)].flatMap(entry=>[0,1].map(index=>({id:entry+index,entry})));
-  const bins = browserPartition({tests},4);
-  assert.deepEqual(bins[3].files,['portable-e2e/editor-input.spec.ts']);
+  const bins = browserPartition({tests},7);
+  assert.deepEqual(bins[6].files,['portable-e2e/editor-input.spec.ts']);
   assert.equal(bins.flatMap(bin=>bin.tests).length,tests.length);
-  assert.equal(bins.slice(0,3).some(bin=>bin.files.includes('portable-e2e/editor-input.spec.ts')),false);
+  assert.equal(bins.slice(0,6).some(bin=>bin.files.includes('portable-e2e/editor-input.spec.ts')),false);
 });
 test('parallel aggregation refuses failed, skipped, stale and misnumbered shards', () => {
   for (const change of [

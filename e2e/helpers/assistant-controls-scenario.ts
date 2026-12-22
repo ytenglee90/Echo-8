@@ -68,7 +68,8 @@ export function registerAssistantControlScenarios(entry: string) {
     await picker.press('Escape');
     await expect(card).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await palette.getByRole('button', { name: '助手卡底色颜色', exact: true }).click();
-    // Input and confirmation can arrive before React has rendered the preview.
+    // Native input events, including an equal-value event, must update the draft
+    // even when React's controlled-input change tracker has not caught up.
     await picker.evaluate(element => {
       const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       for (const [channel, value] of [['R', '18'], ['G', '52'], ['B', '86']]) {
@@ -76,6 +77,11 @@ export function registerAssistantControlScenarios(entry: string) {
         setValue.call(input, value!);
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
+      const green = element.querySelector<HTMLInputElement>('input[aria-label="G 通道数值"]')!;
+      setValue.call(green, '53');
+      green.dispatchEvent(new Event('input', { bubbles: true }));
+      green.value = '52';
+      green.dispatchEvent(new Event('input', { bubbles: true }));
       element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     await expect(picker).toBeHidden();
