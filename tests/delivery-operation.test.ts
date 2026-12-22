@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deliveryFiles, parseDeliveryArgs, validateGate, validateProtection, waitForVerification } from '../tools/lib/delivery-operation.mjs';
+import { deliveryFiles, parseDeliveryArgs, submitDeliveryPull, validateGate, validateProtection, waitForVerification } from '../tools/lib/delivery-operation.mjs';
 
 test('delivery request distinguishes explicit task files, frozen PRs and resumable original authorization',()=>{
   const options=parseDeliveryArgs(['--message','Ship current change','--files','src/a.ts','tests/a.test.ts','--deploy']);
@@ -15,6 +15,19 @@ test('delivery only stages exact task changes and rejects generated, private and
   for(const files of [['../outside'],['.git/config'],['dist/server.js'],['test-results/report.json'],['local-data/account'],['artifacts/Echo-8.html'],['src/a.ts','src/a.ts']])
     assert.throws(()=>deliveryFiles(files,files));
   assert.throws(()=>deliveryFiles(['src/a.ts'],['src/a.ts','user-existing-work.ts']));
+});
+test('submission resumes a frozen commit after push failure and reuses a PR after an uncertain response',async()=>{
+  const head='a'.repeat(40),repo='owner/repo',pr={number:2,head:{sha:head,repo:{full_name:repo}},base:{ref:'main'}};
+  let pushed=false,created=false,posts=0,reads=0,fail=true;
+  const request={repo,branch:'improve/current',head,title:'current',body:'accepted scope',push:()=>{if(fail)throw Error('network offline');pushed=true;}};
+  const client={api:async(_path:string,method?:string)=>{
+    assert.ok(pushed);if(method==='POST'){posts++;created=true;throw Error('response lost');}reads++;return created?[pr]:[];
+  }};
+  await assert.rejects(submitDeliveryPull(client,request),/network offline/u);assert.equal(reads,0);
+  fail=false;await assert.rejects(submitDeliveryPull(client,request),/response lost/u);
+  assert.deepEqual(await submitDeliveryPull(client,request),pr);assert.equal(posts,1);
+  await assert.rejects(submitDeliveryPull(client,{...request,head:'b'.repeat(40)}));
+  await assert.rejects(submitDeliveryPull(client,{...request,branch:'main'}));
 });
 const protection=()=>({enforce_admins:{enabled:true},required_status_checks:{strict:true,checks:[{context:'architecture-and-ui',app_id:15368}]},
   required_pull_request_reviews:{required_approving_review_count:0},required_conversation_resolution:{enabled:true},allow_force_pushes:{enabled:false},allow_deletions:{enabled:false}});

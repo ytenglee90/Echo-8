@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { githubClient } from './lib/github-delivery.mjs';
 import { git, readJson, workspaceDigest } from './lib/delivery-evidence.mjs';
-import { deliveryFiles, parseDeliveryArgs, validateGate, validateProtection, waitForVerification } from './lib/delivery-operation.mjs';
+import { deliveryFiles, parseDeliveryArgs, submitDeliveryPull, validateGate, validateProtection, waitForVerification } from './lib/delivery-operation.mjs';
 
 const options=parseDeliveryArgs(process.argv.slice(2)), root=path.resolve('test-results/delivery-operations');fs.mkdirSync(root,{recursive:true});
 assert.ok(fs.realpathSync(root).startsWith(fs.realpathSync(process.cwd())+path.sep),'Delivery journal leaves workspace');
@@ -47,15 +47,16 @@ try{
       note('committed',{commit:git('rev-parse','HEAD'),files:files.length});
     }else assert.equal(git('status','--porcelain'),'','Existing PR delivery requires a clean checkout');
     operation.head=git('rev-parse','HEAD');operation.branch=git('branch','--show-current');save();
-    if(!options.pr){
-      git('push','-u','origin',operation.branch);
-      const open=await client.api(`${base}/pulls?head=${encodeURIComponent(repo.split('/')[0]+':'+operation.branch)}&state=open`);
-      const body=options['body-file']?fs.readFileSync(options['body-file'],'utf8'):'Deliver the frozen current changes through the mandatory architecture gate. Reuse requires complete passing input proofs and the original immutable build. Chromium/current version only.';
-      const pr=open[0]??await client.api(`${base}/pulls`,'POST',{head:operation.branch,base:'main',title:options.message,body});operation.pr=pr.number;operation.url=pr.html_url;
-    }else{operation.pr=Number(options.pr);const pr=await client.api(`${base}/pulls/${operation.pr}`);operation.url=pr.html_url;}
-    note('submitted',{head:operation.head,pr:operation.url});
+    if(options.pr){operation.pr=Number(options.pr);const pr=await client.api(`${base}/pulls/${operation.pr}`);operation.url=pr.html_url;save();}
   }
   if(operation.status!=='completed'){
+    if(!operation.pr){
+      assert.equal(git('rev-parse','HEAD'),operation.head);assert.equal(git('branch','--show-current'),operation.branch);
+      assert.equal(git('status','--porcelain'),'','Submission requires its frozen clean checkout');
+      const request=operation.options,body=request['body-file']?fs.readFileSync(request['body-file'],'utf8'):'Deliver the frozen current changes through the mandatory architecture gate. Reuse requires complete passing input proofs and the original immutable build. Chromium/current version only.';
+      const pr=await submitDeliveryPull(client,{repo,branch:operation.branch,head:operation.head,title:request.message,body,push:()=>git('push','-u','origin',operation.branch)});
+      operation.pr=pr.number;operation.url=pr.html_url;note('submitted',{head:operation.head,pr:operation.url});
+    }
     const request=operation.options,deadline=Date.now()+70*60_000;
     let pr=await client.api(`${base}/pulls/${operation.pr}`);assert.equal(pr.head.sha,operation.head);assert.equal(pr.head.repo.full_name,repo);assert.equal(pr.base.ref,'main');
     if(!pr.merged){

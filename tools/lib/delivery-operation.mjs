@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+export async function submitDeliveryPull(client,{repo,branch,head,title,body,push}) {
+  assert.ok(branch && branch!=='main');assert.match(head,/^[a-f0-9]{40}$/u);
+  push(); // A failed push leaves the frozen commit resumable; never create an unpushed PR.
+  const base=`/repos/${repo}`;
+  const open=await client.api(`${base}/pulls?head=${encodeURIComponent(repo.split('/')[0]+':'+branch)}&state=open`);
+  assert.ok(open.length<=1,'Ambiguous open pull requests');
+  const pr=open[0]??await client.api(`${base}/pulls`,'POST',{head:branch,base:'main',title,body});
+  assert.equal(pr.head.sha,head);assert.equal(pr.head.repo.full_name,repo);assert.equal(pr.base.ref,'main');
+  return pr;
+}
+
 export function validateProtection(protection) {
   assert.ok(protection.enforce_admins.enabled && protection.required_status_checks.strict && protection.required_pull_request_reviews &&
     protection.required_conversation_resolution.enabled && !protection.allow_force_pushes.enabled && !protection.allow_deletions.enabled, 'Required branch protection changed');
