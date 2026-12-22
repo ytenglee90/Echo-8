@@ -66,7 +66,7 @@
 
 - 日常功能按[增量开发流程](.agents/workflows/develop-echo-8.md)进行：先运行 `pnpm run architecture:impact` 定位改动所属模块、消费者和命名证据，只人工审查本次行为与影响范围；自动全量门禁继续执行，不逐功能重做全库人工审查。
 - `pnpm run test:architecture` 必须拒绝无归属源码、职责越界、弱类型协议、退役内容及未解释的新相同函数体。N/A不是未完成或缺证据的容器；已有适用项不得在普通功能改动中降级。
-- 完整本机验收使用 `pnpm run verify:current`，严格有效结果可复用，`--force`重跑；PR通过含审计的 `pnpm run verify` 强制执行同一清单。同一源码不要求本机、push、PR和main重复全量；main及发布仅按[ADR-0290](docs/ADR-0290-VERIFIED-DELIVERY-REUSE.md)核对可信CI、精确Git树、环境、时效和成品后复用，失败或缺证据则完整重验，不另抄或缩减检查串。
+- 完整本机验收使用 `pnpm run verify:current`，严格有效结果可复用，`--force`重跑；PR按[ADR-0291](docs/ADR-0291-PARALLEL-VERIFICATION.md)分片并行完成同一11项职责，汇总核对完整清单、来源和成品。只在文档变化及全部执行输入一致时允许保守增量，质量/单元仍新跑，原全量证据不得延期或链式复用。同一源码不要求本机、push、PR和main重复全量；main及发布按[ADR-0290](docs/ADR-0290-VERIFIED-DELIVERY-REUSE.md)核对可信CI、精确Git树、环境、时效和成品后复用，失败或缺证据则完整重验，不缩减覆盖或预算。
 
 - 优先局部修改，保留现有公开协议和用户已有改动。
 - 新功能放入拥有它的插件；只有确实跨领域且具备独立职责的能力，才进入强制系统服务。

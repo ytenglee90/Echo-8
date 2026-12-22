@@ -2,7 +2,7 @@
 
 用于修改完成后的统一验收。任何一步失败都停止构建，分析并修复真实原因，不得删除测试或降低断言来换取通过。
 
-日常从[增量开发流程](develop-echo-8.md)定位影响，先做定向检查，冻结后完整验收。检查清单唯一位于verification.json。本机`pnpm run verify:current`严格复用有效完整结果，`--force`重跑；PR的`pnpm run verify`强制完整CI。同一源码不要求本机、push、PR、main各跑一次；main和发布按[ADR-0290](../../docs/ADR-0290-VERIFIED-DELIVERY-REUSE.md)核对可信CI、精确Git树、环境、时效和成品后复用，任何条件不符重验。下文描述职责，不是另一份命令清单；失败或证据不全均终止达标。
+日常从[增量开发流程](develop-echo-8.md)定位影响，先做定向检查，冻结后完整验收。检查清单唯一位于verification.json。本机`pnpm run verify:current`严格复用有效完整结果，`--force`重跑；PR按[ADR-0291](../../docs/ADR-0291-PARALLEL-VERIFICATION.md)分片并行执行全部职责，逐ID和文件清单核对完整覆盖，保留预算、零重试及必需检查。仅文档变化且执行输入完全一致时可复用成功main的原全量构建/浏览器证据，质量与全部单元仍新跑，不能延长原时效或链式复用。main和发布继续按[ADR-0290](../../docs/ADR-0290-VERIFIED-DELIVERY-REUSE.md)核对精确Git树和原包。正常等待使用GitHub完成通知，失败时才读取日志。下文描述职责，不是另一份命令清单；失败或证据不全均终止达标。
 
 1. 阅读 `AGENTS.md` 和与修改相关的架构协议。
 2. 检查改动是否仍由正确插件或系统服务拥有，是否存在跨插件实现导入、UI直接持久写入或未托管资源。

@@ -6,14 +6,18 @@ export default class ArchitectureReporter implements Reporter {
   private readonly profile: string;
   private fingerprint = '';
   private suite?: Suite;
+  private shard: FullConfig['shard'] = null;
   constructor(options: { profile: string }) { this.profile = options.profile; }
-  onBegin(_config: FullConfig, suite: Suite) { this.fingerprint = sourceFingerprint(); this.suite = suite; }
+  onBegin(config: FullConfig, suite: Suite) {
+    this.fingerprint = sourceFingerprint(); this.suite = suite;
+    this.shard = process.env.CI_SHARD ? JSON.parse(process.env.CI_SHARD) : config.shard;
+  }
   onEnd(result: FullResult) {
     const tests = this.suite?.allTests().map(test => ({
-      file: relativeFile(test.location.file), name: test.title,
+      id: test.id, file: relativeFile(test.location.file), name: test.title, duration: test.results.at(-1)?.duration,
       status: test.outcome() === 'expected' && test.results.at(-1)?.status === 'passed' ? 'passed' :
         test.outcome() === 'skipped' ? 'skipped' : 'failed',
     })) ?? [];
-    writeEvidence(this.profile, this.fingerprint, tests, result.status === 'passed' ? 'passed' : 'failed');
+    writeEvidence(this.profile, this.fingerprint, tests, result.status === 'passed' ? 'passed' : 'failed', { shard: this.shard });
   }
 }

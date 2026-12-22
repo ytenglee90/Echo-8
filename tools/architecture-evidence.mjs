@@ -16,7 +16,9 @@ export function sourceFingerprint() {
       .filter(entry => entry.isFile() && /\.(?:[cm]?[jt]sx?|json|css|sql|py)$/u.test(entry.name))
       .map(entry => path.join(entry.parentPath, entry.name)));
   }
-  files.push(...readdirSync('.github/workflows').filter(name => /\.ya?ml$/u.test(name)).map(name => '.github/workflows/' + name));
+  files.push(...readdirSync('.github', { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && /\.(?:ya?ml|[cm]?js|sh)$/u.test(entry.name))
+    .map(entry => path.join(entry.parentPath, entry.name)));
   files.push(...readdirSync(root).filter(name => /(?:\.config\.(?:ts|mjs)|^wrangler.*\.jsonc)$/u.test(name)));
   files.push(...readdirSync('public', { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
@@ -24,11 +26,11 @@ export function sourceFingerprint() {
   for (const file of files.sort()) hash.update(relativeFile(path.resolve(file)) + '\0').update(readFileSync(file));
   return hash.digest('hex');
 }
-export function writeEvidence(profile, fingerprint, tests, outcome) {
+export function writeEvidence(profile, fingerprint, tests, outcome, metadata = {}) {
   const finalFingerprint = sourceFingerprint();
   mkdirSync('test-results/architecture', { recursive: true });
   writeFileSync(`test-results/architecture/${profile}.json`, JSON.stringify({
     version: 1, profile, createdAt: new Date().toISOString(), fingerprint,
-    unchanged: fingerprint === finalFingerprint, outcome, tests,
+    unchanged: fingerprint === finalFingerprint, outcome, tests, ...metadata,
   }, null, 2));
 }
