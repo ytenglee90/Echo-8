@@ -17,7 +17,7 @@ const { hostedPlugins } = await import('../src/plugins/hosted-lazy.ts');
 const { groupPlugins } = await import('../src/plugins/system/plugin-groups.ts');
 const { localActions } = await import('../src/plugins/workspace-actions/actions.ts');
 const { indexWorkspaceActions } = await import('../src/services/workspace-action-index.ts');
-const rules = fs.readFileSync(path.join(root, 'artifacts/Echo-8-text-assist-rules.txt'), 'utf8');
+const rules = fs.readFileSync(path.join(root, 'public/Echo-8-text-assist-rules.txt'), 'utf8');
 const originalFetch = globalThis.fetch;
 let networkRequests = 0;
 globalThis.fetch = async () => { networkRequests++; throw new Error('Registration audit is offline'); };

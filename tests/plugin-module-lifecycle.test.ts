@@ -9,7 +9,7 @@ import { resolvePluginStartOrder } from '../src/core/plugin-manager.ts';
 
 register('../scripts/lib/tsx-loader.mjs', import.meta.url);
 const { builtInPlugins } = await import('../src/plugins/index.ts');
-const rules = readFileSync('artifacts/Echo-8-text-assist-rules.txt', 'utf8');
+const rules = readFileSync('public/Echo-8-text-assist-rules.txt', 'utf8');
 
 function registrations(kernel: ApplicationKernel, owner: string) {
   const catalog = kernel.router.messageCatalog();

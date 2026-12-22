@@ -86,7 +86,7 @@
     "version": 1,
     "max_age_ms": 86400000,
     "outputs": ["artifacts/Echo-8.html", "artifacts/Echo-8-text-assist-rules.txt", "artifacts/SHA256SUMS.txt"],
-    "minimum_cases": { "unit": 1719, "hosted": 457, "portable": 243, "performance": 4 }
+    "minimum_cases": { "unit": 1729, "hosted": 457, "portable": 243, "performance": 4 }
   },
   "commands": [
     {
