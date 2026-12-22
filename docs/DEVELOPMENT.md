@@ -52,6 +52,8 @@ pwsh -NoProfile -File scripts/Export-DevelopmentBundle.ps1
 
 ## 验收与交付
 
+日常执行以[交付流程](DELIVERY.md)为准：先影响与定向验证，冻结后完整CI一次；不要求本机、push、PR、main重复执行。以下列出完整流水线的职责，顺序唯一来源为verification.json，不是每次提交再手工运行一遍的清单。成品由CI构建、验收并作为artifact/Release分发，发布复用原字节，不回写源码提交。
+
 ```powershell
 pnpm run typecheck
 pnpm run lint

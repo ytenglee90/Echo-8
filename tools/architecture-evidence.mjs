@@ -8,7 +8,7 @@ export function sourceFingerprint() {
   const hash = createHash('sha256');
   const files = ['AGENTS.md', '.gitattributes', '.agents/workflows/develop-echo-8.md', '.agents/workflows/verify-echo-8.md',
     'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'portable.html',
-    'tsconfig.json', '.github/workflows/verify.yml',
+    'tsconfig.json',
     'docs/project/architecture-acceptance.json', 'docs/project/module-acceptance.json',
     'docs/project/module-catalog.json', 'docs/project/verification.json', 'docs/project/code-cleanup.json'];
   for (const folder of ['src', 'app', 'cloud', 'tests', 'e2e', 'portable-e2e', 'browser-performance', 'scripts', 'tools']) {
@@ -16,6 +16,7 @@ export function sourceFingerprint() {
       .filter(entry => entry.isFile() && /\.(?:[cm]?[jt]sx?|json|css|sql|py)$/u.test(entry.name))
       .map(entry => path.join(entry.parentPath, entry.name)));
   }
+  files.push(...readdirSync('.github/workflows').filter(name => /\.ya?ml$/u.test(name)).map(name => '.github/workflows/' + name));
   files.push(...readdirSync(root).filter(name => /(?:\.config\.(?:ts|mjs)|^wrangler.*\.jsonc)$/u.test(name)));
   files.push(...readdirSync('public', { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())

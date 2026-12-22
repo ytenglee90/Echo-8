@@ -56,12 +56,18 @@ export function openSQLitePersistenceStore(filename: string): PersistenceStoreV1
     };
   };
   const abort = (signal?: AbortSignal) => { if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError'); };
-  const rows = (store: PersistenceStoreName, options?: { before?: string; reverse?: boolean }) => {
+  const rows = function* (store: PersistenceStoreName, options?: { before?: string; reverse?: boolean }) {
     const direction = options?.reverse ? 'DESC' : 'ASC';
     const before = options?.before === undefined ? undefined : keyParts(options.before).sort;
     const statement = database.prepare(`SELECT key_value, value FROM echo8_storage WHERE store=? ${before ? 'AND (key_kind=0 OR key_sort < ?)' : ''}
       ORDER BY key_kind ${direction}, key_number ${direction}, key_sort ${direction}`);
-    return before ? statement.iterate(checkedStore(store), before) : statement.iterate(checkedStore(store));
+    try {
+      yield* before ? statement.iterate(checkedStore(store), before) : statement.iterate(checkedStore(store));
+    } finally {
+      // The cursor owns its statement until iteration ends, including early return.
+      // Keep a live reference even on hosts whose native iterator does not retain it.
+      void statement.sourceSQL;
+    }
   };
   const decode = (row: Record<string, unknown>) => ({ key: deserialize(row.key_value as Uint8Array) as PersistenceKey, value: deserialize(row.value as Uint8Array) as unknown });
   return {

@@ -96,17 +96,14 @@ pnpm exec wrangler secret put TOKEN_ENCRYPTION_KEY
 
 ## 四、构建与部署主站
 
-发布前本机门禁：
+日常发布使用[交付流程](DELIVERY.md)的当前main验收包，不在本机重复构建或再跑全套检查。先安装锁定依赖并准备已验收成品：
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm run typecheck
-pnpm run lint
-pnpm run test
-pnpm run build
+pnpm run release:current
 ```
 
-部署：
+部署同一包（内部保留--skip-build并执行线上Chromium冒烟）：
 
 ```powershell
 pnpm run deploy:cloudflare

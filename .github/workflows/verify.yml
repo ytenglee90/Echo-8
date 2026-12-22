@@ -2,7 +2,18 @@ name: verify
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   architecture-and-ui:
@@ -23,8 +34,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: pnpm install --frozen-lockfile
+      - name: Select full verification or proven identical delivery
+        id: acceptance
+        run: node tools/ci-delivery.mjs select
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: pnpm exec playwright install --with-deps chromium
+        if: steps.acceptance.outputs.mode == 'full'
       - name: Start display for native Chromium windows
+        if: steps.acceptance.outputs.mode == 'full'
         run: |
           Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > "$RUNNER_TEMP/echo8-xvfb.log" 2>&1 &
           display_pid=$!
@@ -38,16 +56,38 @@ jobs:
           cat "$RUNNER_TEMP/echo8-xvfb.log"
           exit 1
       - name: Verify current architecture and behavior
+        if: steps.acceptance.outputs.mode == 'full'
         run: pnpm run verify
         env:
           ARCHITECTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
           DEBUG: pw:webserver
           DISPLAY: ':99'
+      - name: Audit dependencies for reused delivery
+        if: steps.acceptance.outputs.mode == 'reused'
+        run: pnpm audit --prod
+      - name: Package verified build and complete evidence
+        if: steps.acceptance.outputs.mode == 'full'
+        run: node tools/ci-delivery.mjs pack
+      - name: Upload immutable verified delivery
+        if: steps.acceptance.outputs.mode == 'full'
+        id: delivery
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-delivery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/delivery/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Record required gate provenance
+        run: node tools/ci-delivery.mjs record
+        env:
+          DELIVERY_ARTIFACT_ID: ${{ steps.delivery.outputs.artifact-id }}
+          DELIVERY_ARTIFACT_DIGEST: ${{ steps.delivery.outputs.artifact-digest }}
       - name: Upload architecture acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: architecture-acceptance-${{ github.run_id }}
+          name: architecture-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
           path: test-results/architecture/
           if-no-files-found: error
           retention-days: 14
