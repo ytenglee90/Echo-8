@@ -1,0 +1,26 @@
+name: Preserve shard evidence and failure diagnostics
+description: Upload mandatory shard outcomes and failure traces
+inputs:
+  role:
+    required: true
+    description: Unique shard role
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ci-${{ inputs.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: test-results/ci-parts/${{ inputs.role }}/
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: diagnostics-${{ inputs.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: |
+          test-results/**/trace.zip
+          test-results/**/*-actual.png
+          test-results/**/test-failed-*.png
+          test-results/**/error-context.md
+        if-no-files-found: ignore
+        retention-days: 14

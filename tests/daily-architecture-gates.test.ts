@@ -76,7 +76,7 @@ test('daily verification and CI cannot omit performance, portable or the final a
     assert.throws(() => validateVerificationWorkflow(incomplete, scripts, workflow), /required delivery check/u);
   }
   assert.throws(() => validateVerificationWorkflow(config, { ...scripts, 'verify:current': 'node obsolete.mjs' }, workflow));
-  assert.throws(() => validateVerificationWorkflow(config, scripts, workflow.replace('run: pnpm run verify', 'continue-on-error: true\n        run: pnpm run verify')), /optional/u);
+  assert.throws(() => validateVerificationWorkflow(config, scripts, workflow.replace('run: pnpm run ci:parallel aggregate', 'continue-on-error: true\n        run: pnpm run ci:parallel aggregate')), /optional/u);
   assert.throws(() => validateVerificationWorkflow(config, scripts, workflow.replace('fetch-depth: 0', 'fetch-depth: 1')), /checkout history/u);
 });
 

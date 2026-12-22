@@ -14,7 +14,7 @@
 
 ## 按任务查找
 
-日常提交、CI结果复用、成品和发布见[交付流程](DELIVERY.md)及[ADR-0290](ADR-0290-VERIFIED-DELIVERY-REUSE.md)。
+日常提交、并行CI、保守增量、完成通知、成品和发布见[交付流程](DELIVERY.md)、[ADR-0290](ADR-0290-VERIFIED-DELIVERY-REUSE.md)及[ADR-0291](ADR-0291-PARALLEL-VERIFICATION.md)。
 
 | 任务 | 首读 | 需要时追溯 |
 |---|---|---|

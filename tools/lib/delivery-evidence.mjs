@@ -6,6 +6,7 @@ import path from 'node:path';
 import { sourceFingerprint } from '../architecture-evidence.mjs';
 import { assessGoalEvidence } from './architecture-goals.mjs';
 import { assessModuleEvidence } from './module-acceptance.mjs';
+import { validateParallelEvidence } from './parallel-policy.mjs';
 
 export const deliveryPolicy = () => JSON.parse(fs.readFileSync('docs/project/verification.json')).delivery;
 export const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -67,6 +68,7 @@ export function validateReports(folder, fingerprint) {
     assert.equal(evidence.outcome, 'passed');
     assert.ok(evidence.tests.length >= minimum && evidence.tests.every(test => test.status === 'passed'), profile + ': missing, failed or skipped cases');
   }
+  if (workflow.parallel) validateParallelEvidence(workflow.parallel, profiles, fingerprint, deliveryPolicy().max_age_ms);
   const goals = assessGoalEvidence(readJson('docs/project/architecture-acceptance.json'), profiles, fingerprint);
   const modules = assessModuleEvidence(readJson('docs/project/module-acceptance.json'), profiles, fingerprint);
   assert.ok(goals.length === 10 && goals.every(goal => goal.passed), 'Goal acceptance incomplete');

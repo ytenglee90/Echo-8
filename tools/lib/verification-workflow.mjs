@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
 export const VERIFICATION_CHECKS = ['catalog', 'architecture:impact', 'typecheck', 'lint', 'test', 'test:e2e',
@@ -20,37 +21,84 @@ export function validateVerificationWorkflow(config, scripts, workflowText) {
   assert.equal(scripts['verify:current'], 'node tools/verify-current.mjs');
   assert.equal(scripts.verify, 'pnpm audit --prod && node tools/verify-current.mjs --force', 'Keep dependency audit and force complete CI verification');
   assert.equal(scripts['deploy:cloudflare'], 'node tools/release-current.mjs --deploy', 'Deploy the verified build without rebuilding');
-  const workflow = parse(workflowText), full = "steps.acceptance.outputs.mode == 'full'", reused = "steps.acceptance.outputs.mode == 'reused'";
+  const workflow = parse(workflowText);
   assert.deepEqual(workflow.on.push.branches, ['main'], 'Branch pushes must not duplicate PR verification');
   assert.ok(Object.hasOwn(workflow.on, 'pull_request') && Object.hasOwn(workflow.on, 'workflow_dispatch'));
   assert.deepEqual(Object.keys(workflow.on).sort(), ['pull_request', 'push', 'workflow_dispatch']);
   assert.deepEqual(workflow.permissions, { contents: 'read', actions: 'read', 'pull-requests': 'read' }, 'Verification uses read-only permissions');
   assert.equal(workflow.concurrency.group, 'verify-${{ github.event.pull_request.number || github.ref }}');
   assert.equal(workflow.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  const roles = ['plan', 'quality', 'unit', 'build', 'hosted', 'portable', 'performance', 'architecture-and-ui'];
+  assert.deepEqual(Object.keys(workflow.jobs).sort(), [...roles].sort(), 'Every parallel verification role is mandatory');
+  for (const [role, value] of Object.entries(workflow.jobs)) {
+    assert.equal(value['runs-on'], 'ubuntu-latest');
+    assert.ok(!value['continue-on-error'] && value.steps.every(step => !step['continue-on-error']), 'Gate jobs and steps cannot be optional');
+    assert.ok(value['timeout-minutes'] > 0 && value['timeout-minutes'] <= 60, 'Keep bounded execution');
+    assert.ok(value.steps.some(step => step.uses === 'actions/checkout@v4' && step.with?.['fetch-depth'] === 0), 'Impact analysis needs checkout history');
+    assert.ok(value.steps.some(step => step.uses === './.github/actions/setup' && !step.if), 'Use one pinned environment');
+    if (role !== 'architecture-and-ui' && role !== 'plan') {
+      assert.deepEqual(value.needs, role === 'portable' ? ['plan', 'build'] : 'plan');
+      assert.equal(value.if, ['quality', 'unit'].includes(role) ? "needs.plan.outputs.mode != 'reused'" : "needs.plan.outputs.mode == 'full'");
+      const suffix = ['unit', 'hosted', 'portable'].includes(role) ? '-${{ matrix.shard }}' : role === 'performance' ? '-1' : '';
+      assert.ok(value.steps.some(step => step.run === `pnpm run ci:parallel job ${role}${suffix}` && !step.if), 'Missing actual job command');
+    }
+  }
+  for (const [role, shards] of Object.entries({ unit: [1, 2], hosted: [1, 2, 3, 4], portable: [1, 2, 3] })) {
+    assert.deepEqual(workflow.jobs[role].strategy.matrix, { shard: shards }, 'Shard coverage cannot be reduced');
+    assert.equal(workflow.jobs[role].strategy['fail-fast'], false, 'Preserve independent shard evidence');
+  }
+  for (const role of ['hosted', 'portable', 'performance']) {
+    const steps = workflow.jobs[role].steps;
+    assert.equal(steps.find(step => step.uses === './.github/actions/setup').with.browser, 'true');
+    assert.equal(steps.find(step => step.uses === './.github/actions/test-evidence')?.if, 'always()');
+  }
+  const plan = workflow.jobs.plan;
+  assert.ok(!plan.if && !plan.needs);
+  assert.ok(plan.steps.some(step => step.id === 'plan' && step.run === 'pnpm run ci:parallel plan' && !step.if));
+  assert.equal(plan.outputs.mode, '${{ steps.plan.outputs.mode }}');
   const job = workflow.jobs['architecture-and-ui'];
-  assert.ok(job && !job['continue-on-error'] && !job.if);
-  assert.equal(job['runs-on'], 'ubuntu-latest');
-  assert.equal(job.steps.find(step => step.uses?.startsWith('actions/setup-node@'))?.with?.['node-version'], '22.13.0');
-  assert.equal(job.steps.find(step => step.uses?.startsWith('pnpm/action-setup@'))?.with?.version, '11.19.0');
-  assert.equal(job.steps.find(step => step.uses?.startsWith('actions/setup-python@'))?.with?.['python-version'], '3.12');
-  assert.ok(job.steps.every(step => !step['continue-on-error']), 'Gate steps cannot be optional');
-  const validation = job.steps.filter(step => step.run === 'pnpm run verify');
-  assert.equal(validation.length, 1, 'CI must invoke the canonical verification workflow once');
-  assert.equal(validation[0].if, full, 'Full verification may only use the validated full/reuse decision');
-  const select = job.steps.find(step => step.id === 'acceptance');
-  assert.ok(select && !select.if && select.run === 'node tools/ci-delivery.mjs select');
-  for (const command of ['node tools/ci-delivery.mjs pack', 'pnpm exec playwright install --with-deps chromium'])
-    assert.equal(job.steps.find(step => step.run === command)?.if, full);
+  assert.equal(job.if, 'always()', 'The required gate must run when a dependency fails');
+  assert.deepEqual(job.needs, roles.filter(role => role !== 'architecture-and-ui'));
+  const aggregate = job.steps.find(step => step.run === 'pnpm run ci:parallel aggregate');
+  assert.ok(aggregate && !aggregate.if); assert.equal(aggregate.env.CI_NEEDS, '${{ toJSON(needs) }}');
+  assert.equal(job.steps.find(step => step.run === 'node tools/ci-delivery.mjs pack')?.if, "needs.plan.outputs.mode != 'reused'");
   const upload = job.steps.find(step => step.id === 'delivery');
   assert.ok(upload?.uses?.startsWith('actions/upload-artifact@'));
-  assert.equal(upload.if, full); assert.equal(upload.with['include-hidden-files'], true);
+  assert.equal(upload.if, "needs.plan.outputs.mode != 'reused'"); assert.equal(upload.with['include-hidden-files'], true);
   assert.equal(upload.with.path, 'test-results/delivery/'); assert.equal(upload.with['if-no-files-found'], 'error');
-  assert.equal(job.steps.find(step => step.run === 'pnpm audit --prod')?.if, reused, 'Reused results still require a fresh audit');
   const record = job.steps.find(step => step.run === 'node tools/ci-delivery.mjs record');
   assert.ok(record && !record.if && job.steps.indexOf(record) > job.steps.indexOf(upload), 'The required gate must record validated provenance');
-  assert.ok(job.steps.some(step => step.uses?.startsWith('actions/checkout@') && step.with?.['fetch-depth'] === 0), 'Impact analysis needs checkout history');
-  assert.equal(job.steps.filter(step => step.run?.startsWith('pnpm exec playwright install')).length, 1);
-  assert.ok(job.steps.some(step => step.run === 'pnpm exec playwright install --with-deps chromium'));
+  assert.equal(scripts['ci:parallel'], 'node tools/ci-parallel.mjs');
+  validateSetupAction(readFileSync('.github/actions/setup/action.yml', 'utf8'));
+  validateNotificationWorkflow(readFileSync('.github/workflows/notify.yml', 'utf8'));
+}
+
+export function validateSetupAction(text) {
+  const action = parse(text), steps = action.runs.steps;
+  assert.equal(action.runs.using, 'composite'); assert.ok(steps.every(step => !step['continue-on-error']));
+  assert.equal(steps.find(step => step.uses === 'actions/setup-node@v4')?.with?.['node-version'], '22.13.0');
+  assert.equal(steps.find(step => step.uses === 'actions/setup-node@v4')?.with?.cache, 'pnpm');
+  assert.equal(steps.find(step => step.uses === 'pnpm/action-setup@v4')?.with?.version, '11.19.0');
+  assert.equal(steps.find(step => step.uses === 'actions/setup-python@v5')?.with?.['python-version'], '3.12');
+  assert.ok(steps.some(step => step.run === 'pnpm install --frozen-lockfile' && !step.if));
+  assert.ok(steps.some(step => step.run === 'pnpm exec playwright install --with-deps chromium' && step.if === "inputs.browser == 'true'"));
+  const cache = steps.find(step => step.id === 'chromium');
+  assert.equal(cache?.uses, 'actions/cache@v4'); assert.equal(cache.with.path, '~/.cache/ms-playwright');
+  assert.equal(cache.with.key, "chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}");
+  assert.ok(!cache.with['restore-keys'], 'Browser cache must match its pinned dependencies');
+}
+
+export function validateNotificationWorkflow(text) {
+  const workflow = parse(text);
+  assert.deepEqual(workflow.on.workflow_run, { workflows: ['verify'], types: ['completed'] });
+  assert.deepEqual(workflow.permissions, {});
+  const job = workflow.jobs.notify;
+  assert.deepEqual(job.permissions, { contents: 'read', actions: 'read', 'pull-requests': 'write' });
+  assert.equal(job.steps.length, 1); assert.equal(job.steps[0].uses, 'actions/github-script@v7');
+  const script = job.steps[0].with.script;
+  assert.ok(!/checkout|downloadArtifact|exec\(|require\(|import\(/u.test(script), 'Notification never executes or downloads PR code');
+  for (const guard of ['run.status !== \'completed\'', 'run.head_repository.full_name !== fullName', 'pr.head.sha === run.head_sha',
+    "comment.user?.login === 'github-actions[bot]'", 'issues.updateComment', 'issues.createComment']) assert.ok(script.includes(guard), 'Notification guard missing');
 }
 
 /** No shell interpolation; the caller supplies only validated argument arrays. */

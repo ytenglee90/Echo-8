@@ -15,62 +15,197 @@ concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  ARCHITECTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+  DISPLAY: ':99'
+
 jobs:
-  architecture-and-ui:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.19.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.13.0
-          cache: pnpm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pnpm install --frozen-lockfile
-      - name: Select full verification or proven identical delivery
-        id: acceptance
-        run: node tools/ci-delivery.mjs select
+      - uses: ./.github/actions/setup
+      - id: plan
+        run: pnpm run ci:parallel plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: pnpm exec playwright install --with-deps chromium
-        if: steps.acceptance.outputs.mode == 'full'
-      - name: Start display for native Chromium windows
-        if: steps.acceptance.outputs.mode == 'full'
-        run: |
-          Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > "$RUNNER_TEMP/echo8-xvfb.log" 2>&1 &
-          display_pid=$!
-          for display_attempt in $(seq 1 50); do
-            if kill -0 "$display_pid" 2>/dev/null && test -S /tmp/.X11-unix/X99; then
-              echo "Chromium display :99 is ready"
-              exit 0
-            fi
-            sleep 0.1
-          done
-          cat "$RUNNER_TEMP/echo8-xvfb.log"
-          exit 1
-      - name: Verify current architecture and behavior
-        if: steps.acceptance.outputs.mode == 'full'
-        run: pnpm run verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/ci-plan/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  quality:
+    needs: plan
+    if: needs.plan.outputs.mode != 'reused'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        id: setup
+      - run: pnpm run ci:parallel job quality
         env:
-          ARCHITECTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
-          DEBUG: pw:webserver
-          DISPLAY: ':99'
-      - name: Audit dependencies for reused delivery
-        if: steps.acceptance.outputs.mode == 'reused'
-        run: pnpm audit --prod
-      - name: Package verified build and complete evidence
-        if: steps.acceptance.outputs.mode == 'full'
+          CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-quality-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/ci-parts/quality/
+          if-no-files-found: error
+          retention-days: 14
+
+  unit:
+    needs: plan
+    if: needs.plan.outputs.mode != 'reused'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        id: setup
+      - run: pnpm run ci:parallel job unit-${{ matrix.shard }}
+        env:
+          CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ci-unit-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/ci-parts/unit-${{ matrix.shard }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        id: setup
+      - run: pnpm run ci:parallel job build
+        env:
+          CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/ci-parts/build/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  hosted:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          browser: 'true'
+      - run: pnpm run ci:parallel job hosted-${{ matrix.shard }}
+        env:
+          CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
+          CI_CHROMIUM_CACHE_HIT: ${{ steps.setup.outputs.chromium-cache-hit }}
+      - uses: ./.github/actions/test-evidence
+        if: always()
+        with:
+          role: hosted-${{ matrix.shard }}
+
+  portable:
+    needs: [plan, build]
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          browser: 'true'
+      - run: pnpm run ci:parallel job portable-${{ matrix.shard }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
+          CI_CHROMIUM_CACHE_HIT: ${{ steps.setup.outputs.chromium-cache-hit }}
+      - uses: ./.github/actions/test-evidence
+        if: always()
+        with:
+          role: portable-${{ matrix.shard }}
+
+  performance:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        id: setup
+        with:
+          browser: 'true'
+      - run: pnpm run ci:parallel job performance-1
+        env:
+          CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
+          CI_CHROMIUM_CACHE_HIT: ${{ steps.setup.outputs.chromium-cache-hit }}
+      - uses: ./.github/actions/test-evidence
+        if: always()
+        with:
+          role: performance-1
+
+  architecture-and-ui:
+    needs: [plan, quality, unit, build, hosted, portable, performance]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: pnpm run ci:parallel aggregate
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Package complete verified delivery
+        if: needs.plan.outputs.mode != 'reused'
         run: node tools/ci-delivery.mjs pack
-      - name: Upload immutable verified delivery
-        if: steps.acceptance.outputs.mode == 'full'
-        id: delivery
+      - id: delivery
+        if: needs.plan.outputs.mode != 'reused'
         uses: actions/upload-artifact@v4
         with:
           name: verified-delivery-${{ github.run_id }}-${{ github.run_attempt }}
@@ -78,28 +213,14 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
-      - name: Record required gate provenance
-        run: node tools/ci-delivery.mjs record
+      - run: node tools/ci-delivery.mjs record
         env:
           DELIVERY_ARTIFACT_ID: ${{ steps.delivery.outputs.artifact-id }}
           DELIVERY_ARTIFACT_DIGEST: ${{ steps.delivery.outputs.artifact-digest }}
-      - name: Upload architecture acceptance evidence
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
           name: architecture-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
           path: test-results/architecture/
           if-no-files-found: error
-          retention-days: 14
-      - name: Upload failed visual baselines
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-visual-baselines-${{ github.run_id }}
-          path: |
-            test-results/**/*-actual.png
-            test-results/**/test-failed-*.png
-            test-results/**/trace.zip
-            test-results/**/error-context.md
-          if-no-files-found: ignore
           retention-days: 14

@@ -1,0 +1,57 @@
+name: Pinned verification environment
+description: Cache downloads and always validate the frozen lockfile
+inputs:
+  browser:
+    default: 'false'
+    description: Install Chromium and its display
+outputs:
+  pnpm-cache-hit:
+    value: ${{ steps.node.outputs.cache-hit }}
+    description: Dependency store cache hit
+  chromium-cache-hit:
+    value: ${{ steps.chromium.outputs.cache-hit }}
+    description: Exact Chromium cache hit
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v4
+      with:
+        version: 11.19.0
+    - uses: actions/setup-node@v4
+      id: node
+      with:
+        node-version: 22.13.0
+        cache: pnpm
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    - uses: actions/cache@v4
+      id: chromium
+      if: inputs.browser == 'true'
+      with:
+        path: ~/.cache/ms-playwright
+        key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+    - run: pnpm exec playwright install --with-deps chromium
+      if: inputs.browser == 'true'
+      shell: bash
+    - uses: actions/cache@v4
+      if: inputs.browser == 'true'
+      with:
+        path: local-data/bge-comparison
+        key: language-assets-${{ runner.os }}-${{ hashFiles('src/core/network-access.ts', 'scripts/prepare-local-language-test-assets.mjs') }}
+    - name: Prepare native Chromium display
+      if: inputs.browser == 'true'
+      shell: bash
+      run: |
+        Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > "$RUNNER_TEMP/echo8-xvfb.log" 2>&1 &
+        display_pid=$!
+        for display_attempt in $(seq 1 50); do
+          if kill -0 "$display_pid" 2>/dev/null && test -S /tmp/.X11-unix/X99; then
+            exit 0
+          fi
+          sleep 0.1
+        done
+        cat "$RUNNER_TEMP/echo8-xvfb.log"
+        exit 1

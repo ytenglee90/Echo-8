@@ -5,6 +5,7 @@ import { sourceFingerprint } from './architecture-evidence.mjs';
 import { githubClient } from './lib/github-delivery.mjs';
 import { deliveryPolicy, environmentIdentity, filesIn, fileManifest, git, readJson, validateBundle, validateReports, workflowIdentity } from './lib/delivery-evidence.mjs';
 import { downloadBundle } from './lib/delivery-download.mjs';
+import { executionInput } from './lib/ci-parallel.mjs';
 
 const directory = 'test-results/delivery';
 const selectionFile = 'test-results/delivery-selection.json';
@@ -63,7 +64,8 @@ function pack() {
     runId: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     head: event().pull_request?.head.sha ?? process.env.GITHUB_SHA, checkout: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}'),
     workflowSha256: workflowIdentity(), environment: environmentIdentity(),
-    fingerprint, finishedAt: readJson('test-results/architecture/workflow.json').finishedAt,
+    executionInput: executionInput(), parallel: readJson('test-results/architecture/workflow.json').parallel,
+    fingerprint, finishedAt: readJson('test-results/architecture/workflow.json').parallel?.reuse?.acceptedAt ?? readJson('test-results/architecture/workflow.json').finishedAt,
     files: fileManifest(filesIn(directory), directory) };
   write(path.join(directory, 'receipt.json'), receipt); validateBundle(directory, receipt.tree);
   console.log(JSON.stringify({ mode: 'full', tree: receipt.tree, ...summary }));

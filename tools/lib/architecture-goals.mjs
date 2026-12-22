@@ -113,6 +113,6 @@ export function checkBrowserValidationScope() {
     const source = readFileSync(file, 'utf8');
     validateBrowserTargets([...source.matchAll(/devices\[['"]([^'"]+)['"]\]/gu)].map(match => match[1]));
   }
-  const workflow = readFileSync('.github/workflows/verify.yml', 'utf8');
+  const workflow = readFileSync('.github/actions/setup/action.yml', 'utf8');
   assert.deepEqual([...workflow.matchAll(/pnpm exec playwright install ([^\r\n]+)/gu)].map(match => match[1].trim()), ['--with-deps chromium']);
 }

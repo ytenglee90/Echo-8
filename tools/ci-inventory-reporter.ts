@@ -1,0 +1,15 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import type { FullConfig, Reporter, Suite } from '@playwright/test/reporter';
+import { relativeFile, sourceFingerprint } from './architecture-evidence.mjs';
+
+/** List mode only: never manufacture test outcomes or launch a browser. */
+export default class InventoryReporter implements Reporter {
+  onBegin(config: FullConfig, suite: Suite) {
+    if (!process.env.CI_INVENTORY || config.shard) throw new Error('Inventory requires an explicit output and the complete suite');
+    mkdirSync(path.dirname(process.env.CI_INVENTORY), { recursive: true });
+    writeFileSync(process.env.CI_INVENTORY, JSON.stringify({ fingerprint: sourceFingerprint(), tests: suite.allTests().map(test => ({
+      id: test.id, file: relativeFile(test.location.file), name: test.title,
+    })) }, null, 2));
+  }
+}
