@@ -11,6 +11,7 @@
     "build": "vinext build",
     "deploy:cloudflare": "node tools/release-current.mjs --deploy",
     "release:current": "node tools/release-current.mjs",
+    "deliver:current": "node tools/deliver-current.mjs",
     "ci:status": "node tools/ci-status.mjs",
     "ci:parallel": "node tools/ci-parallel.mjs",
     "ci:metrics": "node tools/ci-metrics.mjs",

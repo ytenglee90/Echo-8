@@ -25,6 +25,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
+      build: ${{ steps.plan.outputs.build }}
+      hosted: ${{ steps.plan.outputs.hosted }}
+      performance: ${{ steps.plan.outputs.performance }}
+      portable: ${{ steps.plan.outputs.portable }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +46,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.baseline == 'true'
+        with:
+          name: ci-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/ci-baseline/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
   quality:
     needs: plan
     if: needs.plan.outputs.mode != 'reused'
@@ -55,6 +68,7 @@ jobs:
         id: setup
       - run: pnpm run ci:parallel job quality
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -81,6 +95,7 @@ jobs:
         id: setup
       - run: pnpm run ci:parallel job unit-${{ matrix.shard }}
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -92,17 +107,21 @@ jobs:
 
   build:
     needs: plan
-    if: needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.build == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      portable: ${{ steps.build.outputs.portable }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
         id: setup
-      - run: pnpm run ci:parallel job build
+      - id: build
+        run: pnpm run ci:parallel job build
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
       - uses: actions/upload-artifact@v4
         with:
@@ -114,7 +133,7 @@ jobs:
 
   hosted:
     needs: plan
-    if: needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.hosted == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -131,6 +150,7 @@ jobs:
           browser: 'true'
       - run: pnpm run ci:parallel job hosted-${{ matrix.shard }}
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
           CI_CHROMIUM_CACHE_HIT: ${{ steps.setup.outputs.chromium-cache-hit }}
       - uses: ./.github/actions/test-evidence
@@ -140,7 +160,7 @@ jobs:
 
   portable:
     needs: [plan, build]
-    if: needs.plan.outputs.mode == 'full'
+    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.portable == 'run' || needs.build.outputs.portable == 'run')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -167,7 +187,7 @@ jobs:
 
   performance:
     needs: plan
-    if: needs.plan.outputs.mode == 'full'
+    if: needs.plan.outputs.performance == 'run'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -180,6 +200,7 @@ jobs:
           browser: 'true'
       - run: pnpm run ci:parallel job performance-1
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CI_PNPM_CACHE_HIT: ${{ steps.setup.outputs.pnpm-cache-hit }}
           CI_CHROMIUM_CACHE_HIT: ${{ steps.setup.outputs.chromium-cache-hit }}
       - uses: ./.github/actions/test-evidence

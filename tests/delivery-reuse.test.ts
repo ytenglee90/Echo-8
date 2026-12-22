@@ -10,11 +10,12 @@ import { validateOrigin } from '../tools/lib/delivery-origin.mjs';
 import { validateVerificationWorkflow } from '../tools/lib/verification-workflow.mjs';
 import { declaredTestNames } from '../tools/lib/architecture-goals.mjs';
 import { nextPollDelay, statusChanged } from '../tools/ci-status.mjs';
+import { ROLES, SHARDS, roleStages } from '../tools/lib/parallel-policy.mjs';
 
 const tree='a'.repeat(40), fingerprint='verified-source';
 const now=Date.now(), finishedAt=new Date(now-1000).toISOString();
 const environment={...environmentIdentity(),platform:'linux',arch:'x64',node:'v22.13.0'};
-function receipt(){return {version:1,mode:'full',tree,fingerprint,finishedAt,browser:'Chromium',environment,
+function receipt(){return {version:2,mode:'full',tree,fingerprint,finishedAt,browser:'Chromium',environment,
   repo:'owner/repo',runId:12,attempt:2,head:'b'.repeat(40),workflowSha256:workflowIdentity()};}
 function fixture(t: test.TestContext){
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'echo8-delivery-'));
@@ -35,16 +36,31 @@ function bundle(t:test.TestContext){
     while(profiles[profile].tests.length<minimum)profiles[profile].tests.push({file:'fixture-only',name:'extra-'+profiles[profile].tests.length,status:'passed'});
     write(root,`evidence/${profile}.json`,profiles[profile]);
   }
-  write(root,'evidence/workflow.json',{fingerprint,unchanged:true,passed:true,finishedAt,stages:config.required_checks.map((id:string)=>({id,code:0}))});
+  const scope=(name:string)=>({key:sha256(name),cacheable:true,reasons:[]});
+  const unitFiles=[...new Set(profiles.unit.tests.map(test=>test.file))].sort();
+  const inputs={version:1,common:sha256('common'),build:scope('build'),hosted:scope('hosted'),portable:scope('portable'),performance:scope('performance'),
+    unit:Object.fromEntries(unitFiles.map(file=>[file,scope(file)]))};
+  const unit={...profiles.unit,acceptedAt:finishedAt,segments:Object.fromEntries(unitFiles.map(file=>[file,{inputKey:inputs.unit[file].key,cacheable:true,acceptedAt:finishedAt,fingerprint,tests:profiles.unit.tests.filter(test=>test.file===file)}]))};
+  unit.tests=Object.values(unit.segments).flatMap(segment=>segment.tests);
+  write(root,'evidence/unit.json',unit);
+  const coverage:Record<string,unknown>={unit:{files:unitFiles,shards:[unitFiles.filter((_,i)=>i%2===0),unitFiles.filter((_,i)=>i%2===1)]}};
+  for(const profile of ['hosted','portable','performance'] as const){
+    const record={...profiles[profile],inputKey:inputs[profile].key,createdAt:finishedAt,tests:profiles[profile].tests.map(test=>({...test,id:sha256(profile+test.file+test.name)}))};
+    write(root,`evidence/${profile}.json`,record);
+    coverage[profile]={tests:record.tests.map(({id,file,name})=>({id,file,name})),shards:Array.from({length:SHARDS[profile]},(_,index)=>record.tests.filter((_,i)=>i%SHARDS[profile]===index).map(test=>test.id))};
+  }
+  const parallel={version:2,mode:'full',shards:SHARDS,inputs,reused:[],unit:{fresh:unitFiles,reused:[]},coverage,
+    jobs:ROLES.map(role=>({role,fingerprint,tree,input:'input',runId:12,attempt:2,environment,passed:true,startedAt:finishedAt,finishedAt,stages:roleStages(role).map(id=>({id,code:0}))}))};
+  write(root,'evidence/workflow.json',{fingerprint,unchanged:true,passed:true,finishedAt,stages:config.required_checks.map((id:string)=>({id,code:0})),parallel});
   write(root,'evidence/goals.json',{fingerprint,goals:goals.goals.map((g:{id:string})=>({id:g.id,passed:true}))});
   write(root,'evidence/modules.json',{fingerprint,modules:modules.modules.map((m:{id:string})=>({id:m.id,passed:true}))});
   for(const stage of ['typecheck','lint','test'])write(root,`evidence/stage-${stage}.json`,{fingerprint,passed:true});
   const html='<html>current fixture</html>',rules='current fixture rules';
   write(root,'artifacts/Echo-8.html',html);write(root,'artifacts/Echo-8-text-assist-rules.txt',rules);
   write(root,'artifacts/SHA256SUMS.txt',`${sha256(html)}  Echo-8.html\n${sha256(rules)}  Echo-8-text-assist-rules.txt\n`);
-  write(root,'evidence/build.json',{fingerprint,htmlSha256:sha256(html)});
+  write(root,'evidence/build.json',{fingerprint,inputKey:inputs.build.key,htmlSha256:sha256(html)});
   write(root,'dist/server/wrangler.json',{});write(root,'dist/client/.vite/manifest.json',{});
-  write(root,'receipt.json',{...receipt(),files:fileManifest(filesIn(root),root)});return root;
+  write(root,'receipt.json',{...receipt(),verification:{version:2,inputs,coverage},files:fileManifest(filesIn(root),root)});return root;
 }
 
 test('delivery reuse accepts complete matching evidence and preserves every original acceptance profile',t=>{

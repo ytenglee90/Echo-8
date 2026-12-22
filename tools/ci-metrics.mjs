@@ -23,10 +23,12 @@ for (const id of ids) {
     execution: delivery.mode === 'reused' ? 'identical-tree' : parallel?.mode ?? 'serial-full',
     wallSeconds: (ended - started) / 1000, runnerSeconds: completed.reduce((sum, job) => sum + (Date.parse(job.completed_at) - Date.parse(job.started_at))/1000, 0),
     jobs: completed.length, cases: delivery.cases, goals: delivery.goals, modules: delivery.modules, htmlSha256: delivery.htmlSha256,
+    reused: parallel?.reused??[],unitFiles:parallel?.unit?{fresh:parallel.unit.fresh.length,reused:parallel.unit.reused.length}:undefined,
     caches: parallel?.jobs.map(job => ({ role: job.role, ...job.caches })) ?? [],
     stages: completed.map(job => ({ name: job.name, seconds: (Date.parse(job.completed_at)-Date.parse(job.started_at))/1000 })),
-    observations: { pollingRequired: 0, measurementApiReads: 4, fullJobLogsRead: 0 } };
+    observations: { measurementApiReads: 4, fullJobLogsRead: 0, billingTokensAvailable:false } };
   result.observations.summaryBytes = Buffer.byteLength(JSON.stringify(result)); results.push(result);
 }
 fs.writeFileSync('test-results/ci-metrics.json', JSON.stringify(results, null, 2));
-for (const result of results) console.log(JSON.stringify(result));
+for (const result of results) console.log(JSON.stringify({run:result.run,url:result.url,execution:result.execution,wallSeconds:result.wallSeconds,runnerSeconds:result.runnerSeconds,
+  cases:result.cases,goals:result.goals,modules:result.modules,reused:result.reused,unitFiles:result.unitFiles,htmlSha256:result.htmlSha256}));

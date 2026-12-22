@@ -7,6 +7,7 @@ import { sourceFingerprint } from '../architecture-evidence.mjs';
 import { assessGoalEvidence } from './architecture-goals.mjs';
 import { assessModuleEvidence } from './module-acceptance.mjs';
 import { validateParallelEvidence } from './parallel-policy.mjs';
+import { validateReusedProfile } from './verification-reuse.mjs';
 
 export const deliveryPolicy = () => JSON.parse(fs.readFileSync('docs/project/verification.json')).delivery;
 export const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -68,7 +69,13 @@ export function validateReports(folder, fingerprint) {
     assert.equal(evidence.outcome, 'passed');
     assert.ok(evidence.tests.length >= minimum && evidence.tests.every(test => test.status === 'passed'), profile + ': missing, failed or skipped cases');
   }
-  if (workflow.parallel) validateParallelEvidence(workflow.parallel, profiles, fingerprint, deliveryPolicy().max_age_ms);
+  if (workflow.parallel) {
+    validateParallelEvidence(workflow.parallel, profiles, fingerprint, deliveryPolicy().max_age_ms);
+    const build=report('build');assert.equal(build.inputKey,workflow.parallel.inputs.build.key);
+    assert.equal(Boolean(build.reuse),workflow.parallel.reused.includes('build'));
+    if(build.reuse)validateReusedProfile(build,workflow.parallel.inputs.build,deliveryPolicy().max_age_ms);
+    if(profiles.portable.reuse)assert.equal(profiles.portable.reuse.htmlSha256,build.htmlSha256,'Reused portable artifact differs');
+  }
   const goals = assessGoalEvidence(readJson('docs/project/architecture-acceptance.json'), profiles, fingerprint);
   const modules = assessModuleEvidence(readJson('docs/project/module-acceptance.json'), profiles, fingerprint);
   assert.ok(goals.length === 10 && goals.every(goal => goal.passed), 'Goal acceptance incomplete');
@@ -83,7 +90,7 @@ export function validateReports(folder, fingerprint) {
 }
 /** @param {object} receipt @param {{tree?: string, now?: number, environment?: object}} [options] */
 export function validateReceipt(receipt, { tree, now = Date.now(), environment } = {}) {
-  assert.equal(receipt.version, 1); assert.equal(receipt.mode, 'full');
+  assert.equal(receipt.version, 2); assert.equal(receipt.mode, 'full');
   assert.match(receipt.tree, /^[a-f0-9]{40}$/u); if (tree) assert.equal(receipt.tree, tree, 'Verified Git tree changed');
   const age = now - Date.parse(receipt.finishedAt);
   assert.ok(Number.isFinite(age) && age >= 0 && age <= deliveryPolicy().max_age_ms, 'Acceptance expired or has a future timestamp');
@@ -97,6 +104,8 @@ export function validateBundle(folder, tree) {
   for (const name of names) assert.ok(/^(?:dist|artifacts|evidence)\//u.test(name) && !/(?:^|\/)(?:\.env|\.dev\.vars|\.git)(?:[./]|$)/u.test(name), 'Unapproved delivery file');
   for (const file of ['dist/server/wrangler.json', 'dist/client/.vite/manifest.json', ...deliveryPolicy().outputs]) assert.ok(names.has(file), 'Incomplete built delivery');
   const summary = validateReports(path.join(folder, 'evidence'), receipt.fingerprint);
+  const workflow=readJson(path.join(folder,'evidence/workflow.json'));
+  if(workflow.parallel){assert.equal(receipt.verification.version,2);assert.deepEqual(receipt.verification.inputs,workflow.parallel.inputs);assert.deepEqual(receipt.verification.coverage,workflow.parallel.coverage);}
   assert.equal(sha256(fs.readFileSync(path.join(folder, 'artifacts/Echo-8.html'))), summary.htmlSha256);
   for (const line of fs.readFileSync(path.join(folder, 'artifacts/SHA256SUMS.txt'), 'utf8').trim().split(/\r?\n/u)) {
     const match = /^([a-f0-9]{64}) {2}(Echo-8\.html|Echo-8-text-assist-rules\.txt)$/u.exec(line);
@@ -116,7 +125,7 @@ export function saveLocalAcceptance() {
   const workflow = readJson('test-results/architecture/workflow.json');
   assert.equal(workspaceDigest(), workflow.input, 'Working inputs changed since verification started');
   validateReports('test-results/architecture', sourceFingerprint());
-  const receipt = { version: 1, mode: 'full', tree: git('rev-parse', 'HEAD^{tree}'), input: workflow.input,
+  const receipt = { version: 2, mode: 'full', tree: git('rev-parse', 'HEAD^{tree}'), input: workflow.input,
     fingerprint: sourceFingerprint(), finishedAt: workflow.finishedAt, browser: 'Chromium', environment: environmentIdentity(),
     files: fileManifest([...filesIn('dist'), ...deliveryPolicy().outputs,
       ...filesIn('test-results/architecture').filter(file => /\.json$/u.test(file) && !file.endsWith('local-acceptance.json'))]) };

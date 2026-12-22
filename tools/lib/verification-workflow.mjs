@@ -7,10 +7,10 @@ export const VERIFICATION_CHECKS = ['catalog', 'architecture:impact', 'typecheck
   'test:performance-browser', 'build', 'build:portable', 'test:portable', 'test:architecture:report'];
 
 export function validateVerificationWorkflow(config, scripts, workflowText) {
-  assert.equal(config.delivery.version, 1);
+  assert.equal(config.delivery.version, 2);
   assert.deepEqual(config.delivery.outputs, ['artifacts/Echo-8.html', 'artifacts/Echo-8-text-assist-rules.txt', 'artifacts/SHA256SUMS.txt']);
   assert.ok(config.delivery.max_age_ms > 0 && config.delivery.max_age_ms <= 86400000, 'Reuse cannot outlive its accepted window');
-  for (const [profile, minimum] of Object.entries({ unit: 1730, hosted: 457, portable: 243, performance: 4 }))
+  for (const [profile, minimum] of Object.entries({ unit: 1740, hosted: 457, portable: 243, performance: 4 }))
     assert.ok(config.delivery.minimum_cases[profile] >= minimum, 'Existing coverage cannot be reduced');
   assert.deepEqual(config.required_checks, VERIFICATION_CHECKS, 'Keep every required delivery check in order');
   assert.deepEqual(config.commands.map(command => command.id), VERIFICATION_CHECKS);
@@ -38,9 +38,11 @@ export function validateVerificationWorkflow(config, scripts, workflowText) {
     assert.ok(value.steps.some(step => step.uses === './.github/actions/setup' && !step.if), 'Use one pinned environment');
     if (role !== 'architecture-and-ui' && role !== 'plan') {
       assert.deepEqual(value.needs, role === 'portable' ? ['plan', 'build'] : 'plan');
-      assert.equal(value.if, ['quality', 'unit'].includes(role) ? "needs.plan.outputs.mode != 'reused'" : "needs.plan.outputs.mode == 'full'");
+      assert.equal(value.if, ['quality', 'unit'].includes(role) ? "needs.plan.outputs.mode != 'reused'" : role === 'portable' ?
+        "always() && needs.plan.result == 'success' && (needs.plan.outputs.portable == 'run' || needs.build.outputs.portable == 'run')" : `needs.plan.outputs.${role} == 'run'`);
       const suffix = ['unit', 'hosted', 'portable'].includes(role) ? '-${{ matrix.shard }}' : role === 'performance' ? '-1' : '';
       assert.ok(value.steps.some(step => step.run === `pnpm run ci:parallel job ${role}${suffix}` && !step.if), 'Missing actual job command');
+      assert.equal(value.steps.find(step=>step.run===`pnpm run ci:parallel job ${role}${suffix}`).env.GITHUB_TOKEN,'${{ github.token }}');
     }
   }
   for (const [role, shards] of Object.entries({ unit: [1, 2], hosted: [1, 2, 3, 4], portable: [1, 2, 3, 4] })) {
@@ -56,6 +58,12 @@ export function validateVerificationWorkflow(config, scripts, workflowText) {
   assert.ok(!plan.if && !plan.needs);
   assert.ok(plan.steps.some(step => step.id === 'plan' && step.run === 'pnpm run ci:parallel plan' && !step.if));
   assert.equal(plan.outputs.mode, '${{ steps.plan.outputs.mode }}');
+  for (const profile of ['build','hosted','portable','performance']) assert.equal(plan.outputs[profile], '${{ steps.plan.outputs.'+profile+' }}');
+  assert.equal(workflow.jobs.build.outputs.portable, '${{ steps.build.outputs.portable }}');
+  assert.equal(workflow.jobs.build.steps.find(step=>step.id==='build')?.run, 'pnpm run ci:parallel job build');
+  assert.ok(!workflow.env.GITHUB_TOKEN,'Credentials must not be exposed to install/build setup');
+  const baseline = plan.steps.find(step => step.with?.name === 'ci-baseline-${{ github.run_id }}-${{ github.run_attempt }}');
+  assert.equal(baseline?.if, "steps.plan.outputs.baseline == 'true'"); assert.equal(baseline?.with?.['include-hidden-files'], true);
   const job = workflow.jobs['architecture-and-ui'];
   assert.equal(job.if, 'always()', 'The required gate must run when a dependency fails');
   assert.deepEqual(job.needs, roles.filter(role => role !== 'architecture-and-ui'));
@@ -69,6 +77,7 @@ export function validateVerificationWorkflow(config, scripts, workflowText) {
   const record = job.steps.find(step => step.run === 'node tools/ci-delivery.mjs record');
   assert.ok(record && !record.if && job.steps.indexOf(record) > job.steps.indexOf(upload), 'The required gate must record validated provenance');
   assert.equal(scripts['ci:parallel'], 'node tools/ci-parallel.mjs');
+  assert.equal(scripts['deliver:current'], 'node tools/deliver-current.mjs');
   validateSetupAction(readFileSync('.github/actions/setup/action.yml', 'utf8'));
   validateNotificationWorkflow(readFileSync('.github/workflows/notify.yml', 'utf8'));
 }

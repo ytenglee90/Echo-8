@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { parse, stringify } from 'yaml';
-import { browserPartition, executionInput, mergeProfile, shardFiles, validateIncremental, validateJob } from '../tools/lib/ci-parallel.mjs';
+import { browserPartition, mergeProfile, shardFiles, validateJob } from '../tools/lib/ci-parallel.mjs';
+import { hashInputs, trackedInputs } from '../tools/lib/verification-inputs.mjs';
+import { reusableProfile } from '../tools/lib/verification-reuse.mjs';
 import { validateNotificationWorkflow, validateSetupAction, validateVerificationWorkflow } from '../tools/lib/verification-workflow.mjs';
 import { readJson } from '../tools/lib/delivery-evidence.mjs';
 
@@ -64,26 +66,24 @@ test('job evidence cannot cross commits, attempts, environments or failing outco
   for (const change of [{tree:'b'.repeat(40)},{attempt:2},{input:'changed'},{environment:{node:'other'}},{passed:false},{stages:[{id:'audit',code:1}]}])
     assert.throws(() => validateJob({...report,...change},'quality',identity));
 });
-test('incremental reuse only accepts unchanged execution inputs and an original full baseline', () => {
-  const environment={node:'v22.13.0'}, receipt={executionInput:'input',fingerprint,environment,parallel:{version:1,mode:'full'}};
-  const options={fingerprint,input:'input',environment,changed:['docs/DELIVERY.md']};
-  validateIncremental(receipt,options);
-  for (const changed of [[],['src/core/kernel.ts'],['tests/a.test.ts'],['docs/project/verification.json'],['AGENTS.md'],['.github/workflows/verify.yml'],['new-unknown-file']])
-    assert.throws(() => validateIncremental(receipt,{...options,changed}));
-  for (const change of [{executionInput:'changed'},{fingerprint:'old'},{environment:{node:'other'}},{parallel:{version:1,mode:'incremental'}}])
-    assert.throws(() => validateIncremental({...receipt,...change},options));
+test('scoped incremental reuse requires identical proven inputs and unexpired passing source cases', () => {
+  const input={key:'input',cacheable:true},record={outcome:'passed',unchanged:true,createdAt:new Date().toISOString(),tests:[{status:'passed'}]};
+  assert.equal(reusableProfile(record,input,input,86400000),true);
+  for(const next of [{key:'changed',cacheable:true},{key:'input',cacheable:false}])assert.equal(reusableProfile(record,input,next,86400000),false);
+  for(const change of [{unchanged:false},{outcome:'failed'},{tests:[{status:'skipped'}]},{createdAt:'2000-01-01'}])assert.equal(reusableProfile({...record,...change},input,input,86400000),false);
 });
 test('execution input includes unknown additions, deletions, tests, instructions and dependency changes', t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'echo8-input-'));
   t.after(()=>{assert.ok(root.startsWith(path.join(os.tmpdir(),'echo8-input-')));fs.rmSync(root,{recursive:true,force:true});});
   execFileSync('git',['-c',`safe.directory=${root.replaceAll('\\','/')}`,'init','-q',root]);
   const write=(name:string,value:string)=>{const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,value);};
-  write('source.ts','current'); const original=executionInput(root);
-  write('docs/DELIVERY.md','human instructions');assert.equal(executionInput(root),original);
+  const executionInput=()=>hashInputs(trackedInputs(root).filter(file=>!/^docs\/.+\.md$/u.test(file)),root);
+  write('source.ts','current'); const original=executionInput();
+  write('docs/DELIVERY.md','human instructions');assert.equal(executionInput(),original);
   for(const name of ['new-file','tests/test.test.ts','AGENTS.md','pnpm-lock.yaml','.github/actions/setup/action.yml']) {
-    write(name,'changed');assert.notEqual(executionInput(root),original);fs.unlinkSync(path.join(root,name));
+    write(name,'changed');assert.notEqual(executionInput(),original);fs.unlinkSync(path.join(root,name));
   }
-  fs.unlinkSync(path.join(root,'source.ts'));assert.notEqual(executionInput(root),original);
+  fs.unlinkSync(path.join(root,'source.ts'));assert.notEqual(executionInput(),original);
 });
 test('workflow governance rejects missing shards, failure masking and an omitted aggregate dependency', () => {
   const config=readJson('docs/project/verification.json'), scripts=readJson('package.json').scripts, text=fs.readFileSync('.github/workflows/verify.yml','utf8');
