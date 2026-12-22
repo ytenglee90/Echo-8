@@ -76,7 +76,7 @@ test('unresolved loading, process IO and indirect environment access are uncache
   for(const source of ["import {readFile} from 'node:fs/promises';",'export const load=(name:string)=>import(name);',
     "export const load=()=>require('./unknown.ts');",'const values={...process.env};',"import './missing.ts';", "import {spawn} from 'node:child_process';",
     "import {homedir} from 'node:os';",'const env=process; const value=env.env;', 'const request=globalThis.fetch; request(url);',
-    "import {Agent} from 'unreviewed-network-sdk';"]){
+    "import {Agent} from 'unreviewed-network-sdk';",'const ambient=process["env"]; const value=ambient[dynamicName];']){
     write('src/a.ts',source);assert.ok(dependencyGraph(root)(['src/a.ts']).reasons.length>0,source);
   }
 });
