@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { environmentIdentity, git, readJson, validateManifest, filesIn, sha256 } from './delivery-evidence.mjs';
-import { SHARDS } from './parallel-policy.mjs';
-export { SHARDS, ROLES, roleStages } from './parallel-policy.mjs';
+import { SHARDS, PORTABLE_LATENCY_FILE } from './parallel-policy.mjs';
+export { SHARDS, ROLES, roleStages, PORTABLE_LATENCY_FILE } from './parallel-policy.mjs';
 
 export const browserConfigs = { hosted: 'playwright.config.ts', portable: 'playwright.portable.config.ts', performance: 'playwright.performance.config.ts' };
 export const unitFiles = () => fs.readdirSync('tests').filter(file => file.endsWith('.test.ts')).sort().map(file => 'tests/' + file);
@@ -19,8 +19,14 @@ export function browserPartition(inventory, total) {
   }
   /** @type {Array<{files:string[],tests:T[]}>} */
   const bins = Array.from({ length: total }, () => ({ files: [], tests: [] }));
+  const latency = groups.get(PORTABLE_LATENCY_FILE);
+  if (latency) {
+    assert.equal(total, SHARDS.portable, 'Portable latency needs its reserved runner');
+    bins.at(-1).files.push(PORTABLE_LATENCY_FILE); bins.at(-1).tests.push(...latency); groups.delete(PORTABLE_LATENCY_FILE);
+  }
+  const functional = latency ? bins.slice(0,-1) : bins;
   for (const [entry, tests] of [...groups].sort((a,b) => b[1].length-a[1].length || a[0].localeCompare(b[0]))) {
-    const bin = bins.reduce((smallest, bin) => bin.tests.length < smallest.tests.length ? bin : smallest);
+    const bin = functional.reduce((smallest, bin) => bin.tests.length < smallest.tests.length ? bin : smallest);
     bin.files.push(entry); bin.tests.push(...tests);
   }
   assert.ok(bins.every(bin => bin.tests.length > 0), 'Empty planned browser shard');

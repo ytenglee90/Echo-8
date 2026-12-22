@@ -33,6 +33,13 @@ test('browser partition balances complete registration files without splitting t
   assert.throws(()=>browserPartition({tests:[{entry:'../unsafe.spec.ts'}]},1));
   assert.throws(()=>browserPartition({tests:[]},3));
 });
+test('portable input latency cases use a reserved runner without losing functional coverage', () => {
+  const tests = ['portable-e2e/editor-input.spec.ts',...Array.from({length:6},(_,i)=>`portable-e2e/feature-${i}.spec.ts`)].flatMap(entry=>[0,1].map(index=>({id:entry+index,entry})));
+  const bins = browserPartition({tests},4);
+  assert.deepEqual(bins[3].files,['portable-e2e/editor-input.spec.ts']);
+  assert.equal(bins.flatMap(bin=>bin.tests).length,tests.length);
+  assert.equal(bins.slice(0,3).some(bin=>bin.files.includes('portable-e2e/editor-input.spec.ts')),false);
+});
 test('parallel aggregation refuses failed, skipped, stale and misnumbered shards', () => {
   for (const change of [
     (record: ReturnType<typeof hosted>[number]) => { record.tests[0].status = 'skipped'; },

@@ -43,7 +43,7 @@ export function validateVerificationWorkflow(config, scripts, workflowText) {
       assert.ok(value.steps.some(step => step.run === `pnpm run ci:parallel job ${role}${suffix}` && !step.if), 'Missing actual job command');
     }
   }
-  for (const [role, shards] of Object.entries({ unit: [1, 2], hosted: [1, 2, 3, 4], portable: [1, 2, 3] })) {
+  for (const [role, shards] of Object.entries({ unit: [1, 2], hosted: [1, 2, 3, 4], portable: [1, 2, 3, 4] })) {
     assert.deepEqual(workflow.jobs[role].strategy.matrix, { shard: shards }, 'Shard coverage cannot be reduced');
     assert.equal(workflow.jobs[role].strategy['fail-fast'], false, 'Preserve independent shard evidence');
   }

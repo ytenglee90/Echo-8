@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
-export const SHARDS = Object.freeze({ unit: 2, hosted: 4, portable: 3, performance: 1 });
+export const SHARDS = Object.freeze({ unit: 2, hosted: 4, portable: 4, performance: 1 });
+export const PORTABLE_LATENCY_FILE = 'portable-e2e/editor-input.spec.ts';
 export const ROLES = ['quality', 'build', ...Object.entries(SHARDS).flatMap(([profile, total]) =>
   Array.from({ length: total }, (_, index) => `${profile}-${index + 1}`))];
 export const roleStages = role => role === 'quality' ? ['catalog', 'architecture:impact', 'typecheck', 'lint', 'engineering', 'registrations', 'audit'] :

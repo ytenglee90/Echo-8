@@ -6,7 +6,7 @@ import { executeVerificationCommands, validateVerificationWorkflow } from './lib
 import { environmentIdentity, fileManifest, filesIn, git, readJson, sha256, validateBundle, workflowIdentity, workspaceDigest } from './lib/delivery-evidence.mjs';
 import { downloadArtifact, downloadBundle } from './lib/delivery-download.mjs';
 import { githubClient } from './lib/github-delivery.mjs';
-import { SHARDS, ROLES, roleStages, browserConfigs, browserPartition, currentIdentity, documentationOnly, executionInput, mergeProfile, shardFiles, unitFiles, validateBuild, validateIncremental, validateJob } from './lib/ci-parallel.mjs';
+import { SHARDS, ROLES, roleStages, PORTABLE_LATENCY_FILE, browserConfigs, browserPartition, currentIdentity, documentationOnly, executionInput, mergeProfile, shardFiles, unitFiles, validateBuild, validateIncremental, validateJob } from './lib/ci-parallel.mjs';
 
 const write = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2)); };
 const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false }); };
@@ -117,7 +117,9 @@ async function job(role) {
         const partition = browserPartition(inventory, total)[current-1];
         if (profile !== 'performance') await executeVerificationCommands([{ id: 'language-assets', argv: ['node', 'scripts/prepare-local-language-test-assets.mjs'] }], { resolveCommand });
         const filters = partition.files.map(file => file.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&') + '$');
-        await runStage(report, profile, ['pnpm', 'exec', 'playwright', 'test', '--config', browserConfigs[profile], ...filters],
+        const isolated = partition.files.length === 1 && partition.files[0] === PORTABLE_LATENCY_FILE;
+        report.workers = profile === 'performance' || isolated ? 1 : 2;
+        await runStage(report, profile, ['pnpm', 'exec', 'playwright', 'test', '--config', browserConfigs[profile], ...(isolated ? ['--workers=1'] : []), ...filters],
           { CI_SHARD: JSON.stringify({ current, total }) });
       }
     }
@@ -182,6 +184,8 @@ async function aggregate() {
     coverage[profile] = { ...inventory, shards: records.map(record => profile === 'unit' ? record.files : record.tests.map(test => test.id)) };
     if (profile === 'portable') for (const job of jobs.filter(job => job.role.startsWith('portable-')))
       assert.equal(job.buildHtmlSha256, readJson('test-results/architecture/build.json').htmlSha256, 'Portable tests used another build');
+    if (profile !== 'unit') for (const job of jobs.filter(job => job.role.startsWith(profile+'-')))
+      assert.equal(job.workers, profile === 'performance' || job.role === `portable-${SHARDS.portable}` ? 1 : 2, 'Measurement isolation changed');
   }
   await executeVerificationCommands([{ id: 'stage-test', argv: ['node', 'tools/architecture-goals.mjs', 'stage-test'] }, command('test:architecture:report')], { resolveCommand });
   const stages = config.required_checks.map(id => ({ id, code: 0, source: id === 'test:architecture:report' ? 'aggregate' :
