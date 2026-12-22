@@ -6,7 +6,7 @@ import { executeVerificationCommands, validateVerificationWorkflow } from './lib
 import { environmentIdentity, fileManifest, filesIn, git, readJson, sha256, validateBundle, workflowIdentity, workspaceDigest } from './lib/delivery-evidence.mjs';
 import { downloadArtifact, downloadBundle } from './lib/delivery-download.mjs';
 import { githubClient } from './lib/github-delivery.mjs';
-import { SHARDS, ROLES, roleStages, browserConfigs, currentIdentity, documentationOnly, executionInput, mergeProfile, shardFiles, unitFiles, validateBuild, validateIncremental, validateJob } from './lib/ci-parallel.mjs';
+import { SHARDS, ROLES, roleStages, browserConfigs, browserPartition, currentIdentity, documentationOnly, executionInput, mergeProfile, shardFiles, unitFiles, validateBuild, validateIncremental, validateJob } from './lib/ci-parallel.mjs';
 
 const write = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value, null, 2)); };
 const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.cpSync(from, to, { recursive: true, errorOnExist: true, force: false }); };
@@ -101,13 +101,24 @@ async function job(role) {
         const evidence = readJson('test-results/architecture/unit.json'); evidence.shard = { current, total }; evidence.files = files;
         write('test-results/architecture/unit.json', evidence);
       } else {
+        let inventory;
         if (profile === 'portable') {
           const folder = await artifact(githubClient(), 'build'); validateBuild(folder, identity);
           for (const name of ['dist', 'artifacts']) copy(path.join(folder, name), name);
           report.buildHtmlSha256 = readJson(path.join(folder, 'evidence/build.json')).htmlSha256;
+          inventory = readJson(path.join(folder, 'inventory/portable.json'));
+        } else {
+          const file = path.resolve(`test-results/ci-inventory/${profile}.json`);
+          await executeVerificationCommands([{ id: 'inventory', argv: ['pnpm', 'exec', 'playwright', 'test', '--config', browserConfigs[profile], '--list', '--reporter', './tools/ci-inventory-reporter.ts'] }],
+            { resolveCommand, env: { ...process.env, CI_INVENTORY: file } });
+          inventory = readJson(file);
         }
+        assert.equal(inventory.fingerprint, fingerprint);
+        const partition = browserPartition(inventory, total)[current-1];
         if (profile !== 'performance') await executeVerificationCommands([{ id: 'language-assets', argv: ['node', 'scripts/prepare-local-language-test-assets.mjs'] }], { resolveCommand });
-        await runStage(report, profile, ['pnpm', 'exec', 'playwright', 'test', '--config', browserConfigs[profile], `--shard=${current}/${total}`]);
+        const filters = partition.files.map(file => file.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&') + '$');
+        await runStage(report, profile, ['pnpm', 'exec', 'playwright', 'test', '--config', browserConfigs[profile], ...filters],
+          { CI_SHARD: JSON.stringify({ current, total }) });
       }
     }
     unchanged(); report.passed = true;

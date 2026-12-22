@@ -5,24 +5,33 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { parse, stringify } from 'yaml';
-import { executionInput, mergeProfile, shardFiles, validateIncremental, validateJob } from '../tools/lib/ci-parallel.mjs';
+import { browserPartition, executionInput, mergeProfile, shardFiles, validateIncremental, validateJob } from '../tools/lib/ci-parallel.mjs';
 import { validateNotificationWorkflow, validateSetupAction, validateVerificationWorkflow } from '../tools/lib/verification-workflow.mjs';
 import { readJson } from '../tools/lib/delivery-evidence.mjs';
 
 const fingerprint = 'current-source';
-const inventory = { tests: Array.from({ length: 8 }, (_, index) => ({ id: String(index), file: `e2e/file-${index}.spec.ts`, name: 'case-'+index })) };
+const inventory = { tests: Array.from({ length: 8 }, (_, index) => ({ id: String(index), file: `e2e/file-${index}.spec.ts`, entry: `e2e/file-${index}.spec.ts`, name: 'case-'+index })) };
 const hosted = () => Array.from({ length: 4 }, (_, index) => ({ profile: 'hosted', fingerprint, unchanged: true, outcome: 'passed',
-  shard: { current: index+1, total: 4 }, tests: inventory.tests.slice(index*2,index*2+2).map(test => ({ ...test, status: 'passed' })) }));
+  shard: { current: index+1, total: 4 }, tests: browserPartition(inventory,4)[index].tests.map(test => ({ ...test, status: 'passed' })) }));
 
 test('parallel browser aggregation proves the complete listed test IDs exactly once', () => {
   assert.equal(mergeProfile('hosted', hosted(), inventory, fingerprint).tests.length, 8);
   assert.throws(() => mergeProfile('hosted', hosted().slice(0,3), inventory, fingerprint), /missing shard/u);
   const missing = hosted(); missing[0].tests.pop();
-  assert.throws(() => mergeProfile('hosted', missing, inventory, fingerprint), /Missing test IDs/u);
+  assert.throws(() => mergeProfile('hosted', missing, inventory, fingerprint), /Shard assignment differs/u);
   const duplicate = hosted(); duplicate[1].tests[0] = duplicate[0].tests[0];
-  assert.throws(() => mergeProfile('hosted', duplicate, inventory, fingerprint), /Duplicate test/u);
+  assert.throws(() => mergeProfile('hosted', duplicate, inventory, fingerprint), /Shard assignment differs/u);
   const unexpected = hosted(); unexpected[0].tests[0].id = 'unplanned';
-  assert.throws(() => mergeProfile('hosted', unexpected, inventory, fingerprint), /Unexpected case/u);
+  assert.throws(() => mergeProfile('hosted', unexpected, inventory, fingerprint), /Shard assignment differs/u);
+});
+test('browser partition balances complete registration files without splitting their hooks', () => {
+  const tests = [9,5,4,3,2,1].flatMap((count,index) => Array.from({length:count},(_,i) => ({id:`${index}-${i}`,entry:`portable-e2e/file-${index}.spec.ts`})));
+  const bins = browserPartition({tests},3);
+  assert.deepEqual(bins.map(bin=>bin.tests.length),[9,8,7]);
+  assert.equal(new Set(bins.flatMap(bin=>bin.tests.map(test=>test.id))).size,24);
+  for(const entry of new Set(tests.map(test=>test.entry)))assert.equal(bins.filter(bin=>bin.files.includes(entry)).length,1);
+  assert.throws(()=>browserPartition({tests:[{entry:'../unsafe.spec.ts'}]},1));
+  assert.throws(()=>browserPartition({tests:[]},3));
 });
 test('parallel aggregation refuses failed, skipped, stale and misnumbered shards', () => {
   for (const change of [

@@ -27,7 +27,7 @@ export function validateParallelEvidence(parallel, profiles, fingerprint, maxAge
     } else {
       assert.deepEqual([...all].sort(), coverage.tests.map(test => test.id).sort(), 'Incomplete test inventory');
       assert.deepEqual(profiles[profile].tests.map(({ id, file, name }) => ({ id, file, name })).sort((a,b) => a.id.localeCompare(b.id)),
-        [...coverage.tests].sort((a,b) => a.id.localeCompare(b.id)), 'Merged test inventory differs');
+        coverage.tests.map(({ id, file, name }) => ({ id, file, name })).sort((a,b) => a.id.localeCompare(b.id)), 'Merged test inventory differs');
     }
   }
   if (parallel.mode === 'incremental') {

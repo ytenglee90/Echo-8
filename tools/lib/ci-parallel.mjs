@@ -8,6 +8,24 @@ export { SHARDS, ROLES, roleStages } from './parallel-policy.mjs';
 
 export const browserConfigs = { hosted: 'playwright.config.ts', portable: 'playwright.portable.config.ts', performance: 'playwright.performance.config.ts' };
 export const unitFiles = () => fs.readdirSync('tests').filter(file => file.endsWith('.test.ts')).sort().map(file => 'tests/' + file);
+/** Keep each registration file and its hooks together; balance by its complete case count. */
+/** @template {{entry:string}} T @param {{tests:T[]}} inventory @param {number} total */
+export function browserPartition(inventory, total) {
+  assert.ok(Number.isSafeInteger(total) && total > 0);
+  const groups = new Map();
+  for (const test of inventory.tests) {
+    assert.ok(typeof test.entry === 'string' && /^(?:e2e|portable-e2e|browser-performance)\/[\w/-]+\.spec\.ts$/u.test(test.entry), 'Unsafe or missing registration file');
+    const group = groups.get(test.entry) ?? []; group.push(test); groups.set(test.entry, group);
+  }
+  /** @type {Array<{files:string[],tests:T[]}>} */
+  const bins = Array.from({ length: total }, () => ({ files: [], tests: [] }));
+  for (const [entry, tests] of [...groups].sort((a,b) => b[1].length-a[1].length || a[0].localeCompare(b[0]))) {
+    const bin = bins.reduce((smallest, bin) => bin.tests.length < smallest.tests.length ? bin : smallest);
+    bin.files.push(entry); bin.tests.push(...tests);
+  }
+  assert.ok(bins.every(bin => bin.tests.length > 0), 'Empty planned browser shard');
+  return bins;
+}
 export function shardFiles(files, current, total) {
   assert.ok(Number.isInteger(current) && current >= 1 && current <= total && total === SHARDS.unit, 'Invalid unit shard');
   return [...files].sort().filter((_, index) => index % total === current - 1);
@@ -47,6 +65,8 @@ export function mergeProfile(profile, records, inventory, fingerprint) {
       const assigned = shardFiles(inventory.files, index + 1, SHARDS.unit);
       assert.deepEqual(record.files, assigned, 'Unit assignment changed');
       assert.deepEqual([...new Set(record.tests.map(test => test.file))].sort(), assigned, 'Unit files omitted or unexpectedly executed');
+    } else {
+      assert.deepEqual(record.tests.map(test => test.id).sort(), browserPartition(inventory, SHARDS[profile])[index].tests.map(test => test.id).sort(), 'Shard assignment differs');
     }
     for (const test of record.tests) {
       assert.equal(test.status, 'passed', 'Failed or skipped case');
