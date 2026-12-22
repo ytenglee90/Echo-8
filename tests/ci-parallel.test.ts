@@ -34,6 +34,11 @@ test('browser partition balances complete registration files without splitting t
   for(const entry of new Set(tests.map(test=>test.entry)))assert.equal(bins.filter(bin=>bin.files.includes(entry)).length,1);
   assert.throws(()=>browserPartition({tests:[{entry:'../unsafe.spec.ts'}]},1));
   assert.throws(()=>browserPartition({tests:[]},3));
+  const weighted=[18,17,5,4,3,2,1].map((weight,index)=>({id:String(index),entry:`e2e/weighted-${index}.spec.ts`,weight}));
+  const balanced=browserPartition({tests:weighted},3);
+  assert.deepEqual(balanced.map(bin=>bin.tests.reduce((sum,test)=>sum+test.weight,0)),[18,17,15]);
+  assert.deepEqual(balanced.flatMap(bin=>bin.tests.map(test=>test.id)).sort(),weighted.map(test=>test.id).sort());
+  assert.throws(()=>browserPartition({tests:[{entry:'e2e/a.spec.ts',weight:NaN}]},1),/Invalid scheduling weight/u);
 });
 test('portable input latency cases use a reserved runner without losing functional coverage', () => {
   const tests = ['portable-e2e/editor-input.spec.ts',...Array.from({length:6},(_,i)=>`portable-e2e/feature-${i}.spec.ts`)].flatMap(entry=>[0,1].map(index=>({id:entry+index,entry})));

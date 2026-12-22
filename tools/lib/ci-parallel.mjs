@@ -12,11 +12,12 @@ export function browserSelection(tests) {
   const pattern='^\\s*(?:'+tests.map(test=>test.grepTitle.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&')).join('|')+')(?:\\s+@[^\\s]+)*\\s*$';
   assert.ok(pattern.length<30000,'Browser selector exceeds the portable process argument budget'); return pattern;
 }
-/** Keep each registration file and its hooks together; balance by its complete case count. */
+/** Keep hooks together and balance measured work; weights only affect scheduling, never coverage. */
 /** @template {{entry:string}} T @param {{tests:T[]}} inventory @param {number} total */
 export function browserPartition(inventory, total) {
   assert.ok(Number.isSafeInteger(total) && total > 0);
   const groups = new Map();
+  const weight = test => { const value = test.weight ?? 1; assert.ok(Number.isFinite(value) && value > 0,'Invalid scheduling weight'); return value; };
   for (const test of inventory.tests) {
     assert.ok(typeof test.entry === 'string' && /^(?:e2e|portable-e2e|browser-performance)\/[\w/-]+\.spec\.ts$/u.test(test.entry), 'Unsafe or missing registration file');
     const key = test.independent ? test.id : test.entry;
@@ -30,10 +31,12 @@ export function browserPartition(inventory, total) {
     bins.at(-1).files.push(PORTABLE_LATENCY_FILE); bins.at(-1).tests.push(...latency); groups.delete(PORTABLE_LATENCY_FILE);
   }
   const functional = latency ? bins.slice(0,-1) : bins;
-  for (const [, tests] of [...groups].sort((a,b) => b[1].length-a[1].length || a[0].localeCompare(b[0]))) {
-    const bin = functional.reduce((smallest, bin) => bin.tests.length < smallest.tests.length ? bin : smallest);
+  const cost = tests => tests.reduce((sum,test)=>sum+weight(test),0), loads = new Map(functional.map(bin=>[bin,0]));
+  for (const [, tests] of [...groups].sort((a,b) => cost(b[1])-cost(a[1]) || a[0].localeCompare(b[0]))) {
+    const bin = functional.reduce((smallest, bin) => loads.get(bin) < loads.get(smallest) ? bin : smallest);
     for (const test of tests) if (!bin.files.includes(test.entry)) bin.files.push(test.entry);
     bin.tests.push(...tests);
+    loads.set(bin,loads.get(bin)+cost(tests));
   }
   assert.ok(bins.every(bin => bin.tests.length > 0), 'Empty planned browser shard');
   return bins;
