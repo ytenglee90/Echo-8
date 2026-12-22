@@ -5,7 +5,6 @@ import { sourceFingerprint } from './architecture-evidence.mjs';
 import { githubClient } from './lib/github-delivery.mjs';
 import { deliveryPolicy, environmentIdentity, filesIn, fileManifest, git, readJson, validateBundle, validateReports, workflowIdentity } from './lib/delivery-evidence.mjs';
 import { downloadBundle } from './lib/delivery-download.mjs';
-import { executionInput } from './lib/ci-parallel.mjs';
 
 const directory = 'test-results/delivery';
 const selectionFile = 'test-results/delivery-selection.json';
@@ -60,12 +59,14 @@ function pack() {
     assert.ok(!/(?:^|\/)(?:\.env|\.dev\.vars|\.git)(?:[./]|$)/u.test(name), 'Private file cannot be delivered');
     const destination = path.join(directory, name); fs.mkdirSync(path.dirname(destination), { recursive: true }); fs.copyFileSync(source, destination);
   }
-  const receipt = { version: 1, mode: 'full', browser: 'Chromium', repo: process.env.GITHUB_REPOSITORY,
+  const workflow=readJson('test-results/architecture/workflow.json');assert.equal(workflow.parallel.version,2);
+  const acceptedAt=['unit','hosted','portable','performance','build'].map(profile=>readJson(`test-results/architecture/${profile}.json`)).map(record=>record.acceptedAt??record.createdAt);
+  const receipt = { version: 2, mode: 'full', browser: 'Chromium', repo: process.env.GITHUB_REPOSITORY,
     runId: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     head: event().pull_request?.head.sha ?? process.env.GITHUB_SHA, checkout: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}'),
     workflowSha256: workflowIdentity(), environment: environmentIdentity(),
-    executionInput: executionInput(), parallel: readJson('test-results/architecture/workflow.json').parallel,
-    fingerprint, finishedAt: readJson('test-results/architecture/workflow.json').parallel?.reuse?.acceptedAt ?? readJson('test-results/architecture/workflow.json').finishedAt,
+    verification:{version:2,inputs:workflow.parallel.inputs,coverage:workflow.parallel.coverage},
+    fingerprint, finishedAt: [workflow.finishedAt,...acceptedAt].sort()[0],
     files: fileManifest(filesIn(directory), directory) };
   write(path.join(directory, 'receipt.json'), receipt); validateBundle(directory, receipt.tree);
   console.log(JSON.stringify({ mode: 'full', tree: receipt.tree, ...summary }));

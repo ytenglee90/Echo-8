@@ -10,6 +10,14 @@
   ],
   "sources": [
     {
+      "id": "scoped-delivery-0292",
+      "kind": "user",
+      "source": "当前会话负责人优化修改完成到提交和发布完成的要求",
+      "scope": "E4执行输入证明、可靠代码增量、结果及成品复用、单进程交付和既有主站发布验证；仅Chromium和当前版本，不能削弱验收或保护，不操作个人资料和数据库资源",
+      "load_state": "loaded",
+      "evidence": "docs/project/decisions.md#scoped-delivery-0292及ADR-0292"
+    },
+    {
       "id": "publish-current-20261218",
       "kind": "user",
       "source": "当前会话负责人提交、发布及远程门禁生效要求",

@@ -14,6 +14,8 @@
 
 ## 按任务查找
 
+完整提交到发布、代码增量输入证明和v2成品复用见[ADR-0292](ADR-0292-SCOPED-DELIVERY.md)及[交付流程](DELIVERY.md)。
+
 日常提交、并行CI、保守增量、完成通知、成品和发布见[交付流程](DELIVERY.md)、[ADR-0290](ADR-0290-VERIFIED-DELIVERY-REUSE.md)及[ADR-0291](ADR-0291-PARALLEL-VERIFICATION.md)。
 
 | 任务 | 首读 | 需要时追溯 |

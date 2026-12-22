@@ -5,17 +5,19 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { parse, stringify } from 'yaml';
-import { browserPartition, executionInput, mergeProfile, shardFiles, validateIncremental, validateJob } from '../tools/lib/ci-parallel.mjs';
+import { browserPartition, mergeProfile, shardFiles, validateJob } from '../tools/lib/ci-parallel.mjs';
+import { hashInputs, trackedInputs } from '../tools/lib/verification-inputs.mjs';
+import { reusableProfile } from '../tools/lib/verification-reuse.mjs';
 import { validateNotificationWorkflow, validateSetupAction, validateVerificationWorkflow } from '../tools/lib/verification-workflow.mjs';
 import { readJson } from '../tools/lib/delivery-evidence.mjs';
 
 const fingerprint = 'current-source';
-const inventory = { tests: Array.from({ length: 8 }, (_, index) => ({ id: String(index), file: `e2e/file-${index}.spec.ts`, entry: `e2e/file-${index}.spec.ts`, name: 'case-'+index })) };
-const hosted = () => Array.from({ length: 4 }, (_, index) => ({ profile: 'hosted', fingerprint, unchanged: true, outcome: 'passed',
-  shard: { current: index+1, total: 4 }, tests: browserPartition(inventory,4)[index].tests.map(test => ({ ...test, status: 'passed' })) }));
+const inventory = { tests: Array.from({ length: 16 }, (_, index) => ({ id: String(index), file: `e2e/file-${index}.spec.ts`, entry: `e2e/file-${index}.spec.ts`, name: 'case-'+index })) };
+const hosted = () => Array.from({ length: 8 }, (_, index) => ({ profile: 'hosted', fingerprint, unchanged: true, outcome: 'passed',
+  shard: { current: index+1, total: 8 }, tests: browserPartition(inventory,8)[index].tests.map(test => ({ ...test, status: 'passed' })) }));
 
 test('parallel browser aggregation proves the complete listed test IDs exactly once', () => {
-  assert.equal(mergeProfile('hosted', hosted(), inventory, fingerprint).tests.length, 8);
+  assert.equal(mergeProfile('hosted', hosted(), inventory, fingerprint).tests.length, 16);
   assert.throws(() => mergeProfile('hosted', hosted().slice(0,3), inventory, fingerprint), /missing shard/u);
   const missing = hosted(); missing[0].tests.pop();
   assert.throws(() => mergeProfile('hosted', missing, inventory, fingerprint), /Shard assignment differs/u);
@@ -35,10 +37,10 @@ test('browser partition balances complete registration files without splitting t
 });
 test('portable input latency cases use a reserved runner without losing functional coverage', () => {
   const tests = ['portable-e2e/editor-input.spec.ts',...Array.from({length:6},(_,i)=>`portable-e2e/feature-${i}.spec.ts`)].flatMap(entry=>[0,1].map(index=>({id:entry+index,entry})));
-  const bins = browserPartition({tests},4);
-  assert.deepEqual(bins[3].files,['portable-e2e/editor-input.spec.ts']);
+  const bins = browserPartition({tests},7);
+  assert.deepEqual(bins[6].files,['portable-e2e/editor-input.spec.ts']);
   assert.equal(bins.flatMap(bin=>bin.tests).length,tests.length);
-  assert.equal(bins.slice(0,3).some(bin=>bin.files.includes('portable-e2e/editor-input.spec.ts')),false);
+  assert.equal(bins.slice(0,6).some(bin=>bin.files.includes('portable-e2e/editor-input.spec.ts')),false);
 });
 test('parallel aggregation refuses failed, skipped, stale and misnumbered shards', () => {
   for (const change of [
@@ -64,26 +66,24 @@ test('job evidence cannot cross commits, attempts, environments or failing outco
   for (const change of [{tree:'b'.repeat(40)},{attempt:2},{input:'changed'},{environment:{node:'other'}},{passed:false},{stages:[{id:'audit',code:1}]}])
     assert.throws(() => validateJob({...report,...change},'quality',identity));
 });
-test('incremental reuse only accepts unchanged execution inputs and an original full baseline', () => {
-  const environment={node:'v22.13.0'}, receipt={executionInput:'input',fingerprint,environment,parallel:{version:1,mode:'full'}};
-  const options={fingerprint,input:'input',environment,changed:['docs/DELIVERY.md']};
-  validateIncremental(receipt,options);
-  for (const changed of [[],['src/core/kernel.ts'],['tests/a.test.ts'],['docs/project/verification.json'],['AGENTS.md'],['.github/workflows/verify.yml'],['new-unknown-file']])
-    assert.throws(() => validateIncremental(receipt,{...options,changed}));
-  for (const change of [{executionInput:'changed'},{fingerprint:'old'},{environment:{node:'other'}},{parallel:{version:1,mode:'incremental'}}])
-    assert.throws(() => validateIncremental({...receipt,...change},options));
+test('scoped incremental reuse requires identical proven inputs and unexpired passing source cases', () => {
+  const input={key:'input',cacheable:true},record={outcome:'passed',unchanged:true,createdAt:new Date().toISOString(),tests:[{status:'passed'}]};
+  assert.equal(reusableProfile(record,input,input,86400000),true);
+  for(const next of [{key:'changed',cacheable:true},{key:'input',cacheable:false}])assert.equal(reusableProfile(record,input,next,86400000),false);
+  for(const change of [{unchanged:false},{outcome:'failed'},{tests:[{status:'skipped'}]},{createdAt:'2000-01-01'}])assert.equal(reusableProfile({...record,...change},input,input,86400000),false);
 });
 test('execution input includes unknown additions, deletions, tests, instructions and dependency changes', t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'echo8-input-'));
   t.after(()=>{assert.ok(root.startsWith(path.join(os.tmpdir(),'echo8-input-')));fs.rmSync(root,{recursive:true,force:true});});
   execFileSync('git',['-c',`safe.directory=${root.replaceAll('\\','/')}`,'init','-q',root]);
   const write=(name:string,value:string)=>{const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,value);};
-  write('source.ts','current'); const original=executionInput(root);
-  write('docs/DELIVERY.md','human instructions');assert.equal(executionInput(root),original);
+  const executionInput=()=>hashInputs(trackedInputs(root).filter(file=>!/^docs\/.+\.md$/u.test(file)),root);
+  write('source.ts','current'); const original=executionInput();
+  write('docs/DELIVERY.md','human instructions');assert.equal(executionInput(),original);
   for(const name of ['new-file','tests/test.test.ts','AGENTS.md','pnpm-lock.yaml','.github/actions/setup/action.yml']) {
-    write(name,'changed');assert.notEqual(executionInput(root),original);fs.unlinkSync(path.join(root,name));
+    write(name,'changed');assert.notEqual(executionInput(),original);fs.unlinkSync(path.join(root,name));
   }
-  fs.unlinkSync(path.join(root,'source.ts'));assert.notEqual(executionInput(root),original);
+  fs.unlinkSync(path.join(root,'source.ts'));assert.notEqual(executionInput(),original);
 });
 test('workflow governance rejects missing shards, failure masking and an omitted aggregate dependency', () => {
   const config=readJson('docs/project/verification.json'), scripts=readJson('package.json').scripts, text=fs.readFileSync('.github/workflows/verify.yml','utf8');

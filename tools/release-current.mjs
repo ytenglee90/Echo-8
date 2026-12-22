@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { githubClient } from './lib/github-delivery.mjs';
 import { git, readJson, sha256 } from './lib/delivery-evidence.mjs';
 import { downloadArtifact, downloadBundle } from './lib/delivery-download.mjs';
+import { validateProtection } from './lib/delivery-operation.mjs';
 
 const args = process.argv.slice(2);
 const publish = args.includes('--publish'), deploy = args.includes('--deploy');
@@ -12,10 +13,13 @@ const flags = new Map();
 for (let index = 0; index < args.length; index++) {
   const name = args[index];
   if (['--publish', '--deploy'].includes(name)) continue;
-  assert.ok(['--run', '--tag'].includes(name) && args[index + 1] && !flags.has(name), 'Use --run ID, --tag TAG, --publish and/or --deploy');
+  assert.ok(['--run', '--tag', '--operation'].includes(name) && args[index + 1] && !flags.has(name), 'Use --run ID, --tag TAG, --operation FILE, --publish and/or --deploy');
   flags.set(name, args[++index]);
 }
 const tag = flags.get('--tag');
+const operationFile=flags.get('--operation')?path.resolve(flags.get('--operation')):undefined;
+if(operationFile)assert.ok(operationFile.startsWith(path.resolve('test-results/delivery-operations')+path.sep)&&operationFile.endsWith('.json'),'Release operation must remain in its workspace journal');
+const previous=operationFile&&fs.existsSync(operationFile)?readJson(operationFile):undefined;
 if (publish) assert.ok(tag && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/u.test(tag), 'Publishing requires a valid --tag');
 assert.equal(git('status', '--porcelain'), '', 'Release requires a clean working tree');
 const repo = git('remote', 'get-url', 'origin').replace(/\.git$/u, '').match(/github\.com[:/]([^/]+\/[^/]+)$/u)?.[1]; assert.ok(repo);
@@ -29,9 +33,7 @@ if (flags.has('--run')) assert.equal(String(run.id), flags.get('--run'), 'Only t
 assert.equal(run.repository.full_name, repo); assert.equal(run.head_repository.full_name, repo);
 assert.equal(run.path, '.github/workflows/verify.yml');
 const protection = await client.api(`${base}/branches/main/protection`);
-assert.ok(protection.enforce_admins.enabled && protection.required_status_checks.strict && protection.required_pull_request_reviews &&
-  protection.required_conversation_resolution.enabled && !protection.allow_force_pushes.enabled && !protection.allow_deletions.enabled);
-assert.ok(protection.required_status_checks.checks.some(check => check.context === 'architecture-and-ui' && check.app_id === 15368));
+validateProtection(protection);
 const artifacts = await client.api(`${base}/actions/runs/${run.id}/artifacts?per_page=100`);
 const gateArtifact = artifacts.artifacts.find(artifact => artifact.name === `architecture-acceptance-${run.id}-${run.run_attempt}` && !artifact.expired); assert.ok(gateArtifact);
 fs.mkdirSync('test-results', { recursive: true });
@@ -50,7 +52,9 @@ assert.equal(receipt.fingerprint, readJson(path.join(directory, 'gate/workflow.j
 assert.equal(summary.htmlSha256, gate.htmlSha256);
 const plan = { version: 1, commit: main.object.sha, tree, run: run.id, url: run.html_url, origin: gate.origin,
   bundle: path.resolve(bundle), tag, summary, publish, deploy };
-fs.writeFileSync('test-results/release-plan.json', JSON.stringify(plan, null, 2)); console.log(JSON.stringify(plan));
+const savePlan=()=>{fs.writeFileSync('test-results/release-plan.json',JSON.stringify(plan,null,2));if(operationFile)fs.writeFileSync(operationFile,JSON.stringify(plan,null,2));};
+if(previous){assert.equal(previous.commit,plan.commit,'Release operation source changed');assert.deepEqual(previous.origin,plan.origin,'Release operation artifact changed');assert.equal(previous.tag,plan.tag);if(previous.deployment)plan.deployment=previous.deployment;}
+savePlan(); console.log(JSON.stringify(plan));
 
 // Fresh dependency audit without rebuilding, replacing or modifying the accepted artifact.
 const pnpm = process.env.npm_execpath; assert.ok(pnpm && /pnpm/iu.test(pnpm), 'Use pnpm run release:current');
@@ -60,8 +64,14 @@ assert.equal((await client.api(`${base}/git/ref/heads/main`)).object.sha, main.o
 if (deploy) {
   const config = readJson(path.join(bundle, 'dist/server/wrangler.json'));
   assert.equal(config.name, 'echo8'); assert.equal(config.vars.PUBLIC_APP_ORIGIN, 'https://echo8.ytenglee90.workers.dev');
-  execute(['exec', 'vinext-cloudflare', 'deploy', '--skip-build', '--config', path.join(bundle, 'dist/server/wrangler.json')]);
+  if(!plan.deployment){
+    assert.ok(!previous?.deploymentStartedAt,'A previous deployment has an unknown outcome; inspect it before another upload');
+    plan.deploymentStartedAt=new Date().toISOString();savePlan();
+    execute(['exec', 'vinext-cloudflare', 'deploy', '--skip-build', '--config', path.join(bundle, 'dist/server/wrangler.json')]);
+    plan.deployment={completedAt:new Date().toISOString(),commit:plan.commit,artifactDigest:gate.origin.digest};savePlan();
+  }else{assert.equal(plan.deployment.commit,plan.commit);assert.equal(plan.deployment.artifactDigest,gate.origin.digest);}
   execFileSync(process.execPath, ['tools/production-smoke.mjs', bundle], { stdio: 'inherit', windowsHide: true });
+  plan.productionSmoke=readJson('test-results/production-smoke.json');savePlan();
 }
 if (publish) {
   let tagRef;

@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { resolve, relative, sep, isAbsolute } from 'node:path';
 
 /** Real SQLite constraints and rollback, behind the D1 binding surface. */
 export class SQLiteD1 {
-  readonly sqlite = new DatabaseSync(':memory:');
+  readonly sqlite: DatabaseSync;
   readonly sizeBytes = 12_500_000;
   constructor(schema = new URL('../../cloud/data-worker/schema.sql', import.meta.url)) {
+    const scope = relative(resolve('cloud'), fileURLToPath(schema));
+    if (isAbsolute(scope) || scope.startsWith('..' + sep) || scope === '..' || !scope.endsWith('.sql')) throw new Error('D1 fixture schemas must be tracked cloud SQL inputs');
+    this.sqlite = new DatabaseSync(':memory:');
     this.sqlite.exec('PRAGMA foreign_keys=ON');
     this.sqlite.exec(readFileSync(schema, 'utf8'));
   }

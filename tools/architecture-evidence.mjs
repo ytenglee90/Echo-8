@@ -10,7 +10,7 @@ export function sourceFingerprint() {
     'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'portable.html',
     'tsconfig.json',
     'docs/project/architecture-acceptance.json', 'docs/project/module-acceptance.json',
-    'docs/project/module-catalog.json', 'docs/project/verification.json', 'docs/project/code-cleanup.json'];
+    'docs/project/module-catalog.json', 'docs/project/verification.json', 'docs/project/verification-inputs.json', 'docs/project/code-cleanup.json'];
   for (const folder of ['src', 'app', 'cloud', 'tests', 'e2e', 'portable-e2e', 'browser-performance', 'scripts', 'tools']) {
     files.push(...readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter(entry => entry.isFile() && /\.(?:[cm]?[jt]sx?|json|css|sql|py)$/u.test(entry.name))

@@ -15,7 +15,7 @@ export function githubClient(token = githubToken()) {
     assert.ok(['api.github.com', 'uploads.github.com'].includes(url.hostname) && url.protocol === 'https:', 'Unapproved GitHub API origin');
     const response = await fetch(url, { method, headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`,
       'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Echo8-delivery', ...headers }, body, redirect, signal: AbortSignal.timeout(30_000) });
-    assert.ok(response.ok || response.status === 302, `GitHub API HTTP ${response.status}`); return response;
+    assert.ok(response.ok || response.status === 302 || method === 'GET' && headers['If-None-Match'] && response.status === 304, `GitHub API HTTP ${response.status}`); return response;
   };
   return {
     request,

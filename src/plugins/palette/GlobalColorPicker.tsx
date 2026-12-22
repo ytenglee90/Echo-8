@@ -218,7 +218,7 @@ function ChannelNumber({
         max={255}
         value={value}
         aria-label={`${channel} 通道数值`}
-        onChange={(event) => onChange(Number(event.currentTarget.value))}
+        onInput={(event) => onChange(Number(event.currentTarget.value))}
       />
       <span>{channel}</span>
     </label>

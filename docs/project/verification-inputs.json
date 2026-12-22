@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "io": {
+    "e2e/architecture-replacement.spec.ts": {
+      "sha256": "1accccea636ee74a711375c90742df0195cd02b8b1667fe66f041f661b145222",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/rule-import-cancel.spec.ts": {
+      "sha256": "81644b5b8c3f4101d64aef92e3ae10e1eb9ba073fe62c1f26e9bfa1883955574",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/agent-options-scenario.ts": {
+      "sha256": "7dfd9f385f8256423c6e584bdf2073d1b832f43f6575b0652461c9a81a36e4ee",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/ai-text-book-scenario.ts": {
+      "sha256": "450d8691cf8c1d2d8b936f7a00ec8bb4c9b81485302ff71be278d32734995cba",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/assistant-lifecycle-scenario.ts": {
+      "sha256": "acc64c48c56c6f5f7d24c1e65dc110df54d2085f8fd50c74600f64816de70ccf",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/editor-crash-scenario.ts": {
+      "sha256": "7c839699b28d3b109cfcce7fbe9497b0c12e4c35b166d4159e2b16d1900fa42a",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/editor-draft-recovery-scenario.ts": {
+      "sha256": "50e8d88e7bcbe16072d2b597a4b1dfc218bd9ebaa5c16e171e20b4d867207fe8",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/four-stage-collaboration-scenario.ts": {
+      "sha256": "ad3200baaaffd9f4435344547edcdbc58717efc33fcc3ac26d401b943525cff8",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/local-language-assets.ts": {
+      "sha256": "54a93a6e57598a8bc39fadaff809881b1c042f5f13f2de8ac15e2042745692fb",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/markdown-editor-scenario.ts": {
+      "sha256": "5e6a7a712128dbd78d34a489a76fa28596c63fc5d5abaa30e19f1da28a410fd7",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/operation-chain-scenario.ts": {
+      "sha256": "a3c241db7ed1dcfb9e918f9a27acf5429126a23979e0fb4f4e53b5a106b3e160",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/professional-skills-scenario.ts": {
+      "sha256": "3b3016086da141d981946205fa0f10f194727ef642e5dfc44304b4d1d33a1d64",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/progressive-request-scenario.ts": {
+      "sha256": "67e4b119f33b16cd98f93a5d0929d3c1ea1778f582a2517608901534e207f7fa",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/unified-settings-scenario.ts": {
+      "sha256": "d406f59556c79e37f3b631e15ad5fe0c6f0a27aa8d57ba8a409f7bca1534ffd1",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "e2e/helpers/workspace-actions-scenario.ts": {
+      "sha256": "75a7f60e4f313c39033bbd8626842c033ccbf19ee6d87da2f392cfb0f46bd768",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "browser-performance/extreme-canvas.spec.ts": {
+      "sha256": "2a6545c36a2c7efb7faaeb5892d43048e9725e5e162b18298c45443844fb840d",
+      "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
+      "environmentAbsent": [
+        "ECHO8_LIFECYCLE_STRESS"
+      ]
+    },
+    "tests/helpers/d1.ts": {
+      "sha256": "987a478118d957fa379e3f51f8da8caa70e8300770b5921d9cf1bd030d87cb52",
+      "reason": "In-memory D1 fixture only reads cloud SQL schemas; constructor enforces that boundary. SQL resources are common inputs."
+    },
+    "vite.config.ts": {
+      "sha256": "8037b2c39e305a97f7f9159a8b6c30046873707c153e3e4492786f1c6d96c23d",
+      "reason": "Audited build/configuration reader: complete runtime graph, tracked resources, frozen node_modules, and freshly generated build outputs only. Source changes require a new IO review."
+    },
+    "vite.portable.config.ts": {
+      "sha256": "b2a4fd0f458a9b230f18f24aaf8fd38d0a871ecf837b209231dc43a2ac0cf2c9",
+      "reason": "Audited build/configuration reader: complete runtime graph, tracked resources, frozen node_modules, and freshly generated build outputs only. Source changes require a new IO review."
+    },
+    "scripts/build-portable.mjs": {
+      "sha256": "6af44e9eec6e9057055396696905350032a19692c718f56c6c858c8d915bad56",
+      "reason": "Audited build/configuration reader: complete runtime graph, tracked resources, frozen node_modules, and freshly generated build outputs only. Source changes require a new IO review."
+    },
+    "scripts/generate-pycorrector-text-assist.mjs": {
+      "sha256": "b49e32b8c1ae8efb4507ff579dd0b05fc874a4cb0251b5589bd78f2a3a026e3d",
+      "reason": "Audited build/configuration reader: complete runtime graph, tracked resources, frozen node_modules, and freshly generated build outputs only. Source changes require a new IO review."
+    },
+    "tools/vite-client-runtime.ts": {
+      "sha256": "a37fda0c54d7fb1eb31dcce4ed7c8cc162bb7de43bd1598f311ca524baa0ad08",
+      "reason": "Audited build/configuration reader: complete runtime graph, tracked resources, frozen node_modules, and freshly generated build outputs only. Source changes require a new IO review."
+    }
+  },
+  "externalImports": {
+    "src/plugins/local-semantic-provider/worker-jobs.ts": {
+      "sha256": "cc5519f800dfb8daadb5f5261beb7dc9f548e6153941d4e597bc3caa96fe0cc2",
+      "reason": "Computed ONNX runtime import is selected from the governed remote asset policy, not repository modules."
+    }
+  },
+  "externalModules": [
+    "next",
+    "cloudflare:workers"
+  ],
+  "independentEntries": [
+    "e2e/canvas-control.spec.ts",
+    "e2e/critical-workflows.spec.ts",
+    "portable-e2e/canvas-control.spec.ts"
+  ]
+}
