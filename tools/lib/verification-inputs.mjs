@@ -70,8 +70,12 @@ export function dependencyGraph(root, policy = { io: {}, externalImports: {} }) 
         else {
           const target = slash(path.relative(root, path.resolve(root, path.dirname(file), node.arguments[0].text)));
           if (target.startsWith('../')) result.reasons.push(file + ': URL leaves workspace');
+          else if (file.startsWith('portable-e2e/') && target === 'artifacts/Echo-8.html' && io?.generatedOutputs?.includes(target)) {
+            // This exact audited registration opens the separately SHA-verified HTML.
+            // It is an execution output, never a pre-build dependency (present or absent).
+          }
           else if (fs.existsSync(path.join(root, target)) && fs.statSync(path.join(root, target)).isFile()) result.files.add(target);
-          else if (!io) result.reasons.push(file + ': unknown URL input');
+          else if (!io || io.generatedOutputs) result.reasons.push(file + ': unknown URL input');
         }
       }
       ts.forEachChild(node, visit);

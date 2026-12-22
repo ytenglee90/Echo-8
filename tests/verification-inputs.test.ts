@@ -94,6 +94,15 @@ test('audited IO and external dynamic imports require exact source fingerprints 
   const external={io:{},externalImports:{'src/a.ts':{sha256:sha(dynamic)}}};
   assert.deepEqual(dependencyGraph(root,external)(['src/a.ts'],true).reasons,[]);
   assert.ok(dependencyGraph(root,external)(['src/a.ts'],false).reasons.length>0);
+  const entry='portable-e2e/output.spec.ts',generated="export const entry=new URL('../artifacts/Echo-8.html',import.meta.url);";
+  write(entry,generated);
+  const outputs={io:{[entry]:{sha256:sha(generated),generatedOutputs:['artifacts/Echo-8.html']}},externalImports:{}};
+  const absent=dependencyGraph(root,outputs)([entry],true);assert.deepEqual(absent.reasons,[]);
+  write('artifacts/Echo-8.html','separately verified build output');
+  assert.deepEqual(dependencyGraph(root,outputs)([entry],true),absent);
+  assert.equal(absent.files.includes('artifacts/Echo-8.html'),false);
+  write(entry,generated+' ');assert.ok(dependencyGraph(root,outputs)([entry],true).files.includes('artifacts/Echo-8.html'));
+  write(entry,generated.replace('Echo-8.html','unverified.html'));assert.ok(dependencyGraph(root,outputs)([entry],true).reasons.length>0);
 });
 const record=()=>({version:1,profile:'portable',fingerprint:'original-source',inputKey:input.key,createdAt:acceptedAt,unchanged:true,outcome:'passed',tests:[{id:'one',file:'portable-e2e/a.spec.ts',name:'case',status:'passed'}]});
 test('reused profiles preserve original facts and do not extend acceptance time across successive commits',()=>{

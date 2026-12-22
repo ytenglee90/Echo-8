@@ -1,6 +1,16 @@
 {
   "version": 1,
   "io": {
+    "portable-e2e/assistant-controls.spec.ts": {
+      "sha256": "4004a96ff5858c102db0d467bde160962ec42bda67ab26dc9185a6d327bb672f",
+      "generatedOutputs": ["artifacts/Echo-8.html"],
+      "reason": "Exact registration only opens the current generated HTML, whose original bytes are independently required by portable acceptance and reuse."
+    },
+    "portable-e2e/operation-centers.spec.ts": {
+      "sha256": "a05328344ce0ecc0e3fc50a8fe5345ac5a2618692ee82406cb3fbce7df62de13",
+      "generatedOutputs": ["artifacts/Echo-8.html"],
+      "reason": "Exact registration only opens the current generated HTML, whose original bytes are independently required by portable acceptance and reuse."
+    },
     "e2e/architecture-replacement.spec.ts": {
       "sha256": "1accccea636ee74a711375c90742df0195cd02b8b1667fe66f041f661b145222",
       "reason": "Reads fixed public/fixture assets, pinned language assets or outputs created by this test; source edits require a fresh IO review.",
